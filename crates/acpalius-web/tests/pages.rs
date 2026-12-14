@@ -156,11 +156,14 @@ async fn ssh_keys_are_added_listed_and_removed() {
         .await;
     assert_eq!(
         reply.header("location"),
-        format!("/sites/{id}"),
+        format!("/sites/{id}/ssh"),
         "{}",
         reply.body
     );
-    let page = app.get(&format!("/sites/{id}"), Some(&login)).await.body;
+    let page = app
+        .get(&format!("/sites/{id}/ssh"), Some(&login))
+        .await
+        .body;
     assert!(page.contains("SHA256:w11XLDyfXrS3a7441/LpnW3qNev+r3CXfVdMMf+lupg"));
     assert!(page.contains("&#60;laptop&#62;") && !page.contains("<laptop>"));
 
@@ -170,7 +173,7 @@ async fn ssh_keys_are_added_listed_and_removed() {
             .await;
         assert_eq!(
             reply.header("location"),
-            format!("/sites/{id}?error={code}")
+            format!("/sites/{id}/ssh?error={code}")
         );
     }
 
@@ -218,7 +221,7 @@ async fn an_api_key_is_shown_once_and_stored_hashed() {
             .is_some()
     );
     assert!(
-        !app.get("/api-keys", Some(&login))
+        !app.get("/security", Some(&login))
             .await
             .body
             .contains(&token)
@@ -235,7 +238,7 @@ async fn an_api_key_is_shown_once_and_stored_hashed() {
             ],
         )
         .await;
-    assert_eq!(reply.header("location"), "/api-keys?error=invalid");
+    assert_eq!(reply.header("location"), "/security?error=invalid");
 
     app.submit(&format!("/api-keys/{}/delete", keys[0].id), &login, &[])
         .await;
@@ -266,4 +269,138 @@ async fn the_dashboard_says_when_the_daemon_is_not_answering() {
             .body
             .contains("not responding")
     );
+}
+
+#[tokio::test]
+async fn the_menu_and_site_tabs_link_what_exists() {
+    let (app, login, id) = with_site().await;
+    let page = app.get(&format!("/sites/{id}"), Some(&login)).await.body;
+    for link in [
+        "href=\"/\"".to_owned(),
+        "href=\"/security\"".to_owned(),
+        "href=\"/settings\"".to_owned(),
+        format!("href=\"/sites/{id}/ssh\""),
+    ] {
+        assert!(page.contains(&link), "{link}");
+    }
+    let settings = app.get("/settings", Some(&login)).await;
+    assert_eq!(settings.status, StatusCode::OK);
+    assert!(settings.body.contains("href=\"/lang/tr\""));
+}
+
+fn hidden_secret(page: &str) -> String {
+    page.split("data-secret=\"")
+        .nth(1)
+        .and_then(|rest| rest.split('"').next())
+        .unwrap()
+        .to_owned()
+}
+
+async fn two_factor_secret(app: &App) -> Option<String> {
+    accounts::find_user(&app.pool, "admin")
+        .await
+        .unwrap()
+        .unwrap()
+        .totp_secret
+}
+
+#[tokio::test]
+async fn two_factor_is_turned_on_from_the_security_page() {
+    let app = App::without_two_factor().await;
+    let reply = app.attempt("admin", common::PASSWORD, "").await;
+    assert_eq!(reply.status, StatusCode::SEE_OTHER);
+    let cookie = reply
+        .header("set-cookie")
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned();
+    let page = app
+        .get(
+            "/security",
+            Some(&Login {
+                cookie: cookie.clone(),
+                csrf: String::new(),
+            }),
+        )
+        .await
+        .body;
+    let csrf = page
+        .split("name=\"_csrf\" value=\"")
+        .nth(1)
+        .and_then(|rest| rest.split('"').next())
+        .unwrap()
+        .to_owned();
+    let login = Login { cookie, csrf };
+
+    // A stolen session alone must not be able to lock the owner out.
+    let reply = app
+        .submit(
+            "/security/2fa/start",
+            &login,
+            &[("password", "wrong password!!")],
+        )
+        .await;
+    assert_eq!(reply.header("location"), "/security?error=password");
+
+    let reply = app
+        .submit(
+            "/security/2fa/start",
+            &login,
+            &[("password", common::PASSWORD)],
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::OK);
+    assert!(reply.body.contains("<svg") && reply.body.contains("otpauth://totp/ACpalius:admin?"));
+    let secret = hidden_secret(&reply.body);
+    assert_eq!(two_factor_secret(&app).await, None);
+
+    let reply = app
+        .submit("/security/2fa/confirm", &login, &[("code", "000000x")])
+        .await;
+    assert_eq!(reply.status, StatusCode::OK);
+    assert_eq!(hidden_secret(&reply.body), secret);
+    assert_eq!(two_factor_secret(&app).await, None);
+
+    let code = acpalius_core::auth::totp_code(&secret, common::now()).unwrap();
+    let reply = app
+        .submit("/security/2fa/confirm", &login, &[("code", &code)])
+        .await;
+    assert_eq!(reply.header("location"), "/security");
+    assert_eq!(two_factor_secret(&app).await, Some(secret));
+    // The secret is not shown again.
+    let page = app.get("/security", Some(&login)).await.body;
+    assert!(!page.contains("data-secret") && page.contains("/security/2fa/disable"));
+}
+
+#[tokio::test]
+async fn turning_two_factor_off_needs_password_and_code() {
+    let app = App::new().await;
+    let login = app.login().await;
+    // The login used the current step, so take the next one.
+    let code = acpalius_core::auth::totp_code(&app.secret, common::now() + 30).unwrap();
+    for (password, code, error) in [
+        ("wrong password!!", code.as_str(), "password"),
+        (common::PASSWORD, "000000x", "code"),
+    ] {
+        let reply = app
+            .submit(
+                "/security/2fa/disable",
+                &login,
+                &[("password", password), ("code", code)],
+            )
+            .await;
+        assert_eq!(reply.header("location"), format!("/security?error={error}"));
+        assert!(two_factor_secret(&app).await.is_some());
+    }
+
+    let reply = app
+        .submit(
+            "/security/2fa/disable",
+            &login,
+            &[("password", common::PASSWORD), ("code", &code)],
+        )
+        .await;
+    assert_eq!(reply.header("location"), "/security");
+    assert_eq!(two_factor_secret(&app).await, None);
 }

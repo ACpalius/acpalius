@@ -14,33 +14,60 @@ fn name(value: &str) -> Username {
 }
 
 #[tokio::test]
-async fn users_are_unique_and_looked_up_by_name() {
+async fn users_are_unique_and_start_without_two_factor() {
     let (_dir, pool) = open().await;
-    let id = create_user(&pool, &name("admin"), "hash", "SECRET")
-        .await
-        .unwrap();
+    let id = create_user(&pool, &name("admin"), "hash").await.unwrap();
     let user = find_user(&pool, "admin").await.unwrap().unwrap();
-    assert_eq!(
-        (
-            user.id,
-            user.password_hash.as_str(),
-            user.totp_secret.as_str()
-        ),
-        (id, "hash", "SECRET")
-    );
+    assert_eq!((user.id, user.password_hash.as_str()), (id, "hash"));
+    assert_eq!((user.totp_secret, user.totp_pending), (None, None));
     assert!(find_user(&pool, "nobody").await.unwrap().is_none());
     assert!(matches!(
-        create_user(&pool, &name("admin"), "h", "s").await,
+        create_user(&pool, &name("admin"), "h").await,
         Err(DbError::Conflict)
     ));
 }
 
 #[tokio::test]
+async fn two_factor_is_on_only_after_the_pending_secret_is_confirmed() {
+    let (_dir, pool) = open().await;
+    let id = create_user(&pool, &name("admin"), "hash").await.unwrap();
+    for token in ["mine", "other"] {
+        create_session(&pool, id, token, "csrf", 1000, 60)
+            .await
+            .unwrap();
+    }
+    assert!(matches!(
+        enable_totp(&pool, id, 7, "mine").await,
+        Err(DbError::NotFound)
+    ));
+
+    set_pending_totp(&pool, id, "NEW").await.unwrap();
+    let user = find_user(&pool, "admin").await.unwrap().unwrap();
+    assert_eq!(
+        (user.totp_secret.as_deref(), user.totp_pending.as_deref()),
+        (None, Some("NEW"))
+    );
+
+    enable_totp(&pool, id, 7, "mine").await.unwrap();
+    let user = find_user(&pool, "admin").await.unwrap().unwrap();
+    assert_eq!(
+        (user.totp_secret.as_deref(), user.totp_pending.as_deref()),
+        (Some("NEW"), None)
+    );
+    assert_eq!(user.totp_last_step, 7);
+    // Sessions opened without the second factor end; the one enabling it stays.
+    assert!(find_session(&pool, "mine", 1000).await.unwrap().is_some());
+    assert!(find_session(&pool, "other", 1000).await.unwrap().is_none());
+
+    disable_totp(&pool, id).await.unwrap();
+    let user = find_user(&pool, "admin").await.unwrap().unwrap();
+    assert_eq!((user.totp_secret, user.totp_last_step), (None, 0));
+}
+
+#[tokio::test]
 async fn a_totp_step_is_accepted_once() {
     let (_dir, pool) = open().await;
-    let id = create_user(&pool, &name("admin"), "hash", "SECRET")
-        .await
-        .unwrap();
+    let id = create_user(&pool, &name("admin"), "hash").await.unwrap();
     assert!(accept_totp_step(&pool, id, 100).await.unwrap());
     assert!(!accept_totp_step(&pool, id, 100).await.unwrap());
     assert!(!accept_totp_step(&pool, id, 99).await.unwrap());
@@ -50,9 +77,7 @@ async fn a_totp_step_is_accepted_once() {
 #[tokio::test]
 async fn sessions_expire_and_can_be_revoked() {
     let (_dir, pool) = open().await;
-    let id = create_user(&pool, &name("admin"), "hash", "SECRET")
-        .await
-        .unwrap();
+    let id = create_user(&pool, &name("admin"), "hash").await.unwrap();
     create_session(&pool, id, "digest", "csrf", 1000, 60)
         .await
         .unwrap();
@@ -70,23 +95,22 @@ async fn sessions_expire_and_can_be_revoked() {
 }
 
 #[tokio::test]
-async fn resetting_totp_logs_the_user_out() {
+async fn resetting_totp_turns_it_off_and_logs_the_user_out() {
     let (_dir, pool) = open().await;
-    let id = create_user(&pool, &name("admin"), "hash", "OLD")
-        .await
-        .unwrap();
-    accept_totp_step(&pool, id, 500).await.unwrap();
+    let id = create_user(&pool, &name("admin"), "hash").await.unwrap();
+    set_pending_totp(&pool, id, "OLD").await.unwrap();
+    enable_totp(&pool, id, 500, "none").await.unwrap();
     create_session(&pool, id, "digest", "csrf", 1000, 60)
         .await
         .unwrap();
 
-    reset_totp(&pool, &name("admin"), "NEW").await.unwrap();
+    reset_totp(&pool, &name("admin")).await.unwrap();
 
     let user = find_user(&pool, "admin").await.unwrap().unwrap();
-    assert_eq!((user.totp_secret.as_str(), user.totp_last_step), ("NEW", 0));
+    assert_eq!((user.totp_secret, user.totp_last_step), (None, 0));
     assert!(find_session(&pool, "digest", 1000).await.unwrap().is_none());
     assert!(matches!(
-        reset_totp(&pool, &name("nobody"), "NEW").await,
+        reset_totp(&pool, &name("nobody")).await,
         Err(DbError::NotFound)
     ));
 }

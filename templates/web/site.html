@@ -1,61 +1,77 @@
 {% extends "web/layout.html" %}
 
 {% block title %}{{ site.domain }} · ACpalius{% endblock %}
+{% block on_sites %} active{% endblock %}
 
 {% block content %}
-{% if let Some(message) = error %}<p class="notice" role="alert">{{ message }}</p>{% endif %}
-<div class="heading" data-state="{{ site.status.as_str() }}">
-  <h1>{{ site.domain }}</h1>
-  <p>{{ t.site_status(site.status) }}</p>
-  <p class="muted">{{ t.framework_name(site.framework) }}, PHP {{ site.php_version.as_str() }}, {{ site.limits.memory_limit_mb() }} MB, {{ site.limits.cpu_quota_pct() }}%</p>
+<div class="page-header mb-3">
+  <div class="d-flex flex-wrap align-items-center gap-2">
+    <h1 class="page-title text-break">{{ site.domain }}</h1>
+    <span class="badge {% if site.status.as_str() == "active" %}bg-green-lt{% elif site.status.as_str() == "failed" %}bg-red-lt{% else %}bg-yellow-lt{% endif %}">{{ t.site_status(site.status) }}</span>
+  </div>
+  <div class="text-secondary">{{ t.framework_name(site.framework) }}, PHP {{ site.php_version.as_str() }}, {{ site.limits.memory_limit_mb() }} MB, {{ site.limits.cpu_quota_pct() }}%</div>
 </div>
+{% if let Some(message) = error %}<div class="alert alert-danger" role="alert">{{ message }}</div>{% endif %}
 
 {% let site_id = site.id %}
 {% include "web/task.html" %}
 
-{% if site.status.as_str() == "failed" %}
-<form method="post" action="/sites/{{ site.id }}/retry">
-  {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
-  <button>{{ t.retry }}</button>
-</form>
-{% endif %}
-
-<h2>{{ t.ssh_keys }}</h2>
-<p class="muted">{{ t.sftp_hint }} {{ t.sftp_user }}: <code>{{ user }}</code></p>
-{% if keys.is_empty() %}
-<p class="empty">{{ t.no_keys }}</p>
-{% else %}
-<ul class="rows">
-  {% for key in keys %}
-  <li>
-    <strong>{{ key.name }}</strong>
-    <code>{{ key.key.fingerprint() }}</code>
-    <form method="post" action="/sites/{{ site.id }}/ssh-keys/{{ key.id }}/delete">
+<div class="card">
+  <div class="card-header">
+    <ul class="nav nav-tabs card-header-tabs">
+      <li class="nav-item"><a class="nav-link{% if tab == "overview" %} active{% endif %}" href="/sites/{{ site.id }}">{{ t.overview }}</a></li>
+      <li class="nav-item"><a class="nav-link{% if tab == "ssh" %} active{% endif %}" href="/sites/{{ site.id }}/ssh">SSH/FTP</a></li>
+    </ul>
+  </div>
+  <div class="card-body">
+    {% if tab == "ssh" %}
+    <p class="text-secondary">{{ t.sftp_hint }} {{ t.sftp_user }}: <code>{{ user }}</code></p>
+    {% if keys.is_empty() %}
+    <p class="text-secondary">{{ t.no_keys }}</p>
+    {% else %}
+    <div class="list-group mb-4">
+      {% for key in keys %}
+      <div class="list-group-item d-flex flex-wrap align-items-center gap-2">
+        <strong>{{ key.name }}</strong>
+        <code class="text-break">{{ key.key.fingerprint() }}</code>
+        <form method="post" action="/sites/{{ site.id }}/ssh-keys/{{ key.id }}/delete" class="ms-auto">
+          {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
+          <button class="btn btn-sm btn-outline-danger">{{ t.remove }}</button>
+        </form>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+    <form method="post" action="/sites/{{ site.id }}/ssh-keys">
       {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
-      <button class="quiet">{{ t.remove }}</button>
+      <div class="mb-3">
+        <label class="form-label" for="name">{{ t.key_name }}</label>
+        <input class="form-control" id="name" name="name" maxlength="64" required>
+      </div>
+      <div class="mb-3">
+        <label class="form-label" for="public_key">{{ t.public_key }}</label>
+        <textarea class="form-control font-monospace" id="public_key" name="public_key" rows="3" spellcheck="false" placeholder="ssh-ed25519 AAAA…" required></textarea>
+      </div>
+      <button class="btn btn-primary">{{ t.add_key }}</button>
     </form>
-  </li>
-  {% endfor %}
-</ul>
-{% endif %}
-<form method="post" action="/sites/{{ site.id }}/ssh-keys" class="stack">
-  {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
-  <label>{{ t.key_name }}
-    <input name="name" maxlength="64" required>
-  </label>
-  <label>{{ t.public_key }}
-    <textarea name="public_key" rows="3" spellcheck="false" placeholder="ssh-ed25519 AAAA…" required></textarea>
-  </label>
-  <button>{{ t.add_key }}</button>
-</form>
-
-<h2>{{ t.delete_site }}</h2>
-<p>{{ t.delete_warning }}</p>
-<form method="post" action="/sites/{{ site.id }}/delete" class="stack" x-data="confirmDomain" data-domain="{{ site.domain }}">
-  {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
-  <label>{{ t.type_domain }}
-    <input name="confirm" autocomplete="off" autocapitalize="none" spellcheck="false" required x-on:input="update">
-  </label>
-  <button class="danger" x-bind:disabled="blocked">{{ t.delete_site }}</button>
-</form>
+    {% else %}
+    {% if site.status.as_str() == "failed" %}
+    <form method="post" action="/sites/{{ site.id }}/retry" class="mb-4">
+      {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
+      <button class="btn btn-primary">{{ t.retry }}</button>
+    </form>
+    {% endif %}
+    <h2 class="h3 text-danger">{{ t.delete_site }}</h2>
+    <p>{{ t.delete_warning }}</p>
+    <form method="post" action="/sites/{{ site.id }}/delete" x-data="confirmDomain" data-domain="{{ site.domain }}">
+      {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
+      <div class="mb-3">
+        <label class="form-label" for="confirm">{{ t.type_domain }}</label>
+        <input class="form-control" id="confirm" name="confirm" autocomplete="off" autocapitalize="none" spellcheck="false" required x-on:input="update">
+      </div>
+      <button class="btn btn-danger" x-bind:disabled="blocked">{{ t.delete_site }}</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
 {% endblock %}

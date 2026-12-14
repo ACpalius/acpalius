@@ -45,7 +45,7 @@ fn create(database: &Path, password: &str) -> Output {
 }
 
 #[tokio::test]
-async fn create_admin_stores_a_hash_and_prints_the_enrolment() {
+async fn create_admin_stores_a_hash_and_leaves_two_factor_off() {
     let dir = tempfile::tempdir().unwrap();
     let database = dir.path().join("state.db");
 
@@ -54,13 +54,10 @@ async fn create_admin_stores_a_hash_and_prints_the_enrolment() {
 
     let user = user(&database, "admin").await.unwrap();
     assert!(auth::verify_password(PASSWORD, &user.password_hash));
+    assert_eq!(user.totp_secret, None);
     let printed = text(&output.stdout);
-    assert!(printed.contains(&user.totp_secret), "{printed}");
-    assert!(
-        printed.contains("otpauth://totp/ACpalius:admin?"),
-        "{printed}"
-    );
-    assert!(!printed.contains(PASSWORD));
+    assert!(printed.contains("Two-factor login is off"), "{printed}");
+    assert!(!printed.contains("otpauth://") && !printed.contains(PASSWORD));
 }
 
 #[tokio::test]
@@ -95,12 +92,18 @@ async fn a_password_cannot_be_passed_on_the_command_line() {
 }
 
 #[tokio::test]
-async fn reset_2fa_replaces_the_secret_and_ends_sessions() {
+async fn reset_2fa_turns_two_factor_off_and_ends_sessions() {
     let dir = tempfile::tempdir().unwrap();
     let database = dir.path().join("state.db");
     assert!(create(&database, PASSWORD).status.success());
     let before = user(&database, "admin").await.unwrap();
     let pool = db::connect(&database).await.unwrap();
+    accounts::set_pending_totp(&pool, before.id, "SECRET")
+        .await
+        .unwrap();
+    accounts::enable_totp(&pool, before.id, 1, "none")
+        .await
+        .unwrap();
     accounts::create_session(&pool, before.id, "digest", "csrf", 0, i64::MAX)
         .await
         .unwrap();
@@ -109,9 +112,8 @@ async fn reset_2fa_replaces_the_secret_and_ends_sessions() {
     assert!(output.status.success(), "{}", text(&output.stderr));
 
     let after = user(&database, "admin").await.unwrap();
-    assert_ne!(after.totp_secret, before.totp_secret);
+    assert_eq!(after.totp_secret, None);
     assert_eq!(after.password_hash, before.password_hash);
-    assert!(text(&output.stdout).contains(&after.totp_secret));
     assert!(
         accounts::find_session(&pool, "digest", 1)
             .await

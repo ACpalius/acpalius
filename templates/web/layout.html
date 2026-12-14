@@ -7,35 +7,53 @@
   <title>{% block title %}ACpalius{% endblock %}</title>
   <link rel="icon" href="/assets/favicon.png" type="image/png">
   <link rel="apple-touch-icon" href="/assets/icon.png">
+  <link rel="stylesheet" href="/assets/tabler.min.css">
   <link rel="stylesheet" href="/assets/app.css">
+  <script src="/assets/tabler.min.js" defer></script>
   <script src="/assets/htmx.min.js" defer></script>
   <script src="/assets/app.js" defer></script>
   <script src="/assets/alpine-csp.min.js" defer></script>
 </head>
 <body>
-  <header class="bar">
-    <a class="brand" href="/"><img src="/assets/icon.png" alt="" width="32" height="32">ACpalius</a>
+  <div class="page">
     {% if let Some(token) = csrf %}
-    <nav>
-      <a href="/">{{ t.sites }}</a>
-      <a href="/api-keys">{{ t.api_keys }}</a>
-    </nav>
+    <aside class="navbar navbar-vertical navbar-expand-lg acp-sidebar">
+      <div class="container-fluid">
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#menu" aria-controls="menu" aria-expanded="false" aria-label="{{ t.menu }}">
+          <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="navbar-brand">
+          <a href="/" class="d-flex align-items-center gap-2 text-reset text-decoration-none">
+            <img src="/assets/icon.png" alt="" width="32" height="36" class="acp-mark">ACpalius
+          </a>
+        </div>
+        <div class="collapse navbar-collapse" id="menu">
+          <ul class="navbar-nav pt-lg-3">
+            <li class="nav-item{% block on_sites %}{% endblock %}">
+              <a class="nav-link" href="/"><span class="nav-link-icon">{% include "web/icons/world.svg" %}</span><span class="nav-link-title">{{ t.sites }}</span></a>
+            </li>
+            <li class="nav-item{% block on_security %}{% endblock %}">
+              <a class="nav-link" href="/security"><span class="nav-link-icon">{% include "web/icons/shield-lock.svg" %}</span><span class="nav-link-title">{{ t.security }}</span></a>
+            </li>
+            <li class="nav-item{% block on_settings %}{% endblock %}">
+              <a class="nav-link" href="/settings"><span class="nav-link-icon">{% include "web/icons/settings.svg" %}</span><span class="nav-link-title">{{ t.settings }}</span></a>
+            </li>
+          </ul>
+          <form method="post" action="/logout" class="mt-auto py-3 px-lg-2">
+            <input type="hidden" name="_csrf" value="{{ token }}">
+            <button class="btn btn-ghost-secondary w-100 justify-content-start gap-2">{% include "web/icons/logout.svg" %}{{ t.log_out }}</button>
+          </form>
+        </div>
+      </div>
+    </aside>
     {% endif %}
-    <div class="bar-end">
-      <span class="languages">
-        <a href="/lang/tr" lang="tr">Türkçe</a>
-        <a href="/lang/en" lang="en">English</a>
-      </span>
-      {% if let Some(token) = csrf %}
-      <form method="post" action="/logout">
-        <input type="hidden" name="_csrf" value="{{ token }}">
-        <button class="quiet">{{ t.log_out }}</button>
-      </form>
-      {% endif %}
-    </div>
-  </header>
-  <main>
-    {% block content %}{% endblock %}
-  </main>
+    <main class="page-wrapper">
+      <div class="page-body">
+        <div class="container-xl">
+          {% block content %}{% endblock %}
+        </div>
+      </div>
+    </main>
+  </div>
 </body>
 </html>

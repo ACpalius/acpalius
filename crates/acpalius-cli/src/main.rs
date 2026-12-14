@@ -4,7 +4,7 @@ use std::io::{self, BufRead};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use acpalius_core::auth::{AuthError, hash_password, new_totp_secret, totp_url};
+use acpalius_core::auth::{AuthError, hash_password};
 use acpalius_core::db::{self, DbError, SqlitePool, accounts};
 use acpalius_core::statefile::STATE_DB;
 use acpalius_core::validation::{Username, ValidationError};
@@ -22,14 +22,14 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Create a panel administrator with two-factor login
+    /// Create a panel administrator
     CreateAdmin {
         username: String,
         /// Read the password from standard input instead of asking for it
         #[arg(long)]
         password_stdin: bool,
     },
-    /// Give an administrator a new authenticator secret and log them out
+    /// Turn an administrator's two-factor login off and log them out
     #[command(name = "reset-2fa")]
     Reset2fa { username: String },
 }
@@ -91,39 +91,30 @@ fn read_password(from_stdin: bool) -> Result<String, CliError> {
     Ok(first)
 }
 
-fn print_enrolment(username: &Username, secret: &str) -> Result<(), CliError> {
-    let url = totp_url(secret, username.as_str())?;
-    println!("Add this account to an authenticator app now; it is not shown again.");
-    println!("  Secret: {secret}");
-    println!("  URL:    {url}");
-    Ok(())
-}
-
 async fn create_admin(
     pool: &SqlitePool,
     username: Username,
     password: &str,
 ) -> Result<(), CliError> {
     let hash = hash_password(password)?;
-    let secret = new_totp_secret()?;
-    match accounts::create_user(pool, &username, &hash, &secret).await {
+    match accounts::create_user(pool, &username, &hash).await {
         Ok(_) => {}
         Err(DbError::Conflict) => return Err(CliError::Exists(username)),
         Err(error) => return Err(error.into()),
     }
     println!("Created administrator '{username}'.");
-    print_enrolment(&username, &secret)
+    println!("Two-factor login is off. Turn it on in the panel under Security.");
+    Ok(())
 }
 
 async fn reset_2fa(pool: &SqlitePool, username: Username) -> Result<(), CliError> {
-    let secret = new_totp_secret()?;
-    match accounts::reset_totp(pool, &username, &secret).await {
+    match accounts::reset_totp(pool, &username).await {
         Ok(()) => {}
         Err(DbError::NotFound) => return Err(CliError::NoSuchUser(username)),
         Err(error) => return Err(error.into()),
     }
-    println!("Two-factor login of '{username}' was reset and its sessions ended.");
-    print_enrolment(&username, &secret)
+    println!("Two-factor login of '{username}' is off and its sessions ended.");
+    Ok(())
 }
 
 #[tokio::main(flavor = "current_thread")]

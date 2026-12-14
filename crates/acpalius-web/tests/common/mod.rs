@@ -63,9 +63,14 @@ impl App {
         let pool = db::connect(&dir.path().join("state.db")).await.unwrap();
         let secret = auth::new_totp_secret().unwrap();
         let hash = auth::hash_password(PASSWORD).unwrap();
-        accounts::create_user(&pool, &Username::parse("admin").unwrap(), &hash, &secret)
+        // Two factor on, so the code path is exercised by every login.
+        let id = accounts::create_user(&pool, &Username::parse("admin").unwrap(), &hash)
             .await
             .unwrap();
+        accounts::set_pending_totp(&pool, id, &secret)
+            .await
+            .unwrap();
+        accounts::enable_totp(&pool, id, 0, "none").await.unwrap();
         let state = AppState::new(pool.clone(), dir.path().join("daemon.sock")).unwrap();
         Self {
             router: acpalius_web::router(state),
@@ -136,6 +141,17 @@ impl App {
             ],
         )
         .await
+    }
+
+    /// A panel whose administrator never turned two factor on.
+    pub async fn without_two_factor() -> Self {
+        let app = Self::new().await;
+        let user = accounts::find_user(&app.pool, "admin")
+            .await
+            .unwrap()
+            .unwrap();
+        accounts::disable_totp(&app.pool, user.id).await.unwrap();
+        app
     }
 
     pub async fn login(&self) -> Login {

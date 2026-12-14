@@ -13,6 +13,8 @@ pub(crate) enum AppError {
     Render(#[from] askama::Error),
     #[error(transparent)]
     Auth(#[from] AuthError),
+    #[error("QR code could not be drawn: {0}")]
+    Qr(#[from] qrcode::types::QrError),
     #[error("background task failed: {0}")]
     Task(#[from] tokio::task::JoinError),
 }

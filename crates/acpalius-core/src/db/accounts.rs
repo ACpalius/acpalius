@@ -13,7 +13,10 @@ pub struct User {
     pub id: i64,
     pub username: Username,
     pub password_hash: String,
-    pub totp_secret: String,
+    /// `None` means two-factor login is off.
+    pub totp_secret: Option<String>,
+    /// Shown to the user, waiting for a first code.
+    pub totp_pending: Option<String>,
     pub totp_last_step: i64,
 }
 
@@ -38,14 +41,12 @@ pub async fn create_user(
     pool: &SqlitePool,
     username: &Username,
     password_hash: &str,
-    totp_secret: &str,
 ) -> Result<i64, DbError> {
     let username = username.as_str();
     let result = sqlx::query!(
-        "INSERT INTO users (username, password_hash, totp_secret) VALUES (?, ?, ?)",
+        "INSERT INTO users (username, password_hash, totp_secret) VALUES (?, ?, '')",
         username,
-        password_hash,
-        totp_secret
+        password_hash
     )
     .execute(pool)
     .await
@@ -55,7 +56,8 @@ pub async fn create_user(
 
 pub async fn find_user(pool: &SqlitePool, username: &str) -> Result<Option<User>, DbError> {
     let row = sqlx::query!(
-        r#"SELECT id AS "id!", username, password_hash, totp_secret, totp_last_step
+        r#"SELECT id AS "id!", username, password_hash, totp_secret, totp_pending,
+                  totp_last_step
            FROM users WHERE username = ?"#,
         username
     )
@@ -66,7 +68,8 @@ pub async fn find_user(pool: &SqlitePool, username: &str) -> Result<Option<User>
             id: row.id,
             username: Username::parse(&row.username)?,
             password_hash: row.password_hash,
-            totp_secret: row.totp_secret,
+            totp_secret: Some(row.totp_secret).filter(|secret| !secret.is_empty()),
+            totp_pending: Some(row.totp_pending).filter(|secret| !secret.is_empty()),
             totp_last_step: row.totp_last_step,
         })
     })
@@ -88,17 +91,71 @@ pub async fn accept_totp_step(pool: &SqlitePool, user_id: i64, step: u64) -> Res
     Ok(result.rows_affected() == 1)
 }
 
-/// Replaces the TOTP secret and ends every session of the user.
-pub async fn reset_totp(
+/// Keeps a new secret aside until a code proves the user's app has it.
+pub async fn set_pending_totp(
     pool: &SqlitePool,
-    username: &Username,
-    totp_secret: &str,
+    user_id: i64,
+    secret: &str,
 ) -> Result<(), DbError> {
+    sqlx::query!(
+        "UPDATE users SET totp_pending = ? WHERE id = ?",
+        secret,
+        user_id
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Turns two-factor login on with the pending secret. `step` is the confirming
+/// code's time step. Every session but `keep_token_hash` ends.
+pub async fn enable_totp(
+    pool: &SqlitePool,
+    user_id: i64,
+    step: u64,
+    keep_token_hash: &str,
+) -> Result<(), DbError> {
+    let step = i64::try_from(step).unwrap_or(i64::MAX);
+    let mut tx = pool.begin().await?;
+    let changed = sqlx::query!(
+        "UPDATE users SET totp_secret = totp_pending, totp_pending = '', totp_last_step = ?
+         WHERE id = ? AND totp_pending != ''",
+        step,
+        user_id
+    )
+    .execute(&mut *tx)
+    .await?;
+    if changed.rows_affected() == 0 {
+        return Err(DbError::NotFound);
+    }
+    sqlx::query!(
+        "DELETE FROM sessions WHERE user_id = ? AND token_hash != ?",
+        user_id,
+        keep_token_hash
+    )
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+pub async fn disable_totp(pool: &SqlitePool, user_id: i64) -> Result<(), DbError> {
+    sqlx::query!(
+        "UPDATE users SET totp_secret = '', totp_pending = '', totp_last_step = 0 WHERE id = ?",
+        user_id
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Recovery for a lost authenticator: two-factor login off, sessions ended.
+pub async fn reset_totp(pool: &SqlitePool, username: &Username) -> Result<(), DbError> {
     let username = username.as_str();
     let mut tx = pool.begin().await?;
     let changed = sqlx::query!(
-        "UPDATE users SET totp_secret = ?, totp_last_step = 0 WHERE username = ?",
-        totp_secret,
+        "UPDATE users SET totp_secret = '', totp_pending = '', totp_last_step = 0
+         WHERE username = ?",
         username
     )
     .execute(&mut *tx)

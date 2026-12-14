@@ -3,11 +3,9 @@
 
 use std::net::SocketAddr;
 
-use acpalius_core::auth::token_digest;
-use acpalius_core::db::accounts::{self, ApiKey};
 use acpalius_core::db::panel::{self, SshKey};
 use acpalius_core::db::{self, DbError};
-use acpalius_core::models::{ApiScope, Framework, Job, JobKind, JobStatus, PhpVersion, Site};
+use acpalius_core::models::{Framework, Job, JobKind, JobStatus, PhpVersion, Site};
 use acpalius_core::ssh::SshPublicKey;
 use acpalius_core::validation::{Label, SiteId};
 use askama::Template;
@@ -18,13 +16,14 @@ use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use serde::Deserialize;
 
-use crate::auth::api_key::new_token;
 use crate::auth::session::{Credentials, CurrentUser, LoginOutcome, Protected, log_in, log_out};
 use crate::error::AppError;
 use crate::forms;
 use crate::i18n::{self, Texts};
 use crate::ipc_client;
 use crate::state::AppState;
+
+mod security;
 
 type Page = Result<Response, AppError>;
 
@@ -40,10 +39,11 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/sites/{id}/status", get(site_status))
         .route("/sites/{id}/retry", post(retry))
         .route("/sites/{id}/delete", post(delete_site))
+        .route("/sites/{id}/ssh", get(site_ssh_page))
         .route("/sites/{id}/ssh-keys", post(add_key))
         .route("/sites/{id}/ssh-keys/{key_id}/delete", post(remove_key))
-        .route("/api-keys", get(api_keys_page).post(create_api_key))
-        .route("/api-keys/{id}/delete", post(delete_api_key))
+        .route("/settings", get(settings))
+        .merge(security::routes())
 }
 
 #[derive(Template)]
@@ -86,6 +86,8 @@ struct SiteTemplate {
     error: Option<&'static str>,
     site: Site,
     user: String,
+    /// Which tab is open: "overview" or "ssh".
+    tab: &'static str,
     task: Option<Task>,
     keys: Vec<SshKey>,
 }
@@ -99,13 +101,11 @@ struct TaskTemplate {
 }
 
 #[derive(Template)]
-#[template(path = "web/api_keys.html")]
-struct ApiKeysTemplate {
+#[template(path = "web/settings.html")]
+struct SettingsTemplate {
     t: &'static Texts,
     csrf: Option<String>,
     error: Option<&'static str>,
-    keys: Vec<ApiKey>,
-    token: Option<String>,
 }
 
 #[derive(Template)]
@@ -240,14 +240,15 @@ async fn create_site(State(state): State<AppState>, request: Protected<SiteForm>
     }
 }
 
-async fn site_page(
+async fn site_view(
+    state: &AppState,
     user: CurrentUser,
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Path(id): Path<String>,
-    Query(query): Query<PageQuery>,
+    headers: &HeaderMap,
+    id: &str,
+    error: &str,
+    tab: &'static str,
 ) -> Page {
-    let Some(id) = parse_site_id(&id) else {
+    let Some(id) = parse_site_id(id) else {
         return not_found();
     };
     let site = match db::get_site(&state.pool, id).await {
@@ -255,18 +256,39 @@ async fn site_page(
         Err(DbError::NotFound) => return not_found(),
         Err(error) => return Err(error.into()),
     };
-    let t = i18n::from_request(&headers);
+    let t = i18n::from_request(headers);
     render(&SiteTemplate {
         t,
         csrf: Some(user.csrf),
-        error: t.error(&query.error),
+        error: t.error(error),
         user: id.user_name(),
+        tab,
         task: panel::latest_job_for_site(&state.pool, id)
             .await?
             .map(Task::from),
         keys: panel::list_ssh_keys(&state.pool, id).await?,
         site,
     })
+}
+
+async fn site_page(
+    user: CurrentUser,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Query(query): Query<PageQuery>,
+) -> Page {
+    site_view(&state, user, &headers, &id, &query.error, "overview").await
+}
+
+async fn site_ssh_page(
+    user: CurrentUser,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Query(query): Query<PageQuery>,
+) -> Page {
+    site_view(&state, user, &headers, &id, &query.error, "ssh").await
 }
 
 async fn site_status(
@@ -299,11 +321,11 @@ async fn site_status(
     Ok(response)
 }
 
-/// Redirects back to the site page after queueing work, or with why not.
-fn after_change(id: SiteId, result: Result<(), DbError>) -> Page {
+/// Redirects back to `page` after queueing work, or with why not.
+fn after_change(page: String, result: Result<(), DbError>) -> Page {
     match result {
-        Ok(()) => redirect(&format!("/sites/{id}")),
-        Err(DbError::Conflict) => redirect(&format!("/sites/{id}?error=exists")),
+        Ok(()) => redirect(&page),
+        Err(DbError::Conflict) => redirect(&format!("{page}?error=exists")),
         Err(DbError::NotFound) => not_found(),
         Err(error) => Err(error.into()),
     }
@@ -318,7 +340,7 @@ async fn retry(
         return not_found();
     };
     let result = panel::request_site_job(&state.pool, id, JobKind::ProvisionSite).await;
-    after_change(id, result.map(drop))
+    after_change(format!("/sites/{id}"), result.map(drop))
 }
 
 #[derive(Deserialize)]
@@ -345,7 +367,7 @@ async fn delete_site(
     }
     tracing::info!(user = %request.user.username, site_id = %id, "site deletion requested");
     let result = panel::request_site_job(&state.pool, id, JobKind::DeleteSite).await;
-    after_change(id, result.map(drop))
+    after_change(format!("/sites/{id}"), result.map(drop))
 }
 
 #[derive(Deserialize)]
@@ -363,13 +385,13 @@ async fn add_key(
         return not_found();
     };
     let Ok(name) = Label::parse(&request.form.name) else {
-        return redirect(&format!("/sites/{id}?error=invalid"));
+        return redirect(&format!("/sites/{id}/ssh?error=invalid"));
     };
     let Ok(key) = SshPublicKey::parse(&request.form.public_key) else {
-        return redirect(&format!("/sites/{id}?error=invalid_key"));
+        return redirect(&format!("/sites/{id}/ssh?error=invalid_key"));
     };
     let result = panel::add_ssh_key(&state.pool, id, &name, &key).await;
-    after_change(id, result.map(drop))
+    after_change(format!("/sites/{id}/ssh"), result.map(drop))
 }
 
 async fn remove_key(
@@ -381,74 +403,13 @@ async fn remove_key(
         return not_found();
     };
     let result = panel::delete_ssh_key(&state.pool, id, key_id).await;
-    after_change(id, result.map(drop))
+    after_change(format!("/sites/{id}/ssh"), result.map(drop))
 }
 
-async fn api_keys_view(
-    state: &AppState,
-    t: &'static Texts,
-    csrf: String,
-    error: Option<&'static str>,
-    token: Option<String>,
-) -> Page {
-    render(&ApiKeysTemplate {
-        t,
-        csrf: Some(csrf),
-        error,
-        keys: accounts::list_api_keys(&state.pool).await?,
-        token,
+async fn settings(user: CurrentUser, headers: HeaderMap) -> Page {
+    render(&SettingsTemplate {
+        t: i18n::from_request(&headers),
+        csrf: Some(user.csrf),
+        error: None,
     })
-}
-
-async fn api_keys_page(
-    user: CurrentUser,
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Query(query): Query<PageQuery>,
-) -> Page {
-    let t = i18n::from_request(&headers);
-    api_keys_view(&state, t, user.csrf, t.error(&query.error), None).await
-}
-
-#[derive(Deserialize)]
-struct ApiKeyForm {
-    name: String,
-    scope: String,
-    #[serde(default)]
-    allowed_ips: String,
-}
-
-async fn create_api_key(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    request: Protected<ApiKeyForm>,
-) -> Page {
-    let form = request.form;
-    let (Ok(name), Ok(scope), Ok(ips)) = (
-        Label::parse(&form.name),
-        ApiScope::parse(&form.scope),
-        forms::address_list(&form.allowed_ips),
-    ) else {
-        return redirect("/api-keys?error=invalid");
-    };
-    let token = new_token()?;
-    match accounts::create_api_key(&state.pool, &name, &token_digest(&token), scope, &ips).await {
-        Ok(_) => {}
-        Err(DbError::Conflict) => return redirect("/api-keys?error=exists"),
-        Err(error) => return Err(error.into()),
-    }
-    tracing::info!(user = %request.user.username, api_key = %name, "API key created");
-    let t = i18n::from_request(&headers);
-    api_keys_view(&state, t, request.user.csrf, None, Some(token)).await
-}
-
-async fn delete_api_key(
-    State(state): State<AppState>,
-    Path(id): Path<i64>,
-    _request: Protected<Nothing>,
-) -> Page {
-    match accounts::delete_api_key(&state.pool, id).await {
-        Ok(()) | Err(DbError::NotFound) => redirect("/api-keys"),
-        Err(error) => Err(error.into()),
-    }
 }

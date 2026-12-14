@@ -25,6 +25,25 @@ texts! {
     username: "User name", "Kullanıcı adı";
     password: "Password", "Parola";
     code: "Code from your authenticator app", "Doğrulama uygulamasındaki kod";
+    code_if_on: "Only if two-factor login is on.", "Yalnızca iki adımlı giriş açıksa.";
+    menu: "Menu", "Menü";
+    security: "Security", "Güvenlik";
+    settings: "Settings", "Ayarlar";
+    overview: "Overview", "Genel";
+    language: "Language", "Dil";
+    server: "Server", "Sunucu";
+    two_factor: "Two-factor login", "İki adımlı giriş";
+    two_factor_off: "Off. Logging in needs only your password.",
+        "Kapalı. Giriş için yalnızca parolanız istenir.";
+    two_factor_on: "On. Logging in needs a code from your authenticator app.",
+        "Açık. Giriş için doğrulama uygulamasındaki kod da istenir.";
+    turn_on: "Turn on", "Aç";
+    turn_off: "Turn off", "Kapat";
+    current_password: "Your password", "Parolanız";
+    scan_qr: "Scan this with your authenticator app, then enter the code it shows.",
+        "Doğrulama uygulamanızla okutun, ardından gösterdiği kodu girin.";
+    manual_secret: "Or type this secret into the app", "Ya da bu anahtarı uygulamaya elle girin";
+    confirm: "Confirm", "Onayla";
     login_failed: "User name, password or code is wrong.", "Kullanıcı adı, parola veya kod hatalı.";
     login_limited: "Too many attempts. Wait 15 minutes and try again.",
         "Çok fazla deneme yapıldı. 15 dakika bekleyip yeniden deneyin.";
@@ -93,6 +112,9 @@ texts! {
         "Bu kullanılabilir bir açık anahtar değil. Ed25519, ECDSA veya RSA (en az 2048 bit) anahtarının .pub satırını yapıştırın.";
     error_confirm: "The domain did not match. Nothing was deleted.",
         "Alan adı eşleşmedi. Hiçbir şey silinmedi.";
+    error_password: "The password is wrong.", "Parola hatalı.";
+    error_code: "The code is wrong or already used. Enter the newest one.",
+        "Kod hatalı ya da kullanılmış. En yeni kodu girin.";
 }
 
 /// The cookie set by the language switch wins over the browser's preference.
@@ -152,6 +174,9 @@ impl Texts {
             "invalid" => Some(self.error_invalid),
             "invalid_key" => Some(self.error_invalid_key),
             "confirm" => Some(self.error_confirm),
+            "password" => Some(self.error_password),
+            "code" => Some(self.error_code),
+            "limited" => Some(self.login_limited),
             _ => None,
         }
     }

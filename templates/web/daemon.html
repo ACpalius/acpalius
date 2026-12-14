@@ -1,5 +1,5 @@
 {% if let Some(number) = version %}
-<p class="daemon">{{ t.daemon_ok }} ({{ number }})</p>
+<p class="text-secondary"><span class="status-dot bg-green me-2"></span>{{ t.daemon_ok }} ({{ number }})</p>
 {% else %}
-<p class="daemon notice" role="status">{{ t.daemon_down }}</p>
+<div class="alert alert-warning" role="status">{{ t.daemon_down }}</div>
 {% endif %}

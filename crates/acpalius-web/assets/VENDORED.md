@@ -1,12 +1,14 @@
 # Vendored browser libraries
 
-Both are copied unchanged from their npm release tarballs, whose `sha512`
+All are copied unchanged from their npm release tarballs, whose `sha512`
 integrity was checked against the registry. No Node.js is needed to build or run.
 
 | File | Package | Version | SHA-256 | License |
 |---|---|---|---|---|
 | `htmx.min.js` | `htmx.org` (`dist/htmx.min.js`) | 2.0.11 | `d6fdc75f204e6bdefa99b69bf1e6d4ac69b8a364f77929f45c13476b4000f717` | 0BSD, see `htmx-LICENSE.txt` |
 | `alpine-csp.min.js` | `@alpinejs/csp` (`dist/cdn.min.js`) | 3.17.6 | `4f1fac7f289fcd8ef4d00f8d0d99a002afe0bcc98c8807bc585b0992bf7fc892` | MIT, below |
+| `tabler.min.css` | `@tabler/core` (`dist/css/tabler.min.css`) | 1.8.2 | `aaaf6f11efd416b738da380f6f2239ff51185c4fb9244318b6352f8192b9e023` | MIT, below |
+| `tabler.min.js` | `@tabler/core` (`dist/js/tabler.min.js`) | 1.8.2 | `bfe153e7dc801be7a62380ca1afa6839562a7cd3f8b31b6697a69881e381bc66` | MIT, below |
 
 ## Alpine.js license (MIT)
 
@@ -29,3 +31,13 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## Tabler and Tabler Icons license (MIT)
+
+The icons in `templates/web/icons/` come from `@tabler/icons` 3.58.0 with their
+`xmlns` and `class` attributes changed.
+
+Copyright © 2018-2026 The Tabler Authors
+Copyright © 2018-2026 codecalm.net Paweł Kuna
+
+The permission notice above applies to these files too.

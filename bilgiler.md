@@ -11,14 +11,14 @@ Lisans MIT'dir. Depo, proje tamamlanana kadar kapalı (private) kalacaktır; `LI
 | Faz | Kapsam | Durum |
 |-----|--------|-------|
 | 1 | Çekirdek ve kafes | Tamamlandı; Ubuntu 24.04'te uçtan uca denendi |
-| 2 | Web paneli ve site yönetimi | Kodlandı, testleri geçiyor; gerçek sunucu testi (`panel-smoke-test.sh`) bekliyor |
+| 2 | Web paneli ve site yönetimi | Tamamlandı; Ubuntu 24.04'te (WSL) uçtan uca denendi |
 | Sonrası | Veritabanları, Redis, SSL ve Cloudflare, Git deploy, yedekleme, izleme | Henüz planlanmadı |
 
 **Faz 2 kapsamı**
 
-- `acpalius-web`: Argon2id ile giriş, TOTP 2FA, hız sınırı, API anahtarları (okuma/yazma yetkisi ve IP listesi).
+- `acpalius-web`: Argon2id ile giriş, isteğe bağlı TOTP 2FA (panelden QR ile açılır), hız sınırı, API anahtarları (okuma/yazma yetkisi ve IP listesi).
 - Panelden ve API'den site oluşturma, listeleme, silme; SFTP SSH anahtarı ekleme ve silme.
-- Binary içine gömülü HTMX + Alpine arayüzü; Türkçe ve İngilizce. Sunucuda Node.js gerekmez.
+- Binary içine gömülü Tabler + HTMX + Alpine arayüzü; Türkçe ve İngilizce. Sunucuda Node.js gerekmez.
 - `acpalius-cli create-admin` ve `reset-2fa`.
 - SSL gelene kadar panel yalnızca `127.0.0.1` üzerinde dinler.
 
@@ -78,6 +78,13 @@ Daemon her açılışta `apply_server_config` işlemini kendisi de yapar.
 
 `assets/logo.png` (tam logo) ve `assets/ikon.png` (simge) asıl dosyalardır. Panel, bunların `crates/acpalius-web/assets/` altındaki küçültülmüş kopyalarını (`logo.png`, `icon.png`, `favicon.png`) gömer. Asılları değişirse kopyalar da yeniden üretilmelidir.
 
+## Arayüz
+
+- Arayüz kiti Tabler'dır (tabler.io, MIT). Dosyaları `crates/acpalius-web/assets/`, kullanılan ikonlar `templates/web/icons/` altındadır; sürümleri `VENDORED.md`'de yazar. CDN kullanılmaz.
+- Marka rengi `#c70e2d`, `assets/app.css` içinde Tabler değişkenlerinin üzerine yazılır. Yalnızca açık tema vardır.
+- Yerleşim CloudPanel 2 kullanıcılarına tanıdık gelecek şekildedir: solda ana menü, sitede sekmeler. CloudPanel'den kod, şablon, ikon veya görsel alınmaz.
+- Menüde ve sekmelerde yalnızca çalışan bölümler görünür. Şu an: Siteler, Güvenlik, Ayarlar; sitede Genel ve SSH/FTP. Databases, Monitoring, Vhost, SSL/TLS, Cache, Workers/Deploy ve Logs, ilgili özellik yazıldıkça eklenir.
+
 ## Değişmez kurallar
 
 - **Yetki ayrımı:** web süreci root olmadan çalışır. Sistem işlemlerini yalnızca daemon, tipli IPC istekleriyle yapar.
@@ -105,6 +112,7 @@ Daemon her açılışta `apply_server_config` işlemini kendisi de yapar.
 - Panel yalnızca loopback dinler, root olarak çalışmayı reddeder ve yalnızca `localhost`/`127.0.0.1`/`::1` Host başlığını kabul eder (DNS rebinding).
 - Barındırılan sitelerin kodu da loopback'e erişebildiği için, bağlantıyı açan soketin sahibi bir `site_*` kullanıcısıysa istek reddedilir (`/proc/net/tcp`).
 - Formlar CSRF belirteci taşır; oturum ve API anahtarlarının yalnızca SHA-256 özeti saklanır; TOTP kodu bir kez kullanılır.
+- 2FA isteğe bağlıdır. Açmak parola, kapatmak parola ve kod ister; açıldığında diğer oturumlar kapanır. Kayıp telefon için sunucuda `acpalius-cli reset-2fa` 2FA'yı kapatır.
 - `state.db` dizini sticky'dir: panel kullanıcısı veritabanını değiştirip root daemon'u bir symlink'e yönlendiremez.
 - TOTP sırları `state.db`'de düz metin durur; dosyayı yalnızca root ve `acpalius` grubu okuyabilir.
 

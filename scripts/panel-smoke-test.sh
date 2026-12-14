@@ -66,33 +66,28 @@ runuser -u acpalius-web -- mv /var/lib/acpalius/state.db /var/lib/acpalius/x 2>/
 step "Administrator and API key"
 admin="smoke$(date +%s)"
 password="$(head -c 24 /dev/urandom | base64)"
-enrolment="$(printf '%s\n' "$password" | acpalius-cli create-admin "$admin" --password-stdin)"
-secret="$(sed -n 's/^ *Secret: //p' <<<"$enrolment")"
-[ -n "$secret" ] || die "create-admin printed no secret"
+printf '%s\n' "$password" | acpalius-cli create-admin "$admin" --password-stdin >/dev/null
 # Credentials go through the environment, not the argument list.
-token="$(PANEL="$PANEL" ADMIN="$admin" PASSWORD="$password" SECRET="$secret" python3 - <<'PY'
-import base64, hashlib, hmac, http.cookiejar, os, re, struct, time
+token="$(PANEL="$PANEL" ADMIN="$admin" PASSWORD="$password" python3 - <<'PY'
+import http.cookiejar, os, re
 import urllib.parse, urllib.request
 
 panel = os.environ["PANEL"]
-key = base64.b32decode(os.environ["SECRET"])
-mac = hmac.new(key, struct.pack(">Q", int(time.time()) // 30), hashlib.sha1).digest()
-offset = mac[-1] & 15
-code = "%06d" % ((struct.unpack(">I", mac[offset:offset + 4])[0] & 0x7FFFFFFF) % 1000000)
 opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 
 def page(path, fields=None):
     data = urllib.parse.urlencode(fields).encode() if fields is not None else None
     return opener.open(panel + path, data, timeout=30).read().decode()
 
-page("/login", {"username": os.environ["ADMIN"], "password": os.environ["PASSWORD"], "code": code})
+# A new administrator has two-factor login off.
+page("/login", {"username": os.environ["ADMIN"], "password": os.environ["PASSWORD"]})
 csrf = re.search(r'name="_csrf" value="([0-9a-f]+)"', page("/")).group(1)
 created = page("/api-keys", {"_csrf": csrf, "name": os.environ["ADMIN"], "scope": "write",
                              "allowed_ips": "127.0.0.1"})
 print(re.search(r"acp_[0-9a-f]{64}", created).group(0))
 PY
 )"
-[ -n "$token" ] && pass "logged in with TOTP and created an API key" || die "no API key"
+[ -n "$token" ] && pass "logged in and created an API key" || die "no API key"
 # A header file keeps the token out of the process list.
 install -m 0600 /dev/null "$work/auth"
 printf 'Authorization: Bearer %s\n' "$token" >"$work/auth"

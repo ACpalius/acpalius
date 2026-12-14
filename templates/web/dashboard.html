@@ -1,50 +1,65 @@
 {% extends "web/layout.html" %}
 
+{% block on_sites %} active{% endblock %}
+
 {% block content %}
-<p class="daemon" hx-get="/daemon" hx-trigger="load" hx-swap="outerHTML"></p>
-{% if let Some(message) = error %}<p class="notice" role="alert">{{ message }}</p>{% endif %}
+<div class="page-header mb-3">
+  <h1 class="page-title">{{ t.sites }}</h1>
+</div>
+<div hx-get="/daemon" hx-trigger="load" hx-swap="outerHTML"></div>
+{% if let Some(message) = error %}<div class="alert alert-danger" role="alert">{{ message }}</div>{% endif %}
 
-<h1>{{ t.sites }}</h1>
-{% if sites.is_empty() %}
-<p class="empty">{{ t.no_sites }}</p>
-{% else %}
-<ul class="sites">
-  {% for site in sites %}
-  <li data-state="{{ site.status.as_str() }}">
-    <a href="/sites/{{ site.id }}">{{ site.domain }}</a>
-    <span>{{ t.site_status(site.status) }}</span>
-    <span class="muted">{{ t.framework_name(site.framework) }}, PHP {{ site.php_version.as_str() }}, {{ site.limits.memory_limit_mb() }} MB, {{ site.limits.cpu_quota_pct() }}%</span>
-  </li>
-  {% endfor %}
-</ul>
-{% endif %}
+<div class="card mb-3">
+  {% if sites.is_empty() %}
+  <div class="card-body text-secondary">{{ t.no_sites }}</div>
+  {% else %}
+  <div class="list-group list-group-flush">
+    {% for site in sites %}
+    <a class="list-group-item list-group-item-action d-flex flex-wrap align-items-center gap-2" href="/sites/{{ site.id }}">
+      <strong class="text-break">{{ site.domain }}</strong>
+      <span class="badge {% if site.status.as_str() == "active" %}bg-green-lt{% elif site.status.as_str() == "failed" %}bg-red-lt{% else %}bg-yellow-lt{% endif %}">{{ t.site_status(site.status) }}</span>
+      <span class="text-secondary ms-auto">{{ t.framework_name(site.framework) }}, PHP {{ site.php_version.as_str() }}, {{ site.limits.memory_limit_mb() }} MB, {{ site.limits.cpu_quota_pct() }}%</span>
+    </a>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
 
-<h2>{{ t.new_site }}</h2>
-<form method="post" action="/sites" class="grid">
-  {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
-  <label class="wide">{{ t.domain }}
-    <input name="domain" placeholder="example.com" autocapitalize="none" spellcheck="false" required>
-  </label>
-  <label>{{ t.framework }}
-    <select name="framework">
-      {% for framework in frameworks %}
-      <option value="{{ framework.as_str() }}">{{ t.framework_name(framework) }}</option>
-      {% endfor %}
-    </select>
-  </label>
-  <label>{{ t.php_version }}
-    <select name="php_version">
-      {% for version in php_versions %}
-      <option value="{{ version.as_str() }}">{{ version.as_str() }}</option>
-      {% endfor %}
-    </select>
-  </label>
-  <label>{{ t.memory }}
-    <input type="number" name="memory_limit_mb" value="512" min="64" max="65536" required>
-  </label>
-  <label>{{ t.cpu }}
-    <input type="number" name="cpu_quota_pct" value="100" min="5" max="6400" required>
-  </label>
-  <button>{{ t.create_site }}</button>
-</form>
+<div class="card">
+  <div class="card-header"><h2 class="card-title">{{ t.new_site }}</h2></div>
+  <div class="card-body">
+    <form method="post" action="/sites" class="row g-3 align-items-end">
+      {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
+      <div class="col-12">
+        <label class="form-label" for="domain">{{ t.domain }}</label>
+        <input class="form-control" id="domain" name="domain" placeholder="example.com" autocapitalize="none" spellcheck="false" required>
+      </div>
+      <div class="col-sm-6 col-lg-3">
+        <label class="form-label" for="framework">{{ t.framework }}</label>
+        <select class="form-select" id="framework" name="framework">
+          {% for framework in frameworks %}
+          <option value="{{ framework.as_str() }}">{{ t.framework_name(framework) }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-sm-6 col-lg-3">
+        <label class="form-label" for="php_version">{{ t.php_version }}</label>
+        <select class="form-select" id="php_version" name="php_version">
+          {% for version in php_versions %}
+          <option value="{{ version.as_str() }}">{{ version.as_str() }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-sm-6 col-lg-3">
+        <label class="form-label" for="memory_limit_mb">{{ t.memory }}</label>
+        <input class="form-control" type="number" id="memory_limit_mb" name="memory_limit_mb" value="512" min="64" max="65536" required>
+      </div>
+      <div class="col-sm-6 col-lg-3">
+        <label class="form-label" for="cpu_quota_pct">{{ t.cpu }}</label>
+        <input class="form-control" type="number" id="cpu_quota_pct" name="cpu_quota_pct" value="100" min="5" max="6400" required>
+      </div>
+      <div class="col-12"><button class="btn btn-primary">{{ t.create_site }}</button></div>
+    </form>
+  </div>
+</div>
 {% endblock %}

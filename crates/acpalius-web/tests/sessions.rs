@@ -13,7 +13,7 @@ use common::{App, PASSWORD, encode, now};
 #[tokio::test]
 async fn pages_require_a_session() {
     let app = App::new().await;
-    for uri in ["/", "/sites/1", "/api-keys"] {
+    for uri in ["/", "/sites/1", "/sites/1/ssh", "/security", "/settings"] {
         let reply = app.get(uri, None).await;
         assert_eq!(reply.status, StatusCode::SEE_OTHER, "{uri}");
         assert_eq!(reply.header("location"), "/login", "{uri}");
@@ -56,6 +56,23 @@ async fn login_needs_password_and_totp_and_reveals_nothing() {
     for part in ["acp_session=", "HttpOnly", "SameSite=Strict", "Path=/"] {
         assert!(cookie.contains(part), "{cookie}");
     }
+}
+
+#[tokio::test]
+async fn without_two_factor_the_password_is_enough() {
+    let app = App::without_two_factor().await;
+    let wrong = app.attempt("admin", "wrong password!!", "").await;
+    assert_eq!(wrong.status, StatusCode::UNAUTHORIZED);
+    let reply = app.attempt("admin", PASSWORD, "").await;
+    assert_eq!(reply.status, StatusCode::SEE_OTHER, "{}", reply.body);
+    assert!(reply.header("set-cookie").starts_with("acp_session="));
+}
+
+#[tokio::test]
+async fn with_two_factor_an_empty_code_is_refused() {
+    let app = App::new().await;
+    let reply = app.attempt("admin", PASSWORD, "").await;
+    assert_eq!(reply.status, StatusCode::UNAUTHORIZED);
 }
 
 #[tokio::test]
@@ -167,6 +184,8 @@ async fn scripts_and_styles_are_served_from_the_binary() {
         ("alpine-csp.min.js", "text/javascript"),
         ("app.js", "text/javascript"),
         ("app.css", "text/css"),
+        ("tabler.min.css", "text/css"),
+        ("tabler.min.js", "text/javascript"),
         ("favicon.png", "image/png"),
         ("icon.png", "image/png"),
         ("logo.png", "image/png"),

@@ -8,8 +8,9 @@ use axum::response::{IntoResponse, Response};
 const HEADERS: [(&str, &str); 5] = [
     (
         "content-security-policy",
-        "default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'; \
-         object-src 'none'",
+        // data: images are the arrows and check marks inside Tabler's CSS.
+        "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; form-action 'self'; \
+         base-uri 'none'; object-src 'none'",
     ),
     ("x-content-type-options", "nosniff"),
     ("x-frame-options", "DENY"),
