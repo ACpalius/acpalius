@@ -1,12 +1,18 @@
 //! Protocol spoken over `/run/acpalius/daemon.sock`: one JSON object per line.
 //!
-//! Requests carry ids only. The daemon reads the actual settings from
-//! `state.db`, so the unprivileged side cannot hand it configuration text.
+//! Requests that change the server carry ids only. The daemon reads the
+//! actual settings from `state.db`, so the unprivileged side cannot hand it
+//! configuration text.
+//!
+//! The one exception is the file manager: its requests name paths inside one
+//! site and are carried out as that site's user, never as root. The frame is
+//! followed by `body_len` raw bytes.
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
+use crate::files::FileAction;
 use crate::validation::SiteId;
 
 /// Upper bound of one frame, newline included.
@@ -23,6 +29,12 @@ pub enum DaemonRequest {
     ApplyCage { site_id: SiteId },
     /// Install the server-wide OpenResty, SFTP and notification configuration.
     ApplyServerConfig,
+    /// One file manager operation, followed by `body_len` bytes.
+    Files {
+        site_id: SiteId,
+        action: FileAction,
+        body_len: u64,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -32,16 +44,31 @@ pub enum ErrorCode {
     NotFound,
     Unsupported,
     ConfigRejected,
+    /// The name is already taken.
+    Conflict,
+    /// The file manager will not or may not do that.
+    Refused,
     Internal,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "result", rename_all = "snake_case")]
 pub enum DaemonResponse {
-    Pong { version: String },
-    Applied { site_id: SiteId },
+    Pong {
+        version: String,
+    },
+    Applied {
+        site_id: SiteId,
+    },
     ServerConfigured,
-    Error { code: ErrorCode, message: String },
+    /// The operation succeeded; `body_len` bytes follow.
+    Files {
+        body_len: u64,
+    },
+    Error {
+        code: ErrorCode,
+        message: String,
+    },
 }
 
 #[derive(Debug, thiserror::Error)]

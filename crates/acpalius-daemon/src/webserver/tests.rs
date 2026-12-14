@@ -1,7 +1,7 @@
 use acpalius_core::models::{Framework, RuntimeMode};
 
 use super::*;
-use crate::testutil::{MockRunner, layout, site};
+use crate::testutil::{MockRunner, config, layout, site};
 
 fn writer(layout: &Layout, runner: MockRunner) -> (VhostWriter<MockRunner>, Arc<MockRunner>) {
     let runner = Arc::new(runner);
@@ -19,12 +19,20 @@ fn position(haystack: &str, needle: &str) -> usize {
 
 #[test]
 fn generic_vhost_serves_the_site_through_its_own_socket() {
-    let text = render_vhost(&Layout::default(), &site(Framework::Generic)).unwrap();
+    let text = render_vhost(
+        &Layout::default(),
+        &site(Framework::Generic),
+        &config(Framework::Generic),
+    )
+    .unwrap();
     position(&text, "server_name app.example.com;");
     position(&text, "root /srv/sites/site_1/current;");
     position(&text, "fastcgi_pass unix:/run/acpalius/site_1/fpm.sock;");
     position(&text, "access_log /var/log/acpalius/site_1/access.log;");
-    position(&text, "disable_symlinks if_not_owner from=$document_root;");
+    position(
+        &text,
+        "disable_symlinks if_not_owner from=/srv/sites/site_1;",
+    );
     assert!(!text.contains("(storage|var)"));
 }
 
@@ -40,7 +48,7 @@ fn framework_vhosts_lock_sensitive_paths_before_php() {
             r"location ~* ^/(storage|var)(/|$) { return 404; }",
         ),
     ] {
-        let text = render_vhost(&Layout::default(), &site(framework)).unwrap();
+        let text = render_vhost(&Layout::default(), &site(framework), &config(framework)).unwrap();
         position(&text, "root /srv/sites/site_1/current/public;");
         let php = position(&text, "location = /index.php");
         for rule in [
@@ -56,9 +64,23 @@ fn framework_vhosts_lock_sensitive_paths_before_php() {
     }
 }
 
+/// `try_files` reads a refused symlink as "no such file" and answers with the
+/// front controller. The static handler answers 403, so only a real 404 (or a
+/// method static files do not take) may fall through to PHP.
+#[test]
+fn a_refused_link_is_answered_with_403_not_the_front_controller() {
+    for framework in [Framework::Generic, Framework::Laravel, Framework::Symfony] {
+        let text = render_vhost(&Layout::default(), &site(framework), &config(framework)).unwrap();
+        position(&text, "error_page 404 405 = @front;");
+        position(&text, "location @front {");
+        position(&text, "rewrite ^ /index.php last;");
+        assert!(!text.contains("try_files $uri $uri/"), "{text}");
+    }
+}
+
 /// The URI patterns of all `location ~* ^/storage... { return 404; }` rules.
 fn storage_rules(framework: Framework) -> Vec<regex::Regex> {
-    render_vhost(&Layout::default(), &site(framework))
+    render_vhost(&Layout::default(), &site(framework), &config(framework))
         .unwrap()
         .lines()
         .filter_map(|line| {
@@ -110,7 +132,7 @@ fn frankenphp_is_refused_for_now() {
     let mut franken = site(Framework::Laravel);
     franken.runtime_mode = RuntimeMode::FrankenPhp;
     assert!(matches!(
-        render_vhost(&Layout::default(), &franken),
+        render_vhost(&Layout::default(), &franken, &config(Framework::Generic)),
         Err(ApplyError::Unsupported(_))
     ));
 }
@@ -122,7 +144,10 @@ async fn apply_tests_the_candidate_before_activating_it() {
     std::fs::write(layout.vhost_dir.join("site_1.conf"), "# old").unwrap();
     let (writer, runner) = writer(&layout, MockRunner::default());
 
-    let path = writer.apply(&site(Framework::Laravel)).await.unwrap();
+    let path = writer
+        .apply(&site(Framework::Laravel), &config(Framework::Laravel))
+        .await
+        .unwrap();
 
     assert_eq!(path, layout.vhost_dir.join("site_1.conf"));
     let live = std::fs::read_to_string(&path).unwrap();
@@ -157,7 +182,9 @@ async fn a_rejected_config_changes_nothing() {
     std::fs::write(&live, "# old").unwrap();
     let (writer, runner) = writer(&layout, MockRunner::failing("openresty -t"));
 
-    let result = writer.apply(&site(Framework::Generic)).await;
+    let result = writer
+        .apply(&site(Framework::Generic), &config(Framework::Generic))
+        .await;
 
     assert!(matches!(result, Err(ApplyError::Rejected { .. })));
     assert_eq!(std::fs::read_to_string(&live).unwrap(), "# old");
@@ -172,7 +199,9 @@ async fn a_failed_reload_restores_the_previous_vhost() {
     std::fs::write(&live, "# old").unwrap();
     let (writer, _) = writer(&layout, MockRunner::failing("reload"));
 
-    let result = writer.apply(&site(Framework::Generic)).await;
+    let result = writer
+        .apply(&site(Framework::Generic), &config(Framework::Generic))
+        .await;
 
     assert!(matches!(result, Err(ApplyError::Activation(_))));
     assert_eq!(std::fs::read_to_string(&live).unwrap(), "# old");
@@ -184,7 +213,9 @@ async fn refuses_to_guess_when_the_include_line_is_missing() {
     std::fs::write(&layout.openresty_conf, "events {}\nhttp {}\n").unwrap();
     let (writer, runner) = writer(&layout, MockRunner::default());
 
-    let result = writer.apply(&site(Framework::Generic)).await;
+    let result = writer
+        .apply(&site(Framework::Generic), &config(Framework::Generic))
+        .await;
 
     assert!(matches!(result, Err(ApplyError::MissingInclude(_))));
     assert!(runner.calls().is_empty());
@@ -195,7 +226,10 @@ async fn refuses_to_guess_when_the_include_line_is_missing() {
 async fn removing_a_vhost_reloads_openresty() {
     let (_dir, layout) = layout();
     let (writer, runner) = writer(&layout, MockRunner::default());
-    let target = writer.apply(&site(Framework::Generic)).await.unwrap();
+    let target = writer
+        .apply(&site(Framework::Generic), &config(Framework::Generic))
+        .await
+        .unwrap();
 
     writer.remove(site(Framework::Generic).id).await.unwrap();
 
@@ -210,7 +244,10 @@ async fn removing_a_vhost_reloads_openresty() {
 async fn a_vhost_stays_when_openresty_rejects_its_removal() {
     let (_dir, layout) = layout();
     let (first, _) = writer(&layout, MockRunner::default());
-    let target = first.apply(&site(Framework::Generic)).await.unwrap();
+    let target = first
+        .apply(&site(Framework::Generic), &config(Framework::Generic))
+        .await
+        .unwrap();
     let before = std::fs::read_to_string(&target).unwrap();
 
     let (failing, _) = writer(&layout, MockRunner::failing("openresty -t"));
@@ -225,4 +262,57 @@ async fn removing_a_missing_vhost_does_nothing() {
     let (writer, runner) = writer(&layout, MockRunner::default());
     writer.remove(site(Framework::Generic).id).await.unwrap();
     assert!(runner.calls().is_empty());
+}
+
+#[test]
+fn every_generated_vhost_passes_the_rules_for_edited_ones() {
+    let layout = Layout::default();
+    for framework in Framework::ALL.iter().copied() {
+        let site = site(framework);
+        let text = render_vhost(&layout, &site, &config(framework)).unwrap();
+        acpalius_core::vhost::validate(&text, &vhost_rules(&layout, &site))
+            .unwrap_or_else(|error| panic!("{framework:?}: {error}\n{text}"));
+    }
+}
+
+#[test]
+fn an_edited_vhost_is_used_as_is_or_refused() {
+    let layout = Layout::default();
+    let site = site(Framework::Generic);
+    let mut edited = config(Framework::Generic);
+    let generated = render_vhost(&layout, &site, &edited).unwrap();
+    let changed = generated.replace("client_max_body_size 64m;", "client_max_body_size 1m;");
+    edited.vhost = Some(changed.clone());
+    assert_eq!(render_vhost(&layout, &site, &edited).unwrap(), changed);
+
+    edited.vhost = Some(format!(
+        "{changed}init_by_lua_block {{ os.execute('id') }}\n"
+    ));
+    assert!(matches!(
+        render_vhost(&layout, &site, &edited),
+        Err(ApplyError::Vhost(_))
+    ));
+}
+
+#[test]
+fn the_web_root_and_php_limits_reach_the_vhost() {
+    let mut settings = config(Framework::Generic);
+    settings.web_root = acpalius_core::php::WebRoot::parse("web/public").unwrap();
+    let text = render_vhost(&Layout::default(), &site(Framework::Generic), &settings).unwrap();
+    assert!(
+        text.contains("root /srv/sites/site_1/current/web/public;"),
+        "{text}"
+    );
+    assert!(text.contains("disable_symlinks if_not_owner from=/srv/sites/site_1;"));
+    assert!(text.contains("client_max_body_size 64m;"));
+    assert!(text.contains("fastcgi_read_timeout 90s;"));
+}
+
+#[test]
+fn the_panel_and_the_daemon_hold_a_vhost_to_the_same_rules() {
+    let site = site(Framework::Generic);
+    assert_eq!(
+        vhost_rules(&Layout::default(), &site),
+        acpalius_core::vhost::VhostRules::standard(site.id, &site.domain)
+    );
 }

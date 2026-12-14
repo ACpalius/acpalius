@@ -4,10 +4,13 @@
 use std::fs;
 use std::path::Path;
 
-use acpalius_core::models::DbEngine;
+use acpalius_core::models::{DbEngine, PhpVersion};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Installed {
+    pub php83: bool,
+    pub php84: bool,
+    pub php85: bool,
     pub mariadb: bool,
     pub postgresql: bool,
     pub redis: bool,
@@ -21,10 +24,33 @@ impl Installed {
                 .flatten()
                 .any(|version| version.path().join("bin/postgres").is_file())
         });
+        let fpm = |version: &str| root.join(format!("usr/sbin/php-fpm{version}")).is_file();
         Self {
+            php83: fpm("8.3"),
+            php84: fpm("8.4"),
+            php85: fpm("8.5"),
             mariadb: root.join("usr/sbin/mariadbd").is_file(),
             postgresql,
             redis: root.join("usr/bin/redis-server").is_file(),
+        }
+    }
+
+    /// The PHP versions to offer. All of them when none is found, as on a
+    /// development machine.
+    pub fn php_versions(&self) -> Vec<PhpVersion> {
+        let found: Vec<_> = PhpVersion::ALL
+            .iter()
+            .copied()
+            .filter(|version| match version {
+                PhpVersion::Php83 => self.php83,
+                PhpVersion::Php84 => self.php84,
+                PhpVersion::Php85 => self.php85,
+            })
+            .collect();
+        if found.is_empty() {
+            PhpVersion::ALL.to_vec()
+        } else {
+            found
         }
     }
 
@@ -66,6 +92,12 @@ mod tests {
         touch(dir.path(), "usr/bin/mariadb");
         touch(dir.path(), "usr/lib/postgresql/16/bin/psql");
         assert_eq!(Installed::detect(dir.path()), Installed::default());
+
+        touch(dir.path(), "usr/sbin/php-fpm8.4");
+        assert_eq!(
+            Installed::detect(dir.path()).php_versions(),
+            [PhpVersion::Php84]
+        );
 
         touch(dir.path(), "usr/lib/postgresql/16/bin/postgres");
         touch(dir.path(), "usr/bin/redis-server");

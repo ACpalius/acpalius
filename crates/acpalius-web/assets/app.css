@@ -9,16 +9,101 @@
   --tblr-link-hover-color: #a50b25;
 }
 
-.acp-sidebar { border-top: 4px solid var(--tblr-primary); }
+.acp-topbar { border-top: 4px solid var(--tblr-primary); }
 
-.acp-sidebar .nav-item.active > .nav-link {
+.acp-brand { object-fit: contain; }
+
+.acp-topbar .nav-item.active > .nav-link {
   color: var(--tblr-primary);
-  background: var(--tblr-primary-lt);
-  border-radius: 6px;
+  font-weight: 600;
 }
-
-.acp-mark { object-fit: contain; }
 
 .acp-logo { max-width: 100%; height: auto; }
 
 .acp-qr svg { display: block; width: 200px; height: 200px; }
+
+/* Site tabs sit under the summary and scroll sideways on narrow screens. */
+.acp-tabs {
+  display: flex;
+  gap: 0.25rem;
+  overflow-x: auto;
+  padding: 0 0.75rem;
+}
+
+.acp-tabs a {
+  padding: 0.75rem 0.6rem;
+  color: var(--tblr-secondary);
+  border-bottom: 2px solid transparent;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.acp-tabs a:hover { color: var(--tblr-body-color); }
+
+.acp-tabs a.active {
+  color: var(--tblr-primary);
+  border-bottom-color: var(--tblr-primary);
+  font-weight: 600;
+}
+
+.acp-admin-menu .list-group-item.active {
+  color: var(--tblr-primary);
+  background: var(--tblr-primary-lt);
+  border-color: var(--tblr-border-color);
+}
+
+/* Editor */
+.CodeMirror {
+  border: 1px solid var(--tblr-border-color);
+  border-radius: 4px;
+  height: 28rem;
+  margin-bottom: 1rem;
+  font-size: 0.875rem;
+}
+
+.acp-editor .CodeMirror { height: 70vh; }
+
+.acp-dialog {
+  width: min(28rem, 92vw);
+  padding: 1.25rem;
+  border: 1px solid var(--tblr-border-color);
+  border-top: 4px solid var(--tblr-primary);
+  border-radius: 6px;
+}
+
+.acp-dialog.acp-editor { width: min(70rem, 96vw); }
+
+.acp-dialog::backdrop { background: rgba(24, 36, 51, 0.5); }
+
+/* File manager */
+.acp-files { min-height: 22rem; }
+
+.acp-tree-pane { max-height: 40rem; overflow: auto; padding: 0.75rem; }
+
+.acp-tree, .acp-tree ul { list-style: none; margin: 0; padding: 0; }
+
+.acp-tree ul { padding-left: 1rem; }
+
+.acp-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  text-align: left;
+  text-decoration: none;
+}
+
+.acp-name .icon { flex: none; color: var(--tblr-secondary); }
+
+.acp-tree .acp-name.active, .acp-tree .acp-name.active .icon { color: var(--tblr-primary); }
+
+.acp-files-path { align-items: center; }
+
+.acp-tree .btn.acp-name, .acp-tree .btn.acp-name.active {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+.acp-dropping { outline: 2px dashed var(--tblr-primary); outline-offset: -6px; }
+
+#fm-progress progress { width: 100%; }

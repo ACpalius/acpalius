@@ -62,7 +62,12 @@ fn unit_contains_every_mandatory_cage_directive() {
 
 #[test]
 fn pool_is_private_to_the_site() {
-    let text = render_pool(&Layout::default(), &site(Framework::Generic)).unwrap();
+    let text = render_pool(
+        &Layout::default(),
+        &site(Framework::Generic),
+        &Default::default(),
+    )
+    .unwrap();
     for line in [
         "[site_1]",
         "user = site_1",
@@ -83,7 +88,7 @@ fn frankenphp_is_refused_for_now() {
     let mut franken = site(Framework::Laravel);
     franken.runtime_mode = RuntimeMode::FrankenPhp;
     assert!(render_unit(&Layout::default(), &franken).is_err());
-    assert!(render_pool(&Layout::default(), &franken).is_err());
+    assert!(render_pool(&Layout::default(), &franken, &Default::default()).is_err());
 }
 
 #[tokio::test]
@@ -91,7 +96,9 @@ async fn apply_tests_both_files_then_reloads_systemd() {
     let (_dir, layout) = layout();
     let (cage, runner) = provisioner(&layout, MockRunner::default());
 
-    cage.apply(&site(Framework::Laravel)).await.unwrap();
+    cage.apply(&site(Framework::Laravel), &Default::default())
+        .await
+        .unwrap();
 
     let calls = runner.calls();
     assert_eq!(calls[0], "id -u site_1", "the account comes first");
@@ -125,7 +132,9 @@ async fn a_rejected_file_installs_neither() {
         let (_dir, layout) = layout();
         let (cage, runner) = provisioner(&layout, MockRunner::failing(failing));
 
-        let result = cage.apply(&site(Framework::Generic)).await;
+        let result = cage
+            .apply(&site(Framework::Generic), &Default::default())
+            .await;
 
         assert!(
             matches!(result, Err(ApplyError::Rejected { .. })),
@@ -153,7 +162,9 @@ async fn a_failed_daemon_reload_restores_both_files() {
     std::fs::write(&unit, "# old unit").unwrap();
     let (cage, _) = provisioner(&layout, MockRunner::failing("daemon-reload"));
 
-    let result = cage.apply(&site(Framework::Generic)).await;
+    let result = cage
+        .apply(&site(Framework::Generic), &Default::default())
+        .await;
 
     assert!(matches!(result, Err(ApplyError::Activation(_))));
     assert_eq!(std::fs::read_to_string(pool).unwrap(), "; old pool");
@@ -165,7 +176,9 @@ async fn a_new_site_whose_service_does_not_start_leaves_nothing_behind() {
     let (_dir, layout) = layout();
     let (cage, runner) = provisioner(&layout, MockRunner::failing("systemctl restart"));
 
-    let result = cage.apply(&site(Framework::Generic)).await;
+    let result = cage
+        .apply(&site(Framework::Generic), &Default::default())
+        .await;
 
     assert!(matches!(result, Err(ApplyError::Activation(_))));
     assert!(!layout.pool_dir.join("site_1.conf").exists());
@@ -187,7 +200,9 @@ async fn a_failed_restart_brings_the_previous_service_back() {
     std::fs::write(&unit, "# old unit").unwrap();
     let (cage, runner) = provisioner(&layout, MockRunner::failing("systemctl restart"));
 
-    let result = cage.apply(&site(Framework::Generic)).await;
+    let result = cage
+        .apply(&site(Framework::Generic), &Default::default())
+        .await;
 
     assert!(matches!(result, Err(ApplyError::Activation(_))));
     assert_eq!(std::fs::read_to_string(pool).unwrap(), "; old pool");

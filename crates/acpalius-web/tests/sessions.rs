@@ -13,7 +13,17 @@ use common::{App, PASSWORD, encode, now};
 #[tokio::test]
 async fn pages_require_a_session() {
     let app = App::new().await;
-    for uri in ["/", "/sites/1", "/sites/1/ssh", "/security", "/settings"] {
+    for uri in [
+        "/",
+        "/sites",
+        "/sites/1",
+        "/sites/1/ssh",
+        "/sites/1/files",
+        "/sites/1/fs/list",
+        "/sites/1/fs/file?path=current",
+        "/admin/users",
+        "/admin/settings",
+    ] {
         let reply = app.get(uri, None).await;
         assert_eq!(reply.status, StatusCode::SEE_OTHER, "{uri}");
         assert_eq!(reply.header("location"), "/login", "{uri}");

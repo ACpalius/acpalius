@@ -61,7 +61,7 @@ async fn creating_a_site_queues_it_for_the_daemon() {
         ("provision_site", JobStatus::Pending)
     );
 
-    let list = app.get("/", Some(&login)).await;
+    let list = app.get("/sites", Some(&login)).await;
     assert!(list.body.contains("example.com"));
     // The page keeps checking while the job is open.
     let page = app.get(&format!("/sites/{id}"), Some(&login)).await;
@@ -100,14 +100,14 @@ async fn bad_or_duplicate_sites_are_reported_and_not_queued() {
         let reply = app.submit("/sites", &login, &site_fields(domain)).await;
         assert_eq!(
             reply.header("location"),
-            format!("/?error={code}"),
+            format!("/sites?error={code}"),
             "{domain}"
         );
     }
     let mut unsupported = site_fields("old.example.com");
     unsupported[2] = ("php_version", "7.4");
     let reply = app.submit("/sites", &login, &unsupported).await;
-    assert_eq!(reply.header("location"), "/?error=invalid");
+    assert_eq!(reply.header("location"), "/sites?error=invalid");
     assert_eq!(panel::list_sites(&app.pool).await.unwrap().len(), 1);
 }
 
@@ -221,7 +221,7 @@ async fn an_api_key_is_shown_once_and_stored_hashed() {
             .is_some()
     );
     assert!(
-        !app.get("/security", Some(&login))
+        !app.get("/admin/api-keys", Some(&login))
             .await
             .body
             .contains(&token)
@@ -238,7 +238,7 @@ async fn an_api_key_is_shown_once_and_stored_hashed() {
             ],
         )
         .await;
-    assert_eq!(reply.header("location"), "/security?error=invalid");
+    assert_eq!(reply.header("location"), "/admin/api-keys?error=invalid");
 
     app.submit(&format!("/api-keys/{}/delete", keys[0].id), &login, &[])
         .await;
@@ -271,23 +271,6 @@ async fn the_dashboard_says_when_the_daemon_is_not_answering() {
     );
 }
 
-#[tokio::test]
-async fn the_menu_and_site_tabs_link_what_exists() {
-    let (app, login, id) = with_site().await;
-    let page = app.get(&format!("/sites/{id}"), Some(&login)).await.body;
-    for link in [
-        "href=\"/\"".to_owned(),
-        "href=\"/security\"".to_owned(),
-        "href=\"/settings\"".to_owned(),
-        format!("href=\"/sites/{id}/ssh\""),
-    ] {
-        assert!(page.contains(&link), "{link}");
-    }
-    let settings = app.get("/settings", Some(&login)).await;
-    assert_eq!(settings.status, StatusCode::OK);
-    assert!(settings.body.contains("href=\"/lang/tr\""));
-}
-
 fn hidden_secret(page: &str) -> String {
     page.split("data-secret=\"")
         .nth(1)
@@ -317,7 +300,7 @@ async fn two_factor_is_turned_on_from_the_security_page() {
         .to_owned();
     let page = app
         .get(
-            "/security",
+            "/admin/security",
             Some(&Login {
                 cookie: cookie.clone(),
                 csrf: String::new(),
@@ -341,7 +324,7 @@ async fn two_factor_is_turned_on_from_the_security_page() {
             &[("password", "wrong password!!")],
         )
         .await;
-    assert_eq!(reply.header("location"), "/security?error=password");
+    assert_eq!(reply.header("location"), "/admin/security?error=password");
 
     let reply = app
         .submit(
@@ -366,10 +349,10 @@ async fn two_factor_is_turned_on_from_the_security_page() {
     let reply = app
         .submit("/security/2fa/confirm", &login, &[("code", &code)])
         .await;
-    assert_eq!(reply.header("location"), "/security");
+    assert_eq!(reply.header("location"), "/admin/security");
     assert_eq!(two_factor_secret(&app).await, Some(secret));
     // The secret is not shown again.
-    let page = app.get("/security", Some(&login)).await.body;
+    let page = app.get("/admin/security", Some(&login)).await.body;
     assert!(!page.contains("data-secret") && page.contains("/security/2fa/disable"));
 }
 
@@ -390,7 +373,10 @@ async fn turning_two_factor_off_needs_password_and_code() {
                 &[("password", password), ("code", code)],
             )
             .await;
-        assert_eq!(reply.header("location"), format!("/security?error={error}"));
+        assert_eq!(
+            reply.header("location"),
+            format!("/admin/security?error={error}")
+        );
         assert!(two_factor_secret(&app).await.is_some());
     }
 
@@ -401,6 +387,6 @@ async fn turning_two_factor_off_needs_password_and_code() {
             &[("password", common::PASSWORD), ("code", &code)],
         )
         .await;
-    assert_eq!(reply.header("location"), "/security");
+    assert_eq!(reply.header("location"), "/admin/security");
     assert_eq!(two_factor_secret(&app).await, None);
 }

@@ -2,15 +2,18 @@
 
 use std::sync::Arc;
 
-use acpalius_core::db::{self, DbError};
+use acpalius_core::db::{self, DbError, config};
+use acpalius_core::files::FileAction;
 use acpalius_core::ipc::{DaemonRequest, DaemonResponse, ErrorCode};
 use acpalius_core::validation::SiteId;
 use sqlx::sqlite::SqlitePool;
+use tokio::io::AsyncRead;
 use tokio::sync::Mutex;
 
 use crate::cache::RedisProvisioner;
 use crate::cage::CageProvisioner;
-use crate::ipc_server::Handler;
+use crate::files::Helper;
+use crate::ipc_server::{FileReply, Handler};
 use crate::layout::Layout;
 use crate::server::ServerConfigurator;
 use crate::system::CommandRunner;
@@ -38,10 +41,19 @@ impl Failure {
             Self::Apply(error @ ApplyError::Unsupported(_)) => {
                 (ErrorCode::Unsupported, error.to_string())
             }
-            Self::Apply(ApplyError::Rejected { tool, .. }) => (
-                ErrorCode::ConfigRejected,
-                format!("{tool} rejected the new configuration"),
-            ),
+            Self::Apply(ApplyError::Rejected { tool, output }) => {
+                let mut message = format!("{tool} rejected the new configuration");
+                // The line that names the mistake in an edited vhost.
+                if let Some(line) = output.lines().find(|line| line.contains("[emerg]")) {
+                    message.push_str(": ");
+                    message.extend(line.chars().take(300));
+                }
+                (ErrorCode::ConfigRejected, message)
+            }
+            // The administrator edited this text and needs to know what is wrong.
+            Self::Apply(error @ ApplyError::Vhost(_)) => {
+                (ErrorCode::ConfigRejected, error.to_string())
+            }
             Self::BadJob => (ErrorCode::Unsupported, self.to_string()),
             Self::Database(_) => (
                 ErrorCode::Internal,
@@ -71,6 +83,7 @@ pub struct Dispatcher<R> {
     redis: RedisProvisioner<R>,
     runner: Arc<R>,
     server: ServerConfigurator<R>,
+    helper: Helper,
 }
 
 impl<R: CommandRunner> Dispatcher<R> {
@@ -86,17 +99,25 @@ impl<R: CommandRunner> Dispatcher<R> {
             redis: RedisProvisioner::new(layout.clone(), runner.clone()),
             runner: runner.clone(),
             server: ServerConfigurator::new(layout, runner),
+            helper: Helper::default(),
         }
+    }
+
+    /// Replaces how file operations are started.
+    pub fn with_helper(mut self, helper: Helper) -> Self {
+        self.helper = helper;
+        self
     }
 
     async fn run(&self, target: Target, site_id: SiteId) -> Result<(), Failure> {
         let _gate = self.gate.lock().await;
         let site = db::get_site(&self.pool, site_id).await?;
+        let config = config::site_config(&self.pool, site_id).await?;
         match target {
             Target::Vhost => {
-                self.vhosts.apply(&site).await?;
+                self.vhosts.apply(&site, &config).await?;
             }
-            Target::Cage => self.cages.apply(&site).await?,
+            Target::Cage => self.cages.apply(&site, &config.php).await?,
         }
         Ok(())
     }
@@ -139,7 +160,34 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
             DaemonRequest::ApplyVhost { site_id } => self.apply(Target::Vhost, site_id).await,
             DaemonRequest::ApplyCage { site_id } => self.apply(Target::Cage, site_id).await,
             DaemonRequest::ApplyServerConfig => self.apply_server_config().await,
+            // Served by `files`, which gets the bytes too.
+            DaemonRequest::Files { .. } => DaemonResponse::Error {
+                code: ErrorCode::BadRequest,
+                message: "invalid request".into(),
+            },
         }
+    }
+
+    async fn files(
+        &self,
+        site_id: SiteId,
+        action: FileAction,
+        body: &mut (dyn AsyncRead + Unpin + Send),
+        body_len: u64,
+    ) -> FileReply {
+        // No gate: a long upload must not hold back the other sites' jobs.
+        if let Err(error) = db::get_site(&self.pool, site_id).await {
+            tracing::warn!(%site_id, %error, "file request refused");
+            let (code, message) = Failure::from(error).public();
+            return FileReply::Failed { code, message };
+        }
+        if !action.reads_only() {
+            tracing::info!(%site_id, ?action, "file change");
+        }
+        let site_dir = self.layout.site_dir(site_id);
+        self.helper
+            .run(site_id, &site_dir, action, body, body_len)
+            .await
     }
 }
 

@@ -73,6 +73,21 @@ mod daemon {
 
 #[cfg(unix)]
 fn main() -> ExitCode {
+    // The daemon starts itself again, as a site user, for the file manager.
+    // Nothing but the protocol may reach stdout then.
+    let mut args = std::env::args_os().skip(1);
+    if args.next().is_some_and(|arg| arg == "files-helper") {
+        let Some(site_dir) = args.next() else {
+            return ExitCode::FAILURE;
+        };
+        return match acpalius_daemon::files::helper_main(std::path::Path::new(&site_dir)) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("files-helper: {error}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     tracing_subscriber::fmt()
         .json()
         .with_env_filter(

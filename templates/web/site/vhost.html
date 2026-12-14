@@ -1,0 +1,25 @@
+<div class="card">
+  <div class="card-header d-flex flex-wrap align-items-center gap-2">
+    <h2 class="card-title">Vhost</h2>
+    <span class="badge {% if vhost.custom %}bg-yellow-lt{% else %}bg-green-lt{% endif %}">{% if vhost.custom %}{{ t.vhost_custom }}{% else %}{{ t.vhost_generated }}{% endif %}</span>
+  </div>
+  <div class="card-body">
+    <p class="text-secondary">{{ t.vhost_intro }}</p>
+    {% if vhost.custom %}<p class="text-secondary">{{ t.vhost_custom_notice }}</p>{% endif %}
+    {% if vhost.missing %}
+    <p class="mb-0">{{ t.vhost_missing }}</p>
+    {% else %}
+    <form method="post" action="/sites/{{ site.id }}/vhost">
+      {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
+      <textarea class="form-control font-monospace mb-3" id="vhost" name="vhost" rows="24" spellcheck="false" aria-label="Vhost" data-editor="nginx">{{ vhost.text }}</textarea>
+      <button class="btn btn-primary">{{ t.validate_and_save }}</button>
+    </form>
+    {% endif %}
+    {% if vhost.custom %}
+    <form method="post" action="/sites/{{ site.id }}/vhost/reset" class="mt-3">
+      {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
+      <button class="btn btn-outline-danger">{{ t.vhost_reset }}</button>
+    </form>
+    {% endif %}
+  </div>
+</div>

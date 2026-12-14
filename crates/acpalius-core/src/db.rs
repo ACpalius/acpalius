@@ -1,6 +1,7 @@
 //! `state.db`: the single source of truth (SQLite in WAL mode).
 
 pub mod accounts;
+pub mod config;
 pub mod panel;
 pub mod services;
 

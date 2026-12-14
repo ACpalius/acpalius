@@ -77,6 +77,8 @@ text_enum!(
         SyncSshKeys => "sync_ssh_keys",
         SyncDatabases => "sync_databases",
         SyncRedis => "sync_redis",
+        ApplySite => "apply_site",
+        FlushRedis => "flush_redis",
     }
 );
 

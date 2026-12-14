@@ -1,13 +1,12 @@
 //! The HTML pages. Forms post and redirect, so they work without scripts;
-//! htmx only refreshes status, Alpine only guards the delete button.
+//! htmx only refreshes status, Alpine only guards the delete buttons, and the
+//! file manager and editor are plain scripts.
 
 use std::net::SocketAddr;
 
-use acpalius_core::db::panel::{self, SshKey};
-use acpalius_core::db::{self, DbError};
-use acpalius_core::models::{Framework, Job, JobKind, JobStatus, PhpVersion, Site};
-use acpalius_core::ssh::SshPublicKey;
-use acpalius_core::validation::{Label, SiteId};
+use acpalius_core::db::{self, DbError, config, panel};
+use acpalius_core::models::{Framework, Job, JobStatus, PhpVersion, Site, SiteStatus};
+use acpalius_core::validation::SiteId;
 use askama::Template;
 use axum::Router;
 use axum::extract::{ConnectInfo, Form, Path, Query, State};
@@ -24,8 +23,10 @@ use crate::installed::Installed;
 use crate::ipc_client;
 use crate::state::AppState;
 
-mod security;
+mod admin;
+mod files;
 mod services;
+mod site;
 
 type Page = Result<Response, AppError>;
 
@@ -36,17 +37,11 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/lang/{code}", get(language))
         .route("/", get(dashboard))
         .route("/daemon", get(daemon))
-        .route("/sites", post(create_site))
-        .route("/sites/{id}", get(site_page))
-        .route("/sites/{id}/status", get(site_status))
-        .route("/sites/{id}/retry", post(retry))
-        .route("/sites/{id}/delete", post(delete_site))
-        .route("/sites/{id}/ssh", get(site_ssh_page))
-        .route("/sites/{id}/ssh-keys", post(add_key))
-        .route("/sites/{id}/ssh-keys/{key_id}/delete", post(remove_key))
-        .route("/settings", get(settings))
-        .merge(security::routes())
+        .route("/sites", get(sites).post(create_site))
+        .merge(site::routes())
         .merge(services::routes())
+        .merge(files::routes())
+        .merge(admin::routes())
 }
 
 #[derive(Template)]
@@ -54,8 +49,8 @@ pub(crate) fn routes() -> Router<AppState> {
 struct LoginTemplate {
     t: &'static Texts,
     csrf: Option<String>,
+    account: String,
     error: Option<&'static str>,
-    installed: Installed,
 }
 
 #[derive(Template)]
@@ -63,11 +58,25 @@ struct LoginTemplate {
 struct DashboardTemplate {
     t: &'static Texts,
     csrf: Option<String>,
-    error: Option<&'static str>,
+    account: String,
     installed: Installed,
+    total: usize,
+    running: usize,
+    failed: usize,
+    ip: String,
+    versions: Vec<PhpVersion>,
+}
+
+#[derive(Template)]
+#[template(path = "web/sites.html")]
+struct SitesTemplate {
+    t: &'static Texts,
+    csrf: Option<String>,
+    account: String,
+    error: Option<&'static str>,
     sites: Vec<Site>,
     frameworks: &'static [Framework],
-    php_versions: &'static [PhpVersion],
+    versions: Vec<PhpVersion>,
 }
 
 /// The latest task of a site, refreshed by htmx while it is open.
@@ -84,35 +93,11 @@ impl From<Job> for Task {
 }
 
 #[derive(Template)]
-#[template(path = "web/site.html")]
-struct SiteTemplate {
-    t: &'static Texts,
-    csrf: Option<String>,
-    error: Option<&'static str>,
-    installed: Installed,
-    site: Site,
-    user: String,
-    /// Which tab is open.
-    tab: &'static str,
-    task: Option<Task>,
-    keys: Vec<SshKey>,
-}
-
-#[derive(Template)]
 #[template(path = "web/task.html")]
 struct TaskTemplate {
     t: &'static Texts,
     site_id: SiteId,
     task: Option<Task>,
-}
-
-#[derive(Template)]
-#[template(path = "web/settings.html")]
-struct SettingsTemplate {
-    t: &'static Texts,
-    csrf: Option<String>,
-    error: Option<&'static str>,
-    installed: Installed,
 }
 
 #[derive(Template)]
@@ -138,6 +123,26 @@ fn parse_site_id(raw: &str) -> Option<SiteId> {
     raw.parse().ok().and_then(|id| SiteId::new(id).ok())
 }
 
+async fn find_site(state: &AppState, id: &str) -> Result<Option<Site>, AppError> {
+    let Some(id) = parse_site_id(id) else {
+        return Ok(None);
+    };
+    match db::get_site(&state.pool, id).await {
+        Ok(site) => Ok(Some(site)),
+        Err(DbError::NotFound) => Ok(None),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// The address shown for this server: what the administrator set, else the one
+/// it reaches the internet from.
+async fn server_ip(state: &AppState) -> Result<String, AppError> {
+    let set = config::setting(&state.pool, "server_ip").await?;
+    Ok(set
+        .or_else(|| state.detected_ip.map(|ip| ip.to_string()))
+        .unwrap_or_else(|| "127.0.0.1".to_owned()))
+}
+
 #[derive(Deserialize)]
 struct PageQuery {
     #[serde(default)]
@@ -148,8 +153,8 @@ async fn login_page(headers: HeaderMap) -> Page {
     render(&LoginTemplate {
         t: i18n::from_request(&headers),
         csrf: None,
+        account: String::new(),
         error: None,
-        installed: Installed::default(),
     })
 }
 
@@ -171,8 +176,8 @@ async fn login(
     let page = LoginTemplate {
         t,
         csrf: None,
+        account: String::new(),
         error: Some(error),
-        installed: Installed::default(),
     };
     Ok((status, Html(page.render()?)).into_response())
 }
@@ -193,21 +198,37 @@ async fn language(Path(code): Path<String>) -> Response {
     ([(header::SET_COOKIE, cookie)], Redirect::to("/")).into_response()
 }
 
-async fn dashboard(
+async fn dashboard(user: CurrentUser, State(state): State<AppState>, headers: HeaderMap) -> Page {
+    let sites = panel::list_sites(&state.pool).await?;
+    let count = |status| sites.iter().filter(|site| site.status == status).count();
+    render(&DashboardTemplate {
+        t: i18n::from_request(&headers),
+        account: user.username.as_str().to_owned(),
+        csrf: Some(user.csrf),
+        installed: state.installed,
+        total: sites.len(),
+        running: count(SiteStatus::Active),
+        failed: count(SiteStatus::Failed),
+        ip: server_ip(&state).await?,
+        versions: state.installed.php_versions(),
+    })
+}
+
+async fn sites(
     user: CurrentUser,
     State(state): State<AppState>,
     headers: HeaderMap,
     Query(query): Query<PageQuery>,
 ) -> Page {
     let t = i18n::from_request(&headers);
-    render(&DashboardTemplate {
+    render(&SitesTemplate {
         t,
+        account: user.username.as_str().to_owned(),
         csrf: Some(user.csrf),
         error: t.error(&query.error),
-        installed: state.installed,
         sites: panel::list_sites(&state.pool).await?,
         frameworks: Framework::ALL,
-        php_versions: PhpVersion::ALL,
+        versions: state.installed.php_versions(),
     })
 }
 
@@ -238,190 +259,24 @@ async fn create_site(State(state): State<AppState>, request: Protected<SiteForm>
         number(&form.memory_limit_mb),
         number(&form.cpu_quota_pct),
     ) else {
-        return redirect("/?error=invalid");
+        return redirect("/sites?error=invalid");
     };
     match panel::create_site(&state.pool, &site).await {
         Ok((id, _)) => {
             tracing::info!(user = %request.user.username, site_id = %id, "site requested");
             redirect(&format!("/sites/{id}"))
         }
-        Err(DbError::Conflict) => redirect("/?error=exists"),
+        Err(DbError::Conflict) => redirect("/sites?error=exists"),
         Err(error) => Err(error.into()),
     }
 }
 
-async fn site_view(
-    state: &AppState,
-    user: CurrentUser,
-    headers: &HeaderMap,
-    id: &str,
-    error: &str,
-    tab: &'static str,
-) -> Page {
-    let Some(id) = parse_site_id(id) else {
-        return not_found();
-    };
-    let site = match db::get_site(&state.pool, id).await {
-        Ok(site) => site,
-        Err(DbError::NotFound) => return not_found(),
-        Err(error) => return Err(error.into()),
-    };
-    let t = i18n::from_request(headers);
-    render(&SiteTemplate {
-        t,
-        csrf: Some(user.csrf),
-        error: t.error(error),
-        installed: state.installed,
-        user: id.user_name(),
-        tab,
-        task: panel::latest_job_for_site(&state.pool, id)
-            .await?
-            .map(Task::from),
-        keys: panel::list_ssh_keys(&state.pool, id).await?,
-        site,
-    })
-}
-
-async fn site_page(
-    user: CurrentUser,
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Path(id): Path<String>,
-    Query(query): Query<PageQuery>,
-) -> Page {
-    site_view(&state, user, &headers, &id, &query.error, "overview").await
-}
-
-async fn site_ssh_page(
-    user: CurrentUser,
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Path(id): Path<String>,
-    Query(query): Query<PageQuery>,
-) -> Page {
-    site_view(&state, user, &headers, &id, &query.error, "ssh").await
-}
-
-async fn site_status(
-    _: CurrentUser,
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Path(id): Path<String>,
-) -> Page {
-    let Some(id) = parse_site_id(&id) else {
-        return not_found();
-    };
-    let Some(task) = panel::latest_job_for_site(&state.pool, id)
-        .await?
-        .map(Task::from)
-    else {
-        return not_found();
-    };
-    let finished = !task.open;
-    let mut response = render(&TaskTemplate {
-        t: i18n::from_request(&headers),
-        site_id: id,
-        task: Some(task),
-    })?;
-    if finished {
-        // The whole page changes once the work is over: status, buttons.
-        response
-            .headers_mut()
-            .insert("hx-refresh", axum::http::HeaderValue::from_static("true"));
-    }
-    Ok(response)
-}
-
 /// Redirects back to `page` after queueing work, or with why not.
-fn after_change(page: String, result: Result<(), DbError>) -> Page {
+fn after_change(page: &str, result: Result<(), DbError>) -> Page {
     match result {
-        Ok(()) => redirect(&page),
+        Ok(()) => redirect(page),
         Err(DbError::Conflict) => redirect(&format!("{page}?error=exists")),
         Err(DbError::NotFound) => not_found(),
         Err(error) => Err(error.into()),
     }
-}
-
-async fn retry(
-    State(state): State<AppState>,
-    Path(id): Path<String>,
-    _request: Protected<Nothing>,
-) -> Page {
-    let Some(id) = parse_site_id(&id) else {
-        return not_found();
-    };
-    let result = panel::request_site_job(&state.pool, id, JobKind::ProvisionSite).await;
-    after_change(format!("/sites/{id}"), result.map(drop))
-}
-
-#[derive(Deserialize)]
-struct DeleteForm {
-    #[serde(default)]
-    confirm: String,
-}
-
-async fn delete_site(
-    State(state): State<AppState>,
-    Path(id): Path<String>,
-    request: Protected<DeleteForm>,
-) -> Page {
-    let Some(id) = parse_site_id(&id) else {
-        return not_found();
-    };
-    let site = match db::get_site(&state.pool, id).await {
-        Ok(site) => site,
-        Err(DbError::NotFound) => return not_found(),
-        Err(error) => return Err(error.into()),
-    };
-    if request.form.confirm.trim() != site.domain.as_str() {
-        return redirect(&format!("/sites/{id}?error=confirm"));
-    }
-    tracing::info!(user = %request.user.username, site_id = %id, "site deletion requested");
-    let result = panel::request_site_job(&state.pool, id, JobKind::DeleteSite).await;
-    after_change(format!("/sites/{id}"), result.map(drop))
-}
-
-#[derive(Deserialize)]
-struct KeyForm {
-    name: String,
-    public_key: String,
-}
-
-async fn add_key(
-    State(state): State<AppState>,
-    Path(id): Path<String>,
-    request: Protected<KeyForm>,
-) -> Page {
-    let Some(id) = parse_site_id(&id) else {
-        return not_found();
-    };
-    let Ok(name) = Label::parse(&request.form.name) else {
-        return redirect(&format!("/sites/{id}/ssh?error=invalid"));
-    };
-    let Ok(key) = SshPublicKey::parse(&request.form.public_key) else {
-        return redirect(&format!("/sites/{id}/ssh?error=invalid_key"));
-    };
-    let result = panel::add_ssh_key(&state.pool, id, &name, &key).await;
-    after_change(format!("/sites/{id}/ssh"), result.map(drop))
-}
-
-async fn remove_key(
-    State(state): State<AppState>,
-    Path((id, key_id)): Path<(String, i64)>,
-    _request: Protected<Nothing>,
-) -> Page {
-    let Some(id) = parse_site_id(&id) else {
-        return not_found();
-    };
-    let result = panel::delete_ssh_key(&state.pool, id, key_id).await;
-    after_change(format!("/sites/{id}/ssh"), result.map(drop))
-}
-
-async fn settings(user: CurrentUser, State(state): State<AppState>, headers: HeaderMap) -> Page {
-    render(&SettingsTemplate {
-        installed: state.installed,
-        t: i18n::from_request(&headers),
-        csrf: Some(user.csrf),
-        error: None,
-    })
 }

@@ -134,3 +134,12 @@ pub fn site(framework: Framework) -> Site {
         status: SiteStatus::Pending,
     }
 }
+
+/// Untouched settings of a site of this framework.
+pub fn config(framework: Framework) -> acpalius_core::db::config::SiteConfig {
+    acpalius_core::db::config::SiteConfig {
+        web_root: acpalius_core::php::WebRoot::default_for(framework),
+        php: Default::default(),
+        vhost: None,
+    }
+}

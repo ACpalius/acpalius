@@ -1,39 +1,29 @@
-//! The Databases and Cache tabs of a site, and the list of all databases.
+//! The Databases and Cache tabs of a site.
 
-use acpalius_core::db::services::{self as store, Database};
-use acpalius_core::db::{self, DbError, panel};
-use acpalius_core::models::{DbEngine, Site};
-use acpalius_core::validation::SiteId;
-use askama::Template;
+use acpalius_core::db::services as store;
+use acpalius_core::db::{DbError, panel};
+use acpalius_core::models::{JobKind, Site};
 use axum::Router;
 use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
 use axum::routing::{get, post};
 use serde::Deserialize;
 
-use super::{Nothing, Page, PageQuery, Task, not_found, parse_site_id, redirect, render};
+use super::site::{Shown, SiteTemplate, return_to};
+use super::{
+    Nothing, Page, PageQuery, after_change, find_site, not_found, parse_site_id, redirect, render,
+};
 use crate::auth::session::{CurrentUser, Protected};
-use crate::error::AppError;
-use crate::i18n::{self, Texts};
-use crate::installed::Installed;
 use crate::services::{self, NewPassword, Refused};
 use crate::state::AppState;
 
 pub(super) fn routes() -> Router<AppState> {
     Router::new()
-        .route("/databases", get(all_databases))
         .route("/sites/{id}/databases", get(databases_tab).post(create))
         .route("/sites/{id}/databases/{database}/delete", post(remove))
         .route("/sites/{id}/databases/{database}/password", post(password))
         .route("/sites/{id}/cache", get(cache_tab).post(save_cache))
-}
-
-/// A password to show on this response and never again.
-struct Shown {
-    name: String,
-    password: String,
-    host: &'static str,
-    port: Option<u16>,
+        .route("/sites/{id}/cache/flush", post(flush_cache))
 }
 
 impl From<NewPassword> for Shown {
@@ -48,67 +38,6 @@ impl From<NewPassword> for Shown {
     }
 }
 
-#[derive(Template)]
-#[template(path = "web/site_databases.html")]
-struct DatabasesTemplate {
-    t: &'static Texts,
-    csrf: Option<String>,
-    error: Option<&'static str>,
-    installed: Installed,
-    tab: &'static str,
-    site: Site,
-    task: Option<Task>,
-    databases: Vec<Database>,
-    engines: Vec<DbEngine>,
-    shown: Option<Shown>,
-}
-
-#[derive(Template)]
-#[template(path = "web/site_cache.html")]
-struct CacheTemplate {
-    t: &'static Texts,
-    csrf: Option<String>,
-    error: Option<&'static str>,
-    installed: Installed,
-    tab: &'static str,
-    site: Site,
-    task: Option<Task>,
-    memory_mb: u32,
-    socket: String,
-}
-
-struct Listed {
-    site_id: SiteId,
-    domain: String,
-    database: Database,
-}
-
-#[derive(Template)]
-#[template(path = "web/databases.html")]
-struct AllTemplate {
-    t: &'static Texts,
-    csrf: Option<String>,
-    installed: Installed,
-    databases: Vec<Listed>,
-}
-
-async fn find_site(state: &AppState, id: &str) -> Result<Option<Site>, AppError> {
-    let Some(id) = parse_site_id(id) else {
-        return Ok(None);
-    };
-    match db::get_site(&state.pool, id).await {
-        Ok(site) => Ok(Some(site)),
-        Err(DbError::NotFound) => Ok(None),
-        Err(error) => Err(error.into()),
-    }
-}
-
-async fn latest_task(state: &AppState, site: SiteId) -> Result<Option<Task>, AppError> {
-    Ok(panel::latest_job_for_site(&state.pool, site)
-        .await?
-        .map(Task::from))
-}
-
 async fn show_databases(
     state: &AppState,
     headers: &HeaderMap,
@@ -117,19 +46,11 @@ async fn show_databases(
     error: &str,
     shown: Option<Shown>,
 ) -> Page {
-    let t = i18n::from_request(headers);
-    render(&DatabasesTemplate {
-        t,
-        csrf: Some(user.csrf),
-        error: t.error(error),
-        installed: state.installed,
-        tab: "databases",
-        task: latest_task(state, site.id).await?,
-        databases: store::list_databases(&state.pool, site.id).await?,
-        engines: state.installed.engines(),
-        site,
-        shown,
-    })
+    let mut page = SiteTemplate::new(state, user, headers, site, "databases", error).await?;
+    page.databases = store::list_databases(&state.pool, page.site.id).await?;
+    page.engines = state.installed.engines();
+    page.shown = shown;
+    render(&page)
 }
 
 async fn databases_tab(
@@ -245,18 +166,11 @@ async fn cache_tab(
     let Some(site) = find_site(&state, &id).await? else {
         return not_found();
     };
-    let t = i18n::from_request(&headers);
-    render(&CacheTemplate {
-        t,
-        csrf: Some(user.csrf),
-        error: t.error(&query.error),
-        installed: state.installed,
-        tab: "cache",
-        task: latest_task(&state, site.id).await?,
-        memory_mb: store::redis_memory_mb(&state.pool, site.id).await?.get(),
-        socket: site.id.redis_socket(),
-        site,
-    })
+    let mut page = SiteTemplate::new(&state, user, &headers, site, "cache", &query.error).await?;
+    page.redis_memory_mb = store::redis_memory_mb(&state.pool, page.site.id)
+        .await?
+        .get();
+    render(&page)
 }
 
 #[derive(Deserialize)]
@@ -265,6 +179,8 @@ struct CacheForm {
     #[serde(default)]
     enabled: String,
     memory_mb: String,
+    #[serde(default)]
+    back: String,
 }
 
 async fn save_cache(
@@ -279,7 +195,7 @@ async fn save_cache(
     let enabled = form.enabled == "yes";
     // An unparsable number becomes 0, which the limits reject.
     let memory = form.memory_mb.trim().parse().unwrap_or(0);
-    let tab = format!("/sites/{id}/cache");
+    let tab = return_to(id, &form.back, "cache");
     match services::set_redis(&state, id, enabled, memory).await {
         Ok(_) => {
             tracing::info!(user = %request.user.username, site_id = %id, enabled, "Redis changed");
@@ -289,25 +205,25 @@ async fn save_cache(
     }
 }
 
-async fn all_databases(
-    user: CurrentUser,
+#[derive(Deserialize)]
+struct FlushForm {
+    #[serde(default)]
+    back: String,
+}
+
+async fn flush_cache(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    Path(id): Path<String>,
+    request: Protected<FlushForm>,
 ) -> Page {
-    let mut databases = Vec::new();
-    for site in panel::list_sites(&state.pool).await? {
-        for database in store::list_databases(&state.pool, site.id).await? {
-            databases.push(Listed {
-                site_id: site.id,
-                domain: site.domain.as_str().to_owned(),
-                database,
-            });
-        }
+    let Some(site) = find_site(&state, &id).await? else {
+        return not_found();
+    };
+    let tab = return_to(site.id, &request.form.back, "cache");
+    if !site.redis_enabled {
+        return redirect(&format!("{tab}?error=invalid"));
     }
-    render(&AllTemplate {
-        t: i18n::from_request(&headers),
-        csrf: Some(user.csrf),
-        installed: state.installed,
-        databases,
-    })
+    tracing::info!(user = %request.user.username, site_id = %site.id, "Redis flush requested");
+    let result = panel::request_site_job(&state.pool, site.id, JobKind::FlushRedis).await;
+    after_change(&tab, result.map(drop))
 }

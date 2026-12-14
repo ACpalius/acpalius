@@ -115,8 +115,12 @@ pub(crate) async fn ensure<R: CommandRunner>(
 
     // A first release, so that the vhost has a document root before any deploy.
     let current = path("current");
+    let owner = format!("{user}:{user}");
+    // `disable_symlinks` compares the owner of this link with that of the
+    // release it leads to. The link stays put: its directory is root's.
+    let chown = ["-h", &owner, &current];
     match fs::symlink_metadata(&current) {
-        Ok(_) => return Ok(()),
+        Ok(_) => return run(runner, "chown", &chown).await,
         Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error.into()),
         Err(_) => {}
     }
@@ -127,7 +131,8 @@ pub(crate) async fn ensure<R: CommandRunner>(
         command.push(&public);
     }
     run_as(runner, &user, &command).await?;
-    run(runner, "ln", &["-s", "-n", "releases/initial", &current]).await
+    run(runner, "ln", &["-s", "-n", "releases/initial", &current]).await?;
+    run(runner, "chown", &chown).await
 }
 
 /// Deletes the directories and the account. What the site user owns is deleted

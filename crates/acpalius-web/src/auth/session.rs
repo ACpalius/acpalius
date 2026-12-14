@@ -1,7 +1,9 @@
 //! Browser sessions: a random token in an `HttpOnly` cookie, its digest in
 //! the database, and a CSRF token that every form must send back.
 
-use acpalius_core::auth::{random_token, token_digest, verify_password, verify_totp};
+use acpalius_core::auth::{
+    AuthError, hash_password, random_token, token_digest, verify_password, verify_totp,
+};
 use acpalius_core::db::accounts::{self, User};
 use acpalius_core::validation::Username;
 use axum::body::Bytes;
@@ -139,6 +141,20 @@ async fn password_matches(
     // Never closed, so acquiring cannot fail.
     let _permit = state.auth.hashing.acquire().await;
     Ok(tokio::task::spawn_blocking(move || verify_password(&password, &hash)).await?)
+}
+
+/// `None` when the password is too short or too long.
+pub(crate) async fn hash_new_password(
+    state: &AppState,
+    password: String,
+) -> Result<Option<String>, AppError> {
+    // Never closed, so acquiring cannot fail.
+    let _permit = state.auth.hashing.acquire().await;
+    match tokio::task::spawn_blocking(move || hash_password(&password)).await? {
+        Ok(hash) => Ok(Some(hash)),
+        Err(AuthError::PasswordLength) => Ok(None),
+        Err(error) => Err(error.into()),
+    }
 }
 
 /// True when two-factor login is off, or the code is valid and unused.

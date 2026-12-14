@@ -76,6 +76,88 @@ pub async fn find_user(pool: &SqlitePool, username: &str) -> Result<Option<User>
     .transpose()
 }
 
+/// A panel account as the Users page shows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Account {
+    pub id: i64,
+    pub username: Username,
+    pub two_factor: bool,
+    pub created_at: String,
+}
+
+pub async fn list_users(pool: &SqlitePool) -> Result<Vec<Account>, DbError> {
+    let rows = sqlx::query!(
+        r#"SELECT id AS "id!", username, totp_secret != '' AS "two_factor!: bool", created_at
+           FROM users ORDER BY username"#
+    )
+    .fetch_all(pool)
+    .await?;
+    rows.into_iter()
+        .map(|row| {
+            Ok(Account {
+                id: row.id,
+                username: Username::parse(&row.username)?,
+                two_factor: row.two_factor,
+                created_at: row.created_at,
+            })
+        })
+        .collect()
+}
+
+/// Removes an account and its sessions. The last one stays, so the panel can
+/// always be entered.
+pub async fn delete_user(pool: &SqlitePool, id: i64) -> Result<(), DbError> {
+    let result = sqlx::query!(
+        "DELETE FROM users WHERE id = ? AND (SELECT COUNT(*) FROM users) > 1",
+        id
+    )
+    .execute(pool)
+    .await?;
+    if result.rows_affected() == 1 {
+        return Ok(());
+    }
+    let exists = sqlx::query_scalar!(
+        r#"SELECT COUNT(*) AS "n!: i64" FROM users WHERE id = ?"#,
+        id
+    )
+    .fetch_one(pool)
+    .await?;
+    Err(if exists == 0 {
+        DbError::NotFound
+    } else {
+        DbError::Conflict
+    })
+}
+
+/// A new password ends every session of the account but `keep_token_hash`.
+pub async fn set_password(
+    pool: &SqlitePool,
+    user_id: i64,
+    password_hash: &str,
+    keep_token_hash: &str,
+) -> Result<(), DbError> {
+    let mut tx = pool.begin().await?;
+    let changed = sqlx::query!(
+        "UPDATE users SET password_hash = ? WHERE id = ?",
+        password_hash,
+        user_id
+    )
+    .execute(&mut *tx)
+    .await?;
+    if changed.rows_affected() == 0 {
+        return Err(DbError::NotFound);
+    }
+    sqlx::query!(
+        "DELETE FROM sessions WHERE user_id = ? AND token_hash != ?",
+        user_id,
+        keep_token_hash
+    )
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
 /// Records a used TOTP time step. `false` means it, or a later one, was
 /// already used.
 pub async fn accept_totp_step(pool: &SqlitePool, user_id: i64, step: u64) -> Result<bool, DbError> {

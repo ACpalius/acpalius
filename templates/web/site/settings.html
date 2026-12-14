@@ -1,0 +1,87 @@
+<div class="card mb-3">
+  <div class="card-header"><h2 class="card-title">{{ t.domain_settings }}</h2></div>
+  <div class="card-body">
+    <form method="post" action="/sites/{{ site.id }}/domain" class="row g-3 align-items-end">
+      {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
+      <div class="col-md-5">
+        <label class="form-label" for="domain_name">{{ t.domain }}</label>
+        <input class="form-control" id="domain_name" value="{{ site.domain }}" readonly>
+      </div>
+      <div class="col-md-5">
+        <label class="form-label" for="web_root">{{ t.root_directory }}</label>
+        <div class="input-group">
+          <span class="input-group-text">current/</span>
+          <input class="form-control" id="web_root" name="web_root" value="{{ web_root }}" maxlength="255" autocapitalize="none" spellcheck="false" placeholder="public">
+        </div>
+      </div>
+      <div class="col-md-2"><button class="btn btn-primary w-100">{{ t.save }}</button></div>
+      <div class="col-12 form-hint mt-2">{{ t.root_directory_hint }}{% if vhost.custom %} {{ t.vhost_custom_notice }}{% endif %}</div>
+    </form>
+  </div>
+</div>
+
+{% include "web/site/sftp.html" %}
+
+<div class="card mb-3">
+  <div class="card-header"><h2 class="card-title">{{ t.php_settings }}</h2></div>
+  <div class="card-body">
+    <form method="post" action="/sites/{{ site.id }}/php" class="row g-3">
+      {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
+      <div class="col-sm-6 col-lg-3">
+        <label class="form-label" for="php_version">{{ t.php_version }}</label>
+        <select class="form-select" id="php_version" name="php_version">
+          {% for version in versions %}
+          <option value="{{ version.as_str() }}"{% if version.as_str() == php.version %} selected{% endif %}>PHP {{ version.as_str() }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-sm-6 col-lg-3">
+        <label class="form-label" for="memory_limit_mb"><code>memory_limit</code> (MB)</label>
+        <input class="form-control" type="number" id="memory_limit_mb" name="memory_limit_mb" value="{{ php.memory_limit_mb }}" min="32" max="8192" required>
+      </div>
+      <div class="col-sm-6 col-lg-3">
+        <label class="form-label" for="max_execution_time"><code>max_execution_time</code> (s)</label>
+        <input class="form-control" type="number" id="max_execution_time" name="max_execution_time" value="{{ php.max_execution_time }}" min="1" max="3600" required>
+      </div>
+      <div class="col-sm-6 col-lg-3">
+        <label class="form-label" for="max_input_time"><code>max_input_time</code> (s)</label>
+        <input class="form-control" type="number" id="max_input_time" name="max_input_time" value="{{ php.max_input_time }}" min="1" max="3600" required>
+      </div>
+      <div class="col-sm-6 col-lg-3">
+        <label class="form-label" for="max_input_vars"><code>max_input_vars</code></label>
+        <input class="form-control" type="number" id="max_input_vars" name="max_input_vars" value="{{ php.max_input_vars }}" min="100" max="100000" required>
+      </div>
+      <div class="col-sm-6 col-lg-3">
+        <label class="form-label" for="post_max_size_mb"><code>post_max_size</code> (MB)</label>
+        <input class="form-control" type="number" id="post_max_size_mb" name="post_max_size_mb" value="{{ php.post_max_size_mb }}" min="1" max="4096" required>
+      </div>
+      <div class="col-sm-6 col-lg-3">
+        <label class="form-label" for="upload_max_filesize_mb"><code>upload_max_filesize</code> (MB)</label>
+        <input class="form-control" type="number" id="upload_max_filesize_mb" name="upload_max_filesize_mb" value="{{ php.upload_max_filesize_mb }}" min="1" max="4096" required>
+      </div>
+      <div class="col-12">
+        <label class="form-label" for="directives">{{ t.directives }}</label>
+        <textarea class="form-control font-monospace" id="directives" name="directives" rows="5" spellcheck="false" placeholder="date.timezone = Europe/Istanbul">{{ php.directives }}</textarea>
+        <small class="form-hint">{{ t.directives_hint }}</small>
+      </div>
+      <div class="col-12"><button class="btn btn-primary">{{ t.save }}</button></div>
+    </form>
+  </div>
+</div>
+
+{% include "web/site/redis.html" %}
+
+<div class="card border-danger">
+  <div class="card-header"><h2 class="card-title text-danger">{{ t.delete_site }}</h2></div>
+  <div class="card-body">
+    <p>{{ t.delete_warning }}</p>
+    <form method="post" action="/sites/{{ site.id }}/delete" x-data="confirmDomain" data-domain="{{ site.domain }}" class="row g-2 align-items-end">
+      {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
+      <div class="col-md-6">
+        <label class="form-label" for="confirm">{{ t.type_domain }}</label>
+        <input class="form-control" id="confirm" name="confirm" autocomplete="off" autocapitalize="none" spellcheck="false" required x-on:input="update">
+      </div>
+      <div class="col-auto"><button class="btn btn-danger" x-bind:disabled="blocked">{{ t.delete_site }}</button></div>
+    </form>
+  </div>
+</div>

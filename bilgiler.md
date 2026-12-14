@@ -12,8 +12,10 @@ Lisans MIT'dir. Depo, proje tamamlanana kadar kapalı (private) kalacaktır; `LI
 |-----|--------|-------|
 | 1 | Çekirdek ve kafes | Tamamlandı; Ubuntu 24.04'te uçtan uca denendi |
 | 2 | Web paneli ve site yönetimi | Tamamlandı; Ubuntu 24.04'te (WSL) uçtan uca denendi |
-| 3 | MariaDB / PostgreSQL ve site başına Redis | Kod tamam; SQL ve Redis config'i Ubuntu 24.04 sürümleriyle denendi, sunucuda uçtan uca henüz denenmedi |
-| Sonrası | SSL ve Cloudflare, Git deploy, yedekleme, izleme | Henüz planlanmadı |
+| 3 | MariaDB / PostgreSQL ve site başına Redis | Tamamlandı; Ubuntu 24.04'te uçtan uca denendi |
+| 3.5 | Üst menü, site yönetim alanı, Admin Area, dosya yöneticisi | Kod tamam; Windows ve Linux testleri ile tarayıcıda denendi, sunucuda `site-smoke-test.sh` henüz çalıştırılmadı |
+| 4 | Cloudflare DNS, DNS-01 SSL, Email Routing | Sırada |
+| 5+ | Git deploy, queue/scheduler, yedekleme, izleme | Henüz planlanmadı |
 
 **Faz 2 kapsamı**
 
@@ -31,14 +33,22 @@ Lisans MIT'dir. Depo, proje tamamlanana kadar kapalı (private) kalacaktır; `LI
 - Redis: her siteye kendi servisi (`acpalius-redis-site_<id>`), kendi kullanıcısı ve `0700` Unix soketi; TCP kapalı. `maxmemory` (16–4096 MB, varsayılan 64) ve buna bağlı cgroup sınırı (`maxmemory * 1,5 + 32` MB). `CONFIG`, `DEBUG`, `MODULE` kapalıdır; diske yazılmaz.
 - Uygulamalar MariaDB'ye `localhost` (soket), PostgreSQL'e `127.0.0.1:5432` üzerinden bağlanır.
 
+**Faz 3.5 kapsamı**
+
+- Üst menü: Dashboard ve Sites; sağda Admin Area (kullanıcılar, API anahtarları, 2FA, sistem ayarları, veritabanları) ve kullanıcı menüsü.
+- Site alanı: üstte domain, site kullanıcısı ve IP; altında Settings, Vhost, Databases, Cache (Redis), SSL/TLS, Security, SSH/FTP, File Manager, Cron Jobs, Logs. SSL/TLS, Security, Cron Jobs ve Logs "Yakında" sayfasıdır.
+- Settings: web root alt dizini, SSH anahtarları, site başına PHP sürümü ve limitleri, ek PHP direktifleri, Redis (aç/kapat, bellek, boşalt), site silme.
+- Vhost: OpenResty config'ini görüntüleme ve izin listesiyle sınırlı düzenleme; panelin ürettiğine geri dönme.
+- File Manager: klasör ağacı, oluşturma, yeniden adlandırma, silme, sürükle-bırak yükleme, indirme, `.zip`/`.tar.gz`, chmod, CodeMirror editörü (2 MB'a kadar UTF-8 dosyalar).
+
 ## Mimari
 
 ```
 acpalius-web (yetkisiz) ──jobs kuyruğu──> state.db (SQLite, WAL) <── acpalius-daemon (root)
-          └────────── Unix soketi (yalnızca "çalışıyor mu" kontrolü) ──────────┘
+          └────────── Unix soketi (canlılık kontrolü ve dosya işlemleri) ──────┘
 ```
 
-Panel sisteme dokunmaz: değişikliği `state.db`'ye yazar ve aynı işlemde `jobs` tablosuna bir iş ekler. Daemon kuyruğu saniyede bir okur, işi yapar ve sonucunu işe yazar.
+Panel sisteme dokunmaz: ayar değişikliğini `state.db`'ye yazar ve aynı işlemde `jobs` tablosuna bir iş ekler. Daemon kuyruğu saniyede bir okur, işi yapar ve sonucunu işe yazar.
 
 | İş türü | Yaptığı |
 |---------|---------|
@@ -47,6 +57,8 @@ Panel sisteme dokunmaz: değişikliği `state.db`'ye yazar ve aynı işlemde `jo
 | `sync_ssh_keys` | `/etc/acpalius/ssh/keys/site_<id>` dosyasını veritabanından yeniden yazar |
 | `sync_databases` | Sitenin veritabanlarını ve kullanıcılarını oluşturur, parolayı uygular, silinecekleri kaldırır |
 | `sync_redis` | Sitenin Redis servisini kurar, günceller veya kaldırır |
+| `apply_site` | Web root, PHP ayarı veya vhost değişince FPM pool'unu, unit'i ve vhost'u yeniden uygular |
+| `flush_redis` | Sitenin Redis'ini, site kullanıcısı olarak `flushall` ile boşaltır |
 
 İş yükü yalnızca `{"site_id": N}` taşır.
 
@@ -69,6 +81,9 @@ Diğer klasörler: `migrations/` (SQLx), `templates/` (Askama ile derleme zaman�
 | `{"op":"apply_server_config"}` | OpenResty ana config'i, SFTP kuralları, bildirim unit'i |
 | `{"op":"apply_cage","site_id":1}` | Kullanıcı, dizinler, FPM pool'u, systemd unit'i; servisi etkinleştirip başlatır |
 | `{"op":"apply_vhost","site_id":1}` | Sitenin OpenResty vhost'u |
+| `{"op":"files","site_id":1,"action":{…},"body_len":0}` | Bir dosya yöneticisi işlemi; yazmada JSON satırını dosya içeriği izler |
+
+Dosya işlemlerini daemon kendisi yapmaz: `runuser -u site_<id> -- acpalius-daemon files-helper <site dizini>` ile site kullanıcısı olarak çalışan bir yardımcı süreç yapar.
 
 Daemon her açılışta `apply_server_config` işlemini kendisi de yapar.
 
@@ -100,8 +115,9 @@ Veritabanı ve Redis:
 
 - Arayüz kiti Tabler'dır (tabler.io, MIT). Dosyaları `crates/acpalius-web/assets/`, kullanılan ikonlar `templates/web/icons/` altındadır; sürümleri `VENDORED.md`'de yazar. CDN kullanılmaz.
 - Marka rengi `#c70e2d`, `assets/app.css` içinde Tabler değişkenlerinin üzerine yazılır. Yalnızca açık tema vardır.
-- Yerleşim CloudPanel 2 kullanıcılarına tanıdık gelecek şekildedir: solda ana menü, sitede sekmeler. CloudPanel'den kod, şablon, ikon veya görsel alınmaz.
-- Menüde ve sekmelerde yalnızca çalışan bölümler görünür. Şu an: Siteler, Veritabanları, Güvenlik, Ayarlar; sitede Genel, Veritabanları, SSH/FTP ve Önbellek. Veritabanları ve Önbellek yalnızca ilgili motor kuruluysa görünür. Monitoring, Vhost, SSL/TLS, Workers/Deploy ve Logs, ilgili özellik yazıldıkça eklenir.
+- Yerleşim CloudPanel 2 kullanıcılarına tanıdık gelecek şekildedir: üstte ana menü, sitede sekmeler. CloudPanel'den kod, şablon, ikon veya görsel alınmaz.
+- Site sekmelerinin tamamı görünür; henüz yazılmamış olanlar hangi fazda geleceğini söyler.
+- Vhost ve dosya editörü CodeMirror 5'tir (MIT), diğer dosyalar gibi binary'ye gömülüdür.
 
 ## Değişmez kurallar
 
@@ -119,7 +135,11 @@ Veritabanı ve Redis:
 
 - OpenResty logları site dizinine değil `/var/log/acpalius/` altına yazılır; aksi halde site kullanıcısı symlink ile root'a başka dosyalara yazdırabilir.
 - FPM soketine OpenResty erişimi `listen.acl_users` ile verilir. Site kullanıcıları ortak bir gruba eklenmez.
-- IPC istekleri yalnızca `site_id` taşır; daemon ayarları `state.db`'den okuyup yeniden doğrular.
+- IPC ayar istekleri yalnızca `site_id` taşır; daemon ayarları `state.db`'den okuyup yeniden doğrular. Tek istisna dosya yöneticisidir: yol taşır, ama işlem root olarak değil site kullanıcısı olarak, site dizininden çıkmayacak şekilde yapılır.
+- Elle düzenlenen vhost'u root çalışan OpenResty okur ve `openresty -t` güvenlik denetimi değildir. Bu yüzden yalnızca izin listesindeki direktifler kabul edilir: sitenin kendi domaini, port 80, `current/` altındaki root, kendi logları ve FPM soketi. Denetimi web yapar, daemon tekrarlar. İzin listesi root yetkisini korur ama siteler arası izolasyonu garanti etmez: `try_files` veya `rewrite` içine `..` yazılırsa başka sitenin dosyası sunulabilir. Bu yüzden vhost yazma yetkisi yalnızca Admin'de kalmalıdır.
+- Vhost'ta `location /` için `try_files` kullanılmaz: OpenResty'nin reddettiği symlink'i "dosya yok" sayıp front controller'ı 200 ile döndürür. `error_page 404 405 = @front` ile red 403 kalır; yalnızca olmayan dosya ve statik dosyanın kabul etmediği metodlar PHP'ye gider. Elle düzenlenmiş vhost'lar eski biçimde kalır; "varsayılana döndür" ile yenilenir.
+- Ek PHP direktifleri yalnızca `ad = değer` satırlarıdır ve `php_value` olarak yazılır; `open_basedir` gibi ayrılmış adlar reddedilir.
+- `disable_symlinks` denetimi site dizininden başlar (`from=/srv/sites/site_<id>`). Önceki sürüm yalnızca web root'un altını denetliyordu; bir site, `public` yerine başka sitenin klasörüne bağ koyarak onun statik dosyalarını yayınlayabiliyordu. Faz 3.5 öncesi kurulmuş siteler, vhost'ları yeniden uygulanana kadar eski denetimle kalır (sitenin web root veya PHP ayarını kaydetmek yeterlidir).
 - `openresty -t`, adayı içeren geçici bir ana config kopyasıyla çalıştırılır (`.tmp` dosyası `include *.conf` kapsamına girmez).
 - SFTP yalnızca SSH anahtarıyla açıktır; chroot kuralları `Match User site_*` ile uygulanır.
 - Root, site kullanıcısına ait dizinlerin içine inmez; bu işlemler (`php-fpm -t` dahil) `runuser` ile o kullanıcı olarak yapılır.
@@ -163,6 +183,7 @@ sudo bash scripts/dev-setup-ubuntu.sh --with-rust --with-mariadb --with-postgres
 sudo bash scripts/smoke-test.sh --yes-this-server-is-disposable
 sudo bash scripts/panel-smoke-test.sh --yes-this-server-is-disposable
 sudo bash scripts/services-smoke-test.sh --yes-this-server-is-disposable
+sudo bash scripts/site-smoke-test.sh --yes-this-server-is-disposable
 # sunucuyu yeniden başlatın
 sudo bash scripts/smoke-test.sh --after-reboot
 ```
@@ -183,8 +204,8 @@ Panele kendi bilgisayarınızdan SSH tüneliyle erişilir: `ssh -L 8870:127.0.0.
 ## Bilinen eksikler
 
 - Yalnızca HTTP; SSL yoktur.
-- `apply_cage`/`apply_vhost` dışında "tüm siteleri yeniden üret" komutu henüz yoktur.
-- Parola değiştirme ve yönetici silme komutu yoktur.
+- "Tüm siteleri yeniden üret" komutu henüz yoktur.
+- Kullanıcı rolleri yoktur: her kullanıcı yöneticidir.
 - Varnish ve FrankenPHP henüz desteklenmez.
 - Veritabanı yedeklemesi ve donanıma göre `my.cnf` / `postgresql.conf` ayarı henüz yoktur.
 - Redis diske yazmaz: servis yeniden başlayınca önbellek ve kuyruktaki işler silinir.

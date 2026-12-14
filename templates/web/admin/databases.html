@@ -1,12 +1,8 @@
-{% extends "web/layout.html" %}
+{% extends "web/admin/frame.html" %}
 
-{% block on_databases %} active{% endblock %}
-
-{% block content %}
-<div class="page-header mb-3">
-  <h1 class="page-title">{{ t.databases }}</h1>
-</div>
+{% block section %}
 <div class="card">
+  <div class="card-header"><h2 class="card-title">{{ t.databases }}</h2></div>
   {% if databases.is_empty() %}
   <div class="card-body text-secondary">{{ t.no_databases }}</div>
   {% else %}

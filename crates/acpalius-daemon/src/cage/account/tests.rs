@@ -75,6 +75,8 @@ async fn the_chroot_is_root_owned_and_the_contents_belong_to_the_site() {
         &calls,
         "ln -s -n releases/initial /srv/sites/site_1/current",
     );
+    // The web server follows this link only if its owner matches the target's.
+    has(&calls, "chown -h site_1:site_1 /srv/sites/site_1/current");
 }
 
 #[tokio::test]

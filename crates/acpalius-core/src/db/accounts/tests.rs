@@ -148,3 +148,59 @@ async fn api_keys_carry_scope_and_allowed_addresses() {
         Err(DbError::NotFound)
     ));
 }
+
+#[tokio::test]
+async fn the_last_account_cannot_be_removed() {
+    let dir = tempfile::tempdir().unwrap();
+    let pool = crate::db::connect(&dir.path().join("state.db"))
+        .await
+        .unwrap();
+    let name = |text| crate::validation::Username::parse(text).unwrap();
+    let first = create_user(&pool, &name("first"), "hash").await.unwrap();
+    assert!(matches!(
+        delete_user(&pool, first).await,
+        Err(DbError::Conflict)
+    ));
+    let second = create_user(&pool, &name("second"), "hash").await.unwrap();
+    create_session(&pool, second, "token", "csrf", 0, 60)
+        .await
+        .unwrap();
+
+    delete_user(&pool, second).await.unwrap();
+    assert!(matches!(
+        delete_user(&pool, second).await,
+        Err(DbError::NotFound)
+    ));
+    assert_eq!(find_session(&pool, "token", 1).await.unwrap(), None);
+    let left = list_users(&pool).await.unwrap();
+    assert_eq!(left.len(), 1);
+    assert!(!left[0].two_factor);
+}
+
+#[tokio::test]
+async fn a_new_password_ends_the_other_sessions() {
+    let dir = tempfile::tempdir().unwrap();
+    let pool = crate::db::connect(&dir.path().join("state.db"))
+        .await
+        .unwrap();
+    let name = crate::validation::Username::parse("admin").unwrap();
+    let id = create_user(&pool, &name, "old").await.unwrap();
+    create_session(&pool, id, "mine", "csrf", 0, 60)
+        .await
+        .unwrap();
+    create_session(&pool, id, "other", "csrf", 0, 60)
+        .await
+        .unwrap();
+
+    set_password(&pool, id, "new", "mine").await.unwrap();
+    assert!(find_session(&pool, "mine", 1).await.unwrap().is_some());
+    assert!(find_session(&pool, "other", 1).await.unwrap().is_none());
+    assert_eq!(
+        find_user(&pool, "admin")
+            .await
+            .unwrap()
+            .unwrap()
+            .password_hash,
+        "new"
+    );
+}

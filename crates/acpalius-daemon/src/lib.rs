@@ -6,6 +6,7 @@ pub mod cache;
 pub mod cage;
 pub mod database;
 pub mod dispatch;
+pub mod files;
 pub mod ipc_server;
 pub mod layout;
 pub mod server;

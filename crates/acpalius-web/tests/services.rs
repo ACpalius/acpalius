@@ -13,6 +13,9 @@ use axum::http::StatusCode;
 use common::{App, Login};
 
 const ALL: Installed = Installed {
+    php83: true,
+    php84: true,
+    php85: false,
     mariadb: true,
     postgresql: true,
     redis: true,
@@ -195,14 +198,13 @@ async fn redis_is_turned_on_with_a_memory_limit() {
 #[tokio::test]
 async fn the_panel_shows_only_what_the_server_has() {
     let (app, login, _) = with_site(Installed::default()).await;
-    let page = app.get("/sites/1", Some(&login)).await.body;
-    for link in [
-        "href=\"/databases\"",
-        "/sites/1/databases",
-        "/sites/1/cache",
-    ] {
-        assert!(!page.contains(link), "{link}");
-    }
+    // The tabs are always there; without the server they offer nothing.
+    let page = app.get("/sites/1/databases", Some(&login)).await.body;
+    assert!(!page.contains("name=\"engine\""));
+    let page = app.get("/sites/1/cache", Some(&login)).await.body;
+    assert!(!page.contains("action=\"/sites/1/cache\""));
+    let menu = app.get("/admin/users", Some(&login)).await.body;
+    assert!(!menu.contains("href=\"/admin/databases\""));
     let reply = app
         .submit(
             "/sites/1/cache",
@@ -222,14 +224,8 @@ async fn the_panel_shows_only_what_the_server_has() {
         &[("engine", "mariadb"), ("name", "shop")],
     )
     .await;
-    let page = app.get("/sites/1", Some(&login)).await.body;
-    for link in [
-        "href=\"/databases\"",
-        "/sites/1/databases",
-        "/sites/1/cache",
-    ] {
-        assert!(page.contains(link), "{link}");
-    }
-    let all = app.get("/databases", Some(&login)).await.body;
+    let page = app.get("/sites/1/databases", Some(&login)).await.body;
+    assert!(page.contains("name=\"engine\""));
+    let all = app.get("/admin/databases", Some(&login)).await.body;
     assert!(all.contains("s1_shop") && all.contains("example.com"));
 }

@@ -242,8 +242,8 @@ async fn guessing_keys_is_rate_limited() {
 async fn billing_systems_manage_databases_and_redis() {
     let app = App::with_installed(acpalius_web::installed::Installed {
         mariadb: true,
-        postgresql: false,
         redis: true,
+        ..acpalius_web::installed::Installed::default()
     })
     .await;
     let token = key(&app, ApiScope::Write, &[]).await;

@@ -5,6 +5,7 @@ use std::fs;
 use std::sync::Arc;
 
 use acpalius_core::models::{RuntimeMode, Site};
+use acpalius_core::php::{PhpSettings, PhpValues};
 use acpalius_core::validation::SiteId;
 use askama::Template;
 use tokio::sync::Mutex;
@@ -36,6 +37,8 @@ struct PoolTemplate<'a> {
     site_dir: &'a str,
     fpm_socket: &'a str,
     max_children: u32,
+    php: PhpValues,
+    directives: &'a [(String, String)],
 }
 
 pub fn unit_name(id: SiteId) -> String {
@@ -66,7 +69,7 @@ pub fn render_unit(layout: &Layout, site: &Site) -> Result<String, ApplyError> {
     .render()?)
 }
 
-pub fn render_pool(layout: &Layout, site: &Site) -> Result<String, ApplyError> {
+pub fn render_pool(layout: &Layout, site: &Site, php: &PhpSettings) -> Result<String, ApplyError> {
     require_fpm(site)?;
     // Roughly 64 MB per worker, kept below the unit's TasksMax=64.
     let max_children = (site.limits.memory_limit_mb() / 64).clamp(2, 48);
@@ -76,6 +79,8 @@ pub fn render_pool(layout: &Layout, site: &Site) -> Result<String, ApplyError> {
         site_dir: &layout.site_dir(site.id),
         fpm_socket: &layout.fpm_socket(site.id),
         max_children,
+        php: php.values(),
+        directives: php.directives().pairs(),
     }
     .render()?)
 }
@@ -97,8 +102,8 @@ impl<R: CommandRunner> CageProvisioner<R> {
 
     /// Ensures account and directories, installs pool and unit, then enables
     /// and restarts the service. A failure restores the previous files.
-    pub async fn apply(&self, site: &Site) -> Result<(), ApplyError> {
-        let pool_text = render_pool(&self.layout, site)?;
+    pub async fn apply(&self, site: &Site, php: &PhpSettings) -> Result<(), ApplyError> {
+        let pool_text = render_pool(&self.layout, site, php)?;
         let unit_text = render_unit(&self.layout, site)?;
         let _guard = self.lock.lock().await;
         account::ensure(self.runner.as_ref(), &self.layout, site).await?;

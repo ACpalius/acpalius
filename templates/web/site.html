@@ -1,52 +1,76 @@
-{% extends "web/site_frame.html" %}
+{% extends "web/layout.html" %}
 
-{% block tab_content %}
-    {% if tab == "ssh" %}
-    <p class="text-secondary">{{ t.sftp_hint }} {{ t.sftp_user }}: <code>{{ user }}</code></p>
-    {% if keys.is_empty() %}
-    <p class="text-secondary">{{ t.no_keys }}</p>
-    {% else %}
-    <div class="list-group mb-4">
-      {% for key in keys %}
-      <div class="list-group-item d-flex flex-wrap align-items-center gap-2">
-        <strong>{{ key.name }}</strong>
-        <code class="text-break">{{ key.key.fingerprint() }}</code>
-        <form method="post" action="/sites/{{ site.id }}/ssh-keys/{{ key.id }}/delete" class="ms-auto">
-          {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
-          <button class="btn btn-sm btn-outline-danger">{{ t.remove }}</button>
-        </form>
+{% block title %}{{ site.domain }} · ACpalius{% endblock %}
+{% block on_sites %} active{% endblock %}
+
+{% block styles %}
+{% if tab == "vhost" || tab == "files" %}<link rel="stylesheet" href="/assets/codemirror.css">{% endif %}
+{% endblock %}
+{% block scripts %}
+{% if tab == "vhost" || tab == "files" %}<script src="/assets/codemirror.js" defer></script>{% endif %}
+{% if tab == "vhost" %}<script src="/assets/vhost.js" defer></script>{% endif %}
+{% if tab == "files" %}<script src="/assets/files.js" defer></script>{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="card acp-summary mb-3">
+  <div class="card-status-top bg-primary"></div>
+  <div class="card-body">
+    <div class="row g-3 align-items-center">
+      <div class="col-md-6">
+        <div class="text-secondary">{{ t.domain }}</div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <h1 class="page-title text-break">{{ site.domain }}</h1>
+          <span class="badge {% if site.status.as_str() == "active" %}bg-green-lt{% elif site.status.as_str() == "failed" %}bg-red-lt{% else %}bg-yellow-lt{% endif %}">{{ t.site_status(site.status) }}</span>
+        </div>
       </div>
-      {% endfor %}
+      <div class="col-6 col-md-3">
+        <div class="text-secondary">{{ t.site_user }}</div>
+        <code class="h3 mb-0">{{ site_user }}</code>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="text-secondary">{{ t.ip_address }}</div>
+        <code class="h3 mb-0">{{ ip }}</code>
+      </div>
     </div>
-    {% endif %}
-    <form method="post" action="/sites/{{ site.id }}/ssh-keys">
-      {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
-      <div class="mb-3">
-        <label class="form-label" for="name">{{ t.key_name }}</label>
-        <input class="form-control" id="name" name="name" maxlength="64" required>
-      </div>
-      <div class="mb-3">
-        <label class="form-label" for="public_key">{{ t.public_key }}</label>
-        <textarea class="form-control font-monospace" id="public_key" name="public_key" rows="3" spellcheck="false" placeholder="ssh-ed25519 AAAA…" required></textarea>
-      </div>
-      <button class="btn btn-primary">{{ t.add_key }}</button>
-    </form>
-    {% else %}
-    {% if site.status.as_str() == "failed" %}
-    <form method="post" action="/sites/{{ site.id }}/retry" class="mb-4">
-      {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
-      <button class="btn btn-primary">{{ t.retry }}</button>
-    </form>
-    {% endif %}
-    <h2 class="h3 text-danger">{{ t.delete_site }}</h2>
-    <p>{{ t.delete_warning }}</p>
-    <form method="post" action="/sites/{{ site.id }}/delete" x-data="confirmDomain" data-domain="{{ site.domain }}">
-      {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
-      <div class="mb-3">
-        <label class="form-label" for="confirm">{{ t.type_domain }}</label>
-        <input class="form-control" id="confirm" name="confirm" autocomplete="off" autocapitalize="none" spellcheck="false" required x-on:input="update">
-      </div>
-      <button class="btn btn-danger" x-bind:disabled="blocked">{{ t.delete_site }}</button>
-    </form>
-    {% endif %}
+  </div>
+  <nav class="card-footer acp-tabs" aria-label="{{ t.menu }}">
+    <a href="/sites/{{ site.id }}"{% if tab == "settings" %} class="active" aria-current="page"{% endif %}>{{ t.settings }}</a>
+    <a href="/sites/{{ site.id }}/vhost"{% if tab == "vhost" %} class="active" aria-current="page"{% endif %}>Vhost</a>
+    <a href="/sites/{{ site.id }}/databases"{% if tab == "databases" %} class="active" aria-current="page"{% endif %}>{{ t.databases }}</a>
+    <a href="/sites/{{ site.id }}/cache"{% if tab == "cache" %} class="active" aria-current="page"{% endif %}>{{ t.cache }} (Redis)</a>
+    <a href="/sites/{{ site.id }}/ssl"{% if tab == "ssl" %} class="active" aria-current="page"{% endif %}>SSL/TLS</a>
+    <a href="/sites/{{ site.id }}/security"{% if tab == "security" %} class="active" aria-current="page"{% endif %}>{{ t.security }}</a>
+    <a href="/sites/{{ site.id }}/ssh"{% if tab == "ssh" %} class="active" aria-current="page"{% endif %}>SSH/FTP</a>
+    <a href="/sites/{{ site.id }}/files"{% if tab == "files" %} class="active" aria-current="page"{% endif %}>{{ t.file_manager }}</a>
+    <a href="/sites/{{ site.id }}/cron"{% if tab == "cron" %} class="active" aria-current="page"{% endif %}>{{ t.cron_jobs }}</a>
+    <a href="/sites/{{ site.id }}/logs"{% if tab == "logs" %} class="active" aria-current="page"{% endif %}>{{ t.logs }}</a>
+  </nav>
+</div>
+
+{% if let Some(message) = error %}
+<div class="alert alert-danger d-block" role="alert">
+  {{ message }}
+  {% if let Some(reason) = detail %}<div><code class="text-break">{{ reason }}</code></div>{% endif %}
+</div>
+{% endif %}
+
+{% let site_id = site.id %}
+{% include "web/task.html" %}
+
+{% if site.status.as_str() == "failed" %}
+<form method="post" action="/sites/{{ site.id }}/retry" class="mb-3">
+  {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
+  <button class="btn btn-primary">{{ t.retry }}</button>
+</form>
+{% endif %}
+
+{% if tab == "settings" %}{% include "web/site/settings.html" %}
+{% elif tab == "vhost" %}{% include "web/site/vhost.html" %}
+{% elif tab == "databases" %}{% include "web/site/databases.html" %}
+{% elif tab == "cache" %}{% include "web/site/redis.html" %}
+{% elif tab == "ssh" %}{% include "web/site/sftp.html" %}
+{% elif tab == "files" %}{% include "web/site/files.html" %}
+{% else %}{% include "web/site/soon.html" %}
+{% endif %}
 {% endblock %}

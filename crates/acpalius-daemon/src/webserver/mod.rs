@@ -5,8 +5,10 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use acpalius_core::db::config::SiteConfig;
 use acpalius_core::models::{Framework, RuntimeMode, Site};
 use acpalius_core::validation::SiteId;
+use acpalius_core::vhost::{self, VhostError, VhostRules};
 use askama::Template;
 use tokio::sync::Mutex;
 
@@ -32,6 +34,8 @@ pub enum ApplyError {
     Activation(String),
     #[error("{0} does not contain the expected vhost include line")]
     MissingInclude(PathBuf),
+    #[error("the edited vhost is not allowed: {0}")]
+    Vhost(#[from] VhostError),
 }
 
 /// Runs a config checker and turns a non-zero exit into `Rejected`.
@@ -76,6 +80,9 @@ macro_rules! vhost_template {
             document_root: &'a str,
             log_dir: &'a str,
             fpm_socket: &'a str,
+            site_dir: &'a str,
+            max_body_mb: u32,
+            read_timeout: u32,
         }
     };
 }
@@ -84,19 +91,39 @@ vhost_template!(GenericVhost, "openresty/site.conf");
 vhost_template!(LaravelVhost, "openresty/laravel.conf");
 vhost_template!(SymfonyVhost, "openresty/symfony.conf");
 
-/// Renders the vhost of a site. Pure: same database row, same text.
-pub fn render_vhost(layout: &Layout, site: &Site) -> Result<String, ApplyError> {
+/// What an edited vhost of `site` is held to.
+pub fn vhost_rules(layout: &Layout, site: &Site) -> VhostRules {
+    VhostRules {
+        domain: site.domain.as_str().to_owned(),
+        site_dir: layout.site_dir(site.id),
+        log_dir: layout.web_log_dir(site.id),
+        fpm_socket: layout.fpm_socket(site.id),
+    }
+}
+
+/// The vhost of a site: the edited one, checked, or the generated one. Pure:
+/// same database rows, same text.
+pub fn render_vhost(
+    layout: &Layout,
+    site: &Site,
+    config: &SiteConfig,
+) -> Result<String, ApplyError> {
     if site.runtime_mode != RuntimeMode::Fpm {
         return Err(ApplyError::Unsupported("the FrankenPHP runtime"));
     }
-    let public = match site.framework {
-        Framework::Generic => "current",
-        Framework::Laravel | Framework::Symfony => "current/public",
-    };
+    if let Some(edited) = &config.vhost {
+        vhost::validate(edited, &vhost_rules(layout, site))?;
+        return Ok(edited.clone());
+    }
     let domain = site.domain.as_str();
-    let document_root = &format!("{}/{public}", layout.site_dir(site.id));
+    let site_dir = &layout.site_dir(site.id);
+    let document_root = &config.web_root.below(&format!("{site_dir}/current"));
     let log_dir = &layout.web_log_dir(site.id);
     let fpm_socket = &layout.fpm_socket(site.id);
+    let values = config.php.values();
+    let max_body_mb = values.post_max_size_mb;
+    // PHP gives up first, so its error is the one that shows.
+    let read_timeout = values.max_execution_time + 30;
 
     macro_rules! render {
         ($template:ident) => {
@@ -105,6 +132,9 @@ pub fn render_vhost(layout: &Layout, site: &Site) -> Result<String, ApplyError> 
                 document_root,
                 log_dir,
                 fpm_socket,
+                site_dir,
+                max_body_mb,
+                read_timeout,
             }
             .render()
         };
@@ -169,8 +199,8 @@ impl<R: CommandRunner> VhostWriter<R> {
     }
 
     /// Returns the path of the active vhost file.
-    pub async fn apply(&self, site: &Site) -> Result<PathBuf, ApplyError> {
-        let text = render_vhost(&self.layout, site)?;
+    pub async fn apply(&self, site: &Site, config: &SiteConfig) -> Result<PathBuf, ApplyError> {
+        let text = render_vhost(&self.layout, site, config)?;
         // One writer at a time: the test config must match what gets committed.
         let _guard = self.lock.lock().await;
 

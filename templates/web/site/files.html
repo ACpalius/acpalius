@@ -1,0 +1,95 @@
+{% if let Some(token) = csrf %}
+<div class="card" id="files" data-base="/sites/{{ site.id }}/fs" data-csrf="{{ token }}"
+  data-t-home="{{ t.fm_home }}" data-t-new-file="{{ t.fm_new_file }}" data-t-new-folder="{{ t.fm_new_folder }}"
+  data-t-rename="{{ t.fm_rename }}" data-t-compress="{{ t.fm_compress }}" data-t-extract="{{ t.fm_extract }}"
+  data-t-permissions="{{ t.fm_permissions }}" data-t-delete="{{ t.delete }}" data-t-name="{{ t.fm_name }}"
+  data-t-mode="{{ t.fm_mode_hint }}" data-t-destination="{{ t.fm_destination }}"
+  data-t-confirm-delete="{{ t.fm_confirm_delete }}" data-t-confirm-replace="{{ t.fm_confirm_replace }}"
+  data-t-discard="{{ t.fm_discard }}" data-t-too-large="{{ t.fm_too_large }}" data-t-binary="{{ t.fm_binary }}"
+  data-t-saved="{{ t.fm_saved }}" data-t-uploading="{{ t.fm_uploading }}" data-t-working="{{ t.fm_working }}"
+  data-t-bad-name="{{ t.fm_bad_name }}" data-t-not_found="{{ t.fm_not_found }}" data-t-exists="{{ t.fm_exists }}"
+  data-t-refused="{{ t.fm_refused }}" data-t-invalid="{{ t.error_invalid }}" data-t-unavailable="{{ t.daemon_down }}"
+  data-t-failed="{{ t.job_failed }}">
+
+  <div class="card-header d-flex flex-wrap gap-2">
+    <ol class="breadcrumb acp-files-path mb-0 me-auto" id="fm-path" aria-label="{{ t.fm_path }}"></ol>
+    <button type="button" class="btn btn-sm" data-do="up">{{ t.fm_up }}</button>
+    <button type="button" class="btn btn-sm" data-do="refresh">{{ t.fm_refresh }}</button>
+  </div>
+
+  <div class="card-body border-bottom d-flex flex-wrap gap-2 py-2" role="toolbar">
+    <button type="button" class="btn btn-sm btn-primary" data-do="upload">{{ t.fm_upload }}</button>
+    <button type="button" class="btn btn-sm" data-do="new-file">{{ t.fm_new_file }}</button>
+    <button type="button" class="btn btn-sm" data-do="new-folder">{{ t.fm_new_folder }}</button>
+    <span class="vr mx-1"></span>
+    <button type="button" class="btn btn-sm" data-do="edit" data-need="file" disabled>{{ t.fm_edit }}</button>
+    <button type="button" class="btn btn-sm" data-do="download" data-need="file" disabled>{{ t.fm_download }}</button>
+    <button type="button" class="btn btn-sm" data-do="rename" data-need="one" disabled>{{ t.fm_rename }}</button>
+    <button type="button" class="btn btn-sm" data-do="chmod" data-need="one" disabled>{{ t.fm_permissions }}</button>
+    <button type="button" class="btn btn-sm" data-do="compress" data-need="some" disabled>{{ t.fm_compress }}</button>
+    <button type="button" class="btn btn-sm" data-do="extract" data-need="archive" disabled>{{ t.fm_extract }}</button>
+    <button type="button" class="btn btn-sm btn-outline-danger ms-auto" data-do="delete" data-need="some" disabled>{{ t.delete }}</button>
+    <input type="file" id="fm-picker" multiple hidden>
+  </div>
+
+  <div class="alert alert-danger flex-column m-3 mb-0" id="fm-error" role="alert" hidden></div>
+  <div class="px-3 pt-2" id="fm-progress" hidden>
+    <div class="text-secondary small" id="fm-progress-text"></div>
+    <progress class="progress progress-sm" id="fm-progress-bar" max="100" value="0"></progress>
+  </div>
+
+  <div class="row g-0 acp-files">
+    <div class="col-md-3 border-end d-none d-md-block acp-tree-pane">
+      <ul class="acp-tree" id="fm-tree"></ul>
+    </div>
+    <div class="col-md-9" id="fm-drop">
+      <div class="table-responsive">
+        <table class="table table-vcenter table-hover mb-0">
+          <thead>
+            <tr>
+              <th class="w-1"><input type="checkbox" class="form-check-input" id="fm-all" aria-label="{{ t.fm_select_all }}"></th>
+              <th>{{ t.fm_name }}</th>
+              <th class="text-end">{{ t.fm_size }}</th>
+              <th>{{ t.fm_permissions }}</th>
+              <th>{{ t.fm_modified }}</th>
+            </tr>
+          </thead>
+          <tbody id="fm-rows"></tbody>
+        </table>
+      </div>
+      <p class="text-secondary text-center my-4" id="fm-empty" hidden>{{ t.fm_empty }}</p>
+      <p class="text-secondary small text-center py-2 mb-0">{{ t.fm_drop_hint }}</p>
+    </div>
+  </div>
+
+  <dialog class="acp-dialog" id="fm-ask">
+    <form method="dialog">
+      <h2 class="h3" id="fm-ask-title"></h2>
+      <p class="text-break" id="fm-ask-text"></p>
+      <input class="form-control mb-3" id="fm-ask-input" autocomplete="off" autocapitalize="none" spellcheck="false">
+      <select class="form-select mb-3" id="fm-ask-format" aria-label="{{ t.fm_format }}">
+        <option value="zip">.zip</option>
+        <option value="tar.gz">.tar.gz</option>
+      </select>
+      <div class="d-flex justify-content-end gap-2">
+        <button class="btn" value="cancel" formnovalidate>{{ t.fm_cancel }}</button>
+        <button class="btn btn-primary" value="ok" id="fm-ask-ok">{{ t.confirm }}</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="acp-dialog acp-editor" id="fm-editor">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+      <code class="text-break me-auto" id="fm-editor-name"></code>
+      <span class="text-secondary" id="fm-editor-state" role="status"></span>
+      <button type="button" class="btn btn-sm" id="fm-editor-close">{{ t.fm_close }}</button>
+      <button type="button" class="btn btn-sm btn-primary" id="fm-editor-save">{{ t.save }}</button>
+    </div>
+    <textarea id="fm-editor-text" aria-label="{{ t.fm_edit }}"></textarea>
+  </dialog>
+
+  <template id="fm-icon-directory">{% include "web/icons/folder.svg" %}</template>
+  <template id="fm-icon-file">{% include "web/icons/file.svg" %}</template>
+  <template id="fm-icon-link">{% include "web/icons/file-symlink.svg" %}</template>
+</div>
+{% endif %}

@@ -24,6 +24,8 @@ pub struct App {
     pub router: Router,
     pub pool: SqlitePool,
     pub secret: String,
+    /// Where the panel looks for the daemon.
+    pub socket: std::path::PathBuf,
     _dir: tempfile::TempDir,
 }
 
@@ -76,13 +78,15 @@ impl App {
             .await
             .unwrap();
         accounts::enable_totp(&pool, id, 0, "none").await.unwrap();
-        let state = AppState::new(pool.clone(), dir.path().join("daemon.sock"))
+        let socket = dir.path().join("daemon.sock");
+        let state = AppState::new(pool.clone(), socket.clone())
             .unwrap()
             .with_installed(installed);
         Self {
             router: acpalius_web::router(state),
             pool,
             secret,
+            socket,
             _dir: dir,
         }
     }

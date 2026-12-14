@@ -3,7 +3,7 @@
 use std::io;
 use std::time::Duration;
 
-use acpalius_core::db::{self, DbError, panel, services};
+use acpalius_core::db::{self, DbError, config, panel, services};
 use acpalius_core::models::{DatabaseStatus, Job, JobKind, JobPayload, SiteStatus};
 use acpalius_core::validation::SiteId;
 
@@ -11,6 +11,7 @@ use super::{Dispatcher, Failure};
 use crate::database;
 use crate::ssh_keys;
 use crate::system::CommandRunner;
+use crate::webserver::ApplyError;
 
 const POLL: Duration = Duration::from_secs(1);
 
@@ -70,6 +71,8 @@ impl<R: CommandRunner> Dispatcher<R> {
             JobKind::SyncSshKeys => self.sync_ssh_keys(payload.site_id).await,
             JobKind::SyncDatabases => self.sync_databases(payload.site_id).await,
             JobKind::SyncRedis => self.sync_redis(payload.site_id).await,
+            JobKind::ApplySite => self.apply_site(payload.site_id).await,
+            JobKind::FlushRedis => self.flush_redis(payload.site_id).await,
         }
     }
 
@@ -85,12 +88,38 @@ impl<R: CommandRunner> Dispatcher<R> {
     }
 
     async fn build(&self, id: SiteId) -> Result<(), Failure> {
-        let site = db::get_site(&self.pool, id).await?;
-        self.cages.apply(&site).await?;
-        self.vhosts.apply(&site).await?;
+        self.apply_site(id).await?;
         self.sync_ssh_keys(id).await?;
         self.sync_redis(id).await?;
         self.sync_databases(id).await
+    }
+
+    /// Pool, unit and vhost as the site's settings say.
+    async fn apply_site(&self, id: SiteId) -> Result<(), Failure> {
+        let site = db::get_site(&self.pool, id).await?;
+        let config = config::site_config(&self.pool, id).await?;
+        self.cages.apply(&site, &config.php).await?;
+        self.vhosts.apply(&site, &config).await?;
+        Ok(())
+    }
+
+    /// As the site user, who owns the socket.
+    async fn flush_redis(&self, id: SiteId) -> Result<(), Failure> {
+        let site = db::get_site(&self.pool, id).await?;
+        if !site.redis_enabled {
+            return Ok(());
+        }
+        let (user, socket) = (id.user_name(), id.redis_socket());
+        let args = ["-u", &user, "--", "redis-cli", "-s", &socket, "flushall"];
+        let output = self.runner.run("runuser", &args).await?;
+        if output.success {
+            Ok(())
+        } else {
+            Err(Failure::Apply(ApplyError::CommandFailed {
+                tool: "redis-cli".into(),
+                output: output.stderr,
+            }))
+        }
     }
 
     async fn delete(&self, id: SiteId) -> Result<(), Failure> {

@@ -1,0 +1,80 @@
+{% extends "web/admin/frame.html" %}
+
+{% block section %}
+<div class="card mb-3">
+  <div class="card-header"><h2 class="card-title">{{ t.users }}</h2></div>
+  <div class="list-group list-group-flush">
+    {% for user in users %}
+    <div class="list-group-item">
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <strong>{{ user.username }}</strong>
+        <span class="badge {% if user.two_factor %}bg-green-lt{% else %}bg-secondary-lt{% endif %}">2FA {% if user.two_factor %}{{ t.on }}{% else %}{{ t.off }}{% endif %}</span>
+        <span class="text-secondary ms-auto">{{ user.created_at }}</span>
+      </div>
+      {% if user.username.as_str() != account.as_str() %}
+      <form method="post" action="/admin/users/{{ user.id }}/delete" class="row g-2 mt-1">
+        {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
+        <div class="col-sm-4"><input class="form-control form-control-sm" type="password" name="password" autocomplete="current-password" aria-label="{{ t.current_password }}" placeholder="{{ t.current_password }}" required></div>
+        <div class="col-sm-4"><input class="form-control form-control-sm" name="code" inputmode="numeric" autocomplete="one-time-code" aria-label="{{ t.code }}" placeholder="2FA"></div>
+        <div class="col-auto"><button class="btn btn-sm btn-outline-danger">{{ t.remove }}</button></div>
+      </form>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-header"><h2 class="card-title">{{ t.new_user }}</h2></div>
+  <div class="card-body">
+    <form method="post" action="/admin/users" class="row g-3">
+      {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
+      <div class="col-sm-6">
+        <label class="form-label" for="username">{{ t.username }}</label>
+        <input class="form-control" id="username" name="username" maxlength="32" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+      </div>
+      <div class="col-sm-6">
+        <label class="form-label" for="new_user_password">{{ t.password }}</label>
+        <input class="form-control" type="password" id="new_user_password" name="new_password" autocomplete="new-password" minlength="12" maxlength="256" required>
+      </div>
+      <div class="col-sm-6">
+        <label class="form-label" for="proof_password">{{ t.current_password }}</label>
+        <input class="form-control" type="password" id="proof_password" name="password" autocomplete="current-password" required>
+      </div>
+      <div class="col-sm-6">
+        <label class="form-label" for="proof_code">{{ t.code }}</label>
+        <input class="form-control" id="proof_code" name="code" inputmode="numeric" autocomplete="one-time-code">
+        <small class="form-hint">{{ t.code_if_on }}</small>
+      </div>
+      <div class="col-12"><button class="btn btn-primary">{{ t.add_user }}</button></div>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header"><h2 class="card-title">{{ t.change_password }}</h2></div>
+  <div class="card-body">
+    <form method="post" action="/admin/users/password" class="row g-3">
+      {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
+      <div class="col-sm-6">
+        <label class="form-label" for="old_password">{{ t.current_password }}</label>
+        <input class="form-control" type="password" id="old_password" name="password" autocomplete="current-password" required>
+      </div>
+      <div class="col-sm-6">
+        <label class="form-label" for="change_code">{{ t.code }}</label>
+        <input class="form-control" id="change_code" name="code" inputmode="numeric" autocomplete="one-time-code">
+        <small class="form-hint">{{ t.code_if_on }}</small>
+      </div>
+      <div class="col-sm-6">
+        <label class="form-label" for="new_password">{{ t.new_password }}</label>
+        <input class="form-control" type="password" id="new_password" name="new_password" autocomplete="new-password" minlength="12" maxlength="256" required>
+      </div>
+      <div class="col-sm-6">
+        <label class="form-label" for="repeat">{{ t.repeat_password }}</label>
+        <input class="form-control" type="password" id="repeat" name="repeat" autocomplete="new-password" minlength="12" maxlength="256" required>
+      </div>
+      <div class="col-12"><button class="btn btn-primary">{{ t.change_password }}</button></div>
+    </form>
+  </div>
+</div>
+{% endblock %}
