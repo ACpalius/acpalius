@@ -61,10 +61,3 @@ async fn an_idle_peer_is_disconnected() {
         .unwrap();
     assert_eq!(started.elapsed().as_secs(), 30);
 }
-
-#[test]
-fn finds_a_group_id() {
-    let file = "root:x:0:\nacpalius-web:x:998:\nacpalius:x:997:acpalius-web\n";
-    assert_eq!(group_id(file, "acpalius"), Some(997));
-    assert_eq!(group_id(file, "acpal"), None);
-}

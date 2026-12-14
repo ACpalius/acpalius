@@ -69,6 +69,27 @@ text_enum!(JobStatus, "job status" {
     Failed => "failed",
 });
 
+text_enum!(
+    /// Work the panel asks the daemon to do through the `jobs` table.
+    JobKind, "job type" {
+        ProvisionSite => "provision_site",
+        DeleteSite => "delete_site",
+        SyncSshKeys => "sync_ssh_keys",
+    }
+);
+
+text_enum!(ApiScope, "scope" {
+    Read => "read",
+    Write => "write",
+});
+
+/// The only thing a job carries: everything else is read from the database.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct JobPayload {
+    pub site_id: SiteId,
+}
+
 /// cgroup v2 limits of one site cage.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CageLimits {

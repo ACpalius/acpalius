@@ -1,5 +1,7 @@
 # ACpalius: geliştirici bilgileri
 
+<img src="assets/logo.png" alt="ACpalius" width="420">
+
 ACpalius, Rust ile yazılan bir sunucu yönetim (hosting) panelidir. Her siteyi kendi Linux kullanıcısı, kendi PHP-FPM servisi ve systemd kafesi içinde, diğer sitelerden yalıtılmış olarak çalıştırır. Konteyner kullanmaz. Hedef platform Ubuntu 24.04'tür.
 
 Lisans MIT'dir. Depo, proje tamamlanana kadar kapalı (private) kalacaktır; `LICENSE` dosyası açılmadan önce eklenecektir.
@@ -9,34 +11,42 @@ Lisans MIT'dir. Depo, proje tamamlanana kadar kapalı (private) kalacaktır; `LI
 | Faz | Kapsam | Durum |
 |-----|--------|-------|
 | 1 | Çekirdek ve kafes | Tamamlandı; Ubuntu 24.04'te uçtan uca denendi |
-| 2 | Web paneli ve site yönetimi | Planlandı |
+| 2 | Web paneli ve site yönetimi | Kodlandı, testleri geçiyor; gerçek sunucu testi (`panel-smoke-test.sh`) bekliyor |
 | Sonrası | Veritabanları, Redis, SSL ve Cloudflare, Git deploy, yedekleme, izleme | Henüz planlanmadı |
 
-**Faz 2 planı**
+**Faz 2 kapsamı**
 
-- `acpalius-web`: giriş (Argon2id), TOTP 2FA, hız sınırı, API anahtarları.
-- Site oluşturma, listeleme ve silme API'si; işler `jobs` kuyruğundan daemon'a geçer.
-- SFTP SSH anahtarı yönetimi (arayüz ve API).
-- Binary içine gömülü HTMX + Alpine arayüzü; sunucuda Node.js gerekmez.
-- Türkçe ve İngilizce dil seçeneği. Arayüz metinleri baştan çeviri anahtarlarıyla yazılır; şablonlara doğrudan metin gömülmez.
-- SSL gelene kadar panel yalnızca `127.0.0.1` üzerinde dinler (SSH tüneliyle erişilir).
+- `acpalius-web`: Argon2id ile giriş, TOTP 2FA, hız sınırı, API anahtarları (okuma/yazma yetkisi ve IP listesi).
+- Panelden ve API'den site oluşturma, listeleme, silme; SFTP SSH anahtarı ekleme ve silme.
+- Binary içine gömülü HTMX + Alpine arayüzü; Türkçe ve İngilizce. Sunucuda Node.js gerekmez.
+- `acpalius-cli create-admin` ve `reset-2fa`.
+- SSL gelene kadar panel yalnızca `127.0.0.1` üzerinde dinler.
 
 ## Mimari
 
 ```
-acpalius-web (yetkisiz)  ──Unix soketi──>  acpalius-daemon (root)
-                                               │
-          state.db (SQLite, WAL)  <────────────┘
+acpalius-web (yetkisiz) ──jobs kuyruğu──> state.db (SQLite, WAL) <── acpalius-daemon (root)
+          └────────── Unix soketi (yalnızca "çalışıyor mu" kontrolü) ──────────┘
 ```
+
+Panel sisteme dokunmaz: değişikliği `state.db`'ye yazar ve aynı işlemde `jobs` tablosuna bir iş ekler. Daemon kuyruğu saniyede bir okur, işi yapar ve sonucunu işe yazar.
+
+| İş türü | Yaptığı |
+|---------|---------|
+| `provision_site` | Kafes, vhost ve anahtar dosyası; siteyi `active` veya `failed` yapar |
+| `delete_site` | Vhost, anahtarlar, servis, dosyalar, kullanıcı, loglar ve kayıt; yarıda kalırsa yeniden denenebilir |
+| `sync_ssh_keys` | `/etc/acpalius/ssh/keys/site_<id>` dosyasını veritabanından yeniden yazar |
+
+İş yükü yalnızca `{"site_id": N}` taşır.
 
 | Crate | Görevi |
 |-------|--------|
 | `acpalius-core` | Modeller, doğrulayıcılar, IPC protokolü, SQLite katmanı |
 | `acpalius-daemon` | Root yetkili işlemler: vhost, kafes, sunucu ayarları, IPC sunucusu |
-| `acpalius-web` | Web arayüzü ve API (şimdilik boş) |
-| `acpalius-cli` | Acil durum ve kurulum aracı (şimdilik boş) |
+| `acpalius-web` | Web arayüzü ve REST API (yetkisiz) |
+| `acpalius-cli` | Yönetici hesabı komutları (`create-admin`, `reset-2fa`) |
 
-Diğer klasörler: `migrations/` (SQLx), `templates/` (Askama ile derleme zamanında kontrol edilen config şablonları), `scripts/` (kurulum ve uçtan uca test).
+Diğer klasörler: `migrations/` (SQLx), `templates/` (Askama ile derleme zamanında kontrol edilen config ve sayfa şablonları), `scripts/` (kurulum ve uçtan uca testler).
 
 ### IPC protokolü
 
@@ -49,14 +59,24 @@ Diğer klasörler: `migrations/` (SQLx), `templates/` (Askama ile derleme zaman�
 | `{"op":"apply_cage","site_id":1}` | Kullanıcı, dizinler, FPM pool'u, systemd unit'i; servisi etkinleştirip başlatır |
 | `{"op":"apply_vhost","site_id":1}` | Sitenin OpenResty vhost'u |
 
+Daemon her açılışta `apply_server_config` işlemini kendisi de yapar.
+
+### REST API
+
+`Authorization: Bearer acp_…`; anahtar panelden üretilir. `GET`/`POST /api/v1/sites`, `GET`/`DELETE /api/v1/sites/<id>`, `GET /api/v1/jobs/<id>`, `GET`/`POST /api/v1/sites/<id>/ssh-keys`, `DELETE /api/v1/sites/<id>/ssh-keys/<anahtar>`. Değiştiren istekler 202 ve `job_id` döner.
+
 ### Sunucudaki yerler
 
 | Yol | İçerik |
 |-----|--------|
-| `/var/lib/acpalius/state.db` | Tek doğruluk kaynağı |
+| `/var/lib/acpalius/state.db` | Tek doğruluk kaynağı (dizin `3770`, dosya `0660 root:acpalius`) |
 | `/srv/sites/site_<id>/` | `releases/`, `shared/`, `current`, `tmp/`, `logs/` |
 | `/etc/acpalius/` | Üretilen vhost ve FPM pool'ları, SFTP açık anahtarları |
 | `/var/log/acpalius/` | OpenResty logları (root sahipliğinde) |
+
+## Marka
+
+`assets/logo.png` (tam logo) ve `assets/ikon.png` (simge) asıl dosyalardır. Panel, bunların `crates/acpalius-web/assets/` altındaki küçültülmüş kopyalarını (`logo.png`, `icon.png`, `favicon.png`) gömer. Asılları değişirse kopyalar da yeniden üretilmelidir.
 
 ## Değişmez kurallar
 
@@ -80,6 +100,14 @@ Diğer klasörler: `migrations/` (SQLx), `templates/` (Askama ile derleme zaman�
 - Root, site kullanıcısına ait dizinlerin içine inmez; bu işlemler (`php-fpm -t` dahil) `runuser` ile o kullanıcı olarak yapılır.
 - Laravel'de `/storage/` yalnızca statik dosya sunar, altındaki PHP dosyaları 404 döner. Symfony'de `storage/` tamamen kapalıdır. `.env`, `.git`, `composer.*` ve `var/` her ikisinde kapalıdır.
 
+**Panel:**
+
+- Panel yalnızca loopback dinler, root olarak çalışmayı reddeder ve yalnızca `localhost`/`127.0.0.1`/`::1` Host başlığını kabul eder (DNS rebinding).
+- Barındırılan sitelerin kodu da loopback'e erişebildiği için, bağlantıyı açan soketin sahibi bir `site_*` kullanıcısıysa istek reddedilir (`/proc/net/tcp`).
+- Formlar CSRF belirteci taşır; oturum ve API anahtarlarının yalnızca SHA-256 özeti saklanır; TOTP kodu bir kez kullanılır.
+- `state.db` dizini sticky'dir: panel kullanıcısı veritabanını değiştirip root daemon'u bir symlink'e yönlendiremez.
+- TOTP sırları `state.db`'de düz metin durur; dosyayı yalnızca root ve `acpalius` grubu okuyabilir.
+
 ## Geliştirme
 
 Rust 1.94 veya üstü gerekir. SQL sorguları derleme zamanında kontrol edilir; `build.rs` bunun için migration'lardan geçici bir veritabanı üretir.
@@ -102,18 +130,29 @@ Her yeni modül birim testiyle gelir; sistem komutları `CommandRunner` trait'i 
 
 ```bash
 sudo bash scripts/dev-setup-ubuntu.sh --with-rust
-. ~/.cargo/env && cargo build --release -p acpalius-daemon
+. ~/.cargo/env && cargo build --release
 sudo bash scripts/smoke-test.sh --yes-this-server-is-disposable
+sudo bash scripts/panel-smoke-test.sh --yes-this-server-is-disposable
 # sunucuyu yeniden başlatın
 sudo bash scripts/smoke-test.sh --after-reboot
 ```
 
+## Kurulum
+
+```bash
+sudo bash scripts/dev-setup-ubuntu.sh --with-rust
+. ~/.cargo/env && cargo build --release
+sudo bash scripts/install.sh
+sudo acpalius-cli create-admin yonetici
+```
+
+Panele kendi bilgisayarınızdan SSH tüneliyle erişilir: `ssh -L 8870:127.0.0.1:8870 kullanici@sunucu`, ardından `http://127.0.0.1:8870`.
+
 ## Bilinen eksikler
 
 - Yalnızca HTTP; SSL yoktur.
-- Site eklemek ve silmek için API yoktur; test betiği kayıtları `sqlite3` ile ekler.
-- SFTP anahtarları elle yerleştirilir.
-- Web süreci için `state.db` yazma izni henüz ayarlanmamıştır.
+- `apply_cage`/`apply_vhost` dışında "tüm siteleri yeniden üret" komutu henüz yoktur.
+- Parola değiştirme ve yönetici silme komutu yoktur.
+- Redis, Varnish ve FrankenPHP henüz desteklenmez.
 - Hata bildirimi yalnızca journal'a yazar.
-- FrankenPHP çalışma modu henüz desteklenmez.
-- Uçtan uca test yalnızca PHP 8.3/8.4 kurulumunu destekler.
+- Uçtan uca testler yalnızca PHP 8.3/8.4 kurulumunu destekler; panelde 8.5 seçilirse ve kurulu değilse kurulum başarısız olur.

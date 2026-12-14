@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="{{ t.code_tag }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false,"selfRequestsOnly":true,"historyCacheSize":0}'>
+  <title>{% block title %}ACpalius{% endblock %}</title>
+  <link rel="icon" href="/assets/favicon.png" type="image/png">
+  <link rel="apple-touch-icon" href="/assets/icon.png">
+  <link rel="stylesheet" href="/assets/app.css">
+  <script src="/assets/htmx.min.js" defer></script>
+  <script src="/assets/app.js" defer></script>
+  <script src="/assets/alpine-csp.min.js" defer></script>
+</head>
+<body>
+  <header class="bar">
+    <a class="brand" href="/"><img src="/assets/icon.png" alt="" width="32" height="32">ACpalius</a>
+    {% if let Some(token) = csrf %}
+    <nav>
+      <a href="/">{{ t.sites }}</a>
+      <a href="/api-keys">{{ t.api_keys }}</a>
+    </nav>
+    {% endif %}
+    <div class="bar-end">
+      <span class="languages">
+        <a href="/lang/tr" lang="tr">Türkçe</a>
+        <a href="/lang/en" lang="en">English</a>
+      </span>
+      {% if let Some(token) = csrf %}
+      <form method="post" action="/logout">
+        <input type="hidden" name="_csrf" value="{{ token }}">
+        <button class="quiet">{{ t.log_out }}</button>
+      </form>
+      {% endif %}
+    </div>
+  </header>
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

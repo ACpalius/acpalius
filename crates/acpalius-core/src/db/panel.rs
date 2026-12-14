@@ -1,0 +1,270 @@
+//! What the panel does with sites: every change that needs root is recorded
+//! together with the job that makes the daemon carry it out.
+
+use sqlx::sqlite::{SqliteConnection, SqlitePool};
+
+use super::{DbError, JobRow, SiteRow, conflict_on_duplicate};
+use crate::models::{Job, JobKind, JobPayload, NewSite, Site, SiteStatus};
+use crate::ssh::SshPublicKey;
+use crate::validation::{Label, SiteId};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SshKey {
+    pub id: i64,
+    pub site_id: SiteId,
+    pub name: Label,
+    pub key: SshPublicKey,
+    pub created_at: String,
+}
+
+pub async fn list_sites(pool: &SqlitePool) -> Result<Vec<Site>, DbError> {
+    let rows = sqlx::query_as!(
+        SiteRow,
+        r#"SELECT id, domain, framework, php_version, runtime_mode, memory_limit_mb,
+                  cpu_quota_pct, redis_enabled AS "redis_enabled: bool",
+                  varnish_enabled AS "varnish_enabled: bool", cf_zone_id, status
+           FROM sites ORDER BY id"#
+    )
+    .fetch_all(pool)
+    .await?;
+    rows.into_iter().map(Site::try_from).collect()
+}
+
+/// Inserts the site and queues its provisioning in one transaction.
+pub async fn create_site(pool: &SqlitePool, site: &NewSite) -> Result<(SiteId, i64), DbError> {
+    let domain = site.domain.as_str();
+    let framework = site.framework.as_str();
+    let php_version = site.php_version.as_str();
+    let runtime_mode = site.runtime_mode.as_str();
+    let memory = i64::from(site.limits.memory_limit_mb());
+    let cpu = i64::from(site.limits.cpu_quota_pct());
+
+    let mut tx = pool.begin().await?;
+    let inserted = sqlx::query!(
+        "INSERT INTO sites (domain, framework, php_version, runtime_mode,
+             memory_limit_mb, cpu_quota_pct, redis_enabled, varnish_enabled)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        domain,
+        framework,
+        php_version,
+        runtime_mode,
+        memory,
+        cpu,
+        site.redis_enabled,
+        site.varnish_enabled,
+    )
+    .execute(&mut *tx)
+    .await
+    .map_err(conflict_on_duplicate)?;
+    let id = SiteId::new(inserted.last_insert_rowid())?;
+    let job = queue(&mut tx, id, JobKind::ProvisionSite).await?;
+    tx.commit().await?;
+    Ok((id, job))
+}
+
+/// Queues `kind` for an existing site. An identical job that has not started
+/// yet is reused. Nothing but the deletion itself is accepted once a site is
+/// being deleted.
+pub async fn request_site_job(
+    pool: &SqlitePool,
+    id: SiteId,
+    kind: JobKind,
+) -> Result<i64, DbError> {
+    let mut tx = pool.begin().await?;
+    ensure_site_accepts(&mut tx, id, kind).await?;
+    if kind == JobKind::ProvisionSite {
+        update_status(&mut tx, id, SiteStatus::Pending).await?;
+    }
+    let job = queue(&mut tx, id, kind).await?;
+    tx.commit().await?;
+    Ok(job)
+}
+
+async fn ensure_site_accepts(
+    conn: &mut SqliteConnection,
+    id: SiteId,
+    kind: JobKind,
+) -> Result<(), DbError> {
+    let key = id.get();
+    // Writing first takes the write lock, so the checks cannot go stale.
+    let found = sqlx::query!("UPDATE sites SET status = status WHERE id = ?", key)
+        .execute(&mut *conn)
+        .await?;
+    if found.rows_affected() == 0 {
+        return Err(DbError::NotFound);
+    }
+    if kind == JobKind::DeleteSite {
+        return Ok(());
+    }
+    let deleting = JobKind::DeleteSite.as_str();
+    let open: i64 = sqlx::query_scalar!(
+        r#"SELECT COUNT(*) AS "open!: i64" FROM jobs
+           WHERE job_type = ? AND status IN ('pending', 'running')
+             AND json_extract(payload_json, '$.site_id') = ?"#,
+        deleting,
+        key
+    )
+    .fetch_one(&mut *conn)
+    .await?;
+    if open == 0 {
+        Ok(())
+    } else {
+        Err(DbError::Conflict)
+    }
+}
+
+async fn queue(conn: &mut SqliteConnection, id: SiteId, kind: JobKind) -> Result<i64, DbError> {
+    let job_type = kind.as_str();
+    let payload = serde_json::to_string(&JobPayload { site_id: id })
+        .map_err(|error| sqlx::Error::Encode(Box::new(error)))?;
+    let pending = sqlx::query_scalar!(
+        r#"SELECT id AS "id!" FROM jobs
+           WHERE job_type = ? AND payload_json = ? AND status = 'pending'
+           ORDER BY id LIMIT 1"#,
+        job_type,
+        payload
+    )
+    .fetch_optional(&mut *conn)
+    .await?;
+    if let Some(job) = pending {
+        return Ok(job);
+    }
+    let inserted = sqlx::query!(
+        "INSERT INTO jobs (job_type, payload_json) VALUES (?, ?)",
+        job_type,
+        payload
+    )
+    .execute(conn)
+    .await?;
+    Ok(inserted.last_insert_rowid())
+}
+
+pub async fn latest_job_for_site(pool: &SqlitePool, id: SiteId) -> Result<Option<Job>, DbError> {
+    let key = id.get();
+    let row = sqlx::query_as!(
+        JobRow,
+        r#"SELECT id AS "id!", job_type, payload_json, status, log_output, created_at,
+                  finished_at
+           FROM jobs WHERE json_extract(payload_json, '$.site_id') = ?
+           ORDER BY id DESC LIMIT 1"#,
+        key
+    )
+    .fetch_optional(pool)
+    .await?;
+    row.map(Job::try_from).transpose()
+}
+
+pub async fn set_site_status(
+    pool: &SqlitePool,
+    id: SiteId,
+    status: SiteStatus,
+) -> Result<(), DbError> {
+    let mut conn = pool.acquire().await?;
+    update_status(&mut conn, id, status).await
+}
+
+async fn update_status(
+    conn: &mut SqliteConnection,
+    id: SiteId,
+    status: SiteStatus,
+) -> Result<(), DbError> {
+    let key = id.get();
+    let status = status.as_str();
+    sqlx::query!("UPDATE sites SET status = ? WHERE id = ?", status, key)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// Removes the site record; its SSH keys go with it.
+pub async fn delete_site_row(pool: &SqlitePool, id: SiteId) -> Result<(), DbError> {
+    let key = id.get();
+    sqlx::query!("DELETE FROM sites WHERE id = ?", key)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+/// Jobs left `running` by a daemon that stopped are started over.
+pub async fn requeue_running_jobs(pool: &SqlitePool) -> Result<u64, DbError> {
+    let result = sqlx::query!("UPDATE jobs SET status = 'pending' WHERE status = 'running'")
+        .execute(pool)
+        .await?;
+    Ok(result.rows_affected())
+}
+
+pub async fn list_ssh_keys(pool: &SqlitePool, site_id: SiteId) -> Result<Vec<SshKey>, DbError> {
+    let key = site_id.get();
+    let rows = sqlx::query!(
+        r#"SELECT id AS "id!", name, public_key, created_at
+           FROM ssh_keys WHERE site_id = ? ORDER BY id"#,
+        key
+    )
+    .fetch_all(pool)
+    .await?;
+    rows.into_iter()
+        .map(|row| {
+            Ok(SshKey {
+                id: row.id,
+                site_id,
+                name: Label::parse(&row.name)?,
+                key: SshPublicKey::parse(&row.public_key)?,
+                created_at: row.created_at,
+            })
+        })
+        .collect()
+}
+
+/// Stores the key and queues the job that writes the site's key file.
+/// Returns the key id and the job id.
+pub async fn add_ssh_key(
+    pool: &SqlitePool,
+    site_id: SiteId,
+    name: &Label,
+    key: &SshPublicKey,
+) -> Result<(i64, i64), DbError> {
+    let site = site_id.get();
+    let (name, line, fingerprint) = (name.as_str(), key.as_str(), key.fingerprint());
+    let mut tx = pool.begin().await?;
+    ensure_site_accepts(&mut tx, site_id, JobKind::SyncSshKeys).await?;
+    let inserted = sqlx::query!(
+        "INSERT INTO ssh_keys (site_id, name, public_key, fingerprint) VALUES (?, ?, ?, ?)",
+        site,
+        name,
+        line,
+        fingerprint
+    )
+    .execute(&mut *tx)
+    .await
+    .map_err(conflict_on_duplicate)?;
+    let job = queue(&mut tx, site_id, JobKind::SyncSshKeys).await?;
+    tx.commit().await?;
+    Ok((inserted.last_insert_rowid(), job))
+}
+
+/// Returns the id of the job that rewrites the key file.
+pub async fn delete_ssh_key(
+    pool: &SqlitePool,
+    site_id: SiteId,
+    key_id: i64,
+) -> Result<i64, DbError> {
+    let site = site_id.get();
+    let mut tx = pool.begin().await?;
+    ensure_site_accepts(&mut tx, site_id, JobKind::SyncSshKeys).await?;
+    let removed = sqlx::query!(
+        "DELETE FROM ssh_keys WHERE id = ? AND site_id = ?",
+        key_id,
+        site
+    )
+    .execute(&mut *tx)
+    .await?;
+    if removed.rows_affected() == 0 {
+        return Err(DbError::NotFound);
+    }
+    let job = queue(&mut tx, site_id, JobKind::SyncSshKeys).await?;
+    tx.commit().await?;
+    Ok(job)
+}
+
+#[cfg(test)]
+mod tests;

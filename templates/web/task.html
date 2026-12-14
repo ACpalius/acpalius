@@ -1,0 +1,6 @@
+{% if let Some(task) = task %}
+<div class="task" data-state="{{ task.job.status.as_str() }}" {% if task.open %}hx-get="/sites/{{ site_id }}/status" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
+  <p>{{ t.last_task }}: <strong>{{ t.job_kind(task.job.job_type.as_str()) }}</strong>, {{ t.job_status(task.job.status) }}</p>
+  {% if !task.job.log_output.is_empty() %}<pre>{{ task.job.log_output }}</pre>{% endif %}
+</div>
+{% endif %}

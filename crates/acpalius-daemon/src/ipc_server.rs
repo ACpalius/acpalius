@@ -60,16 +60,5 @@ where
     }
 }
 
-/// Looks a group up in `/etc/group` syntax.
-pub fn group_id(etc_group: &str, name: &str) -> Option<u32> {
-    etc_group.lines().find_map(|line| {
-        let mut fields = line.split(':');
-        if fields.next()? != name {
-            return None;
-        }
-        fields.nth(1)?.parse().ok()
-    })
-}
-
 #[cfg(test)]
 mod tests;

@@ -1,0 +1,269 @@
+//! What an administrator does in the panel.
+
+// clippy.toml only exempts `#[test]` bodies, not the helpers around them.
+#![allow(clippy::unwrap_used)]
+
+mod common;
+
+use acpalius_core::db::{self, accounts, panel};
+use acpalius_core::models::{JobStatus, SiteStatus};
+use acpalius_core::validation::SiteId;
+use axum::http::StatusCode;
+use common::{App, Login};
+
+const KEY: &str =
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAQtLgrE26OJTz5p6hC/Ysl9wfyWuNOA+ti4leqDfu5v ali@laptop";
+
+fn site_fields(domain: &str) -> [(&str, &str); 5] {
+    [
+        ("domain", domain),
+        ("framework", "laravel"),
+        ("php_version", "8.4"),
+        ("memory_limit_mb", "512"),
+        ("cpu_quota_pct", "100"),
+    ]
+}
+
+async fn with_site() -> (App, Login, SiteId) {
+    let app = App::new().await;
+    let login = app.login().await;
+    let reply = app
+        .submit("/sites", &login, &site_fields("example.com"))
+        .await;
+    assert_eq!(reply.status, StatusCode::SEE_OTHER, "{}", reply.body);
+    let id = panel::list_sites(&app.pool).await.unwrap()[0].id;
+    assert_eq!(reply.header("location"), format!("/sites/{id}"));
+    (app, login, id)
+}
+
+async fn finish_jobs(app: &App, success: bool, log: &str) {
+    while let Some(job) = db::claim_next_job(&app.pool).await.unwrap() {
+        db::finish_job(&app.pool, job.id, success, log)
+            .await
+            .unwrap();
+    }
+}
+
+#[tokio::test]
+async fn creating_a_site_queues_it_for_the_daemon() {
+    let (app, login, id) = with_site().await;
+    let site = db::get_site(&app.pool, id).await.unwrap();
+    assert_eq!(
+        (site.domain.as_str(), site.status),
+        ("example.com", SiteStatus::Pending)
+    );
+    let job = panel::latest_job_for_site(&app.pool, id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (job.job_type.as_str(), job.status),
+        ("provision_site", JobStatus::Pending)
+    );
+
+    let list = app.get("/", Some(&login)).await;
+    assert!(list.body.contains("example.com"));
+    // The page keeps checking while the job is open.
+    let page = app.get(&format!("/sites/{id}"), Some(&login)).await;
+    assert!(
+        page.body
+            .contains(&format!("hx-get=\"/sites/{id}/status\""))
+    );
+}
+
+#[tokio::test]
+async fn polling_reloads_the_page_once_the_job_ends() {
+    let (app, login, id) = with_site().await;
+    let uri = format!("/sites/{id}/status");
+    let running = app.get(&uri, Some(&login)).await;
+    assert_eq!(running.header("hx-refresh"), "");
+    assert!(running.body.contains("hx-get"));
+
+    finish_jobs(&app, false, "openresty rejected <the> configuration").await;
+
+    assert_eq!(
+        app.get(&uri, Some(&login)).await.header("hx-refresh"),
+        "true"
+    );
+    let page = app.get(&format!("/sites/{id}"), Some(&login)).await;
+    assert!(
+        page.body
+            .contains("openresty rejected &#60;the&#62; configuration")
+    );
+    assert!(!page.body.contains("hx-get=\"/sites/"));
+}
+
+#[tokio::test]
+async fn bad_or_duplicate_sites_are_reported_and_not_queued() {
+    let (app, login, _) = with_site().await;
+    for (domain, code) in [("example.com", "exists"), ("bad domain;", "invalid")] {
+        let reply = app.submit("/sites", &login, &site_fields(domain)).await;
+        assert_eq!(
+            reply.header("location"),
+            format!("/?error={code}"),
+            "{domain}"
+        );
+    }
+    let mut unsupported = site_fields("old.example.com");
+    unsupported[2] = ("php_version", "7.4");
+    let reply = app.submit("/sites", &login, &unsupported).await;
+    assert_eq!(reply.header("location"), "/?error=invalid");
+    assert_eq!(panel::list_sites(&app.pool).await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn deletion_needs_the_domain_typed_out() {
+    let (app, login, id) = with_site().await;
+    finish_jobs(&app, true, "").await;
+    let uri = format!("/sites/{id}/delete");
+
+    let reply = app.submit(&uri, &login, &[("confirm", "example.co")]).await;
+    assert_eq!(
+        reply.header("location"),
+        format!("/sites/{id}?error=confirm")
+    );
+    assert!(db::claim_next_job(&app.pool).await.unwrap().is_none());
+
+    let reply = app
+        .submit(&uri, &login, &[("confirm", "example.com")])
+        .await;
+    assert_eq!(reply.header("location"), format!("/sites/{id}"));
+    let job = db::claim_next_job(&app.pool).await.unwrap().unwrap();
+    assert_eq!(job.job_type, "delete_site");
+}
+
+#[tokio::test]
+async fn a_failed_site_can_be_retried() {
+    let (app, login, id) = with_site().await;
+    finish_jobs(&app, false, "boom").await;
+    panel::set_site_status(&app.pool, id, SiteStatus::Failed)
+        .await
+        .unwrap();
+
+    app.submit(&format!("/sites/{id}/retry"), &login, &[]).await;
+
+    let job = db::claim_next_job(&app.pool).await.unwrap().unwrap();
+    assert_eq!(job.job_type, "provision_site");
+}
+
+#[tokio::test]
+async fn ssh_keys_are_added_listed_and_removed() {
+    let (app, login, id) = with_site().await;
+    let add = format!("/sites/{id}/ssh-keys");
+
+    let reply = app
+        .submit(&add, &login, &[("name", "<laptop>"), ("public_key", KEY)])
+        .await;
+    assert_eq!(
+        reply.header("location"),
+        format!("/sites/{id}"),
+        "{}",
+        reply.body
+    );
+    let page = app.get(&format!("/sites/{id}"), Some(&login)).await.body;
+    assert!(page.contains("SHA256:w11XLDyfXrS3a7441/LpnW3qNev+r3CXfVdMMf+lupg"));
+    assert!(page.contains("&#60;laptop&#62;") && !page.contains("<laptop>"));
+
+    for (key, code) in [(KEY, "exists"), ("ssh-ed25519 nonsense", "invalid_key")] {
+        let reply = app
+            .submit(&add, &login, &[("name", "x"), ("public_key", key)])
+            .await;
+        assert_eq!(
+            reply.header("location"),
+            format!("/sites/{id}?error={code}")
+        );
+    }
+
+    let key_id = panel::list_ssh_keys(&app.pool, id).await.unwrap()[0].id;
+    app.submit(&format!("{add}/{key_id}/delete"), &login, &[])
+        .await;
+    assert!(
+        panel::list_ssh_keys(&app.pool, id)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn an_api_key_is_shown_once_and_stored_hashed() {
+    let app = App::new().await;
+    let login = app.login().await;
+    let reply = app
+        .submit(
+            "/api-keys",
+            &login,
+            &[
+                ("name", "whmcs"),
+                ("scope", "write"),
+                ("allowed_ips", "10.0.0.5, ::1"),
+            ],
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::OK);
+    let token = reply
+        .body
+        .split("acp_")
+        .nth(1)
+        .map(|rest| format!("acp_{}", &rest[..64]))
+        .unwrap();
+
+    let keys = accounts::list_api_keys(&app.pool).await.unwrap();
+    assert_eq!(keys[0].allowed_ips.len(), 2);
+    let digest = acpalius_core::auth::token_digest(&token);
+    assert!(
+        accounts::find_api_key(&app.pool, &digest)
+            .await
+            .unwrap()
+            .is_some()
+    );
+    assert!(
+        !app.get("/api-keys", Some(&login))
+            .await
+            .body
+            .contains(&token)
+    );
+
+    let reply = app
+        .submit(
+            "/api-keys",
+            &login,
+            &[
+                ("name", "x"),
+                ("scope", "read"),
+                ("allowed_ips", "999.1.1.1"),
+            ],
+        )
+        .await;
+    assert_eq!(reply.header("location"), "/api-keys?error=invalid");
+
+    app.submit(&format!("/api-keys/{}/delete", keys[0].id), &login, &[])
+        .await;
+    assert!(accounts::list_api_keys(&app.pool).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn missing_sites_are_not_found() {
+    let app = App::new().await;
+    let login = app.login().await;
+    for uri in ["/sites/9", "/sites/0", "/sites/abc", "/sites/9/status"] {
+        assert!(
+            app.get(uri, Some(&login)).await.status.is_client_error(),
+            "{uri}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn the_dashboard_says_when_the_daemon_is_not_answering() {
+    let app = App::new().await;
+    let login = app.login().await;
+    let page = app.get("/", Some(&login)).await;
+    assert!(page.body.contains("hx-get=\"/daemon\""));
+    assert!(
+        app.get("/daemon", Some(&login))
+            .await
+            .body
+            .contains("not responding")
+    );
+}

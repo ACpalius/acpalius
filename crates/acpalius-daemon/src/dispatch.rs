@@ -6,6 +6,7 @@ use acpalius_core::db::{self, DbError};
 use acpalius_core::ipc::{DaemonRequest, DaemonResponse, ErrorCode};
 use acpalius_core::validation::SiteId;
 use sqlx::sqlite::SqlitePool;
+use tokio::sync::Mutex;
 
 use crate::cage::CageProvisioner;
 use crate::ipc_server::Handler;
@@ -20,6 +21,10 @@ enum Failure {
     Db(#[from] DbError),
     #[error(transparent)]
     Apply(#[from] ApplyError),
+    #[error("file operation failed: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("unknown job type or malformed payload")]
+    BadJob,
 }
 
 impl Failure {
@@ -34,7 +39,10 @@ impl Failure {
                 ErrorCode::ConfigRejected,
                 format!("{tool} rejected the new configuration"),
             ),
-            Self::Db(_) | Self::Apply(_) => (ErrorCode::Internal, "internal daemon error".into()),
+            Self::BadJob => (ErrorCode::Unsupported, self.to_string()),
+            Self::Db(_) | Self::Apply(_) | Self::Io(_) => {
+                (ErrorCode::Internal, "internal daemon error".into())
+            }
         }
     }
 }
@@ -47,6 +55,10 @@ enum Target {
 
 pub struct Dispatcher<R> {
     pool: SqlitePool,
+    layout: Arc<Layout>,
+    /// Held for each IPC apply and each job, so they never touch the same
+    /// files at once.
+    gate: Mutex<()>,
     vhosts: VhostWriter<R>,
     cages: CageProvisioner<R>,
     server: ServerConfigurator<R>,
@@ -58,6 +70,8 @@ impl<R: CommandRunner> Dispatcher<R> {
         let runner = Arc::new(runner);
         Self {
             pool,
+            layout: layout.clone(),
+            gate: Mutex::new(()),
             vhosts: VhostWriter::new(layout.clone(), runner.clone()),
             cages: CageProvisioner::new(layout.clone(), runner.clone()),
             server: ServerConfigurator::new(layout, runner),
@@ -65,6 +79,7 @@ impl<R: CommandRunner> Dispatcher<R> {
     }
 
     async fn run(&self, target: Target, site_id: SiteId) -> Result<(), Failure> {
+        let _gate = self.gate.lock().await;
         let site = db::get_site(&self.pool, site_id).await?;
         match target {
             Target::Vhost => {
@@ -116,6 +131,8 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
         }
     }
 }
+
+mod jobs;
 
 #[cfg(test)]
 mod tests;

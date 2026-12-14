@@ -86,12 +86,28 @@ impl Drop for StagedFile {
 }
 
 impl Committed {
+    /// Drops the backup, for files whose old version must not linger.
+    pub fn discard(self) -> io::Result<()> {
+        match &self.backup {
+            Some(backup) => remove_if_exists(backup),
+            None => Ok(()),
+        }
+    }
+
     pub fn rollback(self) -> io::Result<()> {
         match &self.backup {
             Some(backup) => fs::rename(backup, &self.target)?,
             None => fs::remove_file(&self.target)?,
         }
         sync_parent(&self.target)
+    }
+}
+
+/// Removing something that is already gone is success.
+pub(crate) fn remove_if_exists(path: &Path) -> io::Result<()> {
+    match fs::remove_file(path) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
     }
 }
 

@@ -9,7 +9,7 @@ use acpalius_core::validation::SiteId;
 use askama::Template;
 use tokio::sync::Mutex;
 
-use crate::atomic::{Committed, StagedFile};
+use crate::atomic::{Committed, StagedFile, remove_if_exists};
 use crate::layout::Layout;
 use crate::system::CommandRunner;
 use crate::webserver::{ApplyError, check};
@@ -149,6 +149,36 @@ impl<R: CommandRunner> CageProvisioner<R> {
             }
         };
         self.start(&unit, had_service, [pool, committed_unit]).await
+    }
+
+    /// Stops the service and removes the unit, pool, directories and account.
+    /// Safe to repeat after a failure.
+    pub async fn remove(&self, id: SiteId) -> Result<(), ApplyError> {
+        let _guard = self.lock.lock().await;
+        let user = id.user_name();
+        let unit = unit_name(id);
+        let unit_path = self.layout.unit_dir.join(&unit);
+        if unit_path.try_exists()? {
+            self.required(&["disable", "--now", &unit]).await?;
+        }
+        for path in [unit_path, self.layout.pool_dir.join(format!("{user}.conf"))] {
+            let mut backup = path.clone().into_os_string();
+            backup.push(".bak");
+            remove_if_exists(&path)?;
+            remove_if_exists(backup.as_ref())?;
+        }
+        self.required(&["daemon-reload"]).await?;
+        self.best_effort(&["reset-failed", &unit]).await;
+        account::remove(self.runner.as_ref(), &self.layout, id).await
+    }
+
+    async fn required(&self, args: &[&str]) -> Result<(), ApplyError> {
+        self.systemctl(args)
+            .await
+            .map_err(|output| ApplyError::CommandFailed {
+                tool: "systemctl".into(),
+                output,
+            })
     }
 
     async fn start(

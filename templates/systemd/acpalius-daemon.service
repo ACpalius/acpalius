@@ -1,7 +1,8 @@
-# Installed by scripts/install-daemon.sh.
+# Installed by scripts/install.sh.
 [Unit]
 Description=ACpalius root daemon
-After=network.target
+# openresty first: the daemon reloads it when it applies the server config.
+After=network.target openresty.service
 StartLimitIntervalSec=60
 StartLimitBurst=5
 OnFailure=acpalius-notify@%n.service

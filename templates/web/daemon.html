@@ -1,0 +1,5 @@
+{% if let Some(number) = version %}
+<p class="daemon">{{ t.daemon_ok }} ({{ number }})</p>
+{% else %}
+<p class="daemon notice" role="status">{{ t.daemon_down }}</p>
+{% endif %}

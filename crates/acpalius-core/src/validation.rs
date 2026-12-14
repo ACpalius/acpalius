@@ -22,6 +22,12 @@ pub enum ValidationError {
     },
     #[error("unsupported value for {0}")]
     Unsupported(&'static str),
+    #[error("invalid user name: {0}")]
+    Username(&'static str),
+    #[error("invalid name: {0}")]
+    Label(&'static str),
+    #[error("invalid SSH public key: {0}")]
+    SshKey(&'static str),
 }
 
 /// A lowercase, fully qualified host name such as `app.example.com`.
@@ -137,6 +143,58 @@ macro_rules! string_newtype {
 
 string_newtype!(DomainName);
 string_newtype!(RelativePath);
+
+/// Login name of a panel account.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct Username(String);
+
+impl Username {
+    pub fn parse(input: &str) -> Result<Self, ValidationError> {
+        let fail = |reason| Err(ValidationError::Username(reason));
+        if !(3..=32).contains(&input.len()) {
+            return fail("length must be 3-32 characters");
+        }
+        if !input.starts_with(|c: char| c.is_ascii_lowercase()) {
+            return fail("must start with a-z");
+        }
+        if !input.bytes().all(|b| {
+            b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'_' | b'-')
+        }) {
+            return fail("only a-z, 0-9, '.', '_' and '-' are allowed");
+        }
+        Ok(Self(input.to_owned()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// Human readable name of an API key or SSH key.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct Label(String);
+
+impl Label {
+    pub fn parse(input: &str) -> Result<Self, ValidationError> {
+        let name = input.trim();
+        if name.is_empty() || name.chars().count() > 64 {
+            return Err(ValidationError::Label("length must be 1-64 characters"));
+        }
+        if input.chars().any(char::is_control) {
+            return Err(ValidationError::Label("control characters are not allowed"));
+        }
+        Ok(Self(name.to_owned()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+string_newtype!(Username);
+string_newtype!(Label);
 
 /// Database id of a site. Linux user, directory and socket names derive from it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -267,6 +325,31 @@ mod tests {
         assert!(SiteId::new(-1).is_err());
         assert!(SiteId::new(i64::from(u32::MAX) + 1).is_err());
         assert_eq!(SiteId::new(7).unwrap().user_name(), "site_7");
+    }
+
+    #[test]
+    fn user_names_are_short_lowercase_words() {
+        for ok in ["ali", "admin", "j.doe", "ops-team_2"] {
+            assert_eq!(Username::parse(ok).unwrap().as_str(), ok);
+        }
+        let long = "a".repeat(33);
+        for bad in [
+            "", "ab", "Ali", "1admin", "-admin", "a b", "a;b", "ali\n", "çömez", &long,
+        ] {
+            assert!(Username::parse(bad).is_err(), "accepted {bad:?}");
+        }
+    }
+
+    #[test]
+    fn labels_are_trimmed_single_lines() {
+        assert_eq!(
+            Label::parse("  Ali'nin dizüstü  ").unwrap().as_str(),
+            "Ali'nin dizüstü"
+        );
+        let long = "a".repeat(65);
+        for bad in ["", "   ", "a\nb", "a\0b", "a\u{7f}", &long] {
+            assert!(Label::parse(bad).is_err(), "accepted {bad:?}");
+        }
     }
 
     #[test]

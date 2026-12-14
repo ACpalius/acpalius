@@ -1,9 +1,13 @@
 //! `state.db`: the single source of truth (SQLite in WAL mode).
 
+pub mod accounts;
+pub mod panel;
+
 use std::path::Path;
 use std::time::Duration;
 
-use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePoolOptions};
+pub use sqlx::sqlite::SqlitePool;
+use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
 
 use crate::models::{
     CageLimits, Framework, Job, JobStatus, NewSite, PhpVersion, RuntimeMode, Site, SiteStatus,
@@ -20,19 +24,39 @@ pub enum DbError {
     Corrupt(#[from] ValidationError),
     #[error("record not found")]
     NotFound,
+    #[error("record already exists or the change is not allowed now")]
+    Conflict,
+}
+
+/// Unique constraint violations are the caller's mistake, not a failed query.
+fn conflict_on_duplicate(error: sqlx::Error) -> DbError {
+    match error.as_database_error() {
+        Some(db) if db.is_unique_violation() => DbError::Conflict,
+        _ => DbError::Query(error),
+    }
+}
+
+fn options(path: &Path) -> SqliteConnectOptions {
+    SqliteConnectOptions::new()
+        .filename(path)
+        .journal_mode(SqliteJournalMode::Wal)
+        .foreign_keys(true)
+        .busy_timeout(Duration::from_millis(5000))
+}
+
+/// Opens a database the daemon has already created. Used by the panel.
+pub async fn open_existing(path: &Path) -> Result<SqlitePool, DbError> {
+    Ok(SqlitePoolOptions::new()
+        .max_connections(5)
+        .connect_with(options(path))
+        .await?)
 }
 
 /// Opens (creating if needed) the database and applies pending migrations.
 pub async fn connect(path: &Path) -> Result<SqlitePool, DbError> {
-    let options = SqliteConnectOptions::new()
-        .filename(path)
-        .create_if_missing(true)
-        .journal_mode(SqliteJournalMode::Wal)
-        .foreign_keys(true)
-        .busy_timeout(Duration::from_millis(5000));
     let pool = SqlitePoolOptions::new()
         .max_connections(5)
-        .connect_with(options)
+        .connect_with(options(path).create_if_missing(true))
         .await?;
     sqlx::migrate!("../../migrations").run(&pool).await?;
     Ok(pool)
@@ -63,10 +87,48 @@ pub async fn insert_site(pool: &SqlitePool, site: &NewSite) -> Result<SiteId, Db
     Ok(SiteId::new(result.last_insert_rowid())?)
 }
 
+struct SiteRow {
+    id: i64,
+    domain: String,
+    framework: String,
+    php_version: String,
+    runtime_mode: String,
+    memory_limit_mb: i64,
+    cpu_quota_pct: i64,
+    redis_enabled: bool,
+    varnish_enabled: bool,
+    cf_zone_id: Option<String>,
+    status: String,
+}
+
+/// Stored values are validated again: the web process can write this file.
+impl TryFrom<SiteRow> for Site {
+    type Error = DbError;
+
+    fn try_from(row: SiteRow) -> Result<Self, Self::Error> {
+        Ok(Site {
+            id: SiteId::new(row.id)?,
+            domain: DomainName::parse(&row.domain)?,
+            framework: Framework::parse(&row.framework)?,
+            php_version: PhpVersion::parse(&row.php_version)?,
+            runtime_mode: RuntimeMode::parse(&row.runtime_mode)?,
+            limits: CageLimits::new(
+                u32::try_from(row.memory_limit_mb).unwrap_or(0),
+                u32::try_from(row.cpu_quota_pct).unwrap_or(0),
+            )?,
+            redis_enabled: row.redis_enabled,
+            varnish_enabled: row.varnish_enabled,
+            cf_zone_id: row.cf_zone_id,
+            status: SiteStatus::parse(&row.status)?,
+        })
+    }
+}
+
 pub async fn get_site(pool: &SqlitePool, id: SiteId) -> Result<Site, DbError> {
     let key = id.get();
-    let row = sqlx::query!(
-        r#"SELECT domain, framework, php_version, runtime_mode, memory_limit_mb,
+    sqlx::query_as!(
+        SiteRow,
+        r#"SELECT id, domain, framework, php_version, runtime_mode, memory_limit_mb,
                   cpu_quota_pct, redis_enabled AS "redis_enabled: bool",
                   varnish_enabled AS "varnish_enabled: bool", cf_zone_id, status
            FROM sites WHERE id = ?"#,
@@ -74,24 +136,8 @@ pub async fn get_site(pool: &SqlitePool, id: SiteId) -> Result<Site, DbError> {
     )
     .fetch_optional(pool)
     .await?
-    .ok_or(DbError::NotFound)?;
-
-    // Stored values are validated again: the web process can write this file.
-    Ok(Site {
-        id,
-        domain: DomainName::parse(&row.domain)?,
-        framework: Framework::parse(&row.framework)?,
-        php_version: PhpVersion::parse(&row.php_version)?,
-        runtime_mode: RuntimeMode::parse(&row.runtime_mode)?,
-        limits: CageLimits::new(
-            u32::try_from(row.memory_limit_mb).unwrap_or(0),
-            u32::try_from(row.cpu_quota_pct).unwrap_or(0),
-        )?,
-        redis_enabled: row.redis_enabled,
-        varnish_enabled: row.varnish_enabled,
-        cf_zone_id: row.cf_zone_id,
-        status: SiteStatus::parse(&row.status)?,
-    })
+    .ok_or(DbError::NotFound)?
+    .try_into()
 }
 
 pub async fn enqueue_job(
@@ -246,6 +292,17 @@ mod tests {
 
         let reopened = connect(&dir.path().join("state.db")).await.unwrap();
         assert_eq!(get_site(&reopened, id).await.unwrap().id, id);
+    }
+
+    #[tokio::test]
+    async fn the_panel_cannot_create_the_database() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("state.db");
+        assert!(open_existing(&path).await.is_err());
+        assert!(!path.exists());
+
+        connect(&path).await.unwrap().close().await;
+        assert!(open_existing(&path).await.is_ok());
     }
 
     #[tokio::test]

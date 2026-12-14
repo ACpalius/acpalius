@@ -1,0 +1,42 @@
+# Installed by scripts/install.sh.
+[Unit]
+Description=ACpalius web panel (unprivileged)
+After=network.target acpalius-daemon.service
+Wants=acpalius-daemon.service
+StartLimitIntervalSec=60
+StartLimitBurst=5
+OnFailure=acpalius-notify@%n.service
+
+[Service]
+Type=simple
+User=acpalius-web
+Group=acpalius
+ExecStart=/usr/local/bin/acpalius-web
+Environment=RUST_LOG=info
+UMask=0007
+Restart=on-failure
+RestartSec=2s
+NoNewPrivileges=true
+CapabilityBoundingSet=
+ProtectSystem=strict
+ReadWritePaths=/var/lib/acpalius
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallFilter=@system-service
+# Loopback only until TLS exists.
+IPAddressDeny=any
+IPAddressAllow=localhost
+MemoryMax=256M
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target

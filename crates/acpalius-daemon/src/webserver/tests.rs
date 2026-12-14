@@ -190,3 +190,39 @@ async fn refuses_to_guess_when_the_include_line_is_missing() {
     assert!(runner.calls().is_empty());
     assert!(!layout.vhost_dir.join("site_1.conf").exists());
 }
+
+#[tokio::test]
+async fn removing_a_vhost_reloads_openresty() {
+    let (_dir, layout) = layout();
+    let (writer, runner) = writer(&layout, MockRunner::default());
+    let target = writer.apply(&site(Framework::Generic)).await.unwrap();
+
+    writer.remove(site(Framework::Generic).id).await.unwrap();
+
+    assert!(!target.exists());
+    assert_eq!(std::fs::read_dir(&layout.vhost_dir).unwrap().count(), 0);
+    let calls = runner.calls();
+    assert_eq!(calls.last().unwrap(), "systemctl reload openresty");
+    assert!(calls[calls.len() - 2].starts_with("openresty -t -c "));
+}
+
+#[tokio::test]
+async fn a_vhost_stays_when_openresty_rejects_its_removal() {
+    let (_dir, layout) = layout();
+    let (first, _) = writer(&layout, MockRunner::default());
+    let target = first.apply(&site(Framework::Generic)).await.unwrap();
+    let before = std::fs::read_to_string(&target).unwrap();
+
+    let (failing, _) = writer(&layout, MockRunner::failing("openresty -t"));
+    assert!(failing.remove(site(Framework::Generic).id).await.is_err());
+
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), before);
+}
+
+#[tokio::test]
+async fn removing_a_missing_vhost_does_nothing() {
+    let (_dir, layout) = layout();
+    let (writer, runner) = writer(&layout, MockRunner::default());
+    writer.remove(site(Framework::Generic).id).await.unwrap();
+    assert!(runner.calls().is_empty());
+}

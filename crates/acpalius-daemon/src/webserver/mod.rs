@@ -6,10 +6,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use acpalius_core::models::{Framework, RuntimeMode, Site};
+use acpalius_core::validation::SiteId;
 use askama::Template;
 use tokio::sync::Mutex;
 
-use crate::atomic::{Committed, StagedFile};
+use crate::atomic::{Committed, StagedFile, remove_if_exists};
 use crate::layout::Layout;
 use crate::system::CommandRunner;
 
@@ -205,6 +206,33 @@ impl<R: CommandRunner> VhostWriter<R> {
         )
         .await?;
         Ok(target)
+    }
+
+    /// Takes the vhost out of service. It is put back if OpenResty refuses
+    /// the configuration without it or cannot reload.
+    pub async fn remove(&self, id: SiteId) -> Result<(), ApplyError> {
+        let _guard = self.lock.lock().await;
+        let name = format!("{}.conf", id.user_name());
+        let target = self.layout.vhost_dir.join(&name);
+        remove_if_exists(&self.layout.vhost_dir.join(format!("{name}.bak")))?;
+        if !target.try_exists()? {
+            return Ok(());
+        }
+        // Not `*.conf`, so OpenResty no longer sees it.
+        let parked = self.layout.vhost_dir.join(format!("{name}.removed"));
+        fs::rename(&target, &parked)?;
+        if let Err(error) = self.test_and_reload().await {
+            fs::rename(&parked, &target)?;
+            return Err(error);
+        }
+        remove_if_exists(&parked)?;
+        Ok(())
+    }
+
+    async fn test_and_reload(&self) -> Result<(), ApplyError> {
+        let conf = self.layout.openresty_conf.display().to_string();
+        check(self.runner.as_ref(), "openresty", &["-t", "-c", &conf]).await?;
+        activate(self.runner.as_ref(), &["reload", "openresty"], Vec::new()).await
     }
 }
 

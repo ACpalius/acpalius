@@ -7,8 +7,10 @@
 
 use std::fs;
 use std::io;
+use std::path::Path;
 
 use acpalius_core::models::{Framework, Site};
+use acpalius_core::validation::SiteId;
 
 use crate::layout::Layout;
 use crate::system::CommandRunner;
@@ -126,6 +128,61 @@ pub(crate) async fn ensure<R: CommandRunner>(
     }
     run_as(runner, &user, &command).await?;
     run(runner, "ln", &["-s", "-n", "releases/initial", &current]).await
+}
+
+/// Deletes the directories and the account. What the site user owns is deleted
+/// by that user; root only removes the then empty directories below the
+/// root-owned site directory.
+pub(crate) async fn remove<R: CommandRunner>(
+    runner: &R,
+    layout: &Layout,
+    id: SiteId,
+) -> Result<(), ApplyError> {
+    let user = id.user_name();
+    let root = layout.site_dir(id);
+    let exists = runner.run("id", &["-u", &user]).await?.success;
+    if exists {
+        // Exits non-zero when there is nothing left to kill.
+        runner.run("pkill", &["-KILL", "-u", &user]).await?;
+    }
+
+    let directories = ["releases", "shared", "logs", "tmp"].map(|name| format!("{root}/{name}"));
+    for directory in &directories {
+        let is_directory = fs::symlink_metadata(directory).is_ok_and(|meta| meta.is_dir());
+        if exists && is_directory {
+            // Best effort: restores access to directories the user locked.
+            runner
+                .run(
+                    "runuser",
+                    &["-u", &user, "--", "chmod", "-R", "u+rwX", directory],
+                )
+                .await?;
+            run_as(
+                runner,
+                &user,
+                &["find", directory, "-mindepth", "1", "-delete"],
+            )
+            .await?;
+        }
+    }
+
+    gone(fs::remove_file(format!("{root}/current")))?;
+    for directory in &directories {
+        gone(fs::remove_dir(directory))?;
+    }
+    gone(fs::remove_dir(Path::new(&root)))?;
+
+    if exists {
+        run(runner, "userdel", &[&user]).await?;
+    }
+    Ok(())
+}
+
+fn gone(result: io::Result<()>) -> io::Result<()> {
+    match result {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
 }
 
 #[cfg(test)]

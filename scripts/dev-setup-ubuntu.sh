@@ -71,7 +71,8 @@ step "Group and directories"
 getent group acpalius >/dev/null || groupadd --system acpalius
 install -d -o root -g root -m 0755 /etc/acpalius /etc/acpalius/openresty \
   /etc/acpalius/openresty/sites /etc/acpalius/php /etc/acpalius/ssh /etc/acpalius/ssh/keys
-install -d -o root -g acpalius -m 0750 /var/lib/acpalius
+# setgid and sticky: the panel writes the database but cannot replace it.
+install -d -o root -g acpalius -m 3770 /var/lib/acpalius
 install -d -o root -g root -m 0750 /var/log/acpalius
 setfacl -m u:www-data:x /var/log/acpalius
 install -d -o root -g root -m 0711 /srv/sites
@@ -89,5 +90,7 @@ if [ "$WITH_RUST" -eq 1 ]; then
 fi
 
 step "Done"
-echo "Build:      . ~/.cargo/env && cargo build --release -p acpalius-daemon"
-echo "Smoke test: sudo ./scripts/smoke-test.sh --yes-this-server-is-disposable"
+echo "Build:       . ~/.cargo/env && cargo build --release"
+echo "Install:     sudo ./scripts/install.sh"
+echo "Smoke tests: sudo ./scripts/smoke-test.sh --yes-this-server-is-disposable"
+echo "             sudo ./scripts/panel-smoke-test.sh --yes-this-server-is-disposable"

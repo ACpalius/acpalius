@@ -1,0 +1,50 @@
+{% extends "web/layout.html" %}
+
+{% block content %}
+<p class="daemon" hx-get="/daemon" hx-trigger="load" hx-swap="outerHTML"></p>
+{% if let Some(message) = error %}<p class="notice" role="alert">{{ message }}</p>{% endif %}
+
+<h1>{{ t.sites }}</h1>
+{% if sites.is_empty() %}
+<p class="empty">{{ t.no_sites }}</p>
+{% else %}
+<ul class="sites">
+  {% for site in sites %}
+  <li data-state="{{ site.status.as_str() }}">
+    <a href="/sites/{{ site.id }}">{{ site.domain }}</a>
+    <span>{{ t.site_status(site.status) }}</span>
+    <span class="muted">{{ t.framework_name(site.framework) }}, PHP {{ site.php_version.as_str() }}, {{ site.limits.memory_limit_mb() }} MB, {{ site.limits.cpu_quota_pct() }}%</span>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+
+<h2>{{ t.new_site }}</h2>
+<form method="post" action="/sites" class="grid">
+  {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
+  <label class="wide">{{ t.domain }}
+    <input name="domain" placeholder="example.com" autocapitalize="none" spellcheck="false" required>
+  </label>
+  <label>{{ t.framework }}
+    <select name="framework">
+      {% for framework in frameworks %}
+      <option value="{{ framework.as_str() }}">{{ t.framework_name(framework) }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>{{ t.php_version }}
+    <select name="php_version">
+      {% for version in php_versions %}
+      <option value="{{ version.as_str() }}">{{ version.as_str() }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>{{ t.memory }}
+    <input type="number" name="memory_limit_mb" value="512" min="64" max="65536" required>
+  </label>
+  <label>{{ t.cpu }}
+    <input type="number" name="cpu_quota_pct" value="100" min="5" max="6400" required>
+  </label>
+  <button>{{ t.create_site }}</button>
+</form>
+{% endblock %}

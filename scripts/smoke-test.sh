@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # End-to-end check of Phase 1 on a real, DISPOSABLE Ubuntu 24.04 server.
 #
-#   cargo build --release -p acpalius-daemon
+#   cargo build --release
 #   sudo ./scripts/smoke-test.sh --yes-this-server-is-disposable
 #   (reboot)
 #   sudo ./scripts/smoke-test.sh --after-reboot
@@ -60,8 +60,8 @@ cd /
 umask 022
 
 if [ "$mode" = setup ]; then
-  step "Install acpalius-daemon as a service"
-  "$repo/scripts/install-daemon.sh" "$DAEMON_BIN"
+  step "Install ACpalius"
+  "$repo/scripts/install.sh" "$(dirname "$DAEMON_BIN")"
 else
   step "Wait for the boot to finish"
   timeout 180 systemctl is-system-running --wait || true

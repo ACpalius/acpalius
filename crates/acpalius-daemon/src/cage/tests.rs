@@ -199,3 +199,89 @@ async fn a_failed_restart_brings_the_previous_service_back() {
     );
     assert!(!calls.iter().any(|c| c.contains("systemctl disable")));
 }
+
+/// The directories a site has, with one file planted in the user's area.
+fn site_tree(layout: &Layout) -> String {
+    let root = layout.site_dir(site(Framework::Generic).id);
+    for dir in ["releases", "shared", "logs", "tmp"] {
+        std::fs::create_dir_all(format!("{root}/{dir}")).unwrap();
+    }
+    root
+}
+
+#[tokio::test]
+async fn removal_empties_user_directories_as_the_site_user() {
+    let (_dir, layout) = layout();
+    let root = site_tree(&layout);
+    std::fs::write(layout.unit_dir.join("acpalius-fpm-site_1.service"), "unit").unwrap();
+    std::fs::write(layout.pool_dir.join("site_1.conf"), "pool").unwrap();
+    let (provisioner, runner) = provisioner(&layout, MockRunner::default());
+
+    provisioner
+        .remove(site(Framework::Generic).id)
+        .await
+        .unwrap();
+
+    let calls = runner.calls();
+    let index = |line: &str| {
+        calls
+            .iter()
+            .position(|call| call == line)
+            .unwrap_or_else(|| panic!("{line:?} not in {calls:#?}"))
+    };
+    let stop = index("systemctl disable --now acpalius-fpm-site_1.service");
+    let kill = index("pkill -KILL -u site_1");
+    let delete = index(&format!(
+        "runuser -u site_1 -- find {root}/shared -mindepth 1 -delete"
+    ));
+    let account = index("userdel site_1");
+    assert!(stop < kill && kill < delete && delete < account);
+    // Root itself never walks into what the site user controls.
+    assert!(
+        !calls
+            .iter()
+            .any(|call| call.starts_with("find ") || call.starts_with("rm "))
+    );
+    assert!(!std::path::Path::new(&root).exists());
+    assert!(!layout.unit_dir.join("acpalius-fpm-site_1.service").exists());
+    assert!(!layout.pool_dir.join("site_1.conf").exists());
+}
+
+#[tokio::test]
+async fn removal_stops_when_the_user_directories_cannot_be_emptied() {
+    let (_dir, layout) = layout();
+    let root = site_tree(&layout);
+    let line = format!("runuser -u site_1 -- find {root}/releases -mindepth 1 -delete");
+    let (provisioner, runner) = provisioner(&layout, MockRunner::failing_exactly(&line));
+
+    assert!(
+        provisioner
+            .remove(site(Framework::Generic).id)
+            .await
+            .is_err()
+    );
+
+    assert!(
+        !runner
+            .calls()
+            .iter()
+            .any(|call| call.starts_with("userdel"))
+    );
+    assert!(std::path::Path::new(&root).exists());
+}
+
+#[tokio::test]
+async fn removal_of_a_site_that_never_existed_succeeds() {
+    let (_dir, layout) = layout();
+    let (provisioner, runner) = provisioner(&layout, MockRunner::failing_exactly("id -u site_1"));
+
+    provisioner
+        .remove(site(Framework::Generic).id)
+        .await
+        .unwrap();
+
+    let calls = runner.calls();
+    assert!(!calls.iter().any(|call| {
+        call.starts_with("userdel") || call.starts_with("pkill") || call.contains("disable")
+    }));
+}

@@ -2,3 +2,6 @@
 *.sh text eol=lf
 *.sql text eol=lf
 templates/** text eol=lf
+crates/acpalius-web/assets/** eol=lf
+# Images are byte-exact: no line-ending conversion.
+*.png binary
