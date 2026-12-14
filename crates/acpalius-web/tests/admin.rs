@@ -1,0 +1,324 @@
+//! The Admin Area against a stand-in daemon: every form sends one typed
+//! request, the answer decides what the page says, and both are noted.
+
+#![cfg(unix)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+mod common;
+
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use acpalius_core::admin::{
+    Channel, FirewallChange, PortRule, ServiceAction, ServiceRef, Timezone,
+};
+use acpalius_core::db::audit;
+use acpalius_core::db::config;
+use acpalius_core::ipc::{DaemonRequest, DaemonResponse, ErrorCode};
+use acpalius_core::models::Profile;
+use acpalius_daemon::ipc_server::{Handler, serve_connection};
+use acpalius_web::peer::Proxied;
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
+use common::{App, Login, encode};
+use tokio::net::UnixListener;
+
+/// Remembers the changes it was asked for and accepts them, except for
+/// signalling processes, which it refuses.
+#[derive(Default)]
+struct Recorder(Mutex<Vec<DaemonRequest>>);
+
+impl Handler for Recorder {
+    async fn handle(&self, request: DaemonRequest) -> DaemonResponse {
+        let refused = matches!(request, DaemonRequest::SignalProcess { .. });
+        let reads = matches!(
+            request,
+            DaemonRequest::Ping
+                | DaemonRequest::SystemInfo
+                | DaemonRequest::Services
+                | DaemonRequest::Processes
+                | DaemonRequest::FirewallStatus
+                | DaemonRequest::CrowdsecStatus
+        );
+        if !reads {
+            self.0.lock().unwrap().push(request);
+        }
+        if refused || reads {
+            DaemonResponse::Error {
+                code: ErrorCode::Refused,
+                message: "not here".into(),
+            }
+        } else {
+            DaemonResponse::Done
+        }
+    }
+}
+
+struct Panel {
+    app: App,
+    login: Login,
+    daemon: Arc<Recorder>,
+}
+
+impl Panel {
+    async fn new() -> Self {
+        let app = App::new().await;
+        let login = app.login().await;
+        let listener = UnixListener::bind(&app.socket).unwrap();
+        let daemon = Arc::new(Recorder::default());
+        let handler = daemon.clone();
+        tokio::spawn(async move {
+            while let Ok((stream, _)) = listener.accept().await {
+                let handler = handler.clone();
+                tokio::spawn(async move {
+                    serve_connection(stream, handler.as_ref(), Duration::from_secs(10))
+                        .await
+                        .unwrap();
+                });
+            }
+        });
+        Self { app, login, daemon }
+    }
+
+    /// Submits a form and returns where the panel sends the browser.
+    async fn submit(&self, uri: &str, fields: &[(&str, &str)]) -> String {
+        let reply = self.app.submit(uri, &self.login, fields).await;
+        assert_eq!(reply.status, StatusCode::SEE_OTHER, "{uri}: {}", reply.body);
+        reply.header("location").to_owned()
+    }
+
+    fn asked(&self) -> Vec<DaemonRequest> {
+        std::mem::take(&mut *self.daemon.0.lock().unwrap())
+    }
+}
+
+#[tokio::test]
+async fn each_form_of_the_area_sends_its_own_request() {
+    let panel = Panel::new().await;
+
+    let to = panel
+        .submit(
+            "/admin/instance/service",
+            &[("service", "openresty"), ("action", "restart")],
+        )
+        .await;
+    assert_eq!(to, "/admin/instance?done=1");
+    let to = panel
+        .submit(
+            "/admin/databases/service",
+            &[("service", "mariadb"), ("action", "reload")],
+        )
+        .await;
+    assert_eq!(to, "/admin/databases?done=1");
+    panel
+        .submit("/admin/databases/profile", &[("profile", "low_ram")])
+        .await;
+    panel
+        .submit(
+            "/admin/settings/hostname",
+            &[("hostname", "Web-1.example.com")],
+        )
+        .await;
+    panel
+        .submit(
+            "/admin/settings/timezone",
+            &[("timezone", "Europe/Istanbul")],
+        )
+        .await;
+    panel
+        .submit(
+            "/admin/security/firewall",
+            &[("change", "open"), ("port", "2222"), ("protocol", "tcp")],
+        )
+        .await;
+    panel
+        .submit("/admin/security/unban", &[("address", "203.0.113.9")])
+        .await;
+    panel
+        .submit("/admin/settings/notify/test", &[("channel", "discord")])
+        .await;
+
+    let asked = panel.asked();
+    assert_eq!(asked.len(), 8, "{asked:?}");
+    assert_eq!(
+        asked[..2],
+        [
+            DaemonRequest::ControlService {
+                service: ServiceRef::Openresty,
+                action: ServiceAction::Restart,
+            },
+            DaemonRequest::ControlService {
+                service: ServiceRef::Mariadb,
+                action: ServiceAction::Reload,
+            },
+        ]
+    );
+    assert_eq!(
+        asked[2],
+        DaemonRequest::ApplyDbProfile {
+            profile: Profile::LowRam
+        }
+    );
+    assert!(matches!(&asked[3], DaemonRequest::SetHostname { hostname }
+            if hostname.to_string() == "web-1.example.com"));
+    assert_eq!(
+        asked[4],
+        DaemonRequest::SetTimezone {
+            timezone: Timezone::parse("Europe/Istanbul").unwrap()
+        }
+    );
+    assert_eq!(
+        asked[5],
+        DaemonRequest::ManageFirewall {
+            change: FirewallChange::Open {
+                rule: PortRule::parse("2222", "tcp").unwrap()
+            }
+        }
+    );
+    assert!(matches!(asked[6], DaemonRequest::Unban { .. }));
+    assert_eq!(
+        asked[7],
+        DaemonRequest::TestNotification {
+            channel: Channel::Discord
+        }
+    );
+
+    let entries = audit::latest(&panel.app.pool, 100).await.unwrap();
+    let done: Vec<&str> = entries
+        .iter()
+        .filter(|entry| entry.success && entry.actor == "admin")
+        .map(|entry| entry.action.as_str())
+        .collect();
+    assert!(done.contains(&"server.hostname") && done.contains(&"server.timezone"));
+    let page = panel
+        .app
+        .get("/admin/events", Some(&panel.login))
+        .await
+        .body;
+    assert!(page.contains("server.hostname") && page.contains("web-1.example.com"));
+}
+
+#[tokio::test]
+async fn a_refusal_is_shown_and_noted_as_a_failure() {
+    let panel = Panel::new().await;
+    let to = panel
+        .submit(
+            "/admin/instance/signal",
+            &[("pid", "4242"), ("started", "7")],
+        )
+        .await;
+    assert_eq!(to, "/admin/instance?error=refused");
+    assert_eq!(
+        panel.asked(),
+        [DaemonRequest::SignalProcess {
+            pid: 4242,
+            started: 7
+        }]
+    );
+    let entries = audit::latest(&panel.app.pool, 1).await.unwrap();
+    assert!(!entries[0].success);
+}
+
+#[tokio::test]
+async fn what_does_not_validate_never_reaches_the_daemon() {
+    let panel = Panel::new().await;
+    for (uri, fields) in [
+        (
+            "/admin/instance/service",
+            vec![("service", "sshd"), ("action", "stop")],
+        ),
+        (
+            "/admin/settings/hostname",
+            vec![("hostname", "a b; reboot")],
+        ),
+        (
+            "/admin/settings/timezone",
+            vec![("timezone", "../../etc/passwd")],
+        ),
+        (
+            "/admin/settings/panel",
+            vec![("port", "80"), ("domain", "panel.example.com")],
+        ),
+        (
+            "/admin/settings/notify",
+            vec![("channel", "webhook"), ("url", "http://127.0.0.1/")],
+        ),
+    ] {
+        let to = panel.submit(uri, &fields).await;
+        assert!(to.ends_with("?error=invalid"), "{uri}: {to}");
+    }
+    assert!(panel.asked().is_empty());
+}
+
+#[tokio::test]
+async fn a_form_without_the_token_changes_nothing() {
+    let panel = Panel::new().await;
+    let fields = [("hostname", "web-1")];
+    let reply = panel
+        .app
+        .post("/admin/settings/hostname", Some(&panel.login), &fields)
+        .await;
+    assert_eq!(reply.status, StatusCode::FORBIDDEN);
+    assert!(panel.asked().is_empty());
+}
+
+#[tokio::test]
+async fn a_name_the_panel_was_not_given_is_refused_without_the_proxy() {
+    let panel = Panel::new().await;
+    let request = Request::post("/login")
+        .header(header::HOST, "panel.example.com")
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .header("x-real-ip", "203.0.113.5")
+        .body(Body::from(encode(&[("username", "admin")])))
+        .unwrap();
+    let reply = panel.app.send(request).await;
+    assert_eq!(reply.status, StatusCode::MISDIRECTED_REQUEST);
+}
+
+#[tokio::test]
+async fn through_the_proxy_only_the_configured_name_over_tls_is_answered() {
+    let panel = Panel::new().await;
+    config::set_setting(&panel.app.pool, "panel_domain", "panel.example.com")
+        .await
+        .unwrap();
+    let through = |host: &str, visitor: Option<&str>, origin: &str| {
+        let mut request = Request::post("/login")
+            .header(header::HOST, host)
+            .header(header::ORIGIN, origin)
+            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded");
+        if let Some(visitor) = visitor {
+            request = request.header("x-real-ip", visitor);
+        }
+        let code = acpalius_core::auth::totp_code(&panel.app.secret, common::now() + 30).unwrap();
+        let fields = [
+            ("username", "admin"),
+            ("password", common::PASSWORD),
+            ("code", code.as_str()),
+        ];
+        let mut request = request.body(Body::from(encode(&fields))).unwrap();
+        request.extensions_mut().insert(Proxied);
+        request
+    };
+    let name = "panel.example.com";
+    let secure = "https://panel.example.com";
+    let visitor = Some("203.0.113.5");
+
+    for (request, status) in [
+        (
+            through("other.example.com", visitor, secure),
+            StatusCode::MISDIRECTED_REQUEST,
+        ),
+        (through(name, None, secure), StatusCode::FORBIDDEN),
+        (
+            through(name, visitor, "http://panel.example.com"),
+            StatusCode::FORBIDDEN,
+        ),
+    ] {
+        assert_eq!(panel.app.send(request).await.status, status);
+    }
+    let reply = panel.app.send(through(name, visitor, secure)).await;
+    assert_eq!(reply.status, StatusCode::SEE_OTHER, "{}", reply.body);
+    assert!(reply.header("set-cookie").ends_with("; Secure"));
+    let entries = audit::latest(&panel.app.pool, 1).await.unwrap();
+    assert!(entries[0].detail.contains("203.0.113.5"), "{entries:?}");
+}

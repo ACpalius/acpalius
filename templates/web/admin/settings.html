@@ -1,11 +1,135 @@
-{% extends "web/admin/frame.html" %}
+{% extends "web/layout_admin.html" %}
 
 {% block section %}
-<div class="card mb-3">
-  <div class="card-header"><h2 class="card-title">{{ t.system_settings }}</h2></div>
+<div class="card mb-3" id="identity">
+  <div class="card-header"><h2 class="card-title">{{ t.server_identity }}</h2></div>
+  <div class="card-body">
+    <form method="post" action="/admin/settings/hostname" class="row g-2 align-items-end mb-3">
+      {% if let Some(value) = csrf %}<input type="hidden" name="_csrf" value="{{ value }}">{% endif %}
+      <div class="col-sm-6">
+        <label class="form-label" for="hostname">{{ t.hostname }}</label>
+        <input class="form-control" id="hostname" name="hostname" maxlength="64" value="{% if let Some(band) = server %}{{ band.info.hostname }}{% endif %}" autocapitalize="none" spellcheck="false" required>
+      </div>
+      <div class="col-auto"><button class="btn btn-primary">{{ t.change }}</button></div>
+    </form>
+    <form method="post" action="/admin/settings/timezone" class="row g-2 align-items-end">
+      {% if let Some(value) = csrf %}<input type="hidden" name="_csrf" value="{{ value }}">{% endif %}
+      <div class="col-sm-6">
+        <label class="form-label" for="timezone">{{ t.timezone }}</label>
+        <select class="form-select" id="timezone" name="timezone">
+          {% for zone in zones %}
+          <option value="{{ zone }}"{% if let Some(band) = server %}{% if band.info.timezone == *zone %} selected{% endif %}{% endif %}>{{ zone }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-auto"><button class="btn btn-primary">{{ t.change }}</button></div>
+    </form>
+  </div>
+</div>
+
+<div class="card mb-3" id="panel">
+  <div class="card-header"><h2 class="card-title">{{ t.panel_access }}</h2></div>
+  <div class="card-body">
+    <p class="text-secondary">{{ t.panel_access_hint }}</p>
+    <form method="post" action="/admin/settings/panel" class="row g-3">
+      {% if let Some(value) = csrf %}<input type="hidden" name="_csrf" value="{{ value }}">{% endif %}
+      <div class="col-sm-3">
+        <label class="form-label" for="panel_port">{{ t.port }}</label>
+        <input class="form-control" id="panel_port" name="port" type="number" min="1024" max="65535" value="{{ panel_port }}" required>
+      </div>
+      <div class="col-sm-5">
+        <label class="form-label" for="panel_domain">{{ t.panel_domain }}</label>
+        <input class="form-control" id="panel_domain" name="domain" value="{{ panel_domain }}" placeholder="panel.example.com" autocapitalize="none" spellcheck="false">
+      </div>
+      <div class="col-sm-4">
+        <label class="form-label" for="certificate">{{ t.certificate }}</label>
+        <select class="form-select" id="certificate" name="certificate">
+          <option value="self_signed"{% if panel_domain.is_empty() %} selected{% endif %}>{{ t.cert_self_signed }}</option>
+          <option value="provided">{{ t.cert_provided }}</option>
+          <option value="keep"{% if !panel_domain.is_empty() %} selected{% endif %}>{{ t.cert_keep }}</option>
+        </select>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label" for="chain">{{ t.cert_chain }}</label>
+        <textarea class="form-control font-monospace" id="chain" name="chain" rows="3" spellcheck="false"></textarea>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label" for="key">{{ t.cert_key }}</label>
+        <textarea class="form-control font-monospace" id="key" name="key" rows="3" spellcheck="false" autocomplete="off"></textarea>
+      </div>
+      <div class="col-12"><button class="btn btn-primary">{{ t.save }}</button></div>
+    </form>
+  </div>
+</div>
+
+<div class="card mb-3" id="cloudflare">
+  <div class="card-header d-flex gap-2">
+    <h2 class="card-title">Cloudflare</h2>
+    <span class="badge {% if cloudflare %}bg-green-lt{% else %}bg-secondary-lt{% endif %}">{% if cloudflare %}{{ t.saved }}{% else %}{{ t.not_set }}{% endif %}</span>
+  </div>
+  <div class="card-body">
+    <form method="post" action="/admin/settings/cloudflare" class="row g-2 align-items-end">
+      {% if let Some(value) = csrf %}<input type="hidden" name="_csrf" value="{{ value }}">{% endif %}
+      <div class="col-sm-8">
+        <label class="form-label" for="cf_token">{{ t.api_token }}</label>
+        <input class="form-control" type="password" id="cf_token" name="token" autocomplete="off" required>
+        <small class="form-hint">{{ t.cloudflare_hint }}</small>
+      </div>
+      <div class="col-auto"><button class="btn btn-primary">{{ t.verify_and_save }}</button></div>
+    </form>
+    {% if cloudflare %}
+    <form method="post" action="/admin/settings/cloudflare" class="mt-2">
+      {% if let Some(value) = csrf %}<input type="hidden" name="_csrf" value="{{ value }}">{% endif %}
+      <input type="hidden" name="remove" value="1">
+      <button class="btn btn-sm btn-outline-danger">{{ t.remove }}</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card mb-3" id="notifications">
+  <div class="card-header"><h2 class="card-title">{{ t.notifications }}</h2></div>
+  <div class="card-body text-secondary py-2">{{ t.notifications_hint }}</div>
+  <div class="list-group list-group-flush">
+    {% for entry in channels %}
+    <div class="list-group-item">
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        <strong>{% if entry.channel.as_str() == "telegram" %}Telegram{% elif entry.channel.as_str() == "discord" %}Discord{% else %}Webhook{% endif %}</strong>
+        <span class="badge {% if entry.saved %}bg-green-lt{% else %}bg-secondary-lt{% endif %}">{% if entry.saved %}{{ t.saved }}{% else %}{{ t.not_set }}{% endif %}</span>
+        {% if entry.saved %}
+        <form method="post" action="/admin/settings/notify/test" class="ms-auto">
+          {% if let Some(value) = csrf %}<input type="hidden" name="_csrf" value="{{ value }}">{% endif %}
+          <input type="hidden" name="channel" value="{{ entry.channel.as_str() }}">
+          <button class="btn btn-sm btn-outline-primary">{{ t.send_test }}</button>
+        </form>
+        <form method="post" action="/admin/settings/notify/remove">
+          {% if let Some(value) = csrf %}<input type="hidden" name="_csrf" value="{{ value }}">{% endif %}
+          <input type="hidden" name="channel" value="{{ entry.channel.as_str() }}">
+          <button class="btn btn-sm btn-outline-danger">{{ t.remove }}</button>
+        </form>
+        {% endif %}
+      </div>
+      <form method="post" action="/admin/settings/notify" class="row g-2 align-items-end">
+        {% if let Some(value) = csrf %}<input type="hidden" name="_csrf" value="{{ value }}">{% endif %}
+        <input type="hidden" name="channel" value="{{ entry.channel.as_str() }}">
+        {% if entry.channel.as_str() == "telegram" %}
+        <div class="col-sm-6"><input class="form-control" type="password" name="token" aria-label="Bot token" placeholder="Bot token" autocomplete="off" required></div>
+        <div class="col-sm-4"><input class="form-control" name="chat" aria-label="Chat ID" placeholder="Chat ID" autocomplete="off" required></div>
+        {% else %}
+        <div class="col-sm-10"><input class="form-control" type="password" name="url" aria-label="Webhook URL" placeholder="https://…" autocomplete="off" required></div>
+        {% endif %}
+        <div class="col-auto"><button class="btn btn-primary">{{ t.save }}</button></div>
+      </form>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="card" id="address">
+  <div class="card-header"><h2 class="card-title">{{ t.server_ip }}</h2></div>
   <div class="card-body">
     <form method="post" action="/admin/settings" class="row g-2 align-items-end">
-      {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
+      {% if let Some(value) = csrf %}<input type="hidden" name="_csrf" value="{{ value }}">{% endif %}
       <div class="col-sm-6">
         <label class="form-label" for="server_ip">{{ t.server_ip }}</label>
         <input class="form-control" id="server_ip" name="server_ip" value="{{ server_ip }}" placeholder="{{ detected_ip }}" autocomplete="off" spellcheck="false">
@@ -13,19 +137,6 @@
       <div class="col-auto"><button class="btn btn-primary">{{ t.save }}</button></div>
       <div class="col-12 form-hint">{{ t.server_ip_hint }}</div>
     </form>
-  </div>
-</div>
-<div class="card mb-3">
-  <div class="card-header"><h2 class="card-title">{{ t.language }}</h2></div>
-  <div class="card-body d-flex gap-2">
-    <a class="btn{% if t.code_tag == "tr" %} btn-primary{% endif %}" href="/lang/tr" lang="tr">Türkçe</a>
-    <a class="btn{% if t.code_tag == "en" %} btn-primary{% endif %}" href="/lang/en" lang="en">English</a>
-  </div>
-</div>
-<div class="card">
-  <div class="card-header"><h2 class="card-title">{{ t.server }}</h2></div>
-  <div class="card-body">
-    <div hx-get="/daemon" hx-trigger="load" hx-swap="outerHTML"></div>
   </div>
 </div>
 {% endblock %}

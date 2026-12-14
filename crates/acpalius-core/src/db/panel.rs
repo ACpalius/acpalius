@@ -5,6 +5,7 @@ use sqlx::sqlite::{SqliteConnection, SqlitePool};
 
 use super::{DbError, JobRow, SiteRow, conflict_on_duplicate};
 use crate::models::{Job, JobKind, JobPayload, NewSite, Site, SiteStatus};
+use crate::php::WebRoot;
 use crate::ssh::SshPublicKey;
 use crate::validation::{Label, SiteId};
 
@@ -57,6 +58,12 @@ pub async fn create_site(pool: &SqlitePool, site: &NewSite) -> Result<(SiteId, i
     .await
     .map_err(conflict_on_duplicate)?;
     let id = SiteId::new(inserted.last_insert_rowid())?;
+    if let Some(root) = WebRoot::for_new_site(site.framework) {
+        let (key, path) = (id.get(), root.as_str());
+        sqlx::query!("UPDATE sites SET root_dir = ? WHERE id = ?", path, key)
+            .execute(&mut *tx)
+            .await?;
+    }
     let job = queue(&mut tx, id, JobKind::ProvisionSite).await?;
     tx.commit().await?;
     Ok((id, job))

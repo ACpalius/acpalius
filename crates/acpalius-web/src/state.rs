@@ -20,7 +20,8 @@ pub struct AppState {
     pub installed: Installed,
     /// The address the server reaches the internet from, if it has one.
     pub detected_ip: Option<IpAddr>,
-    /// Where the daemon writes the active vhosts.
+    /// Where the daemon writes the vhosts it built, before anything is added
+    /// around them for the cache.
     pub vhost_dir: PathBuf,
     pub(crate) auth: Arc<Guards>,
 }
@@ -45,7 +46,7 @@ impl AppState {
             daemon_socket,
             installed: Installed::default(),
             detected_ip: detect_ip(),
-            vhost_dir: "/etc/acpalius/openresty/sites".into(),
+            vhost_dir: "/etc/acpalius/openresty/base".into(),
             auth: Arc::new(Guards {
                 logins: RateLimiter::new(5, Duration::from_secs(15 * 60)),
                 bad_keys: RateLimiter::new(10, Duration::from_secs(5 * 60)),

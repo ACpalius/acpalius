@@ -19,6 +19,7 @@ const ALL: Installed = Installed {
     mariadb: true,
     postgresql: true,
     redis: true,
+    varnish: true,
 };
 
 async fn with_site(installed: Installed) -> (App, Login, SiteId) {
@@ -203,8 +204,6 @@ async fn the_panel_shows_only_what_the_server_has() {
     assert!(!page.contains("name=\"engine\""));
     let page = app.get("/sites/1/cache", Some(&login)).await.body;
     assert!(!page.contains("action=\"/sites/1/cache\""));
-    let menu = app.get("/admin/users", Some(&login)).await.body;
-    assert!(!menu.contains("href=\"/admin/databases\""));
     let reply = app
         .submit(
             "/sites/1/cache",
@@ -227,5 +226,6 @@ async fn the_panel_shows_only_what_the_server_has() {
     let page = app.get("/sites/1/databases", Some(&login)).await.body;
     assert!(page.contains("name=\"engine\""));
     let all = app.get("/admin/databases", Some(&login)).await.body;
-    assert!(all.contains("s1_shop") && all.contains("example.com"));
+    // The server's engines only; a site's databases stay in its own tab.
+    assert!(!all.contains("s1_shop") && !all.contains("example.com"));
 }

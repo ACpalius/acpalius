@@ -4,8 +4,9 @@
 
 use std::net::SocketAddr;
 
-use acpalius_core::db::{self, DbError, config, panel};
-use acpalius_core::models::{Framework, Job, JobStatus, PhpVersion, Site, SiteStatus};
+use acpalius_core::admin::ServiceAction;
+use acpalius_core::db::{self, DbError, accounts, config, panel};
+use acpalius_core::models::{Framework, Job, JobStatus, PhpVersion, Site};
 use acpalius_core::validation::SiteId;
 use askama::Template;
 use axum::Router;
@@ -15,29 +16,38 @@ use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use serde::Deserialize;
 
+use crate::audit;
 use crate::auth::session::{Credentials, CurrentUser, LoginOutcome, Protected, log_in, log_out};
 use crate::error::AppError;
 use crate::forms;
 use crate::i18n::{self, Texts};
-use crate::installed::Installed;
-use crate::ipc_client;
 use crate::state::AppState;
 
+/// Shown in the footer of every page.
+pub(crate) const VERSION: &str = env!("CARGO_PKG_VERSION");
+
 mod admin;
+mod dashboard;
 mod files;
+mod protection;
 mod services;
 mod site;
 
 type Page = Result<Response, AppError>;
+
+/// The buttons of the services table, in their order.
+pub(crate) fn admin_actions() -> &'static [ServiceAction; 4] {
+    &ServiceAction::ALL
+}
 
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
         .route("/login", get(login_page).post(login))
         .route("/logout", post(logout))
         .route("/lang/{code}", get(language))
-        .route("/", get(dashboard))
-        .route("/daemon", get(daemon))
         .route("/sites", get(sites).post(create_site))
+        .merge(dashboard::routes())
+        .merge(protection::routes())
         .merge(site::routes())
         .merge(services::routes())
         .merge(files::routes())
@@ -50,21 +60,8 @@ struct LoginTemplate {
     t: &'static Texts,
     csrf: Option<String>,
     account: String,
+    admin: bool,
     error: Option<&'static str>,
-}
-
-#[derive(Template)]
-#[template(path = "web/dashboard.html")]
-struct DashboardTemplate {
-    t: &'static Texts,
-    csrf: Option<String>,
-    account: String,
-    installed: Installed,
-    total: usize,
-    running: usize,
-    failed: usize,
-    ip: String,
-    versions: Vec<PhpVersion>,
 }
 
 #[derive(Template)]
@@ -73,6 +70,7 @@ struct SitesTemplate {
     t: &'static Texts,
     csrf: Option<String>,
     account: String,
+    admin: bool,
     error: Option<&'static str>,
     sites: Vec<Site>,
     frameworks: &'static [Framework],
@@ -98,13 +96,6 @@ struct TaskTemplate {
     t: &'static Texts,
     site_id: SiteId,
     task: Option<Task>,
-}
-
-#[derive(Template)]
-#[template(path = "web/daemon.html")]
-struct DaemonTemplate {
-    t: &'static Texts,
-    version: Option<String>,
 }
 
 fn render(template: &impl Template) -> Page {
@@ -154,6 +145,7 @@ async fn login_page(headers: HeaderMap) -> Page {
         t: i18n::from_request(&headers),
         csrf: None,
         account: String::new(),
+        admin: false,
         error: None,
     })
 }
@@ -177,6 +169,7 @@ async fn login(
         t,
         csrf: None,
         account: String::new(),
+        admin: false,
         error: Some(error),
     };
     Ok((status, Html(page.render()?)).into_response())
@@ -198,22 +191,6 @@ async fn language(Path(code): Path<String>) -> Response {
     ([(header::SET_COOKIE, cookie)], Redirect::to("/")).into_response()
 }
 
-async fn dashboard(user: CurrentUser, State(state): State<AppState>, headers: HeaderMap) -> Page {
-    let sites = panel::list_sites(&state.pool).await?;
-    let count = |status| sites.iter().filter(|site| site.status == status).count();
-    render(&DashboardTemplate {
-        t: i18n::from_request(&headers),
-        account: user.username.as_str().to_owned(),
-        csrf: Some(user.csrf),
-        installed: state.installed,
-        total: sites.len(),
-        running: count(SiteStatus::Active),
-        failed: count(SiteStatus::Failed),
-        ip: server_ip(&state).await?,
-        versions: state.installed.php_versions(),
-    })
-}
-
 async fn sites(
     user: CurrentUser,
     State(state): State<AppState>,
@@ -221,21 +198,20 @@ async fn sites(
     Query(query): Query<PageQuery>,
 ) -> Page {
     let t = i18n::from_request(&headers);
+    let mut listed = panel::list_sites(&state.pool).await?;
+    if !user.is_admin() {
+        let assigned = accounts::assigned_sites(&state.pool, user.id).await?;
+        listed.retain(|site| assigned.contains(&site.id));
+    }
     render(&SitesTemplate {
         t,
         account: user.username.as_str().to_owned(),
+        admin: user.is_admin(),
         csrf: Some(user.csrf),
         error: t.error(&query.error),
-        sites: panel::list_sites(&state.pool).await?,
+        sites: listed,
         frameworks: Framework::ALL,
         versions: state.installed.php_versions(),
-    })
-}
-
-async fn daemon(_: CurrentUser, State(state): State<AppState>, headers: HeaderMap) -> Page {
-    render(&DaemonTemplate {
-        t: i18n::from_request(&headers),
-        version: ipc_client::ping(&state.daemon_socket).await,
     })
 }
 
@@ -263,7 +239,9 @@ async fn create_site(State(state): State<AppState>, request: Protected<SiteForm>
     };
     match panel::create_site(&state.pool, &site).await {
         Ok((id, _)) => {
-            tracing::info!(user = %request.user.username, site_id = %id, "site requested");
+            let actor = request.user.username.as_str();
+            let domain = site.domain.as_str();
+            audit::record(&state, actor, "site.create", domain, true).await;
             redirect(&format!("/sites/{id}"))
         }
         Err(DbError::Conflict) => redirect("/sites?error=exists"),

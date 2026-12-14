@@ -15,3 +15,9 @@ document.addEventListener("alpine:init", () => {
     },
   }));
 });
+
+// The footer's language list; the header has plain links to the same place.
+document.addEventListener("change", (event) => {
+  const list = event.target.closest("[data-language]");
+  if (list) window.location.assign("/lang/" + list.value);
+});

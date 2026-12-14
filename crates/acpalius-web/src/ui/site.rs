@@ -1,6 +1,7 @@
 //! The area of one site: the summary on top and the tabs below it. Databases
 //! and Cache are filled in by [`super::services`].
 
+use acpalius_core::db::access::Access;
 use acpalius_core::db::panel::{self, SshKey};
 use acpalius_core::db::services::{self as store, Database};
 use acpalius_core::db::{DbError, config};
@@ -30,12 +31,7 @@ use crate::state::AppState;
 const VHOST_FORM_BYTES: usize = 4 * vhost::MAX_VHOST_BYTES;
 
 /// Tabs that are only announced, and the phase that fills them.
-const PLANNED: [(&str, &str); 4] = [
-    ("ssl", "4"),
-    ("security", "4–5"),
-    ("cron", "5"),
-    ("logs", "5"),
-];
+const PLANNED: [(&str, &str); 3] = [("ssl", "4"), ("cron", "5"), ("logs", "5")];
 
 pub(super) fn routes() -> Router<AppState> {
     let mut router = Router::new()
@@ -104,6 +100,7 @@ pub(super) struct SiteTemplate {
     t: &'static Texts,
     csrf: Option<String>,
     account: String,
+    pub admin: bool,
     installed: Installed,
     pub error: Option<&'static str>,
     /// What the validator said about the refused value.
@@ -123,6 +120,8 @@ pub(super) struct SiteTemplate {
     pub shown: Option<Shown>,
     pub redis_memory_mb: u32,
     pub redis_socket: String,
+    pub access: Access,
+    pub exclusions: String,
     pub phase: &'static str,
 }
 
@@ -139,6 +138,7 @@ impl SiteTemplate {
         Ok(Self {
             t,
             account: user.username.as_str().to_owned(),
+            admin: user.is_admin(),
             csrf: Some(user.csrf),
             installed: state.installed,
             error: t.error(error),
@@ -159,6 +159,8 @@ impl SiteTemplate {
             shown: None,
             redis_memory_mb: 0,
             redis_socket: site.id.redis_socket(),
+            access: Access::default(),
+            exclusions: String::new(),
             phase: "",
             site,
         })

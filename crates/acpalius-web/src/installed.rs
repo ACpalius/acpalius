@@ -14,6 +14,7 @@ pub struct Installed {
     pub mariadb: bool,
     pub postgresql: bool,
     pub redis: bool,
+    pub varnish: bool,
 }
 
 impl Installed {
@@ -32,6 +33,7 @@ impl Installed {
             mariadb: root.join("usr/sbin/mariadbd").is_file(),
             postgresql,
             redis: root.join("usr/bin/redis-server").is_file(),
+            varnish: root.join("usr/sbin/varnishd").is_file(),
         }
     }
 
@@ -101,8 +103,9 @@ mod tests {
 
         touch(dir.path(), "usr/lib/postgresql/16/bin/postgres");
         touch(dir.path(), "usr/bin/redis-server");
+        touch(dir.path(), "usr/sbin/varnishd");
         let found = Installed::detect(dir.path());
         assert_eq!(found.engines(), [DbEngine::Postgresql]);
-        assert!(found.redis && found.databases() && !found.mariadb);
+        assert!(found.redis && found.varnish && found.databases() && !found.mariadb);
     }
 }

@@ -1,4 +1,5 @@
-use acpalius_core::models::{Framework, RuntimeMode};
+use acpalius_core::db::config::SiteConfig;
+use acpalius_core::models::{Framework, IpAction, RuntimeMode};
 
 use super::*;
 use crate::testutil::{MockRunner, config, layout, site};
@@ -315,4 +316,109 @@ fn the_panel_and_the_daemon_hold_a_vhost_to_the_same_rules() {
         vhost_rules(&Layout::default(), &site),
         acpalius_core::vhost::VhostRules::standard(site.id, &site.domain)
     );
+}
+
+fn network(text: &str) -> acpalius_core::validation::IpNetwork {
+    acpalius_core::validation::IpNetwork::parse(text).unwrap()
+}
+
+fn restricted() -> SiteConfig {
+    use acpalius_core::db::access::{AuthUser, IpRule};
+    let mut config = config(Framework::Generic);
+    config.access.auth_enabled = true;
+    config.access.users = vec![AuthUser {
+        id: 1,
+        name: acpalius_core::validation::AuthName::parse("jane").unwrap(),
+        password_hash: "$6$salt$hash".into(),
+    }];
+    config.access.rules = vec![
+        IpRule {
+            id: 1,
+            action: IpAction::Allow,
+            network: network("10.0.0.0/8"),
+        },
+        IpRule {
+            id: 2,
+            action: IpAction::Deny,
+            network: network("10.0.0.9"),
+        },
+    ];
+    config
+}
+
+#[test]
+fn access_rules_refuse_first_and_close_an_allow_list() {
+    let layout = Layout::default();
+    let site = site(Framework::Generic);
+    let config = restricted();
+    let base = render_vhost(&layout, &site, &config).unwrap();
+    let text = compose_vhost(&layout, &site, &config, &base).unwrap();
+    let denied = position(&text, "deny 10.0.0.9;");
+    let allowed = position(&text, "allow 10.0.0.0/8;");
+    let closed = position(&text, "deny all;");
+    assert!(denied < allowed && allowed < closed);
+    position(&text, "auth_basic \"Restricted\";");
+    position(
+        &text,
+        "auth_basic_user_file \"/etc/acpalius/openresty/access/site_1.htpasswd\";",
+    );
+}
+
+#[test]
+fn an_unrestricted_vhost_is_left_as_generated() {
+    let layout = Layout::default();
+    let site = site(Framework::Laravel);
+    let config = config(Framework::Laravel);
+    let base = render_vhost(&layout, &site, &config).unwrap();
+    assert_eq!(compose_vhost(&layout, &site, &config, &base).unwrap(), base);
+}
+
+#[test]
+fn with_varnish_only_the_public_block_listens_on_port_80() {
+    let layout = Layout::default();
+    let mut site = site(Framework::Generic);
+    site.varnish_enabled = true;
+    let config = restricted();
+    let base = render_vhost(&layout, &site, &config).unwrap();
+    let text = compose_vhost(&layout, &site, &config, &base).unwrap();
+    assert_eq!(text.matches("listen 80;").count(), 1, "{text}");
+    let backend = position(&text, "listen unix:/run/acpalius-varnish/backend.sock;");
+    position(
+        &text,
+        "proxy_pass http://unix:/run/acpalius-varnish/front.sock:;",
+    );
+    position(&text, "proxy_set_header Authorization \"\";");
+    // Visitors are checked where they arrive, not again behind the cache.
+    assert!(position(&text, "auth_basic ") < backend);
+    assert_eq!(text.matches("auth_basic ").count(), 1);
+    assert!(
+        text[backend..].contains("set_real_ip_from unix:;"),
+        "{text}"
+    );
+}
+
+#[tokio::test]
+async fn the_password_file_follows_basic_auth() {
+    let (_dir, layout) = layout();
+    let (vhosts, runner) = writer(&layout, MockRunner::default());
+    let site = site(Framework::Generic);
+    let file = layout.password_file(site.id);
+
+    vhosts.apply(&site, &restricted()).await.unwrap();
+    assert_eq!(fs::read_to_string(&file).unwrap(), "jane:$6$salt$hash\n");
+    assert!(
+        runner
+            .calls()
+            .iter()
+            .any(|call| call.starts_with("chmod 0640"))
+    );
+    // The editor gets the vhost without what the panel added.
+    let shown = fs::read_to_string(layout.base_dir.join("site_1.conf")).unwrap();
+    assert!(!shown.contains("auth_basic"), "{shown}");
+
+    vhosts
+        .apply(&site, &config(Framework::Generic))
+        .await
+        .unwrap();
+    assert!(!file.exists());
 }

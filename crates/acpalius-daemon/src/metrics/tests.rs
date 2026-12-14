@@ -1,0 +1,137 @@
+use std::fs;
+use std::path::Path;
+
+use super::*;
+
+fn put(root: &Path, file: &str, text: &str) {
+    let path = root.join(file);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, text).unwrap();
+}
+
+/// A server with one disk, one interface, one site and two processes.
+/// `step` advances every counter.
+fn server(root: &Path, step: u64) {
+    let (user, system, idle) = (100 + 30 * step, 100 + 10 * step, 100 + 60 * step);
+    put(
+        root,
+        "proc/stat",
+        &format!("cpu  {user} 0 {system} {idle} 0 0 0 0 0 0\ncpu0 1 1 1 1\n"),
+    );
+    put(
+        root,
+        "proc/meminfo",
+        "MemTotal: 1000 kB\nMemAvailable: 250 kB\nSwapTotal: 0 kB\nSwapFree: 0 kB\n",
+    );
+    put(root, "proc/loadavg", "0.50 0.25 0.10 1/100 42\n");
+    fs::create_dir_all(root.join("sys/block/sda")).unwrap();
+    fs::create_dir_all(root.join("sys/block/loop0")).unwrap();
+    let sectors = 10_240 * step;
+    put(
+        root,
+        "proc/diskstats",
+        &format!(
+            "8 0 sda 1 0 {sectors} 0 1 0 {sectors} 0\n8 1 sda1 1 0 {sectors} 0 1 0 9 0\n\
+             7 0 loop0 1 0 999999 0 1 0 999999 0\n"
+        ),
+    );
+    let bytes = 5 * 1_048_576 * step;
+    put(
+        root,
+        "proc/net/dev",
+        &format!("header\n  lo: 9 0 0 0 0 0 0 0 9 0\n  eth0: {bytes} 0 0 0 0 0 0 0 {bytes} 0 0\n"),
+    );
+    put(
+        root,
+        "etc/passwd",
+        "root:x:0:0::/root:/bin/sh\nsite_1:x:999:999::/s:/n\n",
+    );
+    for (pid, uid, rss, command) in [(10, 999, 2048, "php-fpm: pool\0site_1\0"), (2, 0, 0, "")] {
+        let ticks = 50 * step;
+        put(
+            root,
+            &format!("proc/{pid}/stat"),
+            &format!("{pid} (a ) name) S 1 1 1 0 -1 0 0 0 0 0 {ticks} 0 0 0 20 0"),
+        );
+        put(
+            root,
+            &format!("proc/{pid}/status"),
+            &format!("Uid:\t{uid}\t{uid}\nVmRSS:\t{rss} kB\n"),
+        );
+        put(root, &format!("proc/{pid}/cmdline"), command);
+    }
+    let cgroup = "sys/fs/cgroup/system.slice/acpalius-fpm-site_1.service";
+    put(
+        root,
+        &format!("{cgroup}/cpu.stat"),
+        &format!("usage_usec {}\n", 1_000_000 * step),
+    );
+    put(root, &format!("{cgroup}/memory.current"), "3145728\n");
+}
+
+fn two_samples() -> (tempfile::TempDir, Sampler) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut sampler = Sampler::new(dir.path().to_path_buf());
+    let site = [SiteId::new(1).unwrap()];
+    server(dir.path(), 0);
+    sampler.sample(1000, 0, &site);
+    server(dir.path(), 1);
+    sampler.sample(1005, 5000, &site);
+    (dir, sampler)
+}
+
+#[test]
+fn rates_come_from_the_difference_of_two_samples() {
+    let (_dir, sampler) = two_samples();
+    let metrics = sampler.metrics(MetricRange::Quarter, 1005);
+    assert_eq!(metrics.times, [1005]);
+    let last = |series: &[Series]| -> Vec<f32> { series.iter().map(|s| s.values[0]).collect() };
+    assert_eq!(last(&metrics.cpu), [30.0, 10.0, 0.0]);
+    assert_eq!(last(&metrics.memory), [75.0, 0.0]);
+    // 10240 sectors of the whole disk in five seconds.
+    assert_eq!(last(&metrics.disk_io), [1.0, 1.0]);
+    assert_eq!(metrics.network[0].name, "eth0 rx");
+    assert_eq!(last(&metrics.network), [1.0, 1.0]);
+    assert_eq!(last(&metrics.load), [0.5, 0.25, 0.1]);
+    assert_eq!(metrics.sites.len(), 1);
+    assert_eq!(metrics.sites[0].user, "site_1");
+    assert_eq!(
+        (metrics.sites[0].cpu_pct, metrics.sites[0].memory_mb),
+        (20.0, 3.0)
+    );
+}
+
+#[test]
+fn processes_show_their_user_and_load_without_kernel_threads() {
+    let (_dir, sampler) = two_samples();
+    let processes = sampler.processes();
+    assert_eq!(processes.len(), 1, "{processes:?}");
+    let process = &processes[0];
+    assert_eq!((process.pid, process.user.as_str()), (10, "site_1"));
+    assert_eq!(process.command, "php-fpm: pool site_1");
+    assert_eq!((process.cpu_pct, process.memory_mb), (10.0, 2.0));
+    assert_eq!(process.state, "S");
+}
+
+#[test]
+fn a_long_history_is_thinned_and_old_samples_fall_out_of_a_range() {
+    let dir = tempfile::tempdir().unwrap();
+    server(dir.path(), 0);
+    let mut sampler = Sampler::new(dir.path().to_path_buf());
+    for step in 0..2000 {
+        sampler.sample(step * 5, step * 5000, &[]);
+    }
+    let now = 1999 * 5;
+    let hour = sampler.metrics(MetricRange::Hour, now);
+    assert!(hour.times.len() <= MAX_POINTS && hour.times.len() > 100);
+    assert_eq!(hour.times.last(), Some(&now));
+    assert!(hour.times[0] > now - 3600);
+    assert_eq!(hour.cpu[0].values.len(), hour.times.len());
+}
+
+#[test]
+fn a_command_is_printable_and_bounded() {
+    assert_eq!(parse::command(b"a\0b\n\x1bc\0", "x", 100), "a b  c");
+    assert_eq!(parse::command(b"", "kworker", 100), "[kworker]");
+    assert_eq!(parse::command("ğğğ".as_bytes(), "x", 5), "ğğ");
+}

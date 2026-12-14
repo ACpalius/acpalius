@@ -1,0 +1,42 @@
+<div class="card mb-3" id="two-factor">
+  <div class="card-header"><h2 class="card-title">{{ t.two_factor }}</h2></div>
+  <div class="card-body">
+    <p>{% if two_factor %}{{ t.two_factor_on }}{% else %}{{ t.two_factor_off }}{% endif %}</p>
+    {% if let Some(setup) = enrolment %}
+    <p>{{ t.scan_qr }}</p>
+    <div class="acp-qr mb-3">{{ setup.qr|safe }}</div>
+    <p class="text-secondary mb-1">{{ t.manual_secret }}: <code class="text-break" data-secret="{{ setup.secret }}">{{ setup.secret }}</code></p>
+    <p class="text-secondary"><code class="text-break">{{ setup.url }}</code></p>
+    <form method="post" action="/security/2fa/confirm" class="row g-2 align-items-end">
+      {% if let Some(value) = csrf %}<input type="hidden" name="_csrf" value="{{ value }}">{% endif %}
+      <div class="col-sm-4">
+        <label class="form-label" for="code">{{ t.code }}</label>
+        <input class="form-control" id="code" name="code" inputmode="numeric" autocomplete="one-time-code" required autofocus>
+      </div>
+      <div class="col-auto"><button class="btn btn-primary">{{ t.confirm }}</button></div>
+    </form>
+    {% elif two_factor %}
+    <form method="post" action="/security/2fa/disable" class="row g-2 align-items-end">
+      {% if let Some(value) = csrf %}<input type="hidden" name="_csrf" value="{{ value }}">{% endif %}
+      <div class="col-sm-4">
+        <label class="form-label" for="password">{{ t.current_password }}</label>
+        <input class="form-control" type="password" id="password" name="password" autocomplete="current-password" required>
+      </div>
+      <div class="col-sm-4">
+        <label class="form-label" for="code">{{ t.code }}</label>
+        <input class="form-control" id="code" name="code" inputmode="numeric" autocomplete="one-time-code" required>
+      </div>
+      <div class="col-auto"><button class="btn btn-outline-danger">{{ t.turn_off }}</button></div>
+    </form>
+    {% else %}
+    <form method="post" action="/security/2fa/start" class="row g-2 align-items-end">
+      {% if let Some(value) = csrf %}<input type="hidden" name="_csrf" value="{{ value }}">{% endif %}
+      <div class="col-sm-4">
+        <label class="form-label" for="password">{{ t.current_password }}</label>
+        <input class="form-control" type="password" id="password" name="password" autocomplete="current-password" required>
+      </div>
+      <div class="col-auto"><button class="btn btn-primary">{{ t.turn_on }}</button></div>
+    </form>
+    {% endif %}
+  </div>
+</div>

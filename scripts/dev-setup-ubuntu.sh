@@ -2,9 +2,10 @@
 # Prepare a blank Ubuntu 24.04 server for ACpalius development and smoke tests.
 #
 #   sudo ./scripts/dev-setup-ubuntu.sh [--php 8.3|8.4] [--with-rust]
-#       [--with-mariadb] [--with-postgresql] [--with-redis]
+#       [--with-mariadb] [--with-postgresql] [--with-redis] [--with-varnish]
+#       [--with-crowdsec]
 #
-# Database engines and Redis are installed only when asked for; the panel offers
+# Database engines, Redis and Varnish are installed only when asked for; the panel offers
 # only what is installed. --with-rust also installs rustup for the user who ran
 # sudo, to build here. Safe to run again, also to add an engine later.
 set -euo pipefail
@@ -14,6 +15,8 @@ WITH_RUST=0
 WITH_MARIADB=0
 WITH_POSTGRESQL=0
 WITH_REDIS=0
+WITH_VARNISH=0
+WITH_CROWDSEC=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --php) PHP="${2:-}"; shift 2 ;;
@@ -21,6 +24,8 @@ while [ $# -gt 0 ]; do
     --with-mariadb) WITH_MARIADB=1; shift ;;
     --with-postgresql) WITH_POSTGRESQL=1; shift ;;
     --with-redis) WITH_REDIS=1; shift ;;
+    --with-varnish) WITH_VARNISH=1; shift ;;
+    --with-crowdsec) WITH_CROWDSEC=1; shift ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -63,11 +68,14 @@ fi
 step "Packages"
 apt-get update
 apt-get install -y openresty "php${PHP}-fpm" openssh-server openssh-client \
-  acl socat sqlite3 build-essential
+  acl socat sqlite3 build-essential nftables openssl
 engines=()
 [ "$WITH_MARIADB" -eq 0 ] || engines+=(mariadb-server)
 [ "$WITH_POSTGRESQL" -eq 0 ] || engines+=(postgresql)
 [ "$WITH_REDIS" -eq 0 ] || engines+=(redis-server)
+[ "$WITH_VARNISH" -eq 0 ] || engines+=(varnish)
+# The panel shows its bans; blocking them needs a CrowdSec bouncer as well.
+[ "$WITH_CROWDSEC" -eq 0 ] || engines+=(crowdsec)
 [ "${#engines[@]}" -eq 0 ] || apt-get install -y "${engines[@]}"
 # PHP needs a client for every engine here, also one from an earlier run.
 extensions=()
@@ -86,6 +94,12 @@ systemctl enable --now openresty
 if [ "$WITH_REDIS" -eq 1 ] && [ "$(systemctl is-enabled redis-server 2>/dev/null)" != masked ]; then
   systemctl disable --now redis-server
   systemctl mask redis-server
+fi
+# The package listens on a public port. The daemon gives Varnish its own unit
+# settings (Unix sockets only) and starts it.
+if [ "$WITH_VARNISH" -eq 1 ] && [ ! -f /etc/systemd/system/varnish.service.d/acpalius.conf ]; then
+  systemctl disable --now varnish varnishncsa
+  systemctl reset-failed varnish varnishncsa 2>/dev/null || true
 fi
 # Sites that already run load new PHP extensions.
 [ "${#extensions[@]}" -eq 0 ] || systemctl try-restart 'acpalius-fpm-*.service'
@@ -123,6 +137,7 @@ echo "Build:       . ~/.cargo/env && cargo build --release"
 echo "Install:     sudo ./scripts/install.sh"
 echo "Smoke tests: sudo ./scripts/smoke-test.sh --yes-this-server-is-disposable"
 echo "             sudo ./scripts/panel-smoke-test.sh --yes-this-server-is-disposable"
+echo "             sudo ./scripts/admin-smoke-test.sh --yes-this-server-is-disposable"
 if [ "${#extensions[@]}" -ne 0 ]; then
   echo "             sudo ./scripts/services-smoke-test.sh --yes-this-server-is-disposable"
   echo "A running panel notices a new engine after a restart (install.sh does that)."

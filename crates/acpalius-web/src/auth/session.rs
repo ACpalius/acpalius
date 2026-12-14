@@ -5,16 +5,18 @@ use acpalius_core::auth::{
     AuthError, hash_password, random_token, token_digest, verify_password, verify_totp,
 };
 use acpalius_core::db::accounts::{self, User};
-use acpalius_core::validation::Username;
+use acpalius_core::models::Role;
+use acpalius_core::validation::{SiteId, Username};
 use axum::body::Bytes;
 use axum::extract::{FromRequest, FromRequestParts, Request};
 use axum::http::request::Parts;
-use axum::http::{HeaderMap, StatusCode, header};
+use axum::http::{HeaderMap, Method, StatusCode, header};
 use axum::response::{IntoResponse, Redirect, Response};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
 use super::unix_now;
+use crate::audit;
 use crate::error::AppError;
 use crate::state::AppState;
 
@@ -38,9 +40,13 @@ fn session_cookie(value: &str, max_age: i64) -> String {
     format!("{COOKIE}={value}; Path=/; HttpOnly; SameSite=Strict; Max-Age={max_age}")
 }
 
-/// A logged in administrator. Requests without one are sent to the login page.
+/// A logged in account. Requests without one are sent to the login page, and
+/// a site manager outside their sites is refused here, so no handler can
+/// forget to ask.
 pub struct CurrentUser {
+    pub(crate) id: i64,
     pub username: Username,
+    pub role: Role,
     pub csrf: String,
     token_hash: String,
 }
@@ -49,6 +55,62 @@ impl CurrentUser {
     /// Identifies this session, to keep it while others are ended.
     pub(crate) fn token_hash(&self) -> &str {
         &self.token_hash
+    }
+
+    pub(crate) fn is_admin(&self) -> bool {
+        self.role == Role::Admin
+    }
+}
+
+/// Parts of a site a site manager may use. Anything not named is refused, so
+/// a new page is closed to them until it is added here.
+const MANAGER_AREAS: [&str; 13] = [
+    "",
+    "status",
+    "retry",
+    "domain",
+    "php",
+    "ssh",
+    "ssh-keys",
+    "files",
+    "fs",
+    "databases",
+    "cache",
+    "security",
+    "ssl",
+];
+const PLANNED_AREAS: [&str; 2] = ["cron", "logs"];
+
+/// What a site manager asks for.
+enum Target {
+    /// Their own login and the list of their sites.
+    Own,
+    Site(SiteId),
+    Denied,
+}
+
+fn manager_target(method: &Method, path: &str) -> Target {
+    let mut parts = path.trim_start_matches('/').split('/');
+    let first = parts.next().unwrap_or_default();
+    match first {
+        "" | "daemon" if method == Method::GET => Target::Own,
+        "logout" | "account" => Target::Own,
+        // Their own second factor.
+        "security" if method == Method::POST => Target::Own,
+        "sites" => match parts.next() {
+            None | Some("") if method == Method::GET => Target::Own,
+            None | Some("") => Target::Denied,
+            Some(id) => {
+                let area = parts.next().unwrap_or_default();
+                let open = MANAGER_AREAS.contains(&area) || PLANNED_AREAS.contains(&area);
+                // Read as it is sent: an escaped or odd spelling is refused.
+                match id.parse().ok().and_then(|id| SiteId::new(id).ok()) {
+                    Some(id) if open => Target::Site(id),
+                    _ => Target::Denied,
+                }
+            }
+        },
+        _ => Target::Denied,
     }
 }
 
@@ -70,11 +132,29 @@ impl FromRequestParts<AppState> for CurrentUser {
         };
         let token_hash = token_digest(token);
         match accounts::find_session(&state.pool, &token_hash, unix_now()).await {
-            Ok(Some(session)) => Ok(Self {
-                username: session.username,
-                csrf: session.csrf_token,
-                token_hash,
-            }),
+            Ok(Some(session)) => {
+                if session.role != Role::Admin {
+                    let allowed = match manager_target(&parts.method, parts.uri.path()) {
+                        Target::Own => true,
+                        Target::Site(id) => {
+                            accounts::manages_site(&state.pool, session.user_id, id)
+                                .await
+                                .map_err(|error| AppError::from(error).into_response())?
+                        }
+                        Target::Denied => false,
+                    };
+                    if !allowed {
+                        return Err(StatusCode::FORBIDDEN.into_response());
+                    }
+                }
+                Ok(Self {
+                    id: session.user_id,
+                    username: session.username,
+                    role: session.role,
+                    csrf: session.csrf_token,
+                    token_hash,
+                })
+            }
             Ok(None) => Err(to_login(&parts.headers)),
             Err(error) => Err(AppError::from(error).into_response()),
         }
@@ -232,11 +312,14 @@ pub(crate) async fn log_in(
         |user| user.password_hash.clone(),
     );
     let password_ok = password_matches(state, credentials.password, hash).await?;
+    let tried = username.as_ref().map_or("?", |name| name.as_str());
     let Some(user) = user.filter(|_| password_ok) else {
+        audit::record(state, tried, "login", peer, false).await;
         return Ok(LoginOutcome::Refused);
     };
     let now = unix_now();
     if !second_factor_ok(state, &user, &credentials.code).await? {
+        audit::record(state, tried, "login", peer, false).await;
         return Ok(LoginOutcome::Refused);
     }
 
@@ -254,7 +337,7 @@ pub(crate) async fn log_in(
         LIFETIME_SECS,
     )
     .await?;
-    tracing::info!(user = %user.username, "logged in");
+    audit::record(state, user.username.as_str(), "login", peer, true).await;
     Ok(LoginOutcome::Success(session_cookie(&token, LIFETIME_SECS)))
 }
 

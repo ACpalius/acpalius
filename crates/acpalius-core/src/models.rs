@@ -79,6 +79,7 @@ text_enum!(
         SyncRedis => "sync_redis",
         ApplySite => "apply_site",
         FlushRedis => "flush_redis",
+        PurgeVarnish => "purge_varnish",
     }
 );
 
@@ -123,6 +124,28 @@ text_enum!(ApiScope, "scope" {
     Read => "read",
     Write => "write",
 });
+
+text_enum!(
+    /// What a panel account may do.
+    Role, "role" {
+        Admin => "admin",
+        SiteManager => "site_manager",
+    }
+);
+
+text_enum!(IpAction, "action" {
+    Allow => "allow",
+    Deny => "deny",
+});
+
+text_enum!(
+    /// How much of the server the database engines may take.
+    Profile, "profile" {
+        LowRam => "low_ram",
+        Balanced => "balanced",
+        HighTraffic => "high_traffic",
+    }
+);
 
 /// The only thing a job carries: everything else is read from the database.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

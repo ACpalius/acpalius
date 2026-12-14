@@ -193,3 +193,44 @@ fn errors_name_the_line() {
     assert_eq!(error.line, 7);
     assert!(error.reason.contains("proxy_pass"), "{error}");
 }
+
+#[test]
+fn a_dot_dot_is_refused_wherever_it_stands() {
+    for extra in [
+        "location / { try_files /../../../site_2/current/secret.txt =404; }",
+        "rewrite ^ /../../../site_2/current/secret.txt break;",
+        "location / { index ../../site_2/current/index.php; }",
+        "error_page 404 /..%2f;",
+        "set $up \"..\";",
+        "location /a/.. { return 404; }",
+        "if ($uri ~ \"..\") { return 404; }",
+    ] {
+        refused(&with(extra));
+    }
+}
+
+#[test]
+fn what_the_panel_manages_is_added_to_each_server_block() {
+    let text = "server {\n    listen 80;\n    listen [::]:80;\n    server_name a.test; # ü\n}\n\
+                server {\n    listen 80;\n}\n";
+    let lines = ["deny 192.0.2.1;".to_owned()];
+    let kept = compose(text, &lines, None).unwrap();
+    assert_eq!(
+        kept.matches("{\n    deny 192.0.2.1;\n").count(),
+        2,
+        "{kept}"
+    );
+    assert_eq!(kept.matches("listen 80;").count(), 2);
+
+    let moved = compose(text, &lines, Some("unix:/run/x.sock")).unwrap();
+    assert_eq!(
+        moved.matches("listen unix:/run/x.sock;").count(),
+        2,
+        "{moved}"
+    );
+    assert!(
+        !moved.contains("listen 80") && !moved.contains("[::]"),
+        "{moved}"
+    );
+    assert!(moved.contains("server_name a.test; # ü"), "{moved}");
+}

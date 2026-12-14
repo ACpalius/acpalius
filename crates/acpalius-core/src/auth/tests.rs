@@ -63,3 +63,15 @@ fn new_secrets_round_trip_into_an_otpauth_url() {
     let code = totp_code(&secret, 1_000_000).unwrap();
     assert!(verify_totp(&secret, &code, 1_000_000).is_some());
 }
+
+#[test]
+fn a_web_password_hash_is_one_the_system_can_check() {
+    let hash = crypt_password("open sesame 42").unwrap();
+    let fields: Vec<&str> = hash.split('$').collect();
+    // "", "6", "rounds=…", salt, digest.
+    assert_eq!(fields[1], "6", "{hash}");
+    // `crypt()` reads at most 16 characters of salt.
+    assert_eq!(fields[fields.len() - 2].len(), 16, "{hash}");
+    assert_eq!(fields[fields.len() - 1].len(), 86, "{hash}");
+    assert_ne!(hash, crypt_password("open sesame 42").unwrap());
+}

@@ -3,6 +3,7 @@
 
 pub mod api;
 pub mod assets;
+mod audit;
 pub mod auth;
 pub mod config;
 mod error;
@@ -31,6 +32,9 @@ pub fn router(state: AppState) -> Router {
         .nest("/api/v1", api::routes())
         .route("/assets/{file}", get(assets::serve))
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
-        .layer(middleware::from_fn(security::guard))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            security::guard,
+        ))
         .with_state(state)
 }

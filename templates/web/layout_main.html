@@ -1,0 +1,28 @@
+{% extends "web/layout.html" %}
+
+{% block shell %}
+{% if let Some(token) = csrf %}
+<header class="app-header">
+  <button class="btn btn-icon app-toggler d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#main-nav" aria-controls="main-nav" aria-label="{{ t.menu }}"><span class="navbar-toggler-icon"></span></button>
+  {% include "web/parts/logo.html" %}
+  <nav class="app-nav offcanvas-lg offcanvas-start" id="main-nav" tabindex="-1" aria-label="{{ t.menu }}">
+    <div class="offcanvas-body">
+      {% if admin %}<a class="{% block on_dashboard %}{% endblock %}" href="/">{{ t.dashboard }}</a>{% endif %}
+      <a class="{% block on_sites %}{% endblock %}" href="/sites">{{ t.sites }}</a>
+    </div>
+  </nav>
+  <div class="app-header-right">
+    {% include "web/parts/language.html" %}
+    {% if admin %}
+    <a class="app-header-item" href="/admin">{% include "web/icons/settings.svg" %}<span class="d-none d-sm-inline">{{ t.admin_area }}</span></a>
+    {% endif %}
+    {% include "web/parts/user_menu.html" %}
+  </div>
+</header>
+{% endif %}
+<main class="app-main">
+  <div class="app-container">
+    {% block content %}{% endblock %}
+  </div>
+</main>
+{% endblock %}

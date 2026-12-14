@@ -204,3 +204,52 @@ async fn a_new_password_ends_the_other_sessions() {
         "new"
     );
 }
+
+#[tokio::test]
+async fn a_site_manager_is_limited_to_assigned_sites_and_an_admin_remains() {
+    use crate::models::{CageLimits, Framework, NewSite, PhpVersion, Role, RuntimeMode};
+    use crate::validation::DomainName;
+
+    let (_dir, pool) = open().await;
+    let admin = create_user(&pool, &name("admin"), "hash").await.unwrap();
+    let site = NewSite {
+        domain: DomainName::parse("example.com").unwrap(),
+        framework: Framework::Generic,
+        php_version: PhpVersion::Php83,
+        runtime_mode: RuntimeMode::Fpm,
+        limits: CageLimits::new(256, 50).unwrap(),
+        redis_enabled: false,
+        varnish_enabled: false,
+    };
+    let (id, _) = crate::db::panel::create_site(&pool, &site).await.unwrap();
+    let gone = SiteId::new(99).unwrap();
+    let manager = create_account(&pool, &name("jane"), "hash", Role::SiteManager, &[id, gone])
+        .await
+        .unwrap();
+    assert_eq!(assigned_sites(&pool, manager).await.unwrap(), [id]);
+    assert!(manages_site(&pool, manager, id).await.unwrap());
+    assert!(!manages_site(&pool, manager, gone).await.unwrap());
+
+    create_session(&pool, manager, "digest", "csrf", 1000, 60)
+        .await
+        .unwrap();
+    let session = find_session(&pool, "digest", 1001).await.unwrap().unwrap();
+    assert_eq!(
+        (session.user_id, session.role),
+        (manager, Role::SiteManager)
+    );
+
+    // The only administrator can neither be demoted nor removed.
+    assert!(matches!(
+        set_access(&pool, admin, Role::SiteManager, &[]).await,
+        Err(DbError::Conflict)
+    ));
+    assert!(matches!(
+        delete_user(&pool, admin).await,
+        Err(DbError::Conflict)
+    ));
+    set_access(&pool, manager, Role::SiteManager, &[])
+        .await
+        .unwrap();
+    assert!(!manages_site(&pool, manager, id).await.unwrap());
+}

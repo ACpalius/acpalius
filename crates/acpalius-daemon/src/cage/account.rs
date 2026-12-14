@@ -17,6 +17,8 @@ use crate::system::CommandRunner;
 use crate::webserver::ApplyError;
 
 const NOLOGIN: &str = "/usr/sbin/nologin";
+/// The first page of a new site. `__DOMAIN__` is a validated domain name.
+const WELCOME: &str = include_str!("../../../../templates/site/welcome.php");
 
 async fn run<R: CommandRunner>(runner: &R, program: &str, args: &[&str]) -> Result<(), ApplyError> {
     let output = runner.run(program, args).await?;
@@ -124,13 +126,30 @@ pub(crate) async fn ensure<R: CommandRunner>(
         Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error.into()),
         Err(_) => {}
     }
+    // The folder the first vhost serves.
+    let web = match site.framework {
+        Framework::Generic => path("releases/initial/htdocs"),
+        Framework::Laravel | Framework::Symfony => path("releases/initial/public"),
+    };
     let initial = path("releases/initial");
-    let public = path("releases/initial/public");
-    let mut command = vec!["install", "-d", "-m", "0750", &initial];
-    if site.framework != Framework::Generic {
-        command.push(&public);
+    run_as(
+        runner,
+        &user,
+        &["install", "-d", "-m", "0750", &initial, &web],
+    )
+    .await?;
+    // A welcome page, written by the site user like every file of the site.
+    let index = format!("{web}/index.php");
+    let page = WELCOME.replace("__DOMAIN__", site.domain.as_str());
+    let output = runner
+        .run_input("runuser", &["-u", &user, "--", "tee", &index], &page)
+        .await?;
+    if !output.success {
+        return Err(ApplyError::CommandFailed {
+            tool: "tee".into(),
+            output: output.stderr,
+        });
     }
-    run_as(runner, &user, &command).await?;
     run(runner, "ln", &["-s", "-n", "releases/initial", &current]).await?;
     run(runner, "chown", &chown).await
 }

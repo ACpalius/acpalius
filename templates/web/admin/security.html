@@ -1,46 +1,102 @@
-{% extends "web/admin/frame.html" %}
+{% extends "web/layout_admin.html" %}
 
 {% block section %}
-<div class="card">
-  <div class="card-header"><h2 class="card-title">{{ t.two_factor }}</h2></div>
-  <div class="card-body">
-    <p>{% if two_factor %}{{ t.two_factor_on }}{% else %}{{ t.two_factor_off }}{% endif %}</p>
-    {% if let Some(setup) = enrolment %}
-    <p>{{ t.scan_qr }}</p>
-    <div class="acp-qr mb-3">{{ setup.qr|safe }}</div>
-    <p class="text-secondary mb-1">{{ t.manual_secret }}: <code class="text-break" data-secret="{{ setup.secret }}">{{ setup.secret }}</code></p>
-    <p class="text-secondary"><code class="text-break">{{ setup.url }}</code></p>
-    <form method="post" action="/security/2fa/confirm" class="row g-2 align-items-end">
+<div class="card mb-3" id="firewall">
+  <div class="card-header d-flex flex-wrap gap-2">
+    <h2 class="card-title">{{ t.firewall }}</h2>
+    {% if let Some(wall) = firewall %}
+    {% if wall.available %}
+    <span class="badge {% if wall.enabled %}bg-green-lt{% else %}bg-secondary-lt{% endif %}">{% if wall.enabled %}{{ t.on }}{% else %}{{ t.off }}{% endif %}</span>
+    <form method="post" action="/admin/security/firewall" class="ms-auto">
       {% if let Some(value) = csrf %}<input type="hidden" name="_csrf" value="{{ value }}">{% endif %}
-      <div class="col-sm-4">
-        <label class="form-label" for="code">{{ t.code }}</label>
-        <input class="form-control" id="code" name="code" inputmode="numeric" autocomplete="one-time-code" required autofocus>
-      </div>
-      <div class="col-auto"><button class="btn btn-primary">{{ t.confirm }}</button></div>
-    </form>
-    {% elif two_factor %}
-    <form method="post" action="/security/2fa/disable" class="row g-2 align-items-end">
-      {% if let Some(value) = csrf %}<input type="hidden" name="_csrf" value="{{ value }}">{% endif %}
-      <div class="col-sm-4">
-        <label class="form-label" for="password">{{ t.current_password }}</label>
-        <input class="form-control" type="password" id="password" name="password" autocomplete="current-password" required>
-      </div>
-      <div class="col-sm-4">
-        <label class="form-label" for="code">{{ t.code }}</label>
-        <input class="form-control" id="code" name="code" inputmode="numeric" autocomplete="one-time-code" required>
-      </div>
-      <div class="col-auto"><button class="btn btn-outline-danger">{{ t.turn_off }}</button></div>
-    </form>
-    {% else %}
-    <form method="post" action="/security/2fa/start" class="row g-2 align-items-end">
-      {% if let Some(value) = csrf %}<input type="hidden" name="_csrf" value="{{ value }}">{% endif %}
-      <div class="col-sm-4">
-        <label class="form-label" for="password">{{ t.current_password }}</label>
-        <input class="form-control" type="password" id="password" name="password" autocomplete="current-password" required>
-      </div>
-      <div class="col-auto"><button class="btn btn-primary">{{ t.turn_on }}</button></div>
+      {% if wall.enabled %}
+      <input type="hidden" name="change" value="disable">
+      <button class="btn btn-sm btn-outline-danger">{{ t.turn_off }}</button>
+      {% else %}
+      <input type="hidden" name="change" value="enable">
+      <button class="btn btn-sm btn-primary">{{ t.turn_on }}</button>
+      {% endif %}
     </form>
     {% endif %}
+    {% endif %}
   </div>
+  {% if let Some(wall) = firewall %}
+  {% if wall.available %}
+  <div class="card-body text-secondary py-2">{{ t.firewall_hint }}</div>
+  <div class="list-group list-group-flush">
+    {% for rule in wall.fixed %}
+    <div class="list-group-item d-flex align-items-center gap-2">
+      <strong>{{ rule.port }}/{{ rule.protocol.as_str() }}</strong><span class="badge bg-secondary-lt">{{ t.always_open }}</span>
+    </div>
+    {% endfor %}
+    {% for rule in wall.rules %}
+    <div class="list-group-item d-flex align-items-center gap-2">
+      <strong>{{ rule.port }}/{{ rule.protocol.as_str() }}</strong>
+      <form method="post" action="/admin/security/firewall" class="ms-auto">
+        {% if let Some(value) = csrf %}<input type="hidden" name="_csrf" value="{{ value }}">{% endif %}
+        <input type="hidden" name="change" value="close">
+        <input type="hidden" name="port" value="{{ rule.port }}">
+        <input type="hidden" name="protocol" value="{{ rule.protocol.as_str() }}">
+        <button class="btn btn-sm btn-outline-danger">{{ t.close_port }}</button>
+      </form>
+    </div>
+    {% endfor %}
+  </div>
+  <div class="card-footer">
+    <form method="post" action="/admin/security/firewall" class="row g-2 align-items-end">
+      {% if let Some(value) = csrf %}<input type="hidden" name="_csrf" value="{{ value }}">{% endif %}
+      <input type="hidden" name="change" value="open">
+      <div class="col-sm-3">
+        <label class="form-label" for="port">{{ t.port }}</label>
+        <input class="form-control" id="port" name="port" type="number" min="1" max="65535" required>
+      </div>
+      <div class="col-sm-3">
+        <label class="form-label" for="protocol">{{ t.protocol }}</label>
+        <select class="form-select" id="protocol" name="protocol"><option value="tcp">TCP</option><option value="udp">UDP</option></select>
+      </div>
+      <div class="col-auto"><button class="btn btn-primary">{{ t.open_port }}</button></div>
+    </form>
+  </div>
+  {% else %}
+  <div class="card-body text-secondary">{{ t.nft_missing }}</div>
+  {% endif %}
+  {% else %}
+  <div class="card-body text-secondary">{{ t.daemon_silent }}</div>
+  {% endif %}
 </div>
+
+<div class="card mb-3" id="crowdsec">
+  <div class="card-header d-flex flex-wrap gap-2">
+    <h2 class="card-title">CrowdSec</h2>
+    {% if let Some(guard) = crowdsec %}{% if guard.installed %}
+    <span class="badge {% if guard.running %}bg-green-lt{% else %}bg-red-lt{% endif %}">{% if guard.running %}{{ t.engine_running }}{% else %}{{ t.engine_stopped }}{% endif %}</span>
+    {% endif %}{% endif %}
+  </div>
+  {% if let Some(guard) = crowdsec %}
+  {% if !guard.installed %}
+  <div class="card-body text-secondary">{{ t.crowdsec_missing }}</div>
+  {% elif guard.decisions.is_empty() %}
+  <div class="card-body text-secondary">{{ t.no_bans }}</div>
+  {% else %}
+  <div class="list-group list-group-flush">
+    {% for ban in guard.decisions %}
+    <div class="list-group-item d-flex flex-wrap align-items-center gap-2">
+      <strong>{{ ban.value }}</strong><span class="badge bg-red-lt">{{ ban.kind }}</span>
+      <span class="text-secondary">{{ ban.reason }} · {{ ban.duration }}</span>
+      <form method="post" action="/admin/security/unban" class="ms-auto">
+        {% if let Some(value) = csrf %}<input type="hidden" name="_csrf" value="{{ value }}">{% endif %}
+        <input type="hidden" name="address" value="{{ ban.value }}">
+        <button class="btn btn-sm btn-outline-primary">{{ t.unban }}</button>
+      </form>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% else %}
+  <div class="card-body text-secondary">{{ t.daemon_silent }}</div>
+  {% endif %}
+</div>
+
+{% include "web/admin/two_factor.html" %}
+{% include "web/admin/api_keys_card.html" %}
 {% endblock %}

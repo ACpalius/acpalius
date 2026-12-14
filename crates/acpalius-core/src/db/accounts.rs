@@ -2,11 +2,11 @@
 
 use std::net::IpAddr;
 
-use sqlx::sqlite::SqlitePool;
+use sqlx::sqlite::{SqliteConnection, SqlitePool};
 
 use super::{DbError, conflict_on_duplicate};
-use crate::models::ApiScope;
-use crate::validation::{Label, Username, ValidationError};
+use crate::models::{ApiScope, Role};
+use crate::validation::{Label, SiteId, Username, ValidationError};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct User {
@@ -22,7 +22,9 @@ pub struct User {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Session {
+    pub user_id: i64,
     pub username: Username,
+    pub role: Role,
     pub csrf_token: String,
 }
 
@@ -83,32 +85,153 @@ pub struct Account {
     pub username: Username,
     pub two_factor: bool,
     pub created_at: String,
+    pub role: Role,
+    /// Assigned sites; only a site manager is limited to them.
+    pub sites: Vec<SiteId>,
+}
+
+impl Account {
+    pub fn manages(&self, site: &SiteId) -> bool {
+        self.sites.contains(site)
+    }
 }
 
 pub async fn list_users(pool: &SqlitePool) -> Result<Vec<Account>, DbError> {
     let rows = sqlx::query!(
-        r#"SELECT id AS "id!", username, totp_secret != '' AS "two_factor!: bool", created_at
+        r#"SELECT id AS "id!", username, totp_secret != '' AS "two_factor!: bool", created_at,
+                  role
            FROM users ORDER BY username"#
     )
     .fetch_all(pool)
     .await?;
-    rows.into_iter()
-        .map(|row| {
-            Ok(Account {
-                id: row.id,
-                username: Username::parse(&row.username)?,
-                two_factor: row.two_factor,
-                created_at: row.created_at,
-            })
-        })
-        .collect()
+    let mut accounts = Vec::with_capacity(rows.len());
+    for row in rows {
+        accounts.push(Account {
+            id: row.id,
+            username: Username::parse(&row.username)?,
+            two_factor: row.two_factor,
+            created_at: row.created_at,
+            role: Role::parse(&row.role)?,
+            sites: assigned_sites(pool, row.id).await?,
+        });
+    }
+    Ok(accounts)
 }
 
-/// Removes an account and its sessions. The last one stays, so the panel can
-/// always be entered.
+pub async fn assigned_sites(pool: &SqlitePool, user_id: i64) -> Result<Vec<SiteId>, DbError> {
+    let rows = sqlx::query_scalar!(
+        r#"SELECT site_id AS "site_id!" FROM user_sites WHERE user_id = ? ORDER BY site_id"#,
+        user_id
+    )
+    .fetch_all(pool)
+    .await?;
+    rows.into_iter().map(|id| Ok(SiteId::new(id)?)).collect()
+}
+
+pub async fn manages_site(pool: &SqlitePool, user_id: i64, site: SiteId) -> Result<bool, DbError> {
+    let site = site.get();
+    let found = sqlx::query_scalar!(
+        r#"SELECT COUNT(*) AS "n!: i64" FROM user_sites WHERE user_id = ? AND site_id = ?"#,
+        user_id,
+        site
+    )
+    .fetch_one(pool)
+    .await?;
+    Ok(found > 0)
+}
+
+async fn replace_sites(
+    conn: &mut SqliteConnection,
+    user_id: i64,
+    sites: &[SiteId],
+) -> Result<(), DbError> {
+    sqlx::query!("DELETE FROM user_sites WHERE user_id = ?", user_id)
+        .execute(&mut *conn)
+        .await?;
+    for site in sites {
+        let site = site.get();
+        // A site deleted meanwhile is skipped.
+        sqlx::query!(
+            "INSERT OR IGNORE INTO user_sites (user_id, site_id)
+             SELECT ?, id FROM sites WHERE id = ?",
+            user_id,
+            site
+        )
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(())
+}
+
+/// Creates an account with a role and, for a site manager, its sites.
+pub async fn create_account(
+    pool: &SqlitePool,
+    username: &Username,
+    password_hash: &str,
+    role: Role,
+    sites: &[SiteId],
+) -> Result<i64, DbError> {
+    let username = username.as_str();
+    let role = role.as_str();
+    let mut tx = pool.begin().await?;
+    let id = sqlx::query!(
+        "INSERT INTO users (username, password_hash, totp_secret, role) VALUES (?, ?, '', ?)",
+        username,
+        password_hash,
+        role
+    )
+    .execute(&mut *tx)
+    .await
+    .map_err(conflict_on_duplicate)?
+    .last_insert_rowid();
+    replace_sites(&mut tx, id, sites).await?;
+    tx.commit().await?;
+    Ok(id)
+}
+
+/// Changes what an account may do. The last administrator cannot be demoted.
+pub async fn set_access(
+    pool: &SqlitePool,
+    user_id: i64,
+    role: Role,
+    sites: &[SiteId],
+) -> Result<(), DbError> {
+    let role_text = role.as_str();
+    let mut tx = pool.begin().await?;
+    let changed = sqlx::query!(
+        "UPDATE users SET role = ?1 WHERE id = ?2
+         AND (?1 = 'admin'
+              OR EXISTS (SELECT 1 FROM users WHERE role = 'admin' AND id != ?2))",
+        role_text,
+        user_id
+    )
+    .execute(&mut *tx)
+    .await?;
+    if changed.rows_affected() == 0 {
+        let exists = sqlx::query_scalar!(
+            r#"SELECT COUNT(*) AS "n!: i64" FROM users WHERE id = ?"#,
+            user_id
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        return Err(if exists == 0 {
+            DbError::NotFound
+        } else {
+            DbError::Conflict
+        });
+    }
+    replace_sites(&mut tx, user_id, sites).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Removes an account and its sessions. The last administrator stays, so the
+/// panel can always be administered.
 pub async fn delete_user(pool: &SqlitePool, id: i64) -> Result<(), DbError> {
     let result = sqlx::query!(
-        "DELETE FROM users WHERE id = ? AND (SELECT COUNT(*) FROM users) > 1",
+        "DELETE FROM users WHERE id = ?1
+         AND (role != 'admin'
+              OR EXISTS (SELECT 1 FROM users WHERE role = 'admin' AND id != ?1))",
         id
     )
     .execute(pool)
@@ -286,9 +409,9 @@ pub async fn find_session(
     now: i64,
 ) -> Result<Option<Session>, DbError> {
     let row = sqlx::query!(
-        "SELECT users.username, sessions.csrf_token
+        r#"SELECT users.id AS "user_id!", users.username, users.role, sessions.csrf_token
          FROM sessions JOIN users ON users.id = sessions.user_id
-         WHERE sessions.token_hash = ? AND sessions.expires_at > ?",
+         WHERE sessions.token_hash = ? AND sessions.expires_at > ?"#,
         token_hash,
         now
     )
@@ -296,7 +419,9 @@ pub async fn find_session(
     .await?;
     row.map(|row| {
         Ok(Session {
+            user_id: row.user_id,
             username: Username::parse(&row.username)?,
+            role: Role::parse(&row.role)?,
             csrf_token: row.csrf_token,
         })
     })

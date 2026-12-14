@@ -1,4 +1,4 @@
-{% extends "web/layout.html" %}
+{% extends "web/layout_main.html" %}
 
 {% block title %}{{ site.domain }} · ACpalius{% endblock %}
 {% block on_sites %} active{% endblock %}
@@ -36,9 +36,9 @@
   </div>
   <nav class="card-footer acp-tabs" aria-label="{{ t.menu }}">
     <a href="/sites/{{ site.id }}"{% if tab == "settings" %} class="active" aria-current="page"{% endif %}>{{ t.settings }}</a>
-    <a href="/sites/{{ site.id }}/vhost"{% if tab == "vhost" %} class="active" aria-current="page"{% endif %}>Vhost</a>
+    {% if admin %}<a href="/sites/{{ site.id }}/vhost"{% if tab == "vhost" %} class="active" aria-current="page"{% endif %}>Vhost</a>{% endif %}
     <a href="/sites/{{ site.id }}/databases"{% if tab == "databases" %} class="active" aria-current="page"{% endif %}>{{ t.databases }}</a>
-    <a href="/sites/{{ site.id }}/cache"{% if tab == "cache" %} class="active" aria-current="page"{% endif %}>{{ t.cache }} (Redis)</a>
+    <a href="/sites/{{ site.id }}/cache"{% if tab == "cache" %} class="active" aria-current="page"{% endif %}>{{ t.cache }}</a>
     <a href="/sites/{{ site.id }}/ssl"{% if tab == "ssl" %} class="active" aria-current="page"{% endif %}>SSL/TLS</a>
     <a href="/sites/{{ site.id }}/security"{% if tab == "security" %} class="active" aria-current="page"{% endif %}>{{ t.security }}</a>
     <a href="/sites/{{ site.id }}/ssh"{% if tab == "ssh" %} class="active" aria-current="page"{% endif %}>SSH/FTP</a>
@@ -68,7 +68,8 @@
 {% if tab == "settings" %}{% include "web/site/settings.html" %}
 {% elif tab == "vhost" %}{% include "web/site/vhost.html" %}
 {% elif tab == "databases" %}{% include "web/site/databases.html" %}
-{% elif tab == "cache" %}{% include "web/site/redis.html" %}
+{% elif tab == "cache" %}{% include "web/site/redis.html" %}{% include "web/site/varnish.html" %}
+{% elif tab == "security" %}{% include "web/site/security.html" %}
 {% elif tab == "ssh" %}{% include "web/site/sftp.html" %}
 {% elif tab == "files" %}{% include "web/site/files.html" %}
 {% else %}{% include "web/site/soon.html" %}

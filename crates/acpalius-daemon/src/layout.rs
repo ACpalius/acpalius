@@ -18,6 +18,28 @@ pub struct Layout {
     pub sshd_dropin: PathBuf,
     pub ssh_keys_dir: PathBuf,
     pub redis_dir: PathBuf,
+    /// Vhosts as generated, before the panel's access rules and cache are
+    /// added. The panel's editor shows these.
+    pub base_dir: PathBuf,
+    /// Password files of the sites' Basic Auth.
+    pub access_dir: PathBuf,
+    pub varnishd: PathBuf,
+    pub varnish_vcl: PathBuf,
+    pub varnish_dropin: PathBuf,
+    pub varnish_tmpfiles: PathBuf,
+    pub varnish_run_dir: String,
+    pub mariadb_conf: PathBuf,
+    /// `/etc/postgresql`, one directory per major version.
+    pub postgresql_etc: PathBuf,
+    /// The vhost of the panel's own name, and its certificate.
+    pub panel_dir: PathBuf,
+    /// Listen address of the panel, as a drop-in of its unit.
+    pub web_dropin: PathBuf,
+    pub nft_conf: PathBuf,
+    /// The key that encrypts tokens in `state.db`.
+    pub secret_key: PathBuf,
+    /// Where `/proc`, `/sys`, `/etc` and `/usr` are read from.
+    pub root: PathBuf,
 }
 
 impl Default for Layout {
@@ -34,6 +56,20 @@ impl Default for Layout {
             sshd_dropin: "/etc/ssh/sshd_config.d/acpalius-sftp.conf".into(),
             ssh_keys_dir: "/etc/acpalius/ssh/keys".into(),
             redis_dir: "/etc/acpalius/redis".into(),
+            base_dir: "/etc/acpalius/openresty/base".into(),
+            access_dir: "/etc/acpalius/openresty/access".into(),
+            varnishd: "/usr/sbin/varnishd".into(),
+            varnish_vcl: "/etc/acpalius/varnish/acpalius.vcl".into(),
+            varnish_dropin: "/etc/systemd/system/varnish.service.d/acpalius.conf".into(),
+            varnish_tmpfiles: "/etc/tmpfiles.d/acpalius-varnish.conf".into(),
+            varnish_run_dir: "/run/acpalius-varnish".into(),
+            mariadb_conf: "/etc/mysql/mariadb.conf.d/99-acpalius.cnf".into(),
+            postgresql_etc: "/etc/postgresql".into(),
+            panel_dir: "/etc/acpalius/openresty/panel".into(),
+            web_dropin: "/etc/systemd/system/acpalius-web.service.d/listen.conf".into(),
+            nft_conf: "/etc/acpalius/nftables.conf".into(),
+            secret_key: "/etc/acpalius/secret.key".into(),
+            root: "/".into(),
         }
     }
 }
@@ -47,6 +83,20 @@ impl Layout {
     /// not sit in a directory where the site user could plant a symlink.
     pub fn web_log_dir(&self, id: SiteId) -> String {
         format!("{}/{}", self.log_root, id.user_name())
+    }
+
+    /// Where Varnish listens for OpenResty.
+    pub fn varnish_front_socket(&self) -> String {
+        format!("{}/front.sock", self.varnish_run_dir)
+    }
+
+    /// Where OpenResty listens for Varnish.
+    pub fn varnish_backend_socket(&self) -> String {
+        format!("{}/backend.sock", self.varnish_run_dir)
+    }
+
+    pub fn password_file(&self, id: SiteId) -> PathBuf {
+        self.access_dir.join(format!("{}.htpasswd", id.user_name()))
     }
 
     pub fn fpm_socket(&self, id: SiteId) -> String {

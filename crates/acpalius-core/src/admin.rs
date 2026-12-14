@@ -1,0 +1,560 @@
+//! What the Admin Area asks of the daemon. Every value that reaches a command
+//! line or a system file is a type that only these checks can construct, also
+//! when it arrives over IPC.
+
+use std::fmt;
+
+use serde::{Deserialize, Serialize};
+
+use crate::validation::{DomainName, IpNetwork, SiteId, ValidationError};
+
+/// The name of this server: RFC 1123 labels, at most the 64 bytes Linux keeps.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct Hostname(String);
+
+impl Hostname {
+    pub fn parse(input: &str) -> Result<Self, ValidationError> {
+        let fail = ValidationError::Unsupported("hostname");
+        let label_ok = |label: &str| {
+            (1..=63).contains(&label.len())
+                && label
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+        };
+        // All digits would read as an address.
+        if input.len() > 64
+            || !input.split('.').all(label_ok)
+            || !input.bytes().any(|b| b.is_ascii_lowercase())
+            || input == "localhost"
+        {
+            return Err(fail);
+        }
+        Ok(Self(input.to_owned()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    /// The first label.
+    pub fn short(&self) -> &str {
+        self.0.split('.').next().unwrap_or(&self.0)
+    }
+}
+
+/// A zone name such as `Europe/Istanbul` or `UTC`. Whether the server knows it
+/// is checked where it is set.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct Timezone(String);
+
+impl Timezone {
+    pub fn parse(input: &str) -> Result<Self, ValidationError> {
+        let part_ok = |part: &str| {
+            part.starts_with(|c: char| c.is_ascii_alphabetic())
+                && part
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"_+-".contains(&b))
+        };
+        let parts: Vec<&str> = input.split('/').collect();
+        if input.len() > 64 || parts.len() > 3 || !parts.iter().all(|part| part_ok(part)) {
+            return Err(ValidationError::Unsupported("timezone"));
+        }
+        Ok(Self(input.to_owned()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+macro_rules! string_conversions {
+    ($($name:ident),+) => {$(
+        impl TryFrom<String> for $name {
+            type Error = ValidationError;
+            fn try_from(value: String) -> Result<Self, ValidationError> {
+                Self::parse(&value)
+            }
+        }
+        impl From<$name> for String {
+            fn from(value: $name) -> String {
+                value.0
+            }
+        }
+        impl fmt::Display for $name {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str(&self.0)
+            }
+        }
+    )+};
+}
+
+string_conversions!(Hostname, Timezone);
+
+/// A service the panel may control. There is no free unit name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum ServiceRef {
+    Openresty,
+    Daemon,
+    Web,
+    Mariadb,
+    Postgresql { version: u32 },
+    PhpFpm { site_id: SiteId },
+    Redis { site_id: SiteId },
+    Varnish,
+    Crowdsec,
+}
+
+impl ServiceRef {
+    /// `openresty`, `postgresql-16`, `php-3`: what a form sends.
+    pub fn code(self) -> String {
+        match self {
+            Self::Openresty => "openresty".into(),
+            Self::Daemon => "daemon".into(),
+            Self::Web => "web".into(),
+            Self::Mariadb => "mariadb".into(),
+            Self::Postgresql { version } => format!("postgresql-{version}"),
+            Self::PhpFpm { site_id } => format!("php-{}", site_id.get()),
+            Self::Redis { site_id } => format!("redis-{}", site_id.get()),
+            Self::Varnish => "varnish".into(),
+            Self::Crowdsec => "crowdsec".into(),
+        }
+    }
+
+    pub fn parse(code: &str) -> Result<Self, ValidationError> {
+        let fail = ValidationError::Unsupported("service");
+        let site = |number: &str| {
+            number
+                .parse()
+                .ok()
+                .and_then(|id| SiteId::new(id).ok())
+                .ok_or(ValidationError::SiteId)
+        };
+        let service = match code.split_once('-') {
+            Some(("postgresql", version)) => Self::Postgresql {
+                version: version.parse().map_err(|_| fail.clone())?,
+            },
+            Some(("php", id)) => Self::PhpFpm { site_id: site(id)? },
+            Some(("redis", id)) => Self::Redis { site_id: site(id)? },
+            Some(_) => return Err(fail),
+            None => match code {
+                "openresty" => Self::Openresty,
+                "daemon" => Self::Daemon,
+                "web" => Self::Web,
+                "mariadb" => Self::Mariadb,
+                "varnish" => Self::Varnish,
+                "crowdsec" => Self::Crowdsec,
+                _ => return Err(fail),
+            },
+        };
+        Ok(service)
+    }
+
+    /// The panel itself: stopping it from the panel could not be undone there.
+    pub fn is_panel(self) -> bool {
+        matches!(self, Self::Daemon | Self::Web)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ServiceAction {
+    Start,
+    Stop,
+    Restart,
+    Reload,
+}
+
+impl ServiceAction {
+    pub const ALL: [Self; 4] = [Self::Start, Self::Stop, Self::Restart, Self::Reload];
+
+    /// Also the `systemctl` verb.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Start => "start",
+            Self::Stop => "stop",
+            Self::Restart => "restart",
+            Self::Reload => "reload",
+        }
+    }
+
+    pub fn parse(input: &str) -> Result<Self, ValidationError> {
+        Self::ALL
+            .into_iter()
+            .find(|action| action.as_str() == input)
+            .ok_or(ValidationError::Unsupported("action"))
+    }
+}
+
+/// One row of the services table.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ServiceDetail {
+    pub service: ServiceRef,
+    /// The systemd unit.
+    pub unit: String,
+    /// systemd's word: active, inactive, failed, ...
+    pub state: String,
+    /// 0 when no main process runs.
+    pub pid: u32,
+    pub memory_mb: Option<f32>,
+    pub uptime_secs: Option<u64>,
+    /// What the panel offers for it right now.
+    pub actions: Vec<ServiceAction>,
+}
+
+impl ServiceDetail {
+    pub fn running(&self) -> bool {
+        self.state == "active"
+    }
+
+    pub fn allows(&self, action: ServiceAction) -> bool {
+        self.actions.contains(&action)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Protocol {
+    Tcp,
+    Udp,
+}
+
+impl Protocol {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Tcp => "tcp",
+            Self::Udp => "udp",
+        }
+    }
+
+    pub fn parse(input: &str) -> Result<Self, ValidationError> {
+        match input {
+            "tcp" => Ok(Self::Tcp),
+            "udp" => Ok(Self::Udp),
+            _ => Err(ValidationError::Unsupported("protocol")),
+        }
+    }
+}
+
+/// One open port.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct PortRule {
+    pub port: u16,
+    pub protocol: Protocol,
+}
+
+impl PortRule {
+    pub fn parse(port: &str, protocol: &str) -> Result<Self, ValidationError> {
+        let port = port
+            .trim()
+            .parse()
+            .ok()
+            .filter(|port| *port > 0)
+            .ok_or(ValidationError::Unsupported("port"))?;
+        Ok(Self {
+            port,
+            protocol: Protocol::parse(protocol)?,
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "change", rename_all = "snake_case", deny_unknown_fields)]
+pub enum FirewallChange {
+    Enable,
+    Disable,
+    Open { rule: PortRule },
+    Close { rule: PortRule },
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FirewallStatus {
+    /// `nft` is there.
+    pub available: bool,
+    pub enabled: bool,
+    /// Always open while the firewall is on: SSH and the web.
+    pub fixed: Vec<PortRule>,
+    pub rules: Vec<PortRule>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Decision {
+    pub value: String,
+    pub kind: String,
+    pub reason: String,
+    pub duration: String,
+}
+
+/// Most bans listed: an answer has to fit in one IPC frame.
+pub const MAX_DECISIONS: usize = 200;
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CrowdsecStatus {
+    pub installed: bool,
+    pub running: bool,
+    pub decisions: Vec<Decision>,
+}
+
+/// Where the certificate of the panel's own name comes from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "source", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Certificate {
+    /// What is installed already.
+    Keep,
+    /// Made on this server; browsers will warn.
+    SelfSigned,
+    /// PEM text the administrator obtained elsewhere.
+    Provided { chain: String, key: String },
+}
+
+/// Longest PEM text accepted, so a request fits in one frame.
+pub const MAX_PEM_BYTES: usize = 20 * 1024;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PanelAccess {
+    pub port: u16,
+    /// Without one the panel stays on loopback only.
+    pub domain: Option<DomainName>,
+    pub certificate: Certificate,
+}
+
+/// A secret for another service: printable, without quotes or spaces.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct Secret(String);
+
+impl Secret {
+    pub fn parse(input: &str) -> Result<Self, ValidationError> {
+        let ok = (8..=256).contains(&input.len())
+            && input
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"_-:.".contains(&b));
+        if !ok {
+            return Err(ValidationError::Unsupported("token"));
+        }
+        Ok(Self(input.to_owned()))
+    }
+
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+/// An `https` address notifications are posted to.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct HookUrl(String);
+
+impl HookUrl {
+    pub fn parse(input: &str) -> Result<Self, ValidationError> {
+        let ok = input.len() <= 512
+            && input
+                .strip_prefix("https://")
+                .is_some_and(|rest| !rest.is_empty() && !rest.starts_with('/'))
+            && input
+                .bytes()
+                .all(|b| b.is_ascii_graphic() && !b"\"'\\<>".contains(&b));
+        if !ok {
+            return Err(ValidationError::Unsupported("webhook address"));
+        }
+        Ok(Self(input.to_owned()))
+    }
+
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+macro_rules! hidden_conversions {
+    ($($name:ident),+) => {$(
+        impl TryFrom<String> for $name {
+            type Error = ValidationError;
+            fn try_from(value: String) -> Result<Self, ValidationError> {
+                Self::parse(&value)
+            }
+        }
+        impl From<$name> for String {
+            fn from(value: $name) -> String {
+                value.0
+            }
+        }
+        // Never ends up in a log.
+        impl fmt::Debug for $name {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str(concat!(stringify!($name), "(hidden)"))
+            }
+        }
+    )+};
+}
+
+hidden_conversions!(Secret, HookUrl);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Channel {
+    Telegram,
+    Discord,
+    Webhook,
+}
+
+impl Channel {
+    pub const ALL: [Self; 3] = [Self::Telegram, Self::Discord, Self::Webhook];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Telegram => "telegram",
+            Self::Discord => "discord",
+            Self::Webhook => "webhook",
+        }
+    }
+
+    pub fn parse(input: &str) -> Result<Self, ValidationError> {
+        Self::ALL
+            .into_iter()
+            .find(|channel| channel.as_str() == input)
+            .ok_or(ValidationError::Unsupported("channel"))
+    }
+
+    /// The row of `settings` that holds its encrypted target.
+    pub fn setting(self) -> &'static str {
+        match self {
+            Self::Telegram => "notify_telegram",
+            Self::Discord => "notify_discord",
+            Self::Webhook => "notify_webhook",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "channel", rename_all = "snake_case", deny_unknown_fields)]
+pub enum NotifyTarget {
+    Telegram { token: Secret, chat: Secret },
+    Discord { url: HookUrl },
+    Webhook { url: HookUrl },
+}
+
+impl NotifyTarget {
+    pub fn channel(&self) -> Channel {
+        match self {
+            Self::Telegram { .. } => Channel::Telegram,
+            Self::Discord { .. } => Channel::Discord,
+            Self::Webhook { .. } => Channel::Webhook,
+        }
+    }
+}
+
+/// A ban to lift.
+pub type Banned = IpNetwork;
+
+/// Settings rows the daemon writes and the panel only reads.
+pub const CLOUDFLARE_SETTING: &str = "cloudflare_token";
+pub const PANEL_DOMAIN_SETTING: &str = "panel_domain";
+pub const PANEL_PORT_SETTING: &str = "panel_port";
+pub const FIREWALL_SETTING: &str = "firewall_enabled";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn host_names_and_zones_are_strict() {
+        for good in ["web1", "web1.example.com", "a-b.c"] {
+            assert!(Hostname::parse(good).is_ok(), "{good}");
+        }
+        for bad in [
+            "",
+            "localhost",
+            "Web1",
+            "a b",
+            "-a",
+            "a-",
+            "a..b",
+            "1.2.3.4",
+            "a\nb",
+            &"a".repeat(65),
+        ] {
+            assert!(Hostname::parse(bad).is_err(), "{bad:?}");
+        }
+        for good in [
+            "UTC",
+            "Europe/Istanbul",
+            "America/Argentina/Salta",
+            "Etc/GMT+3",
+        ] {
+            assert!(Timezone::parse(good).is_ok(), "{good}");
+        }
+        for bad in [
+            "",
+            "../etc",
+            "/etc/passwd",
+            "Europe/../x",
+            "-a",
+            "Europe/Is tanbul",
+        ] {
+            assert!(Timezone::parse(bad).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn service_codes_round_trip_and_unit_names_cannot_be_sent() {
+        for service in [
+            ServiceRef::Openresty,
+            ServiceRef::Daemon,
+            ServiceRef::Postgresql { version: 16 },
+            ServiceRef::PhpFpm {
+                site_id: SiteId::new(3).unwrap(),
+            },
+            ServiceRef::Redis {
+                site_id: SiteId::new(3).unwrap(),
+            },
+            ServiceRef::Crowdsec,
+        ] {
+            assert_eq!(ServiceRef::parse(&service.code()), Ok(service));
+        }
+        for bad in [
+            "ssh",
+            "sshd.service",
+            "php-0",
+            "php-x",
+            "postgresql-16-main",
+        ] {
+            assert!(ServiceRef::parse(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn secrets_and_addresses_refuse_what_could_break_out_and_stay_hidden() {
+        let secret = Secret::parse("123456:AAbb_cc-dd").unwrap();
+        assert_eq!(format!("{secret:?}"), "Secret(hidden)");
+        for bad in ["short", "has space here", "quote\"inside", "line\nbreak123"] {
+            assert!(Secret::parse(bad).is_err(), "{bad:?}");
+        }
+        assert!(HookUrl::parse("https://discord.com/api/webhooks/1/a-b?x=1").is_ok());
+        for bad in [
+            "http://example.com",
+            "https://",
+            "https:///x",
+            "https://a b",
+            "https://a\"b",
+            "file:///etc/passwd",
+        ] {
+            assert!(HookUrl::parse(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn ports_start_at_one() {
+        assert!(PortRule::parse("8443", "tcp").is_ok());
+        for (port, protocol) in [("0", "tcp"), ("70000", "tcp"), ("80", "icmp"), ("", "udp")] {
+            assert!(
+                PortRule::parse(port, protocol).is_err(),
+                "{port}/{protocol}"
+            );
+        }
+    }
+}

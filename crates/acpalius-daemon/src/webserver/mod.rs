@@ -5,8 +5,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use acpalius_core::db::access::Access;
 use acpalius_core::db::config::SiteConfig;
-use acpalius_core::models::{Framework, RuntimeMode, Site};
+use acpalius_core::models::{Framework, IpAction, RuntimeMode, Site};
 use acpalius_core::validation::SiteId;
 use acpalius_core::vhost::{self, VhostError, VhostRules};
 use askama::Template;
@@ -87,6 +88,18 @@ macro_rules! vhost_template {
     };
 }
 
+#[derive(Template)]
+#[template(path = "openresty/front.conf", escape = "none")]
+struct FrontTemplate<'a> {
+    domain: &'a str,
+    log_dir: &'a str,
+    front_socket: &'a str,
+    max_body_mb: u32,
+    read_timeout: u32,
+    access: &'a [String],
+    strip_authorization: bool,
+}
+
 vhost_template!(GenericVhost, "openresty/site.conf");
 vhost_template!(LaravelVhost, "openresty/laravel.conf");
 vhost_template!(SymfonyVhost, "openresty/symfony.conf");
@@ -146,6 +159,67 @@ pub fn render_vhost(
     }?)
 }
 
+/// The directives of a site's IP rules and Basic Auth. Refusals come first;
+/// with anything allowed, everyone else is refused.
+fn access_lines(layout: &Layout, site: &Site, access: &Access) -> Vec<String> {
+    let mut lines = Vec::new();
+    for action in [IpAction::Deny, IpAction::Allow] {
+        for rule in access.rules.iter().filter(|rule| rule.action == action) {
+            lines.push(format!("{} {};", action.as_str(), rule.network));
+        }
+    }
+    if access
+        .rules
+        .iter()
+        .any(|rule| rule.action == IpAction::Allow)
+    {
+        lines.push("deny all;".into());
+    }
+    if access.auth_enabled {
+        lines.push("auth_basic \"Restricted\";".into());
+        lines.push(format!(
+            "auth_basic_user_file \"{}\";",
+            layout.password_file(site.id).display()
+        ));
+    }
+    lines
+}
+
+/// The file OpenResty serves: the site's vhost with its access rules added
+/// and, when it uses Varnish, turned into the backend behind a public block.
+pub fn compose_vhost(
+    layout: &Layout,
+    site: &Site,
+    config: &SiteConfig,
+    base: &str,
+) -> Result<String, ApplyError> {
+    let access = access_lines(layout, site, &config.access);
+    if !site.varnish_enabled {
+        if access.is_empty() {
+            return Ok(base.to_owned());
+        }
+        return Ok(vhost::compose(base, &access, None)?);
+    }
+    let values = config.php.values();
+    let front = FrontTemplate {
+        domain: site.domain.as_str(),
+        log_dir: &layout.web_log_dir(site.id),
+        front_socket: &layout.varnish_front_socket(),
+        max_body_mb: values.post_max_size_mb,
+        read_timeout: values.max_execution_time + 30,
+        access: &access,
+        strip_authorization: config.access.auth_enabled,
+    }
+    .render()?;
+    // The visitor's address, as the public block saw it.
+    let real_ip = [
+        "set_real_ip_from unix:;".to_owned(),
+        "real_ip_header X-Real-IP;".to_owned(),
+    ];
+    let listen = format!("unix:{}", layout.varnish_backend_socket());
+    Ok(front + &vhost::compose(base, &real_ip, Some(&listen))?)
+}
+
 /// The main config with the vhost glob replaced by an explicit list in which
 /// the live file `name` is swapped for `candidate`. Without this,
 /// `openresty -t` would never read a `.tmp` file.
@@ -200,7 +274,8 @@ impl<R: CommandRunner> VhostWriter<R> {
 
     /// Returns the path of the active vhost file.
     pub async fn apply(&self, site: &Site, config: &SiteConfig) -> Result<PathBuf, ApplyError> {
-        let text = render_vhost(&self.layout, site, config)?;
+        let base = render_vhost(&self.layout, site, config)?;
+        let text = compose_vhost(&self.layout, site, config, &base)?;
         // One writer at a time: the test config must match what gets committed.
         let _guard = self.lock.lock().await;
 
@@ -210,6 +285,8 @@ impl<R: CommandRunner> VhostWriter<R> {
         let harness_text = test_config(&self.layout, &name, &candidate)?;
 
         fs::create_dir_all(self.layout.web_log_dir(site.id))?;
+        // Before the vhost that names it.
+        self.write_password_file(site.id, &config.access).await?;
         let staged = StagedFile::write(target.clone(), candidate, &text)?;
 
         // Next to the main config so its relative includes keep resolving.
@@ -235,7 +312,41 @@ impl<R: CommandRunner> VhostWriter<R> {
             vec![committed],
         )
         .await?;
+        // Only now does no live vhost name it any more.
+        if !config.access.auth_enabled {
+            remove_if_exists(&self.layout.password_file(site.id))?;
+        }
+        // Only shown in the editor, so written once the vhost is live.
+        fs::create_dir_all(&self.layout.base_dir)?;
+        let shown = self.layout.base_dir.join(&name);
+        let staged = self.layout.base_dir.join(format!("{name}.tmp"));
+        StagedFile::write(shown, staged, &base)?
+            .commit()?
+            .discard()?;
         Ok(target)
+    }
+
+    /// Readable by root and the OpenResty workers only.
+    async fn write_password_file(&self, id: SiteId, access: &Access) -> Result<(), ApplyError> {
+        if !access.auth_enabled {
+            return Ok(());
+        }
+        fs::create_dir_all(&self.layout.access_dir)?;
+        let text: String = access
+            .users
+            .iter()
+            .map(|user| format!("{}:{}\n", user.name.as_str(), user.password_hash))
+            .collect();
+        let target = self.layout.password_file(id);
+        let mut staged = target.clone().into_os_string();
+        staged.push(".tmp");
+        let staged = StagedFile::write(target, staged.into(), &text)?;
+        let path = staged.path().display().to_string();
+        let owner = format!("root:{}", self.layout.web_user);
+        check(self.runner.as_ref(), "chown", &[&owner, &path]).await?;
+        check(self.runner.as_ref(), "chmod", &["0640", &path]).await?;
+        staged.commit()?.discard()?;
+        Ok(())
     }
 
     /// Takes the vhost out of service. It is put back if OpenResty refuses
@@ -245,7 +356,9 @@ impl<R: CommandRunner> VhostWriter<R> {
         let name = format!("{}.conf", id.user_name());
         let target = self.layout.vhost_dir.join(&name);
         remove_if_exists(&self.layout.vhost_dir.join(format!("{name}.bak")))?;
+        remove_if_exists(&self.layout.base_dir.join(&name))?;
         if !target.try_exists()? {
+            remove_if_exists(&self.layout.password_file(id))?;
             return Ok(());
         }
         // Not `*.conf`, so OpenResty no longer sees it.
@@ -256,6 +369,7 @@ impl<R: CommandRunner> VhostWriter<R> {
             return Err(error);
         }
         remove_if_exists(&parked)?;
+        remove_if_exists(&self.layout.password_file(id))?;
         Ok(())
     }
 

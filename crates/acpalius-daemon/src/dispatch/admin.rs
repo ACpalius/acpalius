@@ -1,0 +1,393 @@
+//! The requests of the Admin Area: services, the server's identity, firewall,
+//! the panel's own address and what is sent to other services. The daemon
+//! writes `state.db` only after the server accepted a change.
+
+use std::fmt::Display;
+use std::net::IpAddr;
+
+use acpalius_core::admin::{
+    Banned, CLOUDFLARE_SETTING, Channel, FIREWALL_SETTING, FirewallChange, FirewallStatus,
+    Hostname, NotifyTarget, PANEL_DOMAIN_SETTING, PANEL_PORT_SETTING, PanelAccess, Secret,
+    ServiceAction, ServiceRef, Timezone,
+};
+use acpalius_core::db::{DbError, config, firewall as rules, panel};
+use acpalius_core::ipc::{DaemonResponse, ErrorCode};
+use acpalius_core::models::Profile;
+use acpalius_core::validation::DomainName;
+
+use super::Dispatcher;
+use crate::control::{self, ControlError};
+use crate::panel_access::{self, DEFAULT_PORT, PanelError};
+use crate::system::CommandRunner;
+use crate::{crowdsec, firewall, host, optimizer, outbound, secrets};
+
+/// What a request came to: the answer, or why it was refused.
+type Outcome = Result<DaemonResponse, (ErrorCode, String)>;
+
+/// Details go to the daemon log; the panel learns the kind of failure.
+fn internal(what: &str) -> impl Fn(&dyn Display) -> (ErrorCode, String) + '_ {
+    move |error| {
+        tracing::error!(%error, "{what} failed");
+        (ErrorCode::Internal, "internal daemon error".into())
+    }
+}
+
+fn refused(code: ErrorCode, what: &str, error: &dyn Display) -> (ErrorCode, String) {
+    tracing::warn!(%error, "{what} refused");
+    (code, error.to_string())
+}
+
+fn controlled(what: &str, error: ControlError) -> (ErrorCode, String) {
+    match error {
+        ControlError::Unknown | ControlError::Gone => refused(ErrorCode::NotFound, what, &error),
+        ControlError::Refused => refused(ErrorCode::Refused, what, &error),
+        ControlError::Apply(_) | ControlError::Io(_) => internal(what)(&error),
+    }
+}
+
+/// The addresses of the server's interfaces, from `ip -o addr show`.
+fn interface_addresses(printed: &str) -> Vec<IpAddr> {
+    printed
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.split_ascii_whitespace();
+            fields.find(|field| *field == "inet" || *field == "inet6")?;
+            let address: IpAddr = fields.next()?.split('/').next()?.parse().ok()?;
+            (!address.is_loopback()).then_some(address)
+        })
+        .collect()
+}
+
+impl<R: CommandRunner> Dispatcher<R> {
+    async fn setting(&self, name: &str) -> Result<Option<String>, DbError> {
+        config::setting(&self.pool, name).await
+    }
+
+    async fn store(&self, name: &str, value: &str) -> Result<(), DbError> {
+        config::set_setting(&self.pool, name, value).await
+    }
+
+    async fn panel_domain(&self) -> Result<Option<DomainName>, DbError> {
+        // Written by this daemon, but the panel can write the file: checked.
+        Ok(self
+            .setting(PANEL_DOMAIN_SETTING)
+            .await?
+            .and_then(|name| DomainName::parse(&name).ok()))
+    }
+
+    async fn panel_port(&self) -> Result<u16, DbError> {
+        Ok(self
+            .setting(PANEL_PORT_SETTING)
+            .await?
+            .and_then(|port| port.parse().ok())
+            .unwrap_or(DEFAULT_PORT))
+    }
+
+    async fn own_addresses(&self) -> Vec<IpAddr> {
+        match self.runner.run("ip", &["-o", "addr", "show"]).await {
+            Ok(output) => interface_addresses(&output.stdout),
+            Err(error) => {
+                tracing::warn!(%error, "cannot list the server's addresses");
+                Vec::new()
+            }
+        }
+    }
+
+    pub(super) async fn services(&self) -> Outcome {
+        let fail = internal("service list");
+        let sites = panel::list_sites(&self.pool).await.map_err(|e| fail(&e))?;
+        let named = self.panel_domain().await.map_err(|e| fail(&e))?.is_some();
+        let services = control::list(self.runner.as_ref(), self.server.layout(), &sites, named)
+            .await
+            .map_err(|error| controlled("service list", error))?;
+        Ok(DaemonResponse::Services { services })
+    }
+
+    pub(super) async fn control_service(
+        &self,
+        service: ServiceRef,
+        action: ServiceAction,
+    ) -> Outcome {
+        let _gate = self.gate.lock().await;
+        let fail = internal("service control");
+        let sites = panel::list_sites(&self.pool).await.map_err(|e| fail(&e))?;
+        let named = self.panel_domain().await.map_err(|e| fail(&e))?.is_some();
+        let (runner, layout) = (self.runner.as_ref(), self.server.layout());
+        control::control(runner, layout, &sites, named, service, action)
+            .await
+            .map_err(|error| controlled("service control", error))?;
+        tracing::info!(
+            service = service.code(),
+            action = action.as_str(),
+            "service controlled"
+        );
+        Ok(DaemonResponse::Done)
+    }
+
+    pub(super) fn signal_process(&self, pid: u32, started: u64) -> Outcome {
+        control::terminate(&self.server.layout().root, pid, started)
+            .map_err(|error| controlled("process signal", error))?;
+        tracing::info!(pid, "process asked to end");
+        Ok(DaemonResponse::Done)
+    }
+
+    pub(super) async fn apply_profile(&self, profile: Profile) -> Outcome {
+        let _gate = self.gate.lock().await;
+        optimizer::apply(self.runner.as_ref(), self.server.layout(), profile)
+            .await
+            .map_err(|error| {
+                let failure = super::Failure::from(error);
+                tracing::error!(error = %failure, "profile failed");
+                failure.public()
+            })?;
+        self.store("performance_profile", profile.as_str())
+            .await
+            .map_err(|e| internal("profile")(&e))?;
+        tracing::info!(profile = profile.as_str(), "database settings applied");
+        Ok(DaemonResponse::Done)
+    }
+
+    pub(super) async fn set_hostname(&self, hostname: Hostname) -> Outcome {
+        let _gate = self.gate.lock().await;
+        host::set_hostname(self.runner.as_ref(), self.server.layout(), &hostname)
+            .await
+            .map_err(|e| internal("hostname change")(&e))?;
+        tracing::info!(%hostname, "hostname changed");
+        Ok(DaemonResponse::Done)
+    }
+
+    pub(super) async fn set_timezone(&self, zone: Timezone) -> Outcome {
+        let _gate = self.gate.lock().await;
+        host::set_timezone(self.runner.as_ref(), self.server.layout(), &zone)
+            .await
+            .map_err(|e| internal("time zone change")(&e))?;
+        tracing::info!(%zone, "time zone changed");
+        Ok(DaemonResponse::Done)
+    }
+
+    async fn firewall_on(&self) -> Result<bool, DbError> {
+        Ok(self.setting(FIREWALL_SETTING).await?.as_deref() == Some("1"))
+    }
+
+    pub(super) async fn firewall_status(&self) -> Outcome {
+        let fail = internal("firewall status");
+        Ok(DaemonResponse::Firewall {
+            status: FirewallStatus {
+                available: firewall::available(self.server.layout()),
+                enabled: self.firewall_on().await.map_err(|e| fail(&e))?,
+                fixed: firewall::fixed(self.runner.as_ref()).await,
+                rules: rules::rules(&self.pool).await.map_err(|e| fail(&e))?,
+            },
+        })
+    }
+
+    pub(super) async fn manage_firewall(&self, change: FirewallChange) -> Outcome {
+        let _gate = self.gate.lock().await;
+        let fail = internal("firewall change");
+        let (runner, layout) = (self.runner.as_ref(), self.server.layout());
+        if !firewall::available(layout) {
+            return Err((ErrorCode::Unsupported, "nftables is not installed".into()));
+        }
+        let mut open = rules::rules(&self.pool).await.map_err(|e| fail(&e))?;
+        let on = self.firewall_on().await.map_err(|e| fail(&e))?;
+        match change {
+            FirewallChange::Enable => {}
+            FirewallChange::Disable => {
+                firewall::disable(runner, layout)
+                    .await
+                    .map_err(|e| fail(&e))?;
+                self.store(FIREWALL_SETTING, "")
+                    .await
+                    .map_err(|e| fail(&e))?;
+                return Ok(DaemonResponse::Done);
+            }
+            FirewallChange::Open { rule } => {
+                if firewall::fixed(runner).await.contains(&rule) || open.contains(&rule) {
+                    return Err((ErrorCode::Conflict, "that port is already open".into()));
+                }
+                open.push(rule);
+            }
+            FirewallChange::Close { rule } => {
+                // SSH and the web are not among the rules, so they stay.
+                if !open.contains(&rule) {
+                    return Err((ErrorCode::Refused, "that port cannot be closed".into()));
+                }
+                open.retain(|kept| *kept != rule);
+            }
+        }
+        if on || change == FirewallChange::Enable {
+            firewall::enable(runner, layout, &open)
+                .await
+                .map_err(|e| fail(&e))?;
+        }
+        // Recorded only now that the server took it.
+        let stored = match change {
+            FirewallChange::Enable => self.store(FIREWALL_SETTING, "1").await,
+            FirewallChange::Open { rule } => rules::open(&self.pool, rule).await,
+            FirewallChange::Close { rule } => rules::close(&self.pool, rule).await,
+            FirewallChange::Disable => Ok(()),
+        };
+        stored.map_err(|e| fail(&e))?;
+        tracing::info!(?change, "firewall changed");
+        Ok(DaemonResponse::Done)
+    }
+
+    pub(super) async fn crowdsec_status(&self) -> Outcome {
+        let status = crowdsec::status(self.runner.as_ref(), self.server.layout())
+            .await
+            .map_err(|e| internal("CrowdSec status")(&e))?;
+        Ok(DaemonResponse::Crowdsec { status })
+    }
+
+    pub(super) async fn unban(&self, address: Banned) -> Outcome {
+        crowdsec::unban(self.runner.as_ref(), &address)
+            .await
+            .map_err(|e| internal("unban")(&e))?;
+        tracing::info!(%address, "ban lifted");
+        Ok(DaemonResponse::Done)
+    }
+
+    pub(super) async fn set_panel_access(&self, access: PanelAccess) -> Outcome {
+        let _gate = self.gate.lock().await;
+        let fail = internal("panel access");
+        if let Some(domain) = &access.domain {
+            let sites = panel::list_sites(&self.pool).await.map_err(|e| fail(&e))?;
+            if sites.iter().any(|site| site.domain == *domain) {
+                return Err((ErrorCode::Conflict, "a site has that name".into()));
+            }
+        }
+        let current = self.panel_port().await.map_err(|e| fail(&e))?;
+        let own = self.own_addresses().await;
+        panel_access::apply(
+            self.runner.as_ref(),
+            self.server.layout(),
+            current,
+            access.port,
+            access.domain.as_ref(),
+            &access.certificate,
+            &own,
+        )
+        .await
+        .map_err(|error| match error {
+            PanelError::PortTaken => refused(ErrorCode::Conflict, "panel access", &error),
+            PanelError::Certificate => refused(ErrorCode::ConfigRejected, "panel access", &error),
+            PanelError::Apply(_) | PanelError::Io(_) => fail(&error),
+        })?;
+        let domain = access.domain.as_ref().map_or("", |domain| domain.as_str());
+        self.store(PANEL_DOMAIN_SETTING, domain)
+            .await
+            .map_err(|e| fail(&e))?;
+        self.store(PANEL_PORT_SETTING, &access.port.to_string())
+            .await
+            .map_err(|e| fail(&e))?;
+        tracing::info!(port = access.port, domain, "panel access changed");
+        Ok(DaemonResponse::Done)
+    }
+
+    /// Writes the panel's vhost again from `state.db`.
+    pub(super) async fn restore_panel_vhost(&self) {
+        let (Ok(Some(domain)), Ok(port)) = (self.panel_domain().await, self.panel_port().await)
+        else {
+            return;
+        };
+        let own = self.own_addresses().await;
+        let (runner, layout) = (self.runner.as_ref(), self.server.layout());
+        if let Err(error) =
+            panel_access::apply_vhost(runner, layout, Some(&domain), port, &own).await
+        {
+            tracing::error!(%error, "the panel's vhost could not be restored");
+        }
+    }
+
+    /// Loads the firewall again after a restart, if it was on.
+    pub(super) async fn restore_firewall(&self) {
+        let (Ok(true), Ok(open)) = (self.firewall_on().await, rules::rules(&self.pool).await)
+        else {
+            return;
+        };
+        if let Err(error) =
+            firewall::enable(self.runner.as_ref(), self.server.layout(), &open).await
+        {
+            tracing::error!(%error, "the firewall could not be restored");
+        }
+    }
+
+    pub(super) async fn set_cloudflare_token(&self, token: Option<Secret>) -> Outcome {
+        let fail = internal("Cloudflare token");
+        let value = match token {
+            Some(token) => {
+                outbound::verify_cloudflare(&token)
+                    .await
+                    .map_err(|error| refused(ErrorCode::Rejected, "Cloudflare token", &error))?;
+                secrets::seal(&self.server.layout().secret_key, token.expose())
+                    .map_err(|e| fail(&e))?
+            }
+            None => String::new(),
+        };
+        self.store(CLOUDFLARE_SETTING, &value)
+            .await
+            .map_err(|e| fail(&e))?;
+        Ok(DaemonResponse::Done)
+    }
+
+    async fn target(&self, channel: Channel) -> Option<NotifyTarget> {
+        let stored = self.setting(channel.setting()).await.ok()??;
+        let text = secrets::open(&self.server.layout().secret_key, &stored).ok()?;
+        serde_json::from_str(&text).ok()
+    }
+
+    pub(super) async fn set_notification(&self, target: NotifyTarget) -> Outcome {
+        let fail = internal("notification");
+        let text = serde_json::to_string(&target).map_err(|e| fail(&e))?;
+        let sealed =
+            secrets::seal(&self.server.layout().secret_key, &text).map_err(|e| fail(&e))?;
+        self.store(target.channel().setting(), &sealed)
+            .await
+            .map_err(|e| fail(&e))?;
+        Ok(DaemonResponse::Done)
+    }
+
+    pub(super) async fn remove_notification(&self, channel: Channel) -> Outcome {
+        self.store(channel.setting(), "")
+            .await
+            .map_err(|e| internal("notification")(&e))?;
+        Ok(DaemonResponse::Done)
+    }
+
+    pub(super) async fn test_notification(&self, channel: Channel) -> Outcome {
+        let target = self
+            .target(channel)
+            .await
+            .ok_or((ErrorCode::NotFound, "that channel is not set up".into()))?;
+        outbound::notify(&target, "ACpalius: test message")
+            .await
+            .map_err(|error| refused(ErrorCode::Rejected, "test message", &error))?;
+        Ok(DaemonResponse::Done)
+    }
+
+    /// Tells every channel that is set up. A failure is only logged.
+    pub(super) async fn notify_all(&self, text: &str) {
+        for channel in Channel::ALL {
+            if let Some(target) = self.target(channel).await
+                && let Err(error) = outbound::notify(&target, text).await
+            {
+                tracing::warn!(channel = channel.as_str(), %error, "notification not sent");
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn interface_addresses_are_read_without_loopback() {
+        let printed = "1: lo    inet 127.0.0.1/8 scope host lo\n\
+            2: eth0    inet 172.29.60.174/20 brd 172.29.63.255 scope global eth0\n\
+            2: eth0    inet6 fe80::215:5dff:fe00:1/64 scope link\n";
+        let found = interface_addresses(printed);
+        assert_eq!(found.len(), 2);
+        assert_eq!(found[0].to_string(), "172.29.60.174");
+    }
+}

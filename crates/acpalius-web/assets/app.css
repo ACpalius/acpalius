@@ -1,23 +1,4 @@
-/* ACpalius on top of Tabler: the brand red from assets/ikon.png on white. */
-:root {
-  --tblr-primary: #c70e2d;
-  --tblr-primary-rgb: 199, 14, 45;
-  --tblr-primary-darken: #a50b25;
-  --tblr-primary-lt: #fbe9ec;
-  --tblr-link-color: #c70e2d;
-  --tblr-link-color-rgb: 199, 14, 45;
-  --tblr-link-hover-color: #a50b25;
-}
-
-.acp-topbar { border-top: 4px solid var(--tblr-primary); }
-
-.acp-brand { object-fit: contain; }
-
-.acp-topbar .nav-item.active > .nav-link {
-  color: var(--tblr-primary);
-  font-weight: 600;
-}
-
+/* Components of ACpalius. Colours come from tokens.css. */
 .acp-logo { max-width: 100%; height: auto; }
 
 .acp-qr svg { display: block; width: 200px; height: 200px; }
@@ -46,12 +27,6 @@
   font-weight: 600;
 }
 
-.acp-admin-menu .list-group-item.active {
-  color: var(--tblr-primary);
-  background: var(--tblr-primary-lt);
-  border-color: var(--tblr-border-color);
-}
-
 /* Editor */
 .CodeMirror {
   border: 1px solid var(--tblr-border-color);
@@ -73,7 +48,7 @@
 
 .acp-dialog.acp-editor { width: min(70rem, 96vw); }
 
-.acp-dialog::backdrop { background: rgba(24, 36, 51, 0.5); }
+.acp-dialog::backdrop { background: var(--backdrop); }
 
 /* File manager */
 .acp-files { min-height: 22rem; }
@@ -107,3 +82,75 @@
 .acp-dropping { outline: 2px dashed var(--tblr-primary); outline-offset: -6px; }
 
 #fm-progress progress { width: 100%; }
+
+/* Dashboard charts. Text never takes a series colour. */
+.acp-plot { position: relative; overflow: hidden; }
+
+.acp-grid { stroke: var(--tblr-border-color); stroke-width: 1; }
+
+.acp-tick { fill: var(--tblr-secondary); font-size: 11px; }
+
+.acp-line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+
+.acp-cross { stroke: var(--tblr-secondary); stroke-width: 1; visibility: hidden; }
+
+.acp-cross.acp-shown { visibility: visible; }
+
+.acp-s1 { stroke: var(--series-1); }
+.acp-s2 { stroke: var(--series-2); }
+.acp-s3 { stroke: var(--series-3); }
+.acp-s4 { stroke: var(--series-4); }
+.acp-s5 { stroke: var(--series-5); }
+.acp-s6 { stroke: var(--series-6); }
+.acp-s7 { stroke: var(--series-7); }
+.acp-s8 { stroke: var(--series-8); }
+.acp-bg1 { background: var(--series-1); }
+.acp-bg2 { background: var(--series-2); }
+.acp-bg3 { background: var(--series-3); }
+.acp-bg4 { background: var(--series-4); }
+.acp-bg5 { background: var(--series-5); }
+.acp-bg6 { background: var(--series-6); }
+.acp-bg7 { background: var(--series-7); }
+.acp-bg8 { background: var(--series-8); }
+
+.acp-legend { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin-bottom: 0.25rem; }
+
+.acp-legend-item { display: flex; align-items: center; gap: 0.35rem; font-size: 0.8125rem; }
+
+.acp-key { width: 0.75rem; height: 0.2rem; border-radius: 2px; flex: none; }
+
+.acp-tip {
+  position: absolute;
+  top: 0;
+  min-width: 9rem;
+  padding: 0.4rem 0.6rem;
+  background: var(--tblr-bg-surface);
+  border: 1px solid var(--tblr-border-color);
+  border-radius: 4px;
+  font-size: 0.8125rem;
+  pointer-events: none;
+}
+
+.acp-data { max-height: 12rem; overflow: auto; }
+
+.acp-bar-row {
+  display: grid;
+  grid-template-columns: 4rem 1fr auto;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.4rem;
+  font-size: 0.8125rem;
+}
+
+.acp-bar { height: 0.75rem; min-width: 2px; border-radius: 0 4px 4px 0; }
+
+.acp-processes { max-height: 30rem; overflow: auto; }
+
+.acp-command {
+  max-width: 32rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--tblr-font-monospace);
+  font-size: 0.75rem;
+}

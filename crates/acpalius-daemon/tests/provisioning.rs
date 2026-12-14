@@ -31,6 +31,7 @@ impl CommandRunner for Recorder {
             .unwrap()
             .push(format!("{program} {}", args.join(" ")));
         Ok(CommandOutput {
+            stdout: String::new(),
             success: true,
             stderr: String::new(),
         })
@@ -51,6 +52,16 @@ async fn a_fresh_server_can_host_a_laravel_site() {
         sshd_dropin: root.join("sshd_config.d/acpalius-sftp.conf"),
         ssh_keys_dir: root.join("keys"),
         redis_dir: root.join("redis"),
+        base_dir: root.join("base"),
+        access_dir: root.join("access"),
+        varnishd: root.join("no-varnishd"),
+        mariadb_conf: root.join("mariadb.cnf"),
+        postgresql_etc: root.join("postgresql"),
+        panel_dir: root.join("panel"),
+        web_dropin: root.join("web.service.d/listen.conf"),
+        nft_conf: root.join("nftables.conf"),
+        secret_key: root.join("secret.key"),
+        root: root.to_path_buf(),
         ..Layout::default()
     };
 

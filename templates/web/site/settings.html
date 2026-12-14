@@ -71,6 +71,7 @@
 
 {% include "web/site/redis.html" %}
 
+{% if admin %}
 <div class="card border-danger">
   <div class="card-header"><h2 class="card-title text-danger">{{ t.delete_site }}</h2></div>
   <div class="card-body">
@@ -85,3 +86,4 @@
     </form>
   </div>
 </div>
+{% endif %}

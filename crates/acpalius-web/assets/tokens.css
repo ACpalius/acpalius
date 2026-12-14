@@ -1,0 +1,74 @@
+/* The one source of colours and sizes (docs/UI-SPEC.md, section 2). No other
+   stylesheet of ACpalius writes a colour down. */
+:root {
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --fs-base: 15px;
+  --fs-sm: 13.5px;
+  --fs-xs: 12px;
+
+  /* Surfaces */
+  --bg-page: #f8f9fa;
+  --surface: #ffffff;
+  --surface-muted: #fbfcfd;
+  --sidebar-bg: #f3f4f6;
+  --sidebar-active: #fce8ec;
+
+  /* Text */
+  --text: #1f2937;
+  --text-strong: #111827;
+  --text-heading: #1f2937;
+  --text-link: #374151;
+  --text-muted: #6b7280;
+  --text-subtle: #9ca3af;
+  --text-tab: #4b5563;
+  --th-text: #6b7280;
+
+  /* Lines and forms */
+  --border: #eaecef;
+  --border-strong: #dfe3e8;
+  --border-card: rgba(17, 24, 39, 0.1);
+  --input-border: #d1d5db;
+  --input-disabled: #f3f4f6;
+
+  /* ACpalius brand red */
+  --primary: #c70e2d;
+  --primary-rgb: 199, 14, 45;
+  --primary-soft: #fdf2f4;
+  --btn-primary: #c70e2d;
+  --btn-primary-hover: #a50b25;
+  --btn-gray: #e5e7eb;
+  --btn-gray-hover: #d1d5db;
+  --btn-gray-text: #374151;
+  --danger: #dc2626;
+  --danger-hover: #b91c1c;
+
+  /* States */
+  --ok: #16a34a;
+  --warn: #d97706;
+  --err: #dc2626;
+  --info: #2563eb;
+
+  /* Chart series, in a fixed order chosen to stay apart for colour-blind
+     readers. */
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --series-5: #ee7fac;
+  --series-6: #008a17;
+  --series-7: #6a4ce2;
+  --series-8: #ec4647;
+  --backdrop: rgba(24, 36, 51, 0.5);
+
+  /* Sizes */
+  --radius: 6px;
+  --radius-input: 5px;
+  --radius-badge: 4px;
+  --shadow-card: 0 1px 3px rgba(16, 24, 40, 0.06), 0 1px 2px rgba(16, 24, 40, 0.04);
+  --shadow-header: 0 1px 4px rgba(16, 24, 40, 0.05);
+  --header-h: 75px;
+  --footer-h: 52px;
+  --sidebar-w: 235px;
+  --container: 1200px;
+}

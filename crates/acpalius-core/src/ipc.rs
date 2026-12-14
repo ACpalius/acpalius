@@ -1,18 +1,25 @@
 //! Protocol spoken over `/run/acpalius/daemon.sock`: one JSON object per line.
 //!
-//! Requests that change the server carry ids only. The daemon reads the
-//! actual settings from `state.db`, so the unprivileged side cannot hand it
+//! Requests about a site carry its id only. The daemon reads the actual
+//! settings from `state.db`, so the unprivileged side cannot hand it
 //! configuration text.
 //!
-//! The one exception is the file manager: its requests name paths inside one
-//! site and are carried out as that site's user, never as root. The frame is
-//! followed by `body_len` raw bytes.
+//! Requests about the server itself carry typed values ([`crate::admin`]) that
+//! are validated again when decoded. The file manager's requests name paths
+//! inside one site and are carried out as that site's user, never as root;
+//! the frame is followed by `body_len` raw bytes.
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
+use crate::admin::{
+    Banned, Channel, CrowdsecStatus, FirewallChange, FirewallStatus, Hostname, NotifyTarget,
+    PanelAccess, Secret, ServiceAction, ServiceDetail, ServiceRef, Timezone,
+};
 use crate::files::FileAction;
+use crate::metrics::{MetricRange, Metrics, Process, SystemInfo};
+use crate::models::Profile;
 use crate::validation::SiteId;
 
 /// Upper bound of one frame, newline included.
@@ -24,11 +31,72 @@ pub enum DaemonRequest {
     /// Liveness and version check.
     Ping,
     /// Render, test and activate the OpenResty vhost of a site.
-    ApplyVhost { site_id: SiteId },
+    ApplyVhost {
+        site_id: SiteId,
+    },
     /// Render, test and install the PHP-FPM pool and systemd unit of a site.
-    ApplyCage { site_id: SiteId },
+    ApplyCage {
+        site_id: SiteId,
+    },
     /// Install the server-wide OpenResty, SFTP and notification configuration.
     ApplyServerConfig,
+    /// What the server is: system, kernel, addresses, sizes.
+    SystemInfo,
+    /// The sampled history of the last `range`.
+    Metrics {
+        range: MetricRange,
+    },
+    /// What runs right now.
+    Processes,
+    /// The services the panel can control, with their state.
+    Services,
+    /// `systemctl` on one of them.
+    ControlService {
+        service: ServiceRef,
+        action: ServiceAction,
+    },
+    /// Ask one process to end (SIGTERM). `started` must still match, so a
+    /// reused pid is left alone.
+    SignalProcess {
+        pid: u32,
+        started: u64,
+    },
+    /// Write and activate the database settings of a profile.
+    ApplyDbProfile {
+        profile: Profile,
+    },
+    SetHostname {
+        hostname: Hostname,
+    },
+    SetTimezone {
+        timezone: Timezone,
+    },
+    FirewallStatus,
+    ManageFirewall {
+        change: FirewallChange,
+    },
+    CrowdsecStatus,
+    /// Lift the CrowdSec ban of an address or network.
+    Unban {
+        address: Banned,
+    },
+    /// The panel's port, and its public name with a certificate.
+    SetPanelAccess {
+        access: PanelAccess,
+    },
+    /// Verified with Cloudflare, then stored encrypted. `None` removes it.
+    SetCloudflareToken {
+        token: Option<Secret>,
+    },
+    SetNotification {
+        target: NotifyTarget,
+    },
+    RemoveNotification {
+        channel: Channel,
+    },
+    TestNotification {
+        channel: Channel,
+    },
     /// One file manager operation, followed by `body_len` bytes.
     Files {
         site_id: SiteId,
@@ -44,14 +112,16 @@ pub enum ErrorCode {
     NotFound,
     Unsupported,
     ConfigRejected,
-    /// The name is already taken.
+    /// The name or port is already taken.
     Conflict,
+    /// Another service did not accept what was sent to it.
+    Rejected,
     /// The file manager will not or may not do that.
     Refused,
     Internal,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "result", rename_all = "snake_case")]
 pub enum DaemonResponse {
     Pong {
@@ -61,6 +131,26 @@ pub enum DaemonResponse {
         site_id: SiteId,
     },
     ServerConfigured,
+    /// A restart or profile change succeeded.
+    Done,
+    SystemInfo {
+        info: SystemInfo,
+    },
+    Metrics {
+        metrics: Metrics,
+    },
+    Processes {
+        processes: Vec<Process>,
+    },
+    Services {
+        services: Vec<ServiceDetail>,
+    },
+    Firewall {
+        status: FirewallStatus,
+    },
+    Crowdsec {
+        status: CrowdsecStatus,
+    },
     /// The operation succeeded; `body_len` bytes follow.
     Files {
         body_len: u64,

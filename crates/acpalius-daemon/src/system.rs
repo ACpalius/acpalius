@@ -12,6 +12,7 @@ use tokio::process::Command;
 #[derive(Debug, Clone)]
 pub struct CommandOutput {
     pub success: bool,
+    pub stdout: String,
     pub stderr: String,
 }
 
@@ -75,7 +76,7 @@ impl SystemRunner {
         let mut child = Command::new(program)
             .args(args)
             .stdin(stdin)
-            .stdout(Stdio::null())
+            .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .kill_on_drop(true)
             .spawn()?;
@@ -96,6 +97,7 @@ impl SystemRunner {
             })??;
         Ok(CommandOutput {
             success: output.status.success(),
+            stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
             stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
         })
     }

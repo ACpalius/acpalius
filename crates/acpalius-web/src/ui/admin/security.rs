@@ -1,0 +1,293 @@
+//! Firewall, CrowdSec bans, and the panel's own locks: two-factor login and
+//! API keys.
+
+use acpalius_core::admin::{Banned, CrowdsecStatus, FirewallChange, FirewallStatus, PortRule};
+use acpalius_core::auth::{new_totp_secret, token_digest, totp_url, verify_totp};
+use acpalius_core::db::DbError;
+use acpalius_core::db::accounts::{self, ApiKey, User};
+use acpalius_core::ipc::{DaemonRequest, DaemonResponse};
+use acpalius_core::models::ApiScope;
+use acpalius_core::validation::Label;
+use axum::extract::{Path, Query, State};
+use axum::http::HeaderMap;
+use qrcode::QrCode;
+use qrcode::render::svg;
+use serde::Deserialize;
+
+use super::users::{account_enrolment, denied};
+use super::{Frame, Outcome, ask, order, page};
+use crate::audit;
+use crate::auth::api_key::new_token;
+use crate::auth::session::{CurrentUser, Protected, reauthenticate};
+use crate::auth::unix_now;
+use crate::error::AppError;
+use crate::forms;
+use crate::state::AppState;
+use crate::ui::{Nothing, Page, redirect, render};
+
+/// A secret on its way into the user's authenticator app.
+pub(super) struct Enrolment {
+    pub secret: String,
+    pub url: String,
+    /// Inline SVG made here from the URL, never from user input as markup.
+    pub qr: String,
+}
+
+impl Enrolment {
+    fn new(secret: &str, account: &str) -> Result<Self, AppError> {
+        let url = totp_url(secret, account)?;
+        let image = QrCode::new(url.as_bytes())?
+            .render::<svg::Color>()
+            .min_dimensions(200, 200)
+            .build();
+        // The XML declaration has no place inside an HTML page.
+        let qr = image
+            .find("<svg")
+            .map_or_else(String::new, |start| image[start..].to_owned());
+        Ok(Self {
+            secret: secret.to_owned(),
+            url,
+            qr,
+        })
+    }
+}
+
+page!("web/admin/security.html" SecurityTemplate {
+    firewall: Option<FirewallStatus>,
+    crowdsec: Option<CrowdsecStatus>,
+    two_factor: bool,
+    enrolment: Option<Enrolment>,
+    keys: Vec<ApiKey>,
+    token: Option<String>
+});
+
+pub(super) async fn account(state: &AppState, user: &CurrentUser) -> Result<User, AppError> {
+    accounts::find_user(&state.pool, user.username.as_str())
+        .await?
+        .ok_or_else(|| DbError::NotFound.into())
+}
+
+async fn show(
+    state: &AppState,
+    headers: &HeaderMap,
+    user: CurrentUser,
+    outcome: &Outcome,
+    enrolment: Option<Enrolment>,
+    token: Option<String>,
+) -> Page {
+    let two_factor = account(state, &user).await?.totp_secret.is_some();
+    // Site managers only have their second factor, on the account page.
+    if !user.is_admin() {
+        return account_enrolment(state, headers, user, outcome, two_factor, enrolment).await;
+    }
+    let firewall = match ask(state, DaemonRequest::FirewallStatus).await {
+        Some(DaemonResponse::Firewall { status }) => Some(status),
+        _ => None,
+    };
+    let crowdsec = match ask(state, DaemonRequest::CrowdsecStatus).await {
+        Some(DaemonResponse::Crowdsec { status }) => Some(status),
+        _ => None,
+    };
+    let keys = accounts::list_api_keys(&state.pool).await?;
+    let frame = Frame::new(state, headers, user, outcome).await;
+    render(&SecurityTemplate::of(
+        frame, "security", firewall, crowdsec, two_factor, enrolment, keys, token,
+    ))
+}
+
+pub(super) async fn page(
+    user: CurrentUser,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(outcome): Query<Outcome>,
+) -> Page {
+    show(&state, &headers, user, &outcome, None, None).await
+}
+
+#[derive(Deserialize)]
+pub(super) struct FirewallForm {
+    change: String,
+    #[serde(default)]
+    port: String,
+    #[serde(default)]
+    protocol: String,
+}
+
+pub(super) async fn firewall(
+    State(state): State<AppState>,
+    request: Protected<FirewallForm>,
+) -> Page {
+    let form = request.form;
+    let rule = PortRule::parse(&form.port, &form.protocol);
+    let port = |rule: &PortRule| format!("{}/{}", rule.port, rule.protocol.as_str());
+    let (change, detail) = match (form.change.as_str(), rule) {
+        ("enable", _) => (FirewallChange::Enable, String::new()),
+        ("disable", _) => (FirewallChange::Disable, String::new()),
+        ("open", Ok(rule)) => (FirewallChange::Open { rule }, port(&rule)),
+        ("close", Ok(rule)) => (FirewallChange::Close { rule }, port(&rule)),
+        _ => return redirect("/admin/security?error=invalid"),
+    };
+    order(
+        &state,
+        &request.user,
+        "/admin/security",
+        &format!("firewall.{}", form.change),
+        &detail,
+        DaemonRequest::ManageFirewall { change },
+    )
+    .await
+}
+
+#[derive(Deserialize)]
+pub(super) struct UnbanForm {
+    address: String,
+}
+
+pub(super) async fn unban(State(state): State<AppState>, request: Protected<UnbanForm>) -> Page {
+    let Ok(address) = Banned::parse(&request.form.address) else {
+        return redirect("/admin/security?error=invalid");
+    };
+    order(
+        &state,
+        &request.user,
+        "/admin/security",
+        "crowdsec.unban",
+        &address.to_string(),
+        DaemonRequest::Unban { address },
+    )
+    .await
+}
+
+#[derive(Deserialize)]
+pub(super) struct ApiKeyForm {
+    name: String,
+    scope: String,
+    #[serde(default)]
+    allowed_ips: String,
+}
+
+pub(super) async fn create_api_key(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    request: Protected<ApiKeyForm>,
+) -> Page {
+    let form = request.form;
+    let (Ok(name), Ok(scope), Ok(ips)) = (
+        Label::parse(&form.name),
+        ApiScope::parse(&form.scope),
+        forms::address_list(&form.allowed_ips),
+    ) else {
+        return redirect("/admin/security?error=invalid");
+    };
+    let token = new_token()?;
+    match accounts::create_api_key(&state.pool, &name, &token_digest(&token), scope, &ips).await {
+        Ok(_) => {}
+        Err(DbError::Conflict) => return redirect("/admin/security?error=exists"),
+        Err(error) => return Err(error.into()),
+    }
+    let actor = request.user.username.as_str().to_owned();
+    audit::record(&state, &actor, "api_key.create", &name.to_string(), true).await;
+    let outcome = Outcome::default();
+    show(&state, &headers, request.user, &outcome, None, Some(token)).await
+}
+
+pub(super) async fn delete_api_key(
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+    request: Protected<Nothing>,
+) -> Page {
+    match accounts::delete_api_key(&state.pool, id).await {
+        Ok(()) => {
+            let actor = request.user.username.as_str();
+            audit::record(&state, actor, "api_key.delete", &format!("#{id}"), true).await;
+            redirect("/admin/security?done=1")
+        }
+        Err(DbError::NotFound) => redirect("/admin/security"),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// Where the second factor is managed by the person asking.
+fn security_path(user: &CurrentUser) -> &'static str {
+    if user.is_admin() {
+        "/admin/security"
+    } else {
+        "/account"
+    }
+}
+
+#[derive(Deserialize)]
+pub(super) struct PasswordForm {
+    password: String,
+}
+
+pub(super) async fn start(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    request: Protected<PasswordForm>,
+) -> Page {
+    let user = request.user;
+    let found = match reauthenticate(&state, &user, request.form.password, None).await? {
+        Ok(found) => found,
+        Err(reason) => return denied(security_path(&user), &reason),
+    };
+    // Replacing a secret that is in use goes through "turn off" first.
+    if found.totp_secret.is_some() {
+        return redirect(security_path(&user));
+    }
+    let secret = new_totp_secret()?;
+    accounts::set_pending_totp(&state.pool, found.id, &secret).await?;
+    let enrolment = Enrolment::new(&secret, found.username.as_str())?;
+    let outcome = Outcome::default();
+    show(&state, &headers, user, &outcome, Some(enrolment), None).await
+}
+
+#[derive(Deserialize)]
+pub(super) struct CodeForm {
+    code: String,
+}
+
+pub(super) async fn confirm(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    request: Protected<CodeForm>,
+) -> Page {
+    let user = request.user;
+    let found = account(&state, &user).await?;
+    let Some(secret) = found.totp_pending else {
+        return redirect(security_path(&user));
+    };
+    let now = u64::try_from(unix_now()).unwrap_or(0);
+    let Some(step) = verify_totp(&secret, &request.form.code, now) else {
+        let enrolment = Enrolment::new(&secret, found.username.as_str())?;
+        let outcome = Outcome {
+            error: "code".into(),
+            done: String::new(),
+        };
+        return show(&state, &headers, user, &outcome, Some(enrolment), None).await;
+    };
+    accounts::enable_totp(&state.pool, found.id, step, user.token_hash()).await?;
+    audit::record(&state, user.username.as_str(), "2fa.on", "", true).await;
+    redirect(security_path(&user))
+}
+
+#[derive(Deserialize)]
+pub(super) struct DisableForm {
+    password: String,
+    code: String,
+}
+
+pub(super) async fn disable(
+    State(state): State<AppState>,
+    request: Protected<DisableForm>,
+) -> Page {
+    let user = request.user;
+    let form = request.form;
+    let found = match reauthenticate(&state, &user, form.password, Some(&form.code)).await? {
+        Ok(found) => found,
+        Err(reason) => return denied(security_path(&user), &reason),
+    };
+    accounts::disable_totp(&state.pool, found.id).await?;
+    audit::record(&state, user.username.as_str(), "2fa.off", "", true).await;
+    redirect(security_path(&user))
+}

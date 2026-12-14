@@ -1,0 +1,39 @@
+{% extends "web/layout_admin.html" %}
+
+{% block section %}
+<div class="card mb-3">
+  <div class="card-header"><h2 class="card-title">{{ t.system_services }}</h2></div>
+  {% if let Some(rows) = services %}
+  <div class="table-responsive">
+  <table class="table table-vcenter card-table">
+    <thead>
+      <tr><th>{{ t.service }}</th><th>{{ t.process_state }}</th><th>PID</th><th>RAM</th><th>{{ t.uptime }}</th><th class="text-end">{{ t.actions }}</th></tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      <tr data-service="{{ row.code }}">
+        <td><strong>{{ row.name }}</strong><div class="text-secondary small">{{ row.detail.unit }}</div></td>
+        <td><span class="badge {% if row.detail.running() %}bg-green-lt{% elif row.detail.state == "failed" %}bg-red-lt{% else %}bg-secondary-lt{% endif %}">{% if row.detail.running() %}{{ t.engine_running }}{% elif row.detail.state == "failed" %}{{ t.status_failed }}{% else %}{{ t.engine_stopped }}{% endif %}</span></td>
+        <td>{% if row.detail.pid > 0 %}{{ row.detail.pid }}{% else %}–{% endif %}</td>
+        <td class="text-nowrap">{{ row.memory }}</td>
+        <td class="text-nowrap">{{ row.uptime }}</td>
+        <td class="text-end">
+          <form method="post" action="/admin/instance/service" class="d-inline-flex gap-1">
+            {% if let Some(value) = csrf %}<input type="hidden" name="_csrf" value="{{ value }}">{% endif %}
+            <input type="hidden" name="service" value="{{ row.code }}">
+            {% for action in crate::ui::admin_actions() %}
+            <button class="btn btn-sm btn-outline-primary" name="action" value="{{ action.as_str() }}"{% if !row.detail.actions.contains(*action) %} disabled{% endif %}>{{ t.action_name(action) }}</button>
+            {% endfor %}
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+  {% else %}
+  <div class="card-body text-secondary">{{ t.daemon_silent }}</div>
+  {% endif %}
+</div>
+{% include "web/admin/processes.html" %}
+{% endblock %}

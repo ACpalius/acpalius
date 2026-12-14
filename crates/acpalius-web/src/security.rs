@@ -1,9 +1,16 @@
 //! Checks that apply to every request, and headers for every response.
 
-use axum::extract::Request;
+use std::net::{IpAddr, SocketAddr};
+
+use acpalius_core::admin::PANEL_DOMAIN_SETTING;
+use acpalius_core::db::config;
+use axum::extract::{ConnectInfo, Request, State};
 use axum::http::{HeaderValue, Method, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
+
+use crate::peer::Proxied;
+use crate::state::AppState;
 
 const HEADERS: [(&str, &str); 5] = [
     (
@@ -18,7 +25,7 @@ const HEADERS: [(&str, &str); 5] = [
     ("cache-control", "no-store"),
 ];
 
-/// The panel only answers to loopback names. A page on another domain that
+/// Reached directly, the panel only answers to loopback names. A page on another domain that
 /// resolves to 127.0.0.1 (DNS rebinding) sends its own name and is refused.
 fn is_local_host(host: &str) -> bool {
     let name = match host.strip_prefix('[') {
@@ -28,8 +35,18 @@ fn is_local_host(host: &str) -> bool {
     matches!(name, "127.0.0.1" | "localhost" | "::1")
 }
 
-pub async fn guard(request: Request, next: Next) -> Response {
-    let mut response = check(request, next).await;
+/// The panel's public name, if one is set.
+async fn panel_domain(state: &AppState) -> Option<String> {
+    config::setting(&state.pool, PANEL_DOMAIN_SETTING)
+        .await
+        .unwrap_or_else(|error| {
+            tracing::error!(%error, "cannot read the panel's name");
+            None
+        })
+}
+
+pub async fn guard(State(state): State<AppState>, request: Request, next: Next) -> Response {
+    let mut response = check(&state, request, next).await;
     for (name, value) in HEADERS {
         response
             .headers_mut()
@@ -38,21 +55,67 @@ pub async fn guard(request: Request, next: Next) -> Response {
     response
 }
 
-async fn check(request: Request, next: Next) -> Response {
-    let headers = request.headers();
-    let host = headers
-        .get(header::HOST)
-        .and_then(|value| value.to_str().ok())
-        .unwrap_or_default();
-    if !is_local_host(host) {
-        return StatusCode::MISDIRECTED_REQUEST.into_response();
+/// Cookies given out over TLS are never sent without it.
+fn secure_cookies(response: &mut Response) {
+    let secured: Vec<HeaderValue> = response
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .filter_map(|value| {
+            HeaderValue::from_str(&format!("{}; Secure", value.to_str().ok()?)).ok()
+        })
+        .collect();
+    if !secured.is_empty() {
+        response.headers_mut().remove(header::SET_COOKIE);
+        for value in secured {
+            response.headers_mut().append(header::SET_COOKIE, value);
+        }
     }
+}
+
+async fn check(state: &AppState, mut request: Request, next: Next) -> Response {
+    let proxied = request.extensions().get::<Proxied>().is_some();
+    let headers = request.headers();
+    let text = |name: header::HeaderName| headers.get(name).and_then(|value| value.to_str().ok());
+    let host = text(header::HOST).unwrap_or_default().to_owned();
+    let origin = headers
+        .get(header::ORIGIN)
+        .map(|value| value.to_str().ok().map(str::to_owned));
+
+    let expected = if proxied {
+        // Through OpenResty: only the configured name, over TLS, and the
+        // address of the visitor as the proxy saw it.
+        if panel_domain(state).await.as_deref() != Some(host.as_str()) {
+            return StatusCode::MISDIRECTED_REQUEST.into_response();
+        }
+        let visitor = headers
+            .get("x-real-ip")
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.parse::<IpAddr>().ok());
+        let Some(visitor) = visitor else {
+            return StatusCode::FORBIDDEN.into_response();
+        };
+        request
+            .extensions_mut()
+            .insert(ConnectInfo(SocketAddr::new(visitor, 0)));
+        format!("https://{host}")
+    } else {
+        if !is_local_host(&host) {
+            return StatusCode::MISDIRECTED_REQUEST.into_response();
+        }
+        format!("http://{host}")
+    };
+
     let changes = !matches!(*request.method(), Method::GET | Method::HEAD);
     if changes
-        && let Some(origin) = headers.get(header::ORIGIN)
-        && origin.to_str().ok() != Some(&format!("http://{host}"))
+        && let Some(origin) = origin
+        && origin.as_deref() != Some(expected.as_str())
     {
         return StatusCode::FORBIDDEN.into_response();
     }
-    next.run(request).await
+    let mut response = next.run(request).await;
+    if proxied {
+        secure_cookies(&mut response);
+    }
+    response
 }

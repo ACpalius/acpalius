@@ -13,7 +13,8 @@ Lisans MIT'dir. Depo, proje tamamlanana kadar kapalı (private) kalacaktır; `LI
 | 1 | Çekirdek ve kafes | Tamamlandı; Ubuntu 24.04'te uçtan uca denendi |
 | 2 | Web paneli ve site yönetimi | Tamamlandı; Ubuntu 24.04'te (WSL) uçtan uca denendi |
 | 3 | MariaDB / PostgreSQL ve site başına Redis | Tamamlandı; Ubuntu 24.04'te uçtan uca denendi |
-| 3.5 | Üst menü, site yönetim alanı, Admin Area, dosya yöneticisi | Kod tamam; Windows ve Linux testleri ile tarayıcıda denendi, sunucuda `site-smoke-test.sh` henüz çalıştırılmadı |
+| 3.5 | Üst menü, site yönetim alanı, Admin Area, dosya yöneticisi | Tamamlandı; Ubuntu 24.04'te (WSL) uçtan uca denendi |
+| 3.6 | Dashboard, roller, Admin Area, Varnish, Basic Auth ve IP kuralları | Kod tamam; Ubuntu 24.04'te (WSL) `access-` ve `admin-smoke-test.sh` ile denendi |
 | 4 | Cloudflare DNS, DNS-01 SSL, Email Routing | Sırada |
 | 5+ | Git deploy, queue/scheduler, yedekleme, izleme | Henüz planlanmadı |
 
@@ -35,17 +36,32 @@ Lisans MIT'dir. Depo, proje tamamlanana kadar kapalı (private) kalacaktır; `LI
 
 **Faz 3.5 kapsamı**
 
-- Üst menü: Dashboard ve Sites; sağda Admin Area (kullanıcılar, API anahtarları, 2FA, sistem ayarları, veritabanları) ve kullanıcı menüsü.
+- Üst menü: Dashboard ve Sites; sağda Admin Area ve kullanıcı menüsü.
 - Site alanı: üstte domain, site kullanıcısı ve IP; altında Settings, Vhost, Databases, Cache (Redis), SSL/TLS, Security, SSH/FTP, File Manager, Cron Jobs, Logs. SSL/TLS, Security, Cron Jobs ve Logs "Yakında" sayfasıdır.
 - Settings: web root alt dizini, SSH anahtarları, site başına PHP sürümü ve limitleri, ek PHP direktifleri, Redis (aç/kapat, bellek, boşalt), site silme.
 - Vhost: OpenResty config'ini görüntüleme ve izin listesiyle sınırlı düzenleme; panelin ürettiğine geri dönme.
 - File Manager: klasör ağacı, oluşturma, yeniden adlandırma, silme, sürükle-bırak yükleme, indirme, `.zip`/`.tar.gz`, chmod, CodeMirror editörü (2 MB'a kadar UTF-8 dosyalar).
 
+**Faz 3.6 kapsamı**
+
+- Dashboard salt okunurdur: sistem özeti ve altı grafik (CPU, bellek/swap, disk, ağ, yük, en çok kaynak kullanan siteler; 15 dk – 24 sa). Yönetim düğmesi ve süreç tablosu yoktur. Ölçümleri daemon 5 saniyede bir `/proc` ve cgroup v2'den okur, 24 saati bellekte tutar (daemon yeniden başlayınca geçmiş sıfırlanır). Harici ajan ve grafik kütüphanesi yoktur.
+- Roller: **Yönetici** her şeye erişir. **Site yöneticisi** yalnızca atanan siteleri görür; Admin Area, Dashboard, vhost sekmesi, site oluşturma ve silme kapalıdır (adresle denense de 403). İzin listesi `auth/session.rs` içindedir; listede olmayan her yeni sayfa onlara kapalıdır.
+- Yeni düz PHP siteleri `current/htdocs` altından yayınlanır ve bir karşılama sayfasıyla açılır (Laravel/Symfony: `public`). Eski siteler değişmez.
+- Admin Area (`/admin/…`), sol menülü ve üstte sunucu bandı:
+  - **Instance:** servisler (durum, PID, RAM, çalışma süresi; başlat/durdur/yeniden başlat/yenile) ve `/proc` süreç listesi; süreç sonlandırma (`SIGTERM`, pidfd ile; PID yeniden kullanılmışsa reddedilir). Panelin kendi servislerine yalnızca yeniden başlatma uygulanır.
+  - **Database Engines:** yalnızca motorlar ve donanıma göre hesaplanan `low_ram` / `balanced` / `high_traffic` profilleri. Uygulamak `99-acpalius` dosyalarını sınayıp yazar; motor kalkmazsa eski dosya geri gelir.
+  - **Users:** Admin ve Site Manager hesapları (yalnızca `state.db`).
+  - **Security:** nftables (`inet acpalius` tablosu; SSH, 80, 443 her zaman açık), CrowdSec engel listesi ve ban kaldırma, 2FA, API anahtarları. CrowdSec için `--with-crowdsec`; engellemenin uygulanması ayrıca bir bouncer ister.
+  - **Events:** denetim kaydı (son 10.000) ve iş kuyruğu geçmişi.
+  - **Settings:** hostname (`hostnamectl` + `/etc/hosts`), saat dilimi (`timedatectl`), panel portu ve genel adı (kendinden imzalı veya yapıştırılan sertifika; Let's Encrypt henüz yok), Cloudflare token'ı (Cloudflare'e doğrulatılır, şifreli saklanır), Telegram/Discord/Webhook bildirimleri.
+- Cache sekmesi: site başına Varnish (`--with-varnish`), önbellek dışı yollar ve temizleme. Akış: OpenResty (80) → Varnish → OpenResty, yalnızca Unix soketleriyle.
+- Security sekmesi: HTTP Basic Auth kullanıcıları ve IP izin/engel listesi. Parolalar SHA-512 crypt özeti olarak saklanır (salt 16 karakter: `crypt()` fazlasını keser).
+
 ## Mimari
 
 ```
 acpalius-web (yetkisiz) ──jobs kuyruğu──> state.db (SQLite, WAL) <── acpalius-daemon (root)
-          └────────── Unix soketi (canlılık kontrolü ve dosya işlemleri) ──────┘
+          └──── Unix soketi (canlılık, dosya işlemleri, ölçümler, motorlar) ───┘
 ```
 
 Panel sisteme dokunmaz: ayar değişikliğini `state.db`'ye yazar ve aynı işlemde `jobs` tablosuna bir iş ekler. Daemon kuyruğu saniyede bir okur, işi yapar ve sonucunu işe yazar.
@@ -59,6 +75,7 @@ Panel sisteme dokunmaz: ayar değişikliğini `state.db`'ye yazar ve aynı işle
 | `sync_redis` | Sitenin Redis servisini kurar, günceller veya kaldırır |
 | `apply_site` | Web root, PHP ayarı veya vhost değişince FPM pool'unu, unit'i ve vhost'u yeniden uygular |
 | `flush_redis` | Sitenin Redis'ini, site kullanıcısı olarak `flushall` ile boşaltır |
+| `purge_varnish` | Sitenin Varnish'teki sayfalarını `ban` ile düşürür |
 
 İş yükü yalnızca `{"site_id": N}` taşır.
 
@@ -83,6 +100,8 @@ Diğer klasörler: `migrations/` (SQLx), `templates/` (Askama ile derleme zaman�
 | `{"op":"apply_vhost","site_id":1}` | Sitenin OpenResty vhost'u |
 | `{"op":"files","site_id":1,"action":{…},"body_len":0}` | Bir dosya yöneticisi işlemi; yazmada JSON satırını dosya içeriği izler |
 
+Kuyruğa girmeyen, hemen yanıtlanan istekler: okuma (`system_info`, `metrics`, `processes`, `services`, `firewall_status`, `crowdsec_status`) ve Admin Area işlemleri (`control_service`, `signal_process`, `apply_db_profile`, `set_hostname`, `set_timezone`, `manage_firewall`, `unban`, `set_panel_access`, `set_cloudflare_token`, `set_notification`, `remove_notification`, `test_notification`). Tipli değer taşırlar; yol, komut veya config metni taşımazlar.
+
 Dosya işlemlerini daemon kendisi yapmaz: `runuser -u site_<id> -- acpalius-daemon files-helper <site dizini>` ile site kullanıcısı olarak çalışan bir yardımcı süreç yapar.
 
 Daemon her açılışta `apply_server_config` işlemini kendisi de yapar.
@@ -103,15 +122,21 @@ Veritabanı ve Redis:
 |-----|--------|
 | `/var/lib/acpalius/state.db` | Tek doğruluk kaynağı (dizin `3770`, dosya `0660 root:acpalius`) |
 | `/srv/sites/site_<id>/` | `releases/`, `shared/`, `current`, `tmp/`, `logs/` |
-| `/etc/acpalius/` | Üretilen vhost, FPM pool'u ve Redis config'leri, SFTP açık anahtarları |
+| `/etc/acpalius/secret.key`, `nftables.conf`, `openresty/panel/` | Gizli değerlerin anahtarı (`0600`), güvenlik duvarı kuralları, panelin genel adının vhost'u ve sertifikası |
+| `/etc/acpalius/` | Üretilen vhost, FPM pool'u ve Redis config'leri, SFTP açık anahtarları, Basic Auth parola dosyaları (`openresty/access/`), VCL (`varnish/`) |
 | `/run/acpalius-redis/site_<id>/redis.sock` | Sitenin Redis soketi |
 | `/var/log/acpalius/` | OpenResty logları (root sahipliğinde) |
+| `/run/acpalius-varnish/` | OpenResty ile Varnish arasındaki soketler; site kullanıcıları giremez |
 
 ## Marka
 
 `assets/logo.png` (tam logo) ve `assets/ikon.png` (simge) asıl dosyalardır. Panel, bunların `crates/acpalius-web/assets/` altındaki küçültülmüş kopyalarını (`logo.png`, `icon.png`, `favicon.png`) gömer. Asılları değişirse kopyalar da yeniden üretilmelidir.
 
 ## Arayüz
+
+- Ayrıntılı tasarım `docs/UI-SPEC.md` içindedir ve adım adım uygulanır. **Adım 1 (token'lar ve sayfa kabukları) tamamlandı.**
+- `assets/tokens.css` renk ve ölçülerin tek kaynağıdır; `base.css` Tabler'ı token'lara bağlar, `layout.css` kabuğu çizer, `app.css` bileşenlerdir. Bir birim testi, token dosyası ve depoya alınan kütüphane CSS'leri dışında sabit renk yazılmasını engeller.
+- Şablonlar: `layout.html` (baş ve footer) → `layout_main.html` (kullanıcı ve site alanı) / `layout_admin.html` (Admin Area).
 
 - Arayüz kiti Tabler'dır (tabler.io, MIT). Dosyaları `crates/acpalius-web/assets/`, kullanılan ikonlar `templates/web/icons/` altındadır; sürümleri `VENDORED.md`'de yazar. CDN kullanılmaz.
 - Marka rengi `#c70e2d`, `assets/app.css` içinde Tabler değişkenlerinin üzerine yazılır. Yalnızca açık tema vardır.
@@ -135,8 +160,8 @@ Veritabanı ve Redis:
 
 - OpenResty logları site dizinine değil `/var/log/acpalius/` altına yazılır; aksi halde site kullanıcısı symlink ile root'a başka dosyalara yazdırabilir.
 - FPM soketine OpenResty erişimi `listen.acl_users` ile verilir. Site kullanıcıları ortak bir gruba eklenmez.
-- IPC ayar istekleri yalnızca `site_id` taşır; daemon ayarları `state.db`'den okuyup yeniden doğrular. Tek istisna dosya yöneticisidir: yol taşır, ama işlem root olarak değil site kullanıcısı olarak, site dizininden çıkmayacak şekilde yapılır.
-- Elle düzenlenen vhost'u root çalışan OpenResty okur ve `openresty -t` güvenlik denetimi değildir. Bu yüzden yalnızca izin listesindeki direktifler kabul edilir: sitenin kendi domaini, port 80, `current/` altındaki root, kendi logları ve FPM soketi. Denetimi web yapar, daemon tekrarlar. İzin listesi root yetkisini korur ama siteler arası izolasyonu garanti etmez: `try_files` veya `rewrite` içine `..` yazılırsa başka sitenin dosyası sunulabilir. Bu yüzden vhost yazma yetkisi yalnızca Admin'de kalmalıdır.
+- Sitelere ait IPC istekleri yalnızca `site_id` taşır; daemon ayarları `state.db`'den okuyup yeniden doğrular. Admin Area istekleri ise doğrulayıcılı tipler taşır (hostname, port, domain…). Dosya yöneticisi yol taşır, ama işlem root olarak değil site kullanıcısı olarak, site dizininden çıkmayacak şekilde yapılır.
+- Elle düzenlenen vhost'u root çalışan OpenResty okur ve `openresty -t` güvenlik denetimi değildir. Bu yüzden yalnızca izin listesindeki direktifler kabul edilir: sitenin kendi domaini, port 80, `current/` altındaki root, kendi logları ve FPM soketi. Denetimi web yapar, daemon tekrarlar. İzin listesi root yetkisini korur ama siteler arası izolasyonu garanti etmez: `..` içeren argümanlar reddedilir, ama değişken birleştirmeyle yol yine dışarı çıkarılabilir. Bu yüzden vhost yazma yetkisi yalnızca Admin'de kalmalıdır.
 - Vhost'ta `location /` için `try_files` kullanılmaz: OpenResty'nin reddettiği symlink'i "dosya yok" sayıp front controller'ı 200 ile döndürür. `error_page 404 405 = @front` ile red 403 kalır; yalnızca olmayan dosya ve statik dosyanın kabul etmediği metodlar PHP'ye gider. Elle düzenlenmiş vhost'lar eski biçimde kalır; "varsayılana döndür" ile yenilenir.
 - Ek PHP direktifleri yalnızca `ad = değer` satırlarıdır ve `php_value` olarak yazılır; `open_basedir` gibi ayrılmış adlar reddedilir.
 - `disable_symlinks` denetimi site dizininden başlar (`from=/srv/sites/site_<id>`). Önceki sürüm yalnızca web root'un altını denetliyordu; bir site, `public` yerine başka sitenin klasörüne bağ koyarak onun statik dosyalarını yayınlayabiliyordu. Faz 3.5 öncesi kurulmuş siteler, vhost'ları yeniden uygulanana kadar eski denetimle kalır (sitenin web root veya PHP ayarını kaydetmek yeterlidir).
@@ -147,7 +172,10 @@ Veritabanı ve Redis:
 
 **Panel:**
 
-- Panel yalnızca loopback dinler, root olarak çalışmayı reddeder ve yalnızca `localhost`/`127.0.0.1`/`::1` Host başlığını kabul eder (DNS rebinding).
+- Rol denetimi oturumu okuyan yerde yapılır (`CurrentUser`), tek tek sayfalarda değil; son yönetici silinemez ve rolü düşürülemez.
+- Basic Auth ve IP kuralları Varnish açıkken öndeki sunucu bloğunda uygulanır; Varnish TCP'de dinlemez (yönetim kanalı yalnızca loopback'te ve gizli anahtarlıdır), böylece bir site diğerinin kurallarını atlayamaz.
+- Vhost doğrulayıcısı `..` içeren her argümanı reddeder.
+- Panel yalnızca loopback dinler, root olarak çalışmayı reddeder ve doğrudan isteklerde yalnızca `localhost`/`127.0.0.1`/`::1` Host başlığını kabul eder (DNS rebinding). Genel ad ayarlanırsa OpenResty TLS ile aktarır: sunucunun kendi adresleri reddedilir, yalnızca kayıtlı ad kabul edilir, çerezler `Secure` olur.
 - Barındırılan sitelerin kodu da loopback'e erişebildiği için, bağlantıyı açan soketin sahibi bir `site_*` kullanıcısıysa istek reddedilir (`/proc/net/tcp`).
 - Formlar CSRF belirteci taşır; oturum ve API anahtarlarının yalnızca SHA-256 özeti saklanır; TOTP kodu bir kez kullanılır.
 - 2FA isteğe bağlıdır. Açmak parola, kapatmak parola ve kod ister; açıldığında diğer oturumlar kapanır. Kayıp telefon için sunucuda `acpalius-cli reset-2fa` 2FA'yı kapatır.
@@ -178,12 +206,14 @@ Her yeni modül birim testiyle gelir; sistem komutları `CommandRunner` trait'i 
 **Yalnızca silinebilir bir Ubuntu 24.04 sunucusunda** çalıştırın; sunucu ayarlarını değiştirir.
 
 ```bash
-sudo bash scripts/dev-setup-ubuntu.sh --with-rust --with-mariadb --with-postgresql --with-redis
+sudo bash scripts/dev-setup-ubuntu.sh --with-rust --with-mariadb --with-postgresql --with-redis --with-varnish
 . ~/.cargo/env && cargo build --release
 sudo bash scripts/smoke-test.sh --yes-this-server-is-disposable
 sudo bash scripts/panel-smoke-test.sh --yes-this-server-is-disposable
 sudo bash scripts/services-smoke-test.sh --yes-this-server-is-disposable
 sudo bash scripts/site-smoke-test.sh --yes-this-server-is-disposable
+sudo bash scripts/access-smoke-test.sh --yes-this-server-is-disposable
+sudo bash scripts/admin-smoke-test.sh --yes-this-server-is-disposable
 # sunucuyu yeniden başlatın
 sudo bash scripts/smoke-test.sh --after-reboot
 ```
@@ -197,17 +227,18 @@ sudo bash scripts/install.sh
 sudo acpalius-cli create-admin yonetici
 ```
 
-Veritabanı veya Redis isteniyorsa `dev-setup-ubuntu.sh` komutuna ilgili `--with-…` bayrakları eklenir. Motor sonradan eklenecekse aynı komut bayrakla yeniden çalıştırılır, ardından `install.sh`.
+Veritabanı, Redis veya Varnish isteniyorsa `dev-setup-ubuntu.sh` komutuna ilgili `--with-…` bayrakları eklenir. Motor sonradan eklenecekse aynı komut bayrakla yeniden çalıştırılır, ardından `install.sh`.
 
 Panele kendi bilgisayarınızdan SSH tüneliyle erişilir: `ssh -L 8870:127.0.0.1:8870 kullanici@sunucu`, ardından `http://127.0.0.1:8870`.
 
 ## Bilinen eksikler
 
-- Yalnızca HTTP; SSL yoktur.
+- Siteler yalnızca HTTP'dir; SSL yalnızca panelin genel adında vardır (Let's Encrypt yok).
 - "Tüm siteleri yeniden üret" komutu henüz yoktur.
-- Kullanıcı rolleri yoktur: her kullanıcı yöneticidir.
-- Varnish ve FrankenPHP henüz desteklenmez.
-- Veritabanı yedeklemesi ve donanıma göre `my.cnf` / `postgresql.conf` ayarı henüz yoktur.
+- FrankenPHP henüz desteklenmez.
+- Veritabanı yedeklemesi henüz yoktur.
+- Varnish belleği sabittir (256 MB); Laravel/Symfony oturum çerezi veren sayfalar önbelleğe girmez.
+- OpenResty ve PHP ayarları donanım profiline göre henüz değişmez; profiller yalnızca veritabanı motorlarını ayarlar.
 - Redis diske yazmaz: servis yeniden başlayınca önbellek ve kuyruktaki işler silinir.
-- Hata bildirimi yalnızca journal'a yazar.
+- Çöken servis bildirimi yalnızca journal'a yazar; Telegram/Discord/Webhook'a şimdilik başarısız işler gider. Disk doluluk uyarısı henüz yoktur.
 - Uçtan uca testler yalnızca PHP 8.3/8.4 kurulumunu destekler; panelde 8.5 seçilirse ve kurulu değilse kurulum başarısız olur.

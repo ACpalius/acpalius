@@ -129,7 +129,7 @@ root_a="/srv/sites/$ua"
 step "Panel pages"
 for path in / /sites "/sites/$a" "/sites/$a/vhost" "/sites/$a/databases" "/sites/$a/cache" \
   "/sites/$a/ssl" "/sites/$a/security" "/sites/$a/ssh" "/sites/$a/files" "/sites/$a/cron" \
-  "/sites/$a/logs" /admin/users /admin/api-keys /admin/security /admin/settings /admin/databases; do
+  "/sites/$a/logs" /admin/users /admin/instance /admin/security /admin/events /admin/settings /admin/databases; do
   expect "$path" "$(code "$PANEL$path")" 200
 done
 
@@ -183,7 +183,10 @@ foreach (['memory_limit', 'max_execution_time', 'max_input_vars', 'post_max_size
     echo ' ', ini_get($name);
 }
 PHP
-expect "upload index.php" "$(upload "$a" current/index.php "$work/index.php")" 204
+curl -s --max-time 20 -H "Host: ${domain[2]}" http://127.0.0.1/ >"$work/welcome"
+grep -q 'Your site is ready' "$work/welcome" && pass "a new site shows the welcome page" ||
+  fail "no welcome page: $(head -c 200 "$work/welcome")"
+expect "upload index.php" "$(upload "$a" current/htdocs/index.php "$work/index.php")" 204
 php_fields=("php_version=$PHP_VERSION" memory_limit_mb=192 max_execution_time=90 max_input_time=60
   max_input_vars=2500 post_max_size_mb=32 upload_max_filesize_mb=16)
 apply "$a" "PHP settings applied" "/sites/$a/php" "${php_fields[@]}" \
@@ -201,8 +204,8 @@ expect "mkdir public" "$(operate '{"kind":"mkdir","path":"current/public"}')" 20
 expect "upload public/index.php" "$(upload "$a" current/public/index.php "$work/public.php")" 204
 apply "$a" "web root set to public" "/sites/$a/domain" web_root=public
 expect_page "served from public" from-public "${domain[1]}" /
-apply "$a" "web root reset" "/sites/$a/domain" web_root=
-expect_page "served from current" "$ua 192M 90 2500 32M 16M Europe/Istanbul" "${domain[1]}" /
+apply "$a" "web root reset" "/sites/$a/domain" web_root=htdocs
+expect_page "served from htdocs" "$ua 192M 90 2500 32M 16M Europe/Istanbul" "${domain[1]}" /
 
 step "Vhost editor"
 vhost="/etc/acpalius/openresty/sites/$ua.conf"
@@ -230,12 +233,12 @@ expect "generated vhost is back" "$(grep -c '/hello' "$vhost" || true)" 0
 
 step "A link cannot serve another site's files"
 printf 'secret of the other site\n' >"$work/secret"
-expect "upload to the other site" "$(upload "${id[2]}" current/secret.txt "$work/secret")" 204
+expect "upload to the other site" "$(upload "${id[2]}" current/htdocs/secret.txt "$work/secret")" 204
 expect "the other site serves it" \
   "$(curl -s --max-time 20 -H "Host: ${domain[2]}" http://127.0.0.1/secret.txt)" \
   "secret of the other site"
-runuser -u "$ua" -- ln -s "/srv/sites/$ub/current" "$root_a/current/leak"
-runuser -u "$ua" -- ln -s "/srv/sites/$ub/current/secret.txt" "$root_a/current/leak.txt"
+runuser -u "$ua" -- ln -s "/srv/sites/$ub/current/htdocs" "$root_a/current/htdocs/leak"
+runuser -u "$ua" -- ln -s "/srv/sites/$ub/current/htdocs/secret.txt" "$root_a/current/htdocs/leak.txt"
 for path in /leak/secret.txt /leak/ /leak /leak.txt; do
   for method in GET POST; do
     status="$(curl -s --max-time 20 -X "$method" -o "$work/leaked" -w '%{http_code}' \

@@ -52,6 +52,20 @@ pub fn random_token() -> Result<String, AuthError> {
     Ok(HEXLOWER.encode(&random_bytes::<32>()?))
 }
 
+/// A SHA-512 crypt string for a web server password file, which OpenResty
+/// checks through the system's `crypt()`.
+pub fn crypt_password(password: &str) -> Result<String, AuthError> {
+    use sha_crypt::{PasswordHasher as _, ShaCrypt};
+
+    // Twelve bytes encode to 16 characters. `crypt()` cuts a longer salt off,
+    // and the password would then never match.
+    let salt = random_bytes::<12>()?;
+    ShaCrypt::default()
+        .hash_password_with_salt(password.as_bytes(), &salt)
+        .map(|hash| hash.to_string())
+        .map_err(|_| AuthError::Hashing)
+}
+
 /// What the database stores instead of a token. Tokens carry 256 bits of
 /// entropy, so a fast digest is enough.
 pub fn token_digest(token: &str) -> String {

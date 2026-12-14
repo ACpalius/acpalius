@@ -3,9 +3,10 @@
 //! file manager, whose work cannot wait in a queue.
 
 use std::path::Path;
+use std::time::Duration;
 
 use acpalius_core::files::FileAction;
-use acpalius_core::ipc::ErrorCode;
+use acpalius_core::ipc::{DaemonRequest, DaemonResponse, ErrorCode};
 use acpalius_core::validation::SiteId;
 use tokio::io::AsyncRead;
 
@@ -27,28 +28,31 @@ pub enum FileFailure {
     },
 }
 
-/// The daemon's version, or `None` if it does not answer in time.
+/// One request and its answer, or `None` if none came within `wait`.
 #[cfg(unix)]
-pub async fn ping(socket: &Path) -> Option<String> {
-    use std::time::Duration;
-
-    use acpalius_core::ipc::{DaemonRequest, DaemonResponse, read_message, write_message};
+pub async fn request(
+    socket: &Path,
+    request: DaemonRequest,
+    wait: Duration,
+) -> Option<DaemonResponse> {
+    use acpalius_core::ipc::{read_message, write_message};
     use tokio::io::BufReader;
     use tokio::net::UnixStream;
 
     let exchange = async {
         let mut stream = BufReader::new(UnixStream::connect(socket).await.ok()?);
-        write_message(&mut stream, &DaemonRequest::Ping)
-            .await
-            .ok()?;
-        match read_message(&mut stream).await.ok()?? {
-            DaemonResponse::Pong { version } => Some(version),
-            _ => None,
-        }
+        write_message(&mut stream, &request).await.ok()?;
+        read_message(&mut stream).await.ok()?
     };
-    tokio::time::timeout(Duration::from_secs(2), exchange)
-        .await
-        .ok()?
+    tokio::time::timeout(wait, exchange).await.ok()?
+}
+
+/// The daemon's version, or `None` if it does not answer in time.
+pub async fn ping(socket: &Path) -> Option<String> {
+    match request(socket, DaemonRequest::Ping, Duration::from_secs(2)).await? {
+        DaemonResponse::Pong { version } => Some(version),
+        _ => None,
+    }
 }
 
 /// One file operation, with `body_len` bytes from `body`.
@@ -60,7 +64,7 @@ pub async fn files(
     body: &mut (dyn AsyncRead + Unpin + Send),
     body_len: u64,
 ) -> Result<FileResponse, FileFailure> {
-    use acpalius_core::ipc::{DaemonRequest, DaemonResponse, read_message, write_message};
+    use acpalius_core::ipc::{read_message, write_message};
     use tokio::io::{AsyncReadExt, BufReader};
     use tokio::net::UnixStream;
 
@@ -98,7 +102,11 @@ pub async fn files(
 }
 
 #[cfg(not(unix))]
-pub async fn ping(_socket: &Path) -> Option<String> {
+pub async fn request(
+    _socket: &Path,
+    _request: DaemonRequest,
+    _wait: Duration,
+) -> Option<DaemonResponse> {
     None
 }
 

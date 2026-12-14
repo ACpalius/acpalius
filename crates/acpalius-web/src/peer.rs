@@ -11,6 +11,12 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 
 const SITE_USER_PREFIX: &str = "site_";
+/// The account of the OpenResty workers, which proxy the panel's public name.
+const PROXY_USER: &str = "www-data";
+
+/// Marks a request that came through that proxy.
+#[derive(Debug, Clone, Copy)]
+pub struct Proxied;
 
 /// An address as `/proc/net/tcp*` prints it: each 32 bit word of the address
 /// in host (little endian) order, then the port.
@@ -70,25 +76,42 @@ pub fn is_site_user(passwd: &str, uid: u32) -> bool {
     })
 }
 
-fn allowed(client: SocketAddr, server: SocketAddr) -> std::io::Result<bool> {
+/// Whether `/etc/passwd` names `uid` as the proxy.
+pub fn is_proxy_user(passwd: &str, uid: u32) -> bool {
+    passwd.lines().any(|line| {
+        let mut fields = line.split(':');
+        fields.next() == Some(PROXY_USER)
+            && fields.nth(1).and_then(|id| id.parse().ok()) == Some(uid)
+    })
+}
+
+/// `None` refuses; otherwise whether the proxy opened the connection.
+fn allowed(client: SocketAddr, server: SocketAddr) -> std::io::Result<Option<bool>> {
     let tcp = std::fs::read_to_string("/proc/net/tcp")?;
     // Missing when IPv6 is switched off.
     let tcp6 = std::fs::read_to_string("/proc/net/tcp6").unwrap_or_default();
     let passwd = std::fs::read_to_string("/etc/passwd")?;
     // Unknown owner is refused.
-    Ok(owner_uid(&[&tcp, &tcp6], client, server).is_some_and(|uid| !is_site_user(&passwd, uid)))
+    Ok(owner_uid(&[&tcp, &tcp6], client, server)
+        .filter(|uid| !is_site_user(&passwd, *uid))
+        .map(|uid| is_proxy_user(&passwd, uid)))
 }
 
 /// Middleware for the listening socket at `server`.
 pub async fn refuse_site_users(
     State(server): State<SocketAddr>,
     ConnectInfo(client): ConnectInfo<SocketAddr>,
-    request: Request,
+    mut request: Request,
     next: Next,
 ) -> Response {
     match allowed(client, server) {
-        Ok(true) => next.run(request).await,
-        Ok(false) => StatusCode::FORBIDDEN.into_response(),
+        Ok(Some(proxied)) => {
+            if proxied {
+                request.extensions_mut().insert(Proxied);
+            }
+            next.run(request).await
+        }
+        Ok(None) => StatusCode::FORBIDDEN.into_response(),
         Err(error) => {
             tracing::error!(%error, "cannot tell who connected");
             StatusCode::FORBIDDEN.into_response()

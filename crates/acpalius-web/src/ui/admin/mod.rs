@@ -1,0 +1,240 @@
+//! The Admin Area: what concerns the whole server rather than one site. Every
+//! change of the server goes to the daemon as one typed request and is noted
+//! in the audit log.
+
+use std::time::Duration;
+
+use acpalius_core::ipc::{DaemonRequest, DaemonResponse, ErrorCode};
+use acpalius_core::metrics::SystemInfo;
+use axum::Router;
+use axum::http::HeaderMap;
+use axum::response::Redirect;
+use axum::routing::{get, post};
+
+use super::{Page, redirect};
+use crate::audit;
+use crate::auth::session::CurrentUser;
+use crate::i18n::{self, Texts};
+use crate::installed::Installed;
+use crate::ipc_client;
+use crate::state::AppState;
+
+mod backups;
+mod databases;
+mod events;
+mod instance;
+mod security;
+mod settings;
+mod users;
+
+/// Longest the panel waits for something that only reads.
+const LOOK_WAIT: Duration = Duration::from_secs(10);
+/// Longest a restart or a new configuration may take.
+const CHANGE_WAIT: Duration = Duration::from_secs(3 * 60);
+
+pub(super) fn routes() -> Router<AppState> {
+    Router::new()
+        .route(
+            "/admin",
+            get(|_: CurrentUser| async { Redirect::to("/admin/instance") }),
+        )
+        .route("/admin/instance", get(instance::page))
+        .route("/admin/instance/processes", get(instance::processes))
+        .route("/admin/instance/service", post(instance::control))
+        .route("/admin/instance/signal", post(instance::signal))
+        .route("/admin/databases", get(databases::page))
+        .route("/admin/databases/service", post(databases::control))
+        .route("/admin/databases/profile", post(databases::apply_profile))
+        .route("/admin/users", get(users::page).post(users::create))
+        .route("/admin/users/password", post(users::change_password))
+        .route("/admin/users/{id}/delete", post(users::delete))
+        .route("/admin/users/{id}/access", post(users::change_access))
+        .route("/admin/security", get(security::page))
+        .route("/admin/security/firewall", post(security::firewall))
+        .route("/admin/security/unban", post(security::unban))
+        .route("/admin/events", get(events::page))
+        .route("/admin/backups", get(backups::page))
+        .route(
+            "/admin/settings",
+            get(settings::page).post(settings::save_address),
+        )
+        .route("/admin/settings/hostname", post(settings::hostname))
+        .route("/admin/settings/timezone", post(settings::timezone))
+        .route("/admin/settings/panel", post(settings::panel))
+        .route("/admin/settings/cloudflare", post(settings::cloudflare))
+        .route("/admin/settings/notify", post(settings::notify))
+        .route("/admin/settings/notify/test", post(settings::test))
+        .route("/admin/settings/notify/remove", post(settings::remove))
+        .route("/account", get(users::account_page))
+        .route("/account/password", post(users::change_password))
+        .route("/security/2fa/start", post(security::start))
+        .route("/security/2fa/confirm", post(security::confirm))
+        .route("/security/2fa/disable", post(security::disable))
+        .route("/api-keys", post(security::create_api_key))
+        .route("/api-keys/{id}/delete", post(security::delete_api_key))
+}
+
+/// The line about the server above every page of the area.
+struct Band {
+    info: SystemInfo,
+    ram: String,
+}
+
+/// What every page of the area has.
+struct Frame {
+    t: &'static Texts,
+    csrf: Option<String>,
+    account: String,
+    admin: bool,
+    error: Option<&'static str>,
+    /// The last change went through.
+    done: bool,
+    installed: Installed,
+    server: Option<Band>,
+    /// Background jobs waiting or running.
+    jobs: i64,
+}
+
+#[derive(Default, serde::Deserialize)]
+struct Outcome {
+    #[serde(default)]
+    error: String,
+    #[serde(default)]
+    done: String,
+}
+
+impl Frame {
+    async fn new(
+        state: &AppState,
+        headers: &HeaderMap,
+        user: CurrentUser,
+        outcome: &Outcome,
+    ) -> Self {
+        let t = i18n::from_request(headers);
+        let admin = user.is_admin();
+        let server = if admin {
+            system_info(state).await.map(|info| Band {
+                ram: super::dashboard::size(info.ram_mb),
+                info,
+            })
+        } else {
+            None
+        };
+        Self {
+            t,
+            account: user.username.as_str().to_owned(),
+            admin,
+            csrf: Some(user.csrf),
+            error: t.error(&outcome.error),
+            done: outcome.done == "1",
+            installed: state.installed,
+            server,
+            jobs: acpalius_core::db::active_jobs(&state.pool)
+                .await
+                .unwrap_or_else(|error| {
+                    tracing::error!(%error, "cannot count the jobs");
+                    0
+                }),
+        }
+    }
+}
+
+// Askama reads fields of the template itself, so each page repeats the frame.
+macro_rules! page {
+    ($template:literal $name:ident { $($field:ident: $type:ty),* }) => {
+        #[derive(askama::Template)]
+        #[template(path = $template)]
+        // The Account page shares the frame but has no area menu.
+        #[allow(dead_code)]
+        struct $name {
+            t: &'static $crate::i18n::Texts,
+            csrf: Option<String>,
+            account: String,
+            admin: bool,
+            error: Option<&'static str>,
+            done: bool,
+            installed: $crate::installed::Installed,
+            server: Option<super::Band>,
+            jobs: i64,
+            section: &'static str,
+            $($field: $type),*
+        }
+
+        impl $name {
+            // One argument per field of the template.
+            #[allow(clippy::too_many_arguments)]
+            fn of(frame: super::Frame, section: &'static str, $($field: $type),*) -> Self {
+                Self {
+                    t: frame.t,
+                    csrf: frame.csrf,
+                    account: frame.account,
+                    admin: frame.admin,
+                    error: frame.error,
+                    done: frame.done,
+                    installed: frame.installed,
+                    server: frame.server,
+                    jobs: frame.jobs,
+                    section,
+                    $($field),*
+                }
+            }
+        }
+    };
+}
+
+use page;
+
+async fn ask(state: &AppState, request: DaemonRequest) -> Option<DaemonResponse> {
+    ipc_client::request(&state.daemon_socket, request, LOOK_WAIT).await
+}
+
+async fn system_info(state: &AppState) -> Option<SystemInfo> {
+    match ask(state, DaemonRequest::SystemInfo).await? {
+        DaemonResponse::SystemInfo { info } => Some(info),
+        _ => None,
+    }
+}
+
+/// The `?error=` code of a refusal.
+fn error_code(code: ErrorCode) -> &'static str {
+    match code {
+        ErrorCode::NotFound => "gone",
+        ErrorCode::Refused => "refused",
+        ErrorCode::Conflict => "taken",
+        ErrorCode::ConfigRejected => "certificate",
+        ErrorCode::Rejected => "rejected",
+        ErrorCode::Unsupported => "unsupported",
+        ErrorCode::BadRequest => "invalid",
+        ErrorCode::Internal => "daemon",
+    }
+}
+
+/// Has the daemon carry out `request`, notes it, and goes back to `page` with
+/// how it went.
+async fn order(
+    state: &AppState,
+    user: &CurrentUser,
+    page: &str,
+    action: &str,
+    detail: &str,
+    request: DaemonRequest,
+) -> Page {
+    let reply = ipc_client::request(&state.daemon_socket, request, CHANGE_WAIT).await;
+    let failure = match reply {
+        Some(DaemonResponse::Done) => None,
+        Some(DaemonResponse::Error { code, .. }) => Some(error_code(code)),
+        _ => Some("daemon"),
+    };
+    audit::record(
+        state,
+        user.username.as_str(),
+        action,
+        detail,
+        failure.is_none(),
+    )
+    .await;
+    match failure {
+        None => redirect(&format!("{page}?done=1")),
+        Some(code) => redirect(&format!("{page}?error={code}")),
+    }
+}

@@ -1,8 +1,9 @@
 //! The Databases and Cache tabs of a site.
 
 use acpalius_core::db::services as store;
-use acpalius_core::db::{DbError, panel};
+use acpalius_core::db::{DbError, access, panel};
 use acpalius_core::models::{JobKind, Site};
+use acpalius_core::validation::CacheExclusions;
 use axum::Router;
 use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
@@ -24,6 +25,8 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/sites/{id}/databases/{database}/password", post(password))
         .route("/sites/{id}/cache", get(cache_tab).post(save_cache))
         .route("/sites/{id}/cache/flush", post(flush_cache))
+        .route("/sites/{id}/cache/varnish", post(save_varnish))
+        .route("/sites/{id}/cache/purge", post(purge_cache))
 }
 
 impl From<NewPassword> for Shown {
@@ -170,7 +173,61 @@ async fn cache_tab(
     page.redis_memory_mb = store::redis_memory_mb(&state.pool, page.site.id)
         .await?
         .get();
+    page.exclusions = access::cache_exclusions(&state.pool, page.site.id)
+        .await?
+        .text();
     render(&page)
+}
+
+#[derive(Deserialize)]
+struct VarnishForm {
+    /// Absent when the box is not ticked.
+    #[serde(default)]
+    enabled: String,
+    #[serde(default)]
+    exclusions: String,
+}
+
+async fn save_varnish(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    request: Protected<VarnishForm>,
+) -> Page {
+    let Some(id) = parse_site_id(&id) else {
+        return not_found();
+    };
+    let form = request.form;
+    let enabled = form.enabled == "yes";
+    let tab = format!("/sites/{id}/cache");
+    let Ok(exclusions) = CacheExclusions::parse(&form.exclusions.replace("\r\n", "\n")) else {
+        return redirect(&format!("{tab}?error=invalid"));
+    };
+    // Turning it off must work even after the package was removed.
+    if enabled && !state.installed.varnish {
+        return redirect(&format!("{tab}?error=not_installed"));
+    }
+    tracing::info!(user = %request.user.username, site_id = %id, enabled, "Varnish changed");
+    match access::set_varnish(&state.pool, id, enabled, &exclusions).await {
+        Ok(_) => redirect(&tab),
+        Err(reason) => refused(&tab, reason.into()),
+    }
+}
+
+async fn purge_cache(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    request: Protected<Nothing>,
+) -> Page {
+    let Some(site) = find_site(&state, &id).await? else {
+        return not_found();
+    };
+    let tab = format!("/sites/{}/cache", site.id);
+    if !site.varnish_enabled {
+        return redirect(&format!("{tab}?error=invalid"));
+    }
+    tracing::info!(user = %request.user.username, site_id = %site.id, "cache purge requested");
+    let result = panel::request_site_job(&state.pool, site.id, JobKind::PurgeVarnish).await;
+    after_change(&tab, result.map(drop))
 }
 
 #[derive(Deserialize)]

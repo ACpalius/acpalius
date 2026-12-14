@@ -4,10 +4,11 @@
 use sqlx::sqlite::SqlitePool;
 
 use super::DbError;
+use super::access::{self, Access};
 use super::panel::{ensure_site_accepts, queue};
 use crate::models::{Framework, JobKind, PhpVersion};
 use crate::php::{PhpSettings, PhpValues, WebRoot};
-use crate::validation::SiteId;
+use crate::validation::{CacheExclusions, SiteId};
 
 /// What the vhost and the pool are built from, besides the site itself.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -17,6 +18,10 @@ pub struct SiteConfig {
     /// An edited vhost. Checked by [`crate::vhost::validate`] where it is used,
     /// which needs the server's paths.
     pub vhost: Option<String>,
+    /// Basic Auth and IP rules.
+    pub access: Access,
+    /// What Varnish never keeps, when the site uses it.
+    pub cache_exclusions: CacheExclusions,
 }
 
 fn number(value: i64) -> u32 {
@@ -53,6 +58,8 @@ pub async fn site_config(pool: &SqlitePool, id: SiteId) -> Result<SiteConfig, Db
         web_root,
         php: PhpSettings::new(values, &row.php_directives)?,
         vhost: row.vhost_custom,
+        access: access::access(pool, id).await?,
+        cache_exclusions: access::cache_exclusions(pool, id).await?,
     })
 }
 

@@ -16,6 +16,8 @@ use crate::system::{CommandOutput, CommandRunner};
 pub struct MockRunner {
     fail_on: Option<String>,
     fail_exactly: Option<String>,
+    /// What a call whose command line contains the key prints.
+    answers: Vec<(String, String)>,
     calls: Mutex<Vec<String>>,
     seen_files: Mutex<Vec<(PathBuf, String)>>,
     inputs: Mutex<Vec<String>>,
@@ -33,6 +35,16 @@ impl MockRunner {
     pub fn failing_exactly(line: &str) -> Self {
         Self {
             fail_exactly: Some(line.to_owned()),
+            ..Self::default()
+        }
+    }
+
+    pub fn answering(answers: &[(&str, &str)]) -> Self {
+        Self {
+            answers: answers
+                .iter()
+                .map(|(key, out)| ((*key).to_owned(), (*out).to_owned()))
+                .collect(),
             ..Self::default()
         }
     }
@@ -77,9 +89,16 @@ impl CommandRunner for MockRunner {
             .as_ref()
             .is_some_and(|needle| line.contains(needle.as_str()))
             || self.fail_exactly.as_ref() == Some(&line);
+        let stdout = self
+            .answers
+            .iter()
+            .find(|(key, _)| line.contains(key.as_str()))
+            .map(|(_, out)| out.clone())
+            .unwrap_or_default();
         self.calls.lock().unwrap().push(line);
         Ok(CommandOutput {
             success: !fail,
+            stdout,
             stderr: if fail {
                 "mock failure".into()
             } else {
@@ -103,6 +122,20 @@ pub fn layout() -> (tempfile::TempDir, Layout) {
         pool_dir: root.join("php"),
         unit_dir: root.join("systemd"),
         redis_dir: root.join("redis"),
+        base_dir: root.join("base"),
+        access_dir: root.join("access"),
+        varnishd: root.join("varnishd"),
+        varnish_vcl: root.join("varnish/acpalius.vcl"),
+        varnish_dropin: root.join("varnish.service.d/acpalius.conf"),
+        varnish_tmpfiles: root.join("tmpfiles.d/acpalius-varnish.conf"),
+        varnish_run_dir: root.join("run-varnish").display().to_string(),
+        mariadb_conf: root.join("mariadb/99-acpalius.cnf"),
+        postgresql_etc: root.join("postgresql"),
+        panel_dir: root.join("panel"),
+        web_dropin: root.join("acpalius-web.service.d/listen.conf"),
+        nft_conf: root.join("nftables.conf"),
+        secret_key: root.join("secret.key"),
+        root: root.join("fs"),
         ..Layout::default()
     };
     for path in [&layout.vhost_dir, &layout.pool_dir, &layout.unit_dir] {
@@ -141,5 +174,7 @@ pub fn config(framework: Framework) -> acpalius_core::db::config::SiteConfig {
         web_root: acpalius_core::php::WebRoot::default_for(framework),
         php: Default::default(),
         vhost: None,
+        access: Default::default(),
+        cache_exclusions: Default::default(),
     }
 }

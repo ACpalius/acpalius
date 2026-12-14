@@ -113,8 +113,15 @@ user="site_$id"
 wait_job "$(field job_id <<<"$created")" provision
 expect "site status" "$(api "$PANEL/api/v1/sites/$id" | field status)" active
 echo '<?php echo "panel-ok ", posix_getpwuid(posix_geteuid())["name"];' |
-  runuser -u "$user" -- tee "/srv/sites/$user/current/index.php" >/dev/null
-expect "HTTP" "$(curl -s --max-time 20 -H "Host: $domain" http://127.0.0.1/)" "panel-ok $user"
+  runuser -u "$user" -- tee "/srv/sites/$user/current/htdocs/index.php" >/dev/null
+# OpenResty reloads gracefully, so give the new vhost a moment.
+body=""
+for _ in $(seq 1 20); do
+  body="$(curl -s --max-time 20 -H "Host: $domain" http://127.0.0.1/ || true)"
+  [ "$body" = "panel-ok $user" ] && break
+  sleep 0.25
+done
+expect "HTTP" "$body" "panel-ok $user"
 
 step "A site cannot reach the panel"
 expect "panel from root" "$(curl -s -o /dev/null -w '%{http_code}' "$PANEL/login")" 200

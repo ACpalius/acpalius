@@ -64,6 +64,7 @@ mod daemon {
         dispatcher.handle(DaemonRequest::ApplyServerConfig).await;
         tokio::join!(
             serve(listener, dispatcher.clone(), shutdown(stopped.clone())),
+            dispatcher.sample(shutdown(stopped.clone())),
             dispatcher.work(shutdown(stopped)),
         );
         tracing::info!("acpalius-daemon stopped");

@@ -1,7 +1,8 @@
 //! Turkish and English. Templates only ever write `t.<key>`, and a missing
 //! translation is a compile error.
 
-use acpalius_core::models::{DatabaseStatus, Framework, JobStatus, SiteStatus};
+use acpalius_core::admin::ServiceAction;
+use acpalius_core::models::{DatabaseStatus, Framework, JobStatus, Profile, SiteStatus};
 use axum::http::{HeaderMap, header};
 
 use crate::auth::session::cookie;
@@ -27,6 +28,11 @@ texts! {
     code: "Code from your authenticator app", "Doğrulama uygulamasındaki kod";
     code_if_on: "Only if two-factor login is on.", "Yalnızca iki adımlı giriş açıksa.";
     menu: "Menu", "Menü";
+    account_settings: "Account settings", "Hesap ayarları";
+    two_factor_menu: "2FA security", "İki adımlı giriş";
+    jobs_active: "Background jobs in progress", "Süren arka plan işleri";
+    backups: "Backups", "Yedekler";
+    soon_backups: "Encrypted Restic backups to Cloudflare R2 or S3.", "Cloudflare R2 veya S3'e şifreli Restic yedekleri.";
     security: "Security", "Güvenlik";
     settings: "Settings", "Ayarlar";
     language: "Language", "Dil";
@@ -127,7 +133,6 @@ texts! {
         "Anahtarı şimdi kopyalayın. Bir daha gösterilmeyecek.";
     last_used: "Last used", "Son kullanım";
     never: "never", "hiç";
-    daemon_ok: "Server agent is running", "Sunucu hizmeti çalışıyor";
     daemon_down: "The server agent is not responding. Changes wait until it is back.",
         "Sunucu hizmeti yanıt vermiyor. Değişiklikler o dönene kadar bekler.";
     error_exists: "That already exists, or the site is being deleted.",
@@ -227,6 +232,152 @@ texts! {
     error_password_length: "A password needs 12 to 256 characters.", "Parola 12 ile 256 karakter arasında olmalıdır.";
     error_self: "You cannot remove your own account.", "Kendi hesabınızı kaldıramazsınız.";
     error_repeat: "The new passwords did not match.", "Yeni parolalar eşleşmedi.";
+    account: "Account", "Hesap";
+    no_assigned_sites: "No site is assigned to you yet.", "Size henüz bir site atanmadı.";
+    role: "Role", "Rol";
+    role_admin: "Administrator", "Yönetici";
+    role_manager: "Site manager", "Site yöneticisi";
+    role_hint: "A site manager sees only the ticked sites, without their vhost and without deleting them.",
+        "Site yöneticisi yalnızca işaretli siteleri görür; vhost'larını düzenleyemez ve siteyi silemez.";
+    edit_access: "Change access", "Yetkiyi değiştir";
+    error_last_admin: "The last administrator cannot be changed.", "Son yönetici değiştirilemez.";
+    error_conflict: "Add a user first, or this entry is already there.",
+        "Önce bir kullanıcı ekleyin ya da bu kayıt zaten var.";
+    error_daemon: "The background service could not do it. Its log says why.",
+        "Arka plan servisi bunu yapamadı. Nedeni servis günlüğünde.";
+    error_short_password: "A password needs 8 to 128 characters.", "Parola 8 ile 128 karakter arasında olmalıdır.";
+    database_engines: "Database engines", "Veritabanı motorları";
+    databases_in_sites: "The databases of a site are managed in its own Databases tab.",
+        "Sitelerin veritabanları her sitenin kendi Veritabanları sekmesinden yönetilir.";
+    engine_running: "running", "çalışıyor";
+    engine_stopped: "stopped", "durdu";
+    engine_unknown: "unknown", "bilinmiyor";
+    restart: "Restart", "Yeniden başlat";
+    performance_profile: "Performance profile", "Performans profili";
+    profile_hint: "Applying writes these values and restarts the database engines; sites lose their database for a moment.",
+        "Uygulamak bu değerleri yazar ve veritabanı motorlarını yeniden başlatır; siteler kısa süre veritabanına erişemez.";
+    profile_low_ram: "Low memory", "Düşük bellek";
+    profile_balanced: "Balanced", "Dengeli";
+    profile_high_traffic: "High traffic", "Yoğun trafik";
+    recommended: "Recommended", "Önerilen";
+    current_profile: "Chosen", "Seçili";
+    apply: "Apply", "Uygula";
+    varnish: "Varnish cache", "Varnish önbelleği";
+    varnish_intro: "Keeps pages in memory in front of the site. Requests with a session cookie or a login are never cached.",
+        "Sayfaları sitenin önünde bellekte tutar. Oturum çerezi veya giriş bilgisi taşıyan istekler önbelleğe alınmaz.";
+    varnish_enable: "Use Varnish for this site", "Bu site için Varnish kullan";
+    varnish_exclude: "Paths never cached, one per line", "Önbelleğe alınmayacak yollar, her satıra bir tane";
+    purge_cache: "Purge cache", "Önbelleği temizle";
+    job_purge: "Purging the cache", "Önbelleği temizleme";
+    basic_auth: "Password protection", "Parola koruması";
+    basic_auth_intro: "Visitors must give a user name and password before they see the site (HTTP Basic Auth). Without TLS the password travels unencrypted.",
+        "Ziyaretçiler siteyi görmeden önce kullanıcı adı ve parola girer (HTTP Basic Auth). TLS olmadan parola şifresiz iletilir.";
+    basic_auth_enable: "Ask for a password", "Parola iste";
+    auth_needs_user: "Add a user first.", "Önce bir kullanıcı ekleyin.";
+    add: "Add", "Ekle";
+    ip_rules: "IP rules", "IP kuralları";
+    ip_rules_intro: "Blocked addresses are refused first. With at least one allow rule, every other address is refused too.",
+        "Önce engellenen adresler reddedilir. En az bir izin kuralı varsa diğer tüm adresler de reddedilir.";
+    rule: "Rule", "Kural";
+    allow: "Allow", "İzin ver";
+    block: "Block", "Engelle";
+    network: "Address or network", "Adres veya ağ";
+    no_rules: "No rules: every address may visit.", "Kural yok: her adres ziyaret edebilir.";
+    system_summary: "System", "Sistem";
+    os: "Operating system", "İşletim sistemi";
+    kernel: "Kernel", "Çekirdek (kernel)";
+    hostname: "Hostname", "Sunucu adı";
+    uptime: "Uptime", "Çalışma süresi";
+    processor: "Processor", "İşlemci";
+    cores: "cores", "çekirdek";
+    unit_day: "d", "gün";
+    unit_hour: "h", "sa";
+    unit_minute: "min", "dk";
+    monitoring: "Monitoring", "İzleme";
+    time_range: "Time range", "Zaman aralığı";
+    chart_cpu: "CPU usage (%)", "İşlemci kullanımı (%)";
+    chart_memory: "Memory and swap (%)", "Bellek ve swap (%)";
+    chart_disk: "Disk I/O (MB/s)", "Disk G/Ç (MB/s)";
+    chart_network: "Network traffic (MB/s)", "Ağ trafiği (MB/s)";
+    chart_load: "Load average", "Yük ortalaması";
+    chart_sites: "Busiest sites", "En çok kaynak kullanan siteler";
+    disk_used: "Disk used", "Disk doluluğu";
+    no_data_yet: "No data yet.", "Henüz veri yok.";
+    series_user: "User", "Kullanıcı";
+    series_system: "System", "Sistem";
+    series_iowait: "I/O wait", "G/Ç bekleme";
+    series_memory: "Memory", "Bellek";
+    series_swap: "Swap", "Swap";
+    series_read: "Read", "Okuma";
+    series_write: "Write", "Yazma";
+    series_rx: "in", "gelen";
+    series_tx: "out", "giden";
+    daemon_silent: "The background service does not answer, so there are no numbers.",
+        "Arka plan servisi yanıt vermiyor; bu yüzden değerler gösterilemiyor.";
+    processes: "Running processes", "Çalışan süreçler";
+    filter_all: "All", "Tümü";
+    filter_sites: "Sites", "Siteler";
+    filter_system: "System", "Sistem";
+    process_user: "User", "Kullanıcı";
+    command: "Command", "Komut";
+    process_state: "State", "Durum";
+    timezone: "Time zone", "Saat dilimi";
+    back_to_sites: "Back to Sites", "Sitelere dön";
+    instance: "Instance", "Sunucu (Instance)";
+    events: "Events", "Olaylar";
+    change_done: "Done. The server took the change.", "Tamamlandı. Sunucu değişikliği uyguladı.";
+    system_services: "System services", "Sistem servisleri";
+    service: "Service", "Servis";
+    actions: "Actions", "İşlemler";
+    start: "Start", "Başlat";
+    stop: "Stop", "Durdur";
+    reload: "Reload", "Yeniden yükle";
+    terminate: "Terminate", "Sonlandır";
+    filter_cages: "Site cages", "Site kafesleri";
+    new_password_optional: "New password for this account (empty keeps it)", "Bu hesap için yeni parola (boşsa değişmez)";
+    firewall: "Firewall (nftables)", "Güvenlik duvarı (nftables)";
+    firewall_hint: "When on, incoming connections are refused except to the ports below. SSH and the web can never be closed here.", "Açıkken aşağıdaki portlar dışındaki gelen bağlantılar reddedilir. SSH ve web portları buradan kapatılamaz.";
+    always_open: "always open", "her zaman açık";
+    close_port: "Close", "Kapat";
+    open_port: "Open port", "Port aç";
+    protocol: "Protocol", "Protokol";
+    nft_missing: "nftables is not installed on this server.", "Bu sunucuda nftables kurulu değil.";
+    crowdsec_missing: "CrowdSec is not installed on this server.", "Bu sunucuda CrowdSec kurulu değil.";
+    no_bans: "No address is banned.", "Engellenen adres yok.";
+    unban: "Lift ban", "Engeli kaldır";
+    audit_log: "Audit log", "Denetim kayıtları";
+    job_history: "Background tasks", "Arka plan işleri";
+    no_events: "Nothing yet.", "Henüz kayıt yok.";
+    when: "When (UTC)", "Zaman (UTC)";
+    event: "Event", "Olay";
+    detail: "Detail", "Ayrıntı";
+    result: "Result", "Sonuç";
+    succeeded: "Done", "Başarılı";
+    server_identity: "Server identity", "Sunucu kimliği";
+    change: "Change", "Değiştir";
+    panel_access: "Panel access and hostname TLS", "Panel erişimi ve alan adı SSL";
+    panel_access_hint: "The panel always listens on 127.0.0.1. With a domain it is also served over HTTPS on port 443. After changing the port, open the panel (and any SSH tunnel) on the new one.", "Panel her zaman 127.0.0.1 üzerinde dinler. Alan adı verilirse 443 portundan HTTPS ile de yayınlanır. Portu değiştirince paneli (ve SSH tünelini) yeni porttan açın.";
+    panel_domain: "Panel domain (empty: loopback only)", "Panel alan adı (boşsa yalnızca yerel)";
+    certificate: "Certificate", "Sertifika";
+    cert_self_signed: "Self-signed (browsers warn)", "Kendinden imzalı (tarayıcı uyarır)";
+    cert_provided: "Paste my own", "Kendi sertifikamı yapıştıracağım";
+    cert_keep: "Keep the installed one", "Kurulu olanı koru";
+    cert_chain: "Certificate chain (PEM)", "Sertifika zinciri (PEM)";
+    cert_key: "Private key (PEM)", "Özel anahtar (PEM)";
+    saved: "saved", "kayıtlı";
+    not_set: "not set", "ayarlı değil";
+    api_token: "API token", "API anahtarı (token)";
+    cloudflare_hint: "Checked with Cloudflare before it is stored. Stored encrypted and never shown again.", "Kaydedilmeden önce Cloudflare ile doğrulanır. Şifreli saklanır, bir daha gösterilmez.";
+    verify_and_save: "Verify and save", "Doğrula ve kaydet";
+    notifications: "Notifications", "Bildirimler";
+    notifications_hint: "A message is sent when a background task fails.", "Bir arka plan işi başarısız olunca mesaj gönderilir.";
+    send_test: "Send test", "Test gönder";
+    error_gone: "It is no longer there.", "Artık mevcut değil.";
+    error_refused: "That is not allowed.", "Bu işleme izin verilmiyor.";
+    error_taken: "The port, name or rule is already in use.", "Port, ad ya da kural zaten kullanımda.";
+    error_certificate: "The certificate or key is not usable for this name. Nothing changed.", "Sertifika ya da anahtar bu alan adı için kullanılamıyor. Hiçbir şey değişmedi.";
+    error_rejected: "The other service did not accept it. Check the value and the connection.", "Karşı servis kabul etmedi. Değeri ve bağlantıyı kontrol edin.";
+    error_unsupported: "This server does not support that.", "Sunucu bunu desteklemiyor.";
 }
 
 /// The cookie set by the language switch wins over the browser's preference.
@@ -279,7 +430,25 @@ impl Texts {
             "sync_redis" => self.job_redis,
             "apply_site" => self.job_apply,
             "flush_redis" => self.job_flush,
+            "purge_varnish" => self.job_purge,
             _ => self.job_other,
+        }
+    }
+
+    pub fn action_name(&self, action: &ServiceAction) -> &'static str {
+        match action {
+            ServiceAction::Start => self.start,
+            ServiceAction::Stop => self.stop,
+            ServiceAction::Restart => self.restart,
+            ServiceAction::Reload => self.reload,
+        }
+    }
+
+    pub fn profile_name(&self, profile: &Profile) -> &'static str {
+        match profile {
+            Profile::LowRam => self.profile_low_ram,
+            Profile::Balanced => self.profile_balanced,
+            Profile::HighTraffic => self.profile_high_traffic,
         }
     }
 
@@ -307,6 +476,16 @@ impl Texts {
             "password_length" => Some(self.error_password_length),
             "self" => Some(self.error_self),
             "repeat" => Some(self.error_repeat),
+            "last_admin" => Some(self.error_last_admin),
+            "conflict" => Some(self.error_conflict),
+            "daemon" => Some(self.error_daemon),
+            "gone" => Some(self.error_gone),
+            "refused" => Some(self.error_refused),
+            "taken" => Some(self.error_taken),
+            "certificate" => Some(self.error_certificate),
+            "rejected" => Some(self.error_rejected),
+            "unsupported" => Some(self.error_unsupported),
+            "short_password" => Some(self.error_short_password),
             _ => None,
         }
     }

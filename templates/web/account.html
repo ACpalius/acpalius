@@ -1,0 +1,13 @@
+{% extends "web/layout_main.html" %}
+
+{% block title %}{{ t.account }} · ACpalius{% endblock %}
+
+{% block content %}
+<div class="page-header mb-3">
+  <h1 class="page-title">{{ t.account }}</h1>
+</div>
+{% if let Some(message) = error %}<div class="alert alert-danger" role="alert">{{ message }}</div>{% endif %}
+{% if done %}<div class="alert alert-success" role="status">{{ t.change_done }}</div>{% endif %}
+{% include "web/admin/password.html" %}
+{% include "web/admin/two_factor.html" %}
+{% endblock %}

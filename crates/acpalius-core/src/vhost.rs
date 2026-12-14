@@ -50,53 +50,74 @@ fn fail<T>(line: usize, reason: impl Into<String>) -> Result<T, VhostError> {
 }
 
 #[derive(Debug)]
-enum Token {
+enum Kind {
     Word(String),
     Open,
     Close,
     End,
 }
 
+/// A token and the bytes of the text it was read from.
+struct Token {
+    line: usize,
+    start: usize,
+    end: usize,
+    kind: Kind,
+}
+
 /// Splits the text the way `ngx_conf_read_token` does. Where a reading could
 /// differ from nginx's, the text is refused instead.
-fn tokenize(text: &str) -> Result<Vec<(usize, Token)>, VhostError> {
+fn tokenize(text: &str) -> Result<Vec<Token>, VhostError> {
     let mut tokens = Vec::new();
-    let mut chars = text.chars().peekable();
+    let mut chars = text.char_indices().peekable();
     let mut line = 1;
     let separates = |c: char| matches!(c, ' ' | '\t' | '\r' | '\n' | ';' | '{');
-    while let Some(c) = chars.next() {
+    while let Some((start, c)) = chars.next() {
+        let mut single = |kind| {
+            tokens.push(Token {
+                line,
+                start,
+                end: start + 1,
+                kind,
+            });
+        };
         match c {
             '\n' => line += 1,
             ' ' | '\t' | '\r' => {}
-            ';' => tokens.push((line, Token::End)),
-            '{' => tokens.push((line, Token::Open)),
-            '}' => tokens.push((line, Token::Close)),
-            '#' => while chars.next_if(|next| *next != '\n').is_some() {},
+            ';' => single(Kind::End),
+            '{' => single(Kind::Open),
+            '}' => single(Kind::Close),
+            '#' => while chars.next_if(|(_, next)| *next != '\n').is_some() {},
             '"' | '\'' => {
-                let start = line;
+                let first_line = line;
                 let mut word = String::new();
-                loop {
-                    let Some(next) = chars.next() else {
-                        return fail(start, "a quoted text is not closed");
+                let end = loop {
+                    let Some((at, next)) = chars.next() else {
+                        return fail(first_line, "a quoted text is not closed");
                     };
                     if next == c {
-                        break;
+                        break at + 1;
                     }
                     word.push(next);
                     if next == '\\'
-                        && let Some(escaped) = chars.next()
+                        && let Some((_, escaped)) = chars.next()
                     {
                         word.push(escaped);
                     }
-                }
+                };
                 line += word.matches('\n').count();
                 if chars
                     .peek()
-                    .is_some_and(|next| !separates(*next) && *next != ')')
+                    .is_some_and(|(_, next)| !separates(*next) && *next != ')')
                 {
                     return fail(line, "a space is needed after a quoted text");
                 }
-                tokens.push((start, Token::Word(word)));
+                tokens.push(Token {
+                    line: first_line,
+                    start,
+                    end,
+                    kind: Kind::Word(word),
+                });
             }
             c => {
                 let mut word = String::new();
@@ -105,15 +126,22 @@ fn tokenize(text: &str) -> Result<Vec<(usize, Token)>, VhostError> {
                     word.push(c);
                     if c == '\\' {
                         match chars.next() {
-                            Some('\n') | None => return fail(line, "a stray backslash"),
-                            Some(escaped) => word.push(escaped),
+                            Some((_, '\n')) | None => return fail(line, "a stray backslash"),
+                            Some((_, escaped)) => word.push(escaped),
                         }
-                    } else if c == '$' && chars.peek() == Some(&'{') {
+                    } else if c == '$' && chars.peek().is_some_and(|(_, next)| *next == '{') {
                         return fail(line, "write ${name} inside quotes");
                     }
-                    current = chars.next_if(|next| !separates(*next));
+                    current = chars
+                        .next_if(|(_, next)| !separates(*next))
+                        .map(|(_, next)| next);
                 }
-                tokens.push((line, Token::Word(word)));
+                tokens.push(Token {
+                    line,
+                    start,
+                    end: start + word.len(),
+                    kind: Kind::Word(word),
+                });
             }
         }
     }
@@ -125,36 +153,46 @@ struct Directive {
     name: String,
     args: Vec<String>,
     block: Option<Vec<Directive>>,
+    /// First byte of the name.
+    start: usize,
+    /// Past the closing `;`, or the opening `{` of a block.
+    end: usize,
 }
 
 fn parse(
-    tokens: &mut impl Iterator<Item = (usize, Token)>,
+    tokens: &mut impl Iterator<Item = Token>,
     depth: usize,
 ) -> Result<Vec<Directive>, VhostError> {
     let mut directives = Vec::new();
-    let mut words: Vec<(usize, String)> = Vec::new();
+    let mut words: Vec<(usize, usize, String)> = Vec::new();
     let mut last_line = 1;
     loop {
-        let Some((line, token)) = tokens.next() else {
+        let Some(token) = tokens.next() else {
             if depth > 0 || !words.is_empty() {
                 return fail(last_line, "the text ends inside a directive or block");
             }
             return Ok(directives);
         };
+        let Token {
+            line,
+            start,
+            end,
+            kind,
+        } = token;
         last_line = line;
-        let block = match token {
-            Token::Word(word) => {
-                words.push((line, word));
+        let block = match kind {
+            Kind::Word(word) => {
+                words.push((line, start, word));
                 continue;
             }
-            Token::Close => {
+            Kind::Close => {
                 if depth == 0 || !words.is_empty() {
                     return fail(line, "unexpected '}'");
                 }
                 return Ok(directives);
             }
-            Token::End => None,
-            Token::Open => {
+            Kind::End => None,
+            Kind::Open => {
                 if depth >= MAX_DEPTH {
                     return fail(line, "blocks are nested too deeply");
                 }
@@ -162,14 +200,16 @@ fn parse(
             }
         };
         let mut words = std::mem::take(&mut words).into_iter();
-        let Some((line, name)) = words.next() else {
+        let Some((line, start, name)) = words.next() else {
             return fail(line, "a directive name is missing");
         };
         directives.push(Directive {
             line,
             name,
-            args: words.map(|(_, word)| word).collect(),
+            args: words.map(|(_, _, word)| word).collect(),
             block,
+            start,
+            end,
         });
     }
 }
@@ -242,10 +282,15 @@ fn check(directive: &Directive, context: Context, rules: &VhostRules) -> Result<
         name,
         args,
         block,
+        ..
     } = directive;
     let line = *line;
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let name = name.as_str();
+    // No directive needs it, and in a path it walks out of the site.
+    if args.iter().any(|arg| arg.contains("..")) {
+        return fail(line, format!("'..' is not allowed in '{name}'"));
+    }
     if let Some(children) = block {
         let inner = match (name, context) {
             ("location", Context::Server | Context::Location) => Context::Location,
@@ -333,6 +378,31 @@ pub fn validate(text: &str, rules: &VhostRules) -> Result<(), VhostError> {
         }
     }
     Ok(())
+}
+
+/// Adds what the panel manages to every `server` block: `lines` right after its
+/// `{`, and with `listen`, that address instead of the block's own.
+pub fn compose(text: &str, lines: &[String], listen: Option<&str>) -> Result<String, VhostError> {
+    let servers = parse(&mut tokenize(text)?.into_iter(), 0)?;
+    let mut result = text.to_owned();
+    // Last block first, so earlier byte positions stay true.
+    for server in servers
+        .iter()
+        .rev()
+        .filter(|server| server.name == "server")
+    {
+        let mut added: String = lines.iter().map(|line| format!("\n    {line}")).collect();
+        if let Some(address) = listen {
+            for child in server.block.iter().flatten().rev() {
+                if child.name == "listen" {
+                    result.replace_range(child.start..child.end, "");
+                }
+            }
+            added = format!("\n    listen {address};{added}");
+        }
+        result.insert_str(server.end, &added);
+    }
+    Ok(result)
 }
 
 #[cfg(test)]

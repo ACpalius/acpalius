@@ -1,0 +1,6 @@
+# Managed by ACpalius. Profile {{ profile }}; manual changes are overwritten.
+[mariadbd]
+max_connections = {{ tuning.max_connections }}
+innodb_buffer_pool_size = {{ tuning.innodb_buffer_pool_mb }}M
+innodb_log_file_size = {{ tuning.innodb_log_file_mb }}M
+innodb_io_capacity = {{ tuning.innodb_io_capacity }}

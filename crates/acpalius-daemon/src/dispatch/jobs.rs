@@ -3,7 +3,7 @@
 use std::io;
 use std::time::Duration;
 
-use acpalius_core::db::{self, DbError, config, panel, services};
+use acpalius_core::db::{self, DbError, access, config, panel, services};
 use acpalius_core::models::{DatabaseStatus, Job, JobKind, JobPayload, SiteStatus};
 use acpalius_core::validation::SiteId;
 
@@ -11,6 +11,7 @@ use super::{Dispatcher, Failure};
 use crate::database;
 use crate::ssh_keys;
 use crate::system::CommandRunner;
+use crate::varnish::Cached;
 use crate::webserver::ApplyError;
 
 const POLL: Duration = Duration::from_secs(1);
@@ -44,7 +45,9 @@ impl<R: CommandRunner> Dispatcher<R> {
         let Some(job) = db::claim_next_job(&self.pool).await? else {
             return Ok(false);
         };
-        let (success, message) = match self.execute(&job).await {
+        let result = self.execute(&job).await;
+        let failed = result.is_err();
+        let (success, message) = match result {
             Ok(()) => {
                 tracing::info!(job = job.id, kind = %job.job_type, "job done");
                 (true, String::new())
@@ -55,6 +58,10 @@ impl<R: CommandRunner> Dispatcher<R> {
             }
         };
         db::finish_job(&self.pool, job.id, success, &message).await?;
+        if failed {
+            let text = format!("ACpalius: task {} ({}) failed", job.id, job.job_type);
+            self.notify_all(&text).await;
+        }
         Ok(true)
     }
 
@@ -73,6 +80,7 @@ impl<R: CommandRunner> Dispatcher<R> {
             JobKind::SyncRedis => self.sync_redis(payload.site_id).await,
             JobKind::ApplySite => self.apply_site(payload.site_id).await,
             JobKind::FlushRedis => self.flush_redis(payload.site_id).await,
+            JobKind::PurgeVarnish => self.purge_varnish(payload.site_id).await,
         }
     }
 
@@ -99,7 +107,38 @@ impl<R: CommandRunner> Dispatcher<R> {
         let site = db::get_site(&self.pool, id).await?;
         let config = config::site_config(&self.pool, id).await?;
         self.cages.apply(&site, &config.php).await?;
+        // The cache knows the site before the vhost sends requests to it, and
+        // forgets it only after the vhost stopped.
+        if site.varnish_enabled {
+            self.sync_varnish(None).await?;
+        }
         self.vhosts.apply(&site, &config).await?;
+        if !site.varnish_enabled {
+            self.sync_varnish(None).await?;
+        }
+        Ok(())
+    }
+
+    /// The VCL of all sites that use the cache, but for `leaving`.
+    async fn sync_varnish(&self, leaving: Option<SiteId>) -> Result<(), Failure> {
+        let mut cached = Vec::new();
+        for site in panel::list_sites(&self.pool).await? {
+            if site.varnish_enabled && Some(site.id) != leaving {
+                cached.push(Cached {
+                    exclusions: access::cache_exclusions(&self.pool, site.id).await?,
+                    domain: site.domain,
+                });
+            }
+        }
+        self.varnish.sync(&cached).await?;
+        Ok(())
+    }
+
+    async fn purge_varnish(&self, id: SiteId) -> Result<(), Failure> {
+        let site = db::get_site(&self.pool, id).await?;
+        if site.varnish_enabled {
+            self.varnish.purge(&site.domain).await?;
+        }
         Ok(())
     }
 
@@ -125,6 +164,7 @@ impl<R: CommandRunner> Dispatcher<R> {
     async fn delete(&self, id: SiteId) -> Result<(), Failure> {
         // Vhost first, so no request reaches a half removed site.
         self.vhosts.remove(id).await?;
+        self.sync_varnish(Some(id)).await?;
         ssh_keys::remove(&self.layout, id)?;
         // While the record exists: a failed drop can then be retried.
         self.remove_databases(id).await?;

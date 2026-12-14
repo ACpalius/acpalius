@@ -94,6 +94,7 @@ impl CommandRunner for Redirect {
         let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
         let output = run(&binary, &arguments, None, input);
         Ok(CommandOutput {
+            stdout: String::new(),
             success: output.status.success(),
             stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
         })

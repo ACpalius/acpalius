@@ -191,7 +191,7 @@ fi
 
 step "From PHP, as the site"
 config+="];"
-docroot="/srv/sites/${user[1]}/current"
+docroot="/srv/sites/${user[1]}/current/htdocs"
 # Root never writes into site trees.
 printf '%s\n' "$config" | runuser -u "${user[1]}" -- tee "$docroot/config.php" >/dev/null
 runuser -u "${user[1]}" -- tee "$docroot/index.php" >/dev/null <<'PHP'

@@ -19,6 +19,7 @@ const SERVER: Installed = Installed {
     mariadb: false,
     postgresql: false,
     redis: true,
+    varnish: false,
 };
 
 async fn finish_jobs(app: &App) {
@@ -64,13 +65,17 @@ async fn the_top_menu_reaches_every_area() {
         assert!(page.contains(link), "{link}");
     }
     let admin = app.get("/admin", Some(&login)).await;
-    assert_eq!(admin.header("location"), "/admin/users");
-    let page = app.get("/admin/users", Some(&login)).await.body;
+    assert_eq!(admin.header("location"), "/admin/instance");
+    let page = app.get("/admin/instance", Some(&login)).await.body;
     for link in [
-        "/admin/api-keys",
-        "/admin/security",
-        "/admin/settings",
+        "/sites",
+        "/admin/instance",
+        "/admin/databases",
         "/admin/users",
+        "/admin/security",
+        "/admin/events",
+        "/admin/backups",
+        "/admin/settings",
     ] {
         assert!(page.contains(&format!("href=\"{link}\"")), "{link}");
     }
@@ -116,7 +121,7 @@ async fn the_server_address_can_be_set_by_hand() {
     let reply = app
         .submit("/admin/settings", &login, &[("server_ip", "203.0.113.7")])
         .await;
-    assert_eq!(reply.header("location"), "/admin/settings");
+    assert_eq!(reply.header("location"), "/admin/settings?done=1");
     let page = app.get(&format!("/sites/{id}"), Some(&login)).await.body;
     assert!(page.contains("sftp site_1@203.0.113.7"));
 
@@ -385,7 +390,7 @@ async fn administrators_are_added_and_removed_only_with_a_fresh_proof() {
     }
     let fields = add("second", "another long secret", PASSWORD);
     let reply = app.submit("/admin/users", &login, &fields).await;
-    assert_eq!(reply.header("location"), "/admin/users");
+    assert_eq!(reply.header("location"), "/admin/users?done=1");
 
     let users = accounts::list_users(&app.pool).await.unwrap();
     let id_of = |name: &str| {
@@ -403,7 +408,7 @@ async fn administrators_are_added_and_removed_only_with_a_fresh_proof() {
     let reply = app.submit(&other, &login, &[("password", "no")]).await;
     assert_eq!(reply.header("location"), "/admin/users?error=password");
     let reply = app.submit(&other, &login, &[("password", PASSWORD)]).await;
-    assert_eq!(reply.header("location"), "/admin/users");
+    assert_eq!(reply.header("location"), "/admin/users?done=1");
     assert_eq!(accounts::list_users(&app.pool).await.unwrap().len(), 1);
 }
 
@@ -440,7 +445,7 @@ async fn changing_the_password_needs_the_old_one_and_the_code() {
             ],
         )
         .await;
-    assert_eq!(reply.header("location"), "/admin/users");
+    assert_eq!(reply.header("location"), "/admin/users?done=1");
     let user = accounts::find_user(&app.pool, "admin")
         .await
         .unwrap()

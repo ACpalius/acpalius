@@ -1,0 +1,44 @@
+<div class="card" id="processes" hx-get="/admin/instance/processes?filter={{ filter }}" hx-trigger="every 5s" hx-swap="outerHTML">
+  <div class="card-header d-flex flex-wrap gap-2">
+    <h2 class="card-title">{{ t.processes }}</h2>
+    <div class="btn-group ms-auto">
+      <a class="btn btn-sm{% if filter == "all" %} active{% endif %}" href="/admin/instance">{{ t.filter_all }}</a>
+      <a class="btn btn-sm{% if filter == "sites" %} active{% endif %}" href="/admin/instance?filter=sites">{{ t.filter_cages }}</a>
+      <a class="btn btn-sm{% if filter == "system" %} active{% endif %}" href="/admin/instance?filter=system">{{ t.filter_system }}</a>
+    </div>
+  </div>
+  {% if let Some(list) = processes %}
+  <div class="table-responsive acp-processes">
+    <table class="table table-sm table-vcenter card-table">
+      <thead>
+        <tr><th>PID</th><th>{{ t.process_user }}</th><th>{{ t.command }}</th><th class="text-end">CPU %</th><th class="text-end">RAM MB</th><th>{{ t.process_state }}</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for process in list %}
+        <tr data-pid="{{ process.pid }}">
+          <td>{{ process.pid }}</td>
+          <td>{{ process.user }}</td>
+          <td class="acp-command">{{ process.command }}</td>
+          <td class="text-end">{{ process.cpu_pct }}</td>
+          <td class="text-end">{{ process.memory_mb }}</td>
+          <td>{{ process.state }}</td>
+          <td class="text-end">
+            {% if !process.protected %}
+            <form method="post" action="/admin/instance/signal">
+              {% if let Some(value) = csrf %}<input type="hidden" name="_csrf" value="{{ value }}">{% endif %}
+              <input type="hidden" name="pid" value="{{ process.pid }}">
+              <input type="hidden" name="started" value="{{ process.started }}">
+              <input type="hidden" name="command" value="{{ process.command }}">
+              <button class="btn btn-sm btn-outline-danger">{{ t.terminate }}</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="card-body text-secondary">{{ t.daemon_silent }}</div>
+  {% endif %}
+</div>

@@ -4,15 +4,26 @@
 pub mod atomic;
 pub mod cache;
 pub mod cage;
+pub mod control;
+pub mod crowdsec;
 pub mod database;
 pub mod dispatch;
 pub mod files;
+pub mod firewall;
+pub mod host;
 pub mod ipc_server;
 pub mod layout;
+pub mod metrics;
+pub mod optimizer;
+pub mod outbound;
+pub mod panel_access;
+pub mod secrets;
 pub mod server;
+pub mod services;
 pub mod ssh_keys;
 pub mod system;
 pub mod systemd;
+pub mod varnish;
 pub mod webserver;
 
 #[cfg(test)]

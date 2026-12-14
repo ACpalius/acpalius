@@ -1,0 +1,123 @@
+//! The server at a glance, to read only. The page carries what rarely changes;
+//! the charts ask for their numbers as JSON.
+
+use std::time::Duration;
+
+use acpalius_core::ipc::{DaemonRequest, DaemonResponse};
+use acpalius_core::metrics::{MetricRange, SystemInfo};
+use askama::Template;
+use axum::extract::{Query, State};
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::routing::get;
+use axum::{Json, Router};
+use serde::Deserialize;
+use serde_json::json;
+
+use super::{Page, redirect, render};
+use crate::auth::session::CurrentUser;
+use crate::i18n::{self, Texts};
+use crate::ipc_client;
+use crate::state::AppState;
+
+const WAIT: Duration = Duration::from_secs(5);
+
+pub(super) fn routes() -> Router<AppState> {
+    Router::new()
+        .route("/", get(dashboard))
+        .route("/dashboard/metrics", get(metrics))
+}
+
+/// The summary card, with sizes already in words.
+struct System {
+    info: SystemInfo,
+    uptime: String,
+    ram: String,
+    swap: String,
+    disk: String,
+}
+
+/// `1536` MB as `1.5 GB`.
+pub(super) fn size(mb: u64) -> String {
+    if mb < 1024 {
+        format!("{mb} MB")
+    } else {
+        let tenths = (mb * 10 + 512) / 1024;
+        format!("{}.{} GB", tenths / 10, tenths % 10)
+    }
+}
+
+pub(super) fn uptime(t: &Texts, seconds: u64) -> String {
+    let (days, hours, minutes) = (seconds / 86_400, seconds / 3600 % 24, seconds / 60 % 60);
+    let (d, h, m) = (t.unit_day, t.unit_hour, t.unit_minute);
+    if days > 0 {
+        format!("{days} {d} {hours} {h}")
+    } else {
+        format!("{hours} {h} {minutes} {m}")
+    }
+}
+
+#[derive(Template)]
+#[template(path = "web/dashboard.html")]
+struct DashboardTemplate {
+    t: &'static Texts,
+    csrf: Option<String>,
+    account: String,
+    admin: bool,
+    system: Option<System>,
+    ranges: &'static [MetricRange],
+}
+
+async fn dashboard(user: CurrentUser, State(state): State<AppState>, headers: HeaderMap) -> Page {
+    // The server as a whole is the administrator's business.
+    if !user.is_admin() {
+        return redirect("/sites");
+    }
+    let t = i18n::from_request(&headers);
+    let system =
+        match ipc_client::request(&state.daemon_socket, DaemonRequest::SystemInfo, WAIT).await {
+            Some(DaemonResponse::SystemInfo { info }) => Some(System {
+                uptime: uptime(t, info.uptime_secs),
+                ram: size(info.ram_mb),
+                swap: size(info.swap_mb),
+                disk: format!("{} / {}", size(info.disk_used_mb), size(info.disk_total_mb)),
+                info,
+            }),
+            _ => None,
+        };
+    render(&DashboardTemplate {
+        t,
+        account: user.username.as_str().to_owned(),
+        admin: true,
+        csrf: Some(user.csrf),
+        system,
+        ranges: &MetricRange::ALL,
+    })
+}
+
+fn unavailable() -> Response {
+    (
+        StatusCode::SERVICE_UNAVAILABLE,
+        Json(json!({ "error": "unavailable" })),
+    )
+        .into_response()
+}
+
+#[derive(Deserialize)]
+struct RangeQuery {
+    #[serde(default)]
+    range: String,
+}
+
+async fn metrics(
+    _: CurrentUser,
+    State(state): State<AppState>,
+    Query(query): Query<RangeQuery>,
+) -> Response {
+    let range = MetricRange::parse(&query.range).unwrap_or(MetricRange::Hour);
+    let request = DaemonRequest::Metrics { range };
+    match ipc_client::request(&state.daemon_socket, request, WAIT).await {
+        Some(DaemonResponse::Metrics { metrics }) => Json(metrics).into_response(),
+        _ => unavailable(),
+    }
+}

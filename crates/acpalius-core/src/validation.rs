@@ -3,6 +3,7 @@
 //! including when it is deserialized from IPC or read back from the database.
 
 use std::fmt;
+use std::net::IpAddr;
 
 use serde::{Deserialize, Serialize};
 
@@ -284,6 +285,132 @@ impl fmt::Display for SiteId {
     }
 }
 
+/// A user name of a site's HTTP Basic Auth. Never holds `:`, which separates
+/// it from the hash in the password file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AuthName(String);
+
+impl AuthName {
+    pub fn parse(input: &str) -> Result<Self, ValidationError> {
+        let plain = input
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-' | b'@'));
+        if plain && (1..=64).contains(&input.len()) {
+            Ok(Self(input.to_owned()))
+        } else {
+            Err(ValidationError::Unsupported("user name"))
+        }
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// An address or a CIDR block, written the way nginx's `allow` reads it. Host
+/// bits of a block are cleared.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct IpNetwork {
+    address: IpAddr,
+    prefix: u8,
+}
+
+impl IpNetwork {
+    pub fn parse(input: &str) -> Result<Self, ValidationError> {
+        let fail = ValidationError::Unsupported("IP address");
+        let (address, prefix) = match input.trim().split_once('/') {
+            Some((address, prefix)) => (address, Some(prefix)),
+            None => (input.trim(), None),
+        };
+        let address: IpAddr = address.parse().map_err(|_| fail.clone())?;
+        let width = if address.is_ipv4() { 32 } else { 128 };
+        let prefix = match prefix {
+            Some(text) if text.bytes().all(|b| b.is_ascii_digit()) => {
+                text.parse().map_err(|_| fail.clone())?
+            }
+            Some(_) => return Err(fail),
+            None => width,
+        };
+        if prefix > width {
+            return Err(fail);
+        }
+        let host_bits = u32::from(width - prefix);
+        let address = match address {
+            IpAddr::V4(ip) => {
+                let mask = u32::MAX.checked_shl(host_bits).unwrap_or(0);
+                IpAddr::V4((u32::from(ip) & mask).into())
+            }
+            IpAddr::V6(ip) => {
+                let mask = u128::MAX.checked_shl(host_bits).unwrap_or(0);
+                IpAddr::V6((u128::from(ip) & mask).into())
+            }
+        };
+        Ok(Self { address, prefix })
+    }
+}
+
+impl TryFrom<String> for IpNetwork {
+    type Error = ValidationError;
+    fn try_from(value: String) -> Result<Self, ValidationError> {
+        Self::parse(&value)
+    }
+}
+
+impl From<IpNetwork> for String {
+    fn from(value: IpNetwork) -> String {
+        value.to_string()
+    }
+}
+
+impl fmt::Display for IpNetwork {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let width = if self.address.is_ipv4() { 32 } else { 128 };
+        if self.prefix == width {
+            write!(f, "{}", self.address)
+        } else {
+            write!(f, "{}/{}", self.address, self.prefix)
+        }
+    }
+}
+
+/// Path prefixes a cache must not keep, such as `/admin`. Each ends up inside a
+/// quoted pattern of the VCL, so the alphabet is small.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CacheExclusions(Vec<String>);
+
+impl CacheExclusions {
+    pub const MAX: usize = 20;
+
+    pub fn parse(input: &str) -> Result<Self, ValidationError> {
+        let fail = Err(ValidationError::Unsupported("cache exclusion"));
+        let mut prefixes = Vec::new();
+        for line in input.lines().map(str::trim).filter(|line| !line.is_empty()) {
+            let plain = line
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'/' | b'_' | b'-' | b'.'));
+            if !line.starts_with('/')
+                || !plain
+                || line.len() > 100
+                || line.contains("..")
+                || prefixes.len() == Self::MAX
+            {
+                return fail;
+            }
+            prefixes.push(line.to_owned());
+        }
+        Ok(Self(prefixes))
+    }
+
+    pub fn prefixes(&self) -> &[String] {
+        &self.0
+    }
+
+    pub fn text(&self) -> String {
+        self.0.join("\n")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -433,6 +560,42 @@ mod db_name_tests {
             &long,
         ] {
             assert!(DbName::new(id, bad).is_err(), "accepted {bad:?}");
+        }
+    }
+
+    #[test]
+    fn networks_are_parsed_and_masked() {
+        for (input, expected) in [
+            ("203.0.113.7", "203.0.113.7"),
+            ("10.1.2.3/8", "10.0.0.0/8"),
+            ("0.0.0.0/0", "0.0.0.0/0"),
+            (" 2001:db8::1/32 ", "2001:db8::/32"),
+        ] {
+            assert_eq!(IpNetwork::parse(input).unwrap().to_string(), expected);
+        }
+        for bad in [
+            "",
+            "example.com",
+            "1.2.3.4/33",
+            "::1/129",
+            "1.2.3.4/+8",
+            "all",
+            "1.2.3.4;",
+        ] {
+            assert!(IpNetwork::parse(bad).is_err(), "accepted {bad:?}");
+        }
+    }
+
+    #[test]
+    fn cache_exclusions_and_auth_names_have_a_small_alphabet() {
+        let parsed = CacheExclusions::parse("/admin\r\n\n /wp-login.php \n").unwrap();
+        assert_eq!(parsed.prefixes(), ["/admin", "/wp-login.php"]);
+        for bad in ["admin", "/a/../b", "/a\"", "/a b", "/(x)"] {
+            assert!(CacheExclusions::parse(bad).is_err(), "accepted {bad:?}");
+        }
+        assert!(AuthName::parse("jane.doe@example.com").is_ok());
+        for bad in ["", "a:b", "a b", "a\n"] {
+            assert!(AuthName::parse(bad).is_err(), "accepted {bad:?}");
         }
     }
 }

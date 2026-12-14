@@ -1,0 +1,52 @@
+{% extends "web/layout_admin.html" %}
+
+{% block section %}
+<div class="card mb-3">
+  <div class="card-header"><h2 class="card-title">{{ t.audit_log }}</h2></div>
+  {% if entries.is_empty() %}
+  <div class="card-body text-secondary">{{ t.no_events }}</div>
+  {% else %}
+  <div class="table-responsive acp-processes">
+    <table class="table table-sm table-vcenter card-table">
+      <thead><tr><th>{{ t.when }}</th><th>{{ t.process_user }}</th><th>{{ t.event }}</th><th>{{ t.detail }}</th><th>{{ t.result }}</th></tr></thead>
+      <tbody>
+        {% for entry in entries %}
+        <tr>
+          <td class="text-nowrap">{{ entry.at }}</td>
+          <td>{{ entry.actor }}</td>
+          <td><code>{{ entry.action }}</code></td>
+          <td class="text-break">{{ entry.detail }}</td>
+          <td><span class="badge {% if entry.success %}bg-green-lt{% else %}bg-red-lt{% endif %}">{% if entry.success %}{{ t.succeeded }}{% else %}{{ t.status_failed }}{% endif %}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</div>
+
+<div class="card">
+  <div class="card-header"><h2 class="card-title">{{ t.job_history }}</h2></div>
+  {% if tasks.is_empty() %}
+  <div class="card-body text-secondary">{{ t.no_events }}</div>
+  {% else %}
+  <div class="table-responsive acp-processes">
+    <table class="table table-sm table-vcenter card-table">
+      <thead><tr><th>#</th><th>{{ t.when }}</th><th>{{ t.event }}</th><th>{{ t.domain }}</th><th>{{ t.process_state }}</th><th>{{ t.detail }}</th></tr></thead>
+      <tbody>
+        {% for task in tasks %}
+        <tr>
+          <td>{{ task.job.id }}</td>
+          <td class="text-nowrap">{{ task.job.created_at }}</td>
+          <td>{{ t.job_kind(&task.job.job_type) }}</td>
+          <td>{{ task.site }}</td>
+          <td><span class="badge {% if task.failed %}bg-red-lt{% else %}bg-secondary-lt{% endif %}">{{ t.job_status(&task.job.status) }}</span></td>
+          <td class="text-break">{{ task.job.log_output }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,8 +1,9 @@
 //! Turns a request into work: load the site from `state.db`, apply, answer.
 
 use std::sync::Arc;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use acpalius_core::db::{self, DbError, config};
+use acpalius_core::db::{self, DbError, config, panel};
 use acpalius_core::files::FileAction;
 use acpalius_core::ipc::{DaemonRequest, DaemonResponse, ErrorCode};
 use acpalius_core::validation::SiteId;
@@ -15,8 +16,10 @@ use crate::cage::CageProvisioner;
 use crate::files::Helper;
 use crate::ipc_server::{FileReply, Handler};
 use crate::layout::Layout;
+use crate::metrics::{INTERVAL_SECS, Sampler};
 use crate::server::ServerConfigurator;
 use crate::system::CommandRunner;
+use crate::varnish::Varnish;
 use crate::webserver::{ApplyError, VhostWriter};
 
 #[derive(Debug, thiserror::Error)]
@@ -81,6 +84,8 @@ pub struct Dispatcher<R> {
     vhosts: VhostWriter<R>,
     cages: CageProvisioner<R>,
     redis: RedisProvisioner<R>,
+    varnish: Varnish<R>,
+    sampler: std::sync::Mutex<Sampler>,
     runner: Arc<R>,
     server: ServerConfigurator<R>,
     helper: Helper,
@@ -97,6 +102,8 @@ impl<R: CommandRunner> Dispatcher<R> {
             vhosts: VhostWriter::new(layout.clone(), runner.clone()),
             cages: CageProvisioner::new(layout.clone(), runner.clone()),
             redis: RedisProvisioner::new(layout.clone(), runner.clone()),
+            varnish: Varnish::new(layout.clone(), runner.clone()),
+            sampler: std::sync::Mutex::new(Sampler::new(layout.root.clone())),
             runner: runner.clone(),
             server: ServerConfigurator::new(layout, runner),
             helper: Helper::default(),
@@ -122,9 +129,51 @@ impl<R: CommandRunner> Dispatcher<R> {
         Ok(())
     }
 
+    /// Samples the server every few seconds until `shutdown` resolves.
+    pub async fn sample(&self, shutdown: impl Future<Output = ()>) {
+        let started = Instant::now();
+        let mut ticker = tokio::time::interval(Duration::from_secs(INTERVAL_SECS));
+        tokio::pin!(shutdown);
+        loop {
+            tokio::select! {
+                biased;
+                () = &mut shutdown => break,
+                _ = ticker.tick() => {}
+            }
+            let sites = match panel::list_sites(&self.pool).await {
+                Ok(sites) => sites.iter().map(|site| site.id).collect::<Vec<_>>(),
+                Err(error) => {
+                    tracing::warn!(%error, "sampling without the site list");
+                    Vec::new()
+                }
+            };
+            let at_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+            if let Ok(mut sampler) = self.sampler.lock() {
+                sampler.sample(unix_now(), at_ms, &sites);
+            }
+        }
+    }
+
+    /// Reads what the sampler holds. Nothing here waits for jobs.
+    fn measured(&self, read: impl FnOnce(&Sampler) -> DaemonResponse) -> DaemonResponse {
+        match self.sampler.lock() {
+            Ok(sampler) => read(&sampler),
+            Err(_) => DaemonResponse::Error {
+                code: ErrorCode::Internal,
+                message: "the metrics are unavailable".into(),
+            },
+        }
+    }
+
     async fn apply_server_config(&self) -> DaemonResponse {
+        // Its own unit and directory; a failure must not keep sites offline.
+        if let Err(error) = self.varnish.prepare().await {
+            tracing::error!(%error, "Varnish could not be set up");
+        }
         match self.server.apply().await {
             Ok(()) => {
+                self.restore_panel_vhost().await;
+                self.restore_firewall().await;
                 tracing::info!("applied server configuration");
                 DaemonResponse::ServerConfigured
             }
@@ -160,6 +209,42 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
             DaemonRequest::ApplyVhost { site_id } => self.apply(Target::Vhost, site_id).await,
             DaemonRequest::ApplyCage { site_id } => self.apply(Target::Cage, site_id).await,
             DaemonRequest::ApplyServerConfig => self.apply_server_config().await,
+            DaemonRequest::SystemInfo => self.measured(|sampler| DaemonResponse::SystemInfo {
+                info: sampler.system(),
+            }),
+            DaemonRequest::Metrics { range } => self.measured(|sampler| DaemonResponse::Metrics {
+                metrics: sampler.metrics(range, unix_now()),
+            }),
+            DaemonRequest::Processes => self.measured(|sampler| DaemonResponse::Processes {
+                processes: sampler.processes(),
+            }),
+            DaemonRequest::Services => answer(self.services().await),
+            DaemonRequest::ControlService { service, action } => {
+                answer(self.control_service(service, action).await)
+            }
+            DaemonRequest::SignalProcess { pid, started } => {
+                answer(self.signal_process(pid, started))
+            }
+            DaemonRequest::ApplyDbProfile { profile } => answer(self.apply_profile(profile).await),
+            DaemonRequest::SetHostname { hostname } => answer(self.set_hostname(hostname).await),
+            DaemonRequest::SetTimezone { timezone } => answer(self.set_timezone(timezone).await),
+            DaemonRequest::FirewallStatus => answer(self.firewall_status().await),
+            DaemonRequest::ManageFirewall { change } => answer(self.manage_firewall(change).await),
+            DaemonRequest::CrowdsecStatus => answer(self.crowdsec_status().await),
+            DaemonRequest::Unban { address } => answer(self.unban(address).await),
+            DaemonRequest::SetPanelAccess { access } => answer(self.set_panel_access(access).await),
+            DaemonRequest::SetCloudflareToken { token } => {
+                answer(self.set_cloudflare_token(token).await)
+            }
+            DaemonRequest::SetNotification { target } => {
+                answer(self.set_notification(target).await)
+            }
+            DaemonRequest::RemoveNotification { channel } => {
+                answer(self.remove_notification(channel).await)
+            }
+            DaemonRequest::TestNotification { channel } => {
+                answer(self.test_notification(channel).await)
+            }
             // Served by `files`, which gets the bytes too.
             DaemonRequest::Files { .. } => DaemonResponse::Error {
                 code: ErrorCode::BadRequest,
@@ -191,6 +276,18 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
     }
 }
 
+fn unix_now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs())
+}
+
+/// Either side of an admin request is already an answer.
+fn answer(outcome: Result<DaemonResponse, (ErrorCode, String)>) -> DaemonResponse {
+    outcome.unwrap_or_else(|(code, message)| DaemonResponse::Error { code, message })
+}
+
+mod admin;
 mod jobs;
 
 #[cfg(test)]

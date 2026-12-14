@@ -23,6 +23,7 @@ struct OpenRestyTemplate<'a> {
     web_user: &'a str,
     log_root: &'a str,
     vhost_dir: &'a str,
+    panel_dir: &'a str,
 }
 
 #[derive(Template)]
@@ -41,6 +42,7 @@ pub fn render_openresty(layout: &Layout) -> Result<String, ApplyError> {
         web_user: &layout.web_user,
         log_root: &layout.log_root,
         vhost_dir: &layout.vhost_dir.display().to_string(),
+        panel_dir: &layout.panel_dir.display().to_string(),
     }
     .render()?)
 }
@@ -79,6 +81,10 @@ impl<R: CommandRunner> ServerConfigurator<R> {
         }
     }
 
+    pub fn layout(&self) -> &Layout {
+        &self.layout
+    }
+
     /// Each file is tested and swapped in on its own; a failure stops there
     /// and leaves that service on its previous configuration.
     pub async fn apply(&self) -> Result<(), ApplyError> {
@@ -91,7 +97,14 @@ impl<R: CommandRunner> ServerConfigurator<R> {
 
     async fn directories(&self) -> Result<(), ApplyError> {
         let layout = &self.layout;
-        for dir in [&layout.vhost_dir, &layout.pool_dir, &layout.ssh_keys_dir] {
+        for dir in [
+            &layout.vhost_dir,
+            &layout.pool_dir,
+            &layout.ssh_keys_dir,
+            &layout.base_dir,
+            &layout.access_dir,
+            &layout.panel_dir,
+        ] {
             fs::create_dir_all(dir)?;
         }
         fs::create_dir_all(&layout.log_root)?;

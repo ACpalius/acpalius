@@ -1,0 +1,282 @@
+//! Who may reach a site over HTTP, and what Varnish keeps of it. As elsewhere,
+//! every change the daemon has to act on is recorded together with its job.
+
+use sqlx::sqlite::{SqliteConnection, SqlitePool};
+
+use super::panel::{ensure_site_accepts, queue};
+use super::{DbError, conflict_on_duplicate};
+use crate::models::{IpAction, JobKind};
+use crate::validation::{AuthName, CacheExclusions, IpNetwork, SiteId, ValidationError};
+
+/// Largest number of Basic Auth users, and of IP rules, of one site.
+pub const MAX_ENTRIES: i64 = 100;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AuthUser {
+    pub id: i64,
+    pub name: AuthName,
+    /// A crypt(3) SHA-512 string.
+    pub password_hash: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct IpRule {
+    pub id: i64,
+    pub action: IpAction,
+    pub network: IpNetwork,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Access {
+    pub auth_enabled: bool,
+    pub users: Vec<AuthUser>,
+    pub rules: Vec<IpRule>,
+}
+
+/// The hash is written into a password file, one `name:hash` per line.
+fn is_crypt_hash(hash: &str) -> bool {
+    hash.starts_with("$6$")
+        && hash.len() <= 200
+        && hash
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'$' | b'.' | b'/' | b'='))
+}
+
+fn checked_hash(hash: &str) -> Result<(), DbError> {
+    if is_crypt_hash(hash) {
+        Ok(())
+    } else {
+        Err(ValidationError::Unsupported("password hash").into())
+    }
+}
+
+/// Stored values are validated again: the web process can write this file.
+pub async fn access(pool: &SqlitePool, id: SiteId) -> Result<Access, DbError> {
+    let key = id.get();
+    let auth_enabled = sqlx::query_scalar!(
+        r#"SELECT basic_auth_enabled AS "enabled: bool" FROM sites WHERE id = ?"#,
+        key
+    )
+    .fetch_optional(pool)
+    .await?
+    .ok_or(DbError::NotFound)?;
+
+    let users = sqlx::query!(
+        r#"SELECT id AS "id!", username, password_hash FROM site_auth_users
+           WHERE site_id = ? ORDER BY username"#,
+        key
+    )
+    .fetch_all(pool)
+    .await?
+    .into_iter()
+    .map(|row| {
+        checked_hash(&row.password_hash)?;
+        Ok(AuthUser {
+            id: row.id,
+            name: AuthName::parse(&row.username)?,
+            password_hash: row.password_hash,
+        })
+    })
+    .collect::<Result<_, DbError>>()?;
+
+    let rules = sqlx::query!(
+        r#"SELECT id AS "id!", action, network FROM site_ip_rules
+           WHERE site_id = ? ORDER BY id"#,
+        key
+    )
+    .fetch_all(pool)
+    .await?
+    .into_iter()
+    .map(|row| {
+        Ok(IpRule {
+            id: row.id,
+            action: IpAction::parse(&row.action)?,
+            network: IpNetwork::parse(&row.network)?,
+        })
+    })
+    .collect::<Result<_, DbError>>()?;
+
+    Ok(Access {
+        auth_enabled,
+        users,
+        rules,
+    })
+}
+
+async fn apply_site(conn: &mut SqliteConnection, id: SiteId) -> Result<i64, DbError> {
+    queue(conn, id, JobKind::ApplySite).await
+}
+
+/// Basic Auth without a user would lock everyone out, so it is refused.
+pub async fn set_basic_auth(pool: &SqlitePool, id: SiteId, enabled: bool) -> Result<i64, DbError> {
+    let key = id.get();
+    let mut tx = pool.begin().await?;
+    ensure_site_accepts(&mut tx, id, JobKind::ApplySite).await?;
+    if enabled {
+        let users = sqlx::query_scalar!(
+            r#"SELECT COUNT(*) AS "n!: i64" FROM site_auth_users WHERE site_id = ?"#,
+            key
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        if users == 0 {
+            return Err(DbError::Conflict);
+        }
+    }
+    sqlx::query!(
+        "UPDATE sites SET basic_auth_enabled = ? WHERE id = ?",
+        enabled,
+        key
+    )
+    .execute(&mut *tx)
+    .await?;
+    let job = apply_site(&mut tx, id).await?;
+    tx.commit().await?;
+    Ok(job)
+}
+
+/// Adds a user, or gives an existing one the new password.
+pub async fn put_auth_user(
+    pool: &SqlitePool,
+    id: SiteId,
+    name: &AuthName,
+    password_hash: &str,
+) -> Result<i64, DbError> {
+    checked_hash(password_hash)?;
+    let (key, name) = (id.get(), name.as_str());
+    let mut tx = pool.begin().await?;
+    ensure_site_accepts(&mut tx, id, JobKind::ApplySite).await?;
+    sqlx::query!(
+        "INSERT INTO site_auth_users (site_id, username, password_hash) VALUES (?, ?, ?)
+         ON CONFLICT (site_id, username) DO UPDATE SET password_hash = excluded.password_hash",
+        key,
+        name,
+        password_hash
+    )
+    .execute(&mut *tx)
+    .await?;
+    let users = sqlx::query_scalar!(
+        r#"SELECT COUNT(*) AS "n!: i64" FROM site_auth_users WHERE site_id = ?"#,
+        key
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    if users > MAX_ENTRIES {
+        return Err(DbError::Conflict);
+    }
+    let job = apply_site(&mut tx, id).await?;
+    tx.commit().await?;
+    Ok(job)
+}
+
+/// Removing the last user turns Basic Auth off.
+pub async fn delete_auth_user(pool: &SqlitePool, id: SiteId, user: i64) -> Result<i64, DbError> {
+    let key = id.get();
+    let mut tx = pool.begin().await?;
+    ensure_site_accepts(&mut tx, id, JobKind::ApplySite).await?;
+    let deleted = sqlx::query!(
+        "DELETE FROM site_auth_users WHERE id = ? AND site_id = ?",
+        user,
+        key
+    )
+    .execute(&mut *tx)
+    .await?;
+    if deleted.rows_affected() == 0 {
+        return Err(DbError::NotFound);
+    }
+    sqlx::query!(
+        "UPDATE sites SET basic_auth_enabled = 0 WHERE id = ?
+         AND NOT EXISTS (SELECT 1 FROM site_auth_users WHERE site_id = sites.id)",
+        key
+    )
+    .execute(&mut *tx)
+    .await?;
+    let job = apply_site(&mut tx, id).await?;
+    tx.commit().await?;
+    Ok(job)
+}
+
+pub async fn add_ip_rule(
+    pool: &SqlitePool,
+    id: SiteId,
+    action: IpAction,
+    network: IpNetwork,
+) -> Result<i64, DbError> {
+    let (key, action, network) = (id.get(), action.as_str(), network.to_string());
+    let mut tx = pool.begin().await?;
+    ensure_site_accepts(&mut tx, id, JobKind::ApplySite).await?;
+    sqlx::query!(
+        "INSERT INTO site_ip_rules (site_id, action, network) VALUES (?, ?, ?)",
+        key,
+        action,
+        network
+    )
+    .execute(&mut *tx)
+    .await
+    .map_err(conflict_on_duplicate)?;
+    let rules = sqlx::query_scalar!(
+        r#"SELECT COUNT(*) AS "n!: i64" FROM site_ip_rules WHERE site_id = ?"#,
+        key
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    if rules > MAX_ENTRIES {
+        return Err(DbError::Conflict);
+    }
+    let job = apply_site(&mut tx, id).await?;
+    tx.commit().await?;
+    Ok(job)
+}
+
+pub async fn delete_ip_rule(pool: &SqlitePool, id: SiteId, rule: i64) -> Result<i64, DbError> {
+    let key = id.get();
+    let mut tx = pool.begin().await?;
+    ensure_site_accepts(&mut tx, id, JobKind::ApplySite).await?;
+    let deleted = sqlx::query!(
+        "DELETE FROM site_ip_rules WHERE id = ? AND site_id = ?",
+        rule,
+        key
+    )
+    .execute(&mut *tx)
+    .await?;
+    if deleted.rows_affected() == 0 {
+        return Err(DbError::NotFound);
+    }
+    let job = apply_site(&mut tx, id).await?;
+    tx.commit().await?;
+    Ok(job)
+}
+
+pub async fn cache_exclusions(pool: &SqlitePool, id: SiteId) -> Result<CacheExclusions, DbError> {
+    let key = id.get();
+    let text = sqlx::query_scalar!("SELECT varnish_exclude FROM sites WHERE id = ?", key)
+        .fetch_optional(pool)
+        .await?
+        .ok_or(DbError::NotFound)?;
+    Ok(CacheExclusions::parse(&text)?)
+}
+
+pub async fn set_varnish(
+    pool: &SqlitePool,
+    id: SiteId,
+    enabled: bool,
+    exclusions: &CacheExclusions,
+) -> Result<i64, DbError> {
+    let (key, text) = (id.get(), exclusions.text());
+    let mut tx = pool.begin().await?;
+    ensure_site_accepts(&mut tx, id, JobKind::ApplySite).await?;
+    sqlx::query!(
+        "UPDATE sites SET varnish_enabled = ?, varnish_exclude = ? WHERE id = ?",
+        enabled,
+        text,
+        key
+    )
+    .execute(&mut *tx)
+    .await?;
+    let job = apply_site(&mut tx, id).await?;
+    tx.commit().await?;
+    Ok(job)
+}
+
+#[cfg(test)]
+mod tests;

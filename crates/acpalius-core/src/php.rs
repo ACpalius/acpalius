@@ -195,6 +195,15 @@ impl WebRoot {
         }
     }
 
+    /// Where a site created now keeps its files. Plain PHP sites get their own
+    /// folder; the other frameworks serve `public` anyway.
+    pub fn for_new_site(framework: Framework) -> Option<Self> {
+        match framework {
+            Framework::Generic => Some(Self("htdocs".into())),
+            Framework::Laravel | Framework::Symfony => None,
+        }
+    }
+
     pub fn as_str(&self) -> &str {
         &self.0
     }

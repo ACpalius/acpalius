@@ -82,7 +82,7 @@ request() {
   pass "$body -> $response"
 }
 docroot() {
-  if [ "$1" -eq 1 ]; then echo /srv/sites/site_1/current/public; else echo /srv/sites/site_2/current; fi
+  if [ "$1" -eq 1 ]; then echo /srv/sites/site_1/current/public; else echo /srv/sites/site_2/current/htdocs; fi
 }
 # Writes stdin to a file as the site user; root never writes into site trees.
 write_as() { runuser -u "$1" -- tee "$2" >/dev/null; }

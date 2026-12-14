@@ -1,12 +1,15 @@
 //! Shared models, validators, IPC protocol and state database of ACpalius.
 
+pub mod admin;
 pub mod auth;
 pub mod db;
 pub mod dbauth;
 pub mod files;
 pub mod ipc;
+pub mod metrics;
 pub mod models;
 pub mod php;
+pub mod profile;
 pub mod ssh;
 pub mod statefile;
 pub mod validation;

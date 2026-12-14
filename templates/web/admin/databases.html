@@ -1,21 +1,80 @@
-{% extends "web/admin/frame.html" %}
+{% extends "web/layout_admin.html" %}
 
 {% block section %}
-<div class="card">
-  <div class="card-header"><h2 class="card-title">{{ t.databases }}</h2></div>
-  {% if databases.is_empty() %}
-  <div class="card-body text-secondary">{{ t.no_databases }}</div>
+<div class="card mb-3">
+  <div class="card-header"><h2 class="card-title">{{ t.database_engines }}</h2></div>
+  {% if let Some(rows) = engines %}
+  <div class="table-responsive">
+  <table class="table table-vcenter card-table">
+    <thead>
+      <tr><th>{{ t.service }}</th><th>{{ t.process_state }}</th><th>PID</th><th>RAM</th><th>{{ t.uptime }}</th><th class="text-end">{{ t.actions }}</th></tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      <tr data-service="{{ row.code }}">
+        <td><strong>{{ row.name }}</strong><div class="text-secondary small">{{ row.detail.unit }}</div></td>
+        <td><span class="badge {% if row.detail.running() %}bg-green-lt{% elif row.detail.state == "failed" %}bg-red-lt{% else %}bg-secondary-lt{% endif %}">{% if row.detail.running() %}{{ t.engine_running }}{% elif row.detail.state == "failed" %}{{ t.status_failed }}{% else %}{{ t.engine_stopped }}{% endif %}</span></td>
+        <td>{% if row.detail.pid > 0 %}{{ row.detail.pid }}{% else %}–{% endif %}</td>
+        <td class="text-nowrap">{{ row.memory }}</td>
+        <td class="text-nowrap">{{ row.uptime }}</td>
+        <td class="text-end">
+          <form method="post" action="/admin/databases/service" class="d-inline-flex gap-1">
+            {% if let Some(value) = csrf %}<input type="hidden" name="_csrf" value="{{ value }}">{% endif %}
+            <input type="hidden" name="service" value="{{ row.code }}">
+            {% for action in crate::ui::admin_actions() %}
+            <button class="btn btn-sm btn-outline-primary" name="action" value="{{ action.as_str() }}"{% if !row.detail.actions.contains(*action) %} disabled{% endif %}>{{ t.action_name(action) }}</button>
+            {% endfor %}
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
   {% else %}
-  <div class="list-group list-group-flush">
-    {% for listed in databases %}
-    <a class="list-group-item list-group-item-action d-flex flex-wrap align-items-center gap-2" href="/sites/{{ listed.site_id }}/databases">
-      <strong class="text-break">{{ listed.database.name }}</strong>
-      <span class="badge bg-secondary-lt">{% if listed.database.engine().as_str() == "mariadb" %}MariaDB{% else %}PostgreSQL{% endif %}</span>
-      <span class="badge {% if listed.database.status.as_str() == "active" %}bg-green-lt{% elif listed.database.status.as_str() == "failed" %}bg-red-lt{% else %}bg-yellow-lt{% endif %}">{{ t.database_status(listed.database.status) }}</span>
-      <span class="text-secondary ms-auto">{{ listed.domain }}</span>
-    </a>
-    {% endfor %}
-  </div>
+  <div class="card-body text-secondary">{{ t.daemon_silent }}</div>
   {% endif %}
+  <div class="card-footer text-secondary">{{ t.databases_in_sites }}</div>
+</div>
+
+<div class="card">
+  <div class="card-header"><h2 class="card-title">{{ t.performance_profile }}</h2></div>
+  <div class="card-body">
+    {% if profiles.is_empty() %}
+    <p class="text-secondary mb-0">{{ t.daemon_silent }}</p>
+    {% else %}
+    <p class="text-secondary">{{ t.profile_hint }} ({{ ram_mb }} MB RAM, {{ cores }} {{ t.cores }})</p>
+    <div class="row g-3">
+      {% for proposal in profiles %}
+      <div class="col-lg-4">
+        <div class="card h-100{% if proposal.current %} border-primary{% endif %}">
+          <div class="card-body d-flex flex-column">
+            <h3 class="card-title mb-1">{{ t.profile_name(proposal.profile) }}</h3>
+            <div class="mb-2">
+              {% if proposal.recommended %}<span class="badge bg-green-lt">{{ t.recommended }}</span>{% endif %}
+              {% if proposal.current %}<span class="badge bg-red-lt">{{ t.current_profile }}</span>{% endif %}
+            </div>
+            <dl class="row small mb-3">
+              <dt class="col-8 fw-normal">max_connections</dt><dd class="col-4 text-end">{{ proposal.tuning.max_connections }}</dd>
+              {% if installed.mariadb %}
+              <dt class="col-8 fw-normal">innodb_buffer_pool_size</dt><dd class="col-4 text-end">{{ proposal.tuning.innodb_buffer_pool_mb }} MB</dd>
+              {% endif %}
+              {% if installed.postgresql %}
+              <dt class="col-8 fw-normal">shared_buffers</dt><dd class="col-4 text-end">{{ proposal.tuning.shared_buffers_mb }} MB</dd>
+              <dt class="col-8 fw-normal">work_mem</dt><dd class="col-4 text-end">{{ proposal.tuning.work_mem_mb }} MB</dd>
+              {% endif %}
+            </dl>
+            <form method="post" action="/admin/databases/profile" class="mt-auto">
+              {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
+              <input type="hidden" name="profile" value="{{ proposal.profile.as_str() }}">
+              <button class="btn btn-primary w-100">{{ t.apply }}</button>
+            </form>
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
 </div>
 {% endblock %}

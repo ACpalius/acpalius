@@ -238,7 +238,7 @@ async fn an_api_key_is_shown_once_and_stored_hashed() {
             ],
         )
         .await;
-    assert_eq!(reply.header("location"), "/admin/api-keys?error=invalid");
+    assert_eq!(reply.header("location"), "/admin/security?error=invalid");
 
     app.submit(&format!("/api-keys/{}/delete", keys[0].id), &login, &[])
         .await;
@@ -262,13 +262,7 @@ async fn the_dashboard_says_when_the_daemon_is_not_answering() {
     let app = App::new().await;
     let login = app.login().await;
     let page = app.get("/", Some(&login)).await;
-    assert!(page.body.contains("hx-get=\"/daemon\""));
-    assert!(
-        app.get("/daemon", Some(&login))
-            .await
-            .body
-            .contains("not responding")
-    );
+    assert!(page.body.contains("does not answer"));
 }
 
 fn hidden_secret(page: &str) -> String {

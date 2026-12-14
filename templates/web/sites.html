@@ -1,4 +1,4 @@
-{% extends "web/layout.html" %}
+{% extends "web/layout_main.html" %}
 
 {% block title %}{{ t.sites }} · ACpalius{% endblock %}
 {% block on_sites %} active{% endblock %}
@@ -11,7 +11,7 @@
 
 <div class="card mb-3">
   {% if sites.is_empty() %}
-  <div class="card-body text-secondary">{{ t.no_sites }}</div>
+  <div class="card-body text-secondary">{% if admin %}{{ t.no_sites }}{% else %}{{ t.no_assigned_sites }}{% endif %}</div>
   {% else %}
   <div class="list-group list-group-flush">
     {% for site in sites %}
@@ -25,6 +25,7 @@
   {% endif %}
 </div>
 
+{% if admin %}
 <div class="card">
   <div class="card-header"><h2 class="card-title">{{ t.new_site }}</h2></div>
   <div class="card-body">
@@ -62,4 +63,5 @@
     </form>
   </div>
 </div>
+{% endif %}
 {% endblock %}

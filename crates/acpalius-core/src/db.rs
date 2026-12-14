@@ -1,7 +1,10 @@
 //! `state.db`: the single source of truth (SQLite in WAL mode).
 
+pub mod access;
 pub mod accounts;
+pub mod audit;
 pub mod config;
+pub mod firewall;
 pub mod panel;
 pub mod services;
 
@@ -181,6 +184,30 @@ impl TryFrom<JobRow> for Job {
             finished_at: row.finished_at,
         })
     }
+}
+
+/// How many jobs wait or run.
+pub async fn active_jobs(pool: &SqlitePool) -> Result<i64, DbError> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT COUNT(*) AS "count!: i64" FROM jobs WHERE status IN ('pending', 'running')"#
+    )
+    .fetch_one(pool)
+    .await?)
+}
+
+/// The newest jobs first.
+pub async fn latest_jobs(pool: &SqlitePool, limit: i64) -> Result<Vec<Job>, DbError> {
+    let rows = sqlx::query_as!(
+        JobRow,
+        r#"SELECT id AS "id!", job_type AS "job_type!", payload_json AS "payload_json!",
+                  status AS "status!", log_output AS "log_output!",
+                  created_at AS "created_at!", finished_at
+           FROM jobs ORDER BY id DESC LIMIT ?"#,
+        limit
+    )
+    .fetch_all(pool)
+    .await?;
+    rows.into_iter().map(Job::try_from).collect()
 }
 
 /// Atomically moves the oldest pending job to `running` and returns it.

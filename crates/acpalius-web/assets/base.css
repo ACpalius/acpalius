@@ -1,0 +1,29 @@
+/* Tabler, told to use the tokens. */
+:root, [data-bs-theme="light"] {
+  --tblr-font-sans-serif: var(--font-sans);
+  --tblr-font-monospace: var(--font-mono);
+  --tblr-body-font-size: var(--fs-base);
+  --tblr-body-bg: var(--bg-page);
+  --tblr-body-color: var(--text);
+  --tblr-bg-surface: var(--surface);
+  --tblr-secondary: var(--text-muted);
+  --tblr-border-color: var(--border);
+  --tblr-border-color-translucent: var(--border-card);
+  --tblr-border-radius: var(--radius);
+  --tblr-primary: var(--primary);
+  --tblr-primary-rgb: var(--primary-rgb);
+  --tblr-primary-darken: var(--btn-primary-hover);
+  --tblr-primary-lt: var(--primary-soft);
+  --tblr-link-color: var(--primary);
+  --tblr-link-color-rgb: var(--primary-rgb);
+  --tblr-link-hover-color: var(--btn-primary-hover);
+}
+
+body {
+  background: var(--bg-page);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--fs-base);
+}
+
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
