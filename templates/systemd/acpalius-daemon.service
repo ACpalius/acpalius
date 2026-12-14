@@ -1,0 +1,22 @@
+# Installed by scripts/install-daemon.sh.
+[Unit]
+Description=ACpalius root daemon
+After=network.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+OnFailure=acpalius-notify@%n.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/acpalius-daemon
+Environment=RUST_LOG=info
+UMask=0022
+Restart=on-failure
+RestartSec=2s
+# SIGTERM reaches only the daemon, which lets running applies finish.
+KillMode=mixed
+TimeoutStopSec=90
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

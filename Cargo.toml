@@ -1,0 +1,36 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/acpalius-core",
+    "crates/acpalius-web",
+    "crates/acpalius-daemon",
+    "crates/acpalius-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+rust-version = "1.94"
+publish = false
+
+[workspace.dependencies]
+acpalius-core = { path = "crates/acpalius-core" }
+askama = "0.16"
+serde = { version = "1", features = ["derive"] }
+regex = "1"
+serde_json = "1"
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite", "macros", "migrate"] }
+tempfile = "3"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-util", "net", "process", "signal", "sync", "time"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"

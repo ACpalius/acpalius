@@ -1,0 +1,163 @@
+//! Protocol spoken over `/run/acpalius/daemon.sock`: one JSON object per line.
+//!
+//! Requests carry ids only. The daemon reads the actual settings from
+//! `state.db`, so the unprivileged side cannot hand it configuration text.
+
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+
+use crate::validation::SiteId;
+
+/// Upper bound of one frame, newline included.
+pub const MAX_FRAME_BYTES: usize = 64 * 1024;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+pub enum DaemonRequest {
+    /// Liveness and version check.
+    Ping,
+    /// Render, test and activate the OpenResty vhost of a site.
+    ApplyVhost { site_id: SiteId },
+    /// Render, test and install the PHP-FPM pool and systemd unit of a site.
+    ApplyCage { site_id: SiteId },
+    /// Install the server-wide OpenResty, SFTP and notification configuration.
+    ApplyServerConfig,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ErrorCode {
+    BadRequest,
+    NotFound,
+    Unsupported,
+    ConfigRejected,
+    Internal,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "result", rename_all = "snake_case")]
+pub enum DaemonResponse {
+    Pong { version: String },
+    Applied { site_id: SiteId },
+    ServerConfigured,
+    Error { code: ErrorCode, message: String },
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum FrameError {
+    #[error("IPC transport failed: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("IPC frame exceeds {MAX_FRAME_BYTES} bytes")]
+    TooLarge,
+    #[error("IPC peer closed the connection in the middle of a frame")]
+    Truncated,
+    #[error("IPC frame is not a valid message: {0}")]
+    Decode(#[from] serde_json::Error),
+}
+
+/// Reads one message. `Ok(None)` means the peer closed the connection cleanly.
+pub async fn read_message<R, T>(reader: &mut R) -> Result<Option<T>, FrameError>
+where
+    R: AsyncBufRead + Unpin,
+    T: DeserializeOwned,
+{
+    let mut frame = Vec::new();
+    let mut limited = (&mut *reader).take(MAX_FRAME_BYTES as u64);
+    if limited.read_until(b'\n', &mut frame).await? == 0 {
+        return Ok(None);
+    }
+    if frame.last() != Some(&b'\n') {
+        return Err(if frame.len() >= MAX_FRAME_BYTES {
+            FrameError::TooLarge
+        } else {
+            FrameError::Truncated
+        });
+    }
+    Ok(Some(serde_json::from_slice(&frame)?))
+}
+
+pub async fn write_message<W, T>(writer: &mut W, message: &T) -> Result<(), FrameError>
+where
+    W: AsyncWrite + Unpin,
+    T: Serialize,
+{
+    // Compact JSON escapes newlines inside strings, so '\n' only ends frames.
+    let mut frame = serde_json::to_vec(message)?;
+    frame.push(b'\n');
+    if frame.len() > MAX_FRAME_BYTES {
+        return Err(FrameError::TooLarge);
+    }
+    writer.write_all(&frame).await?;
+    writer.flush().await?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::BufReader;
+
+    async fn read_from(bytes: &[u8]) -> Result<Option<DaemonRequest>, FrameError> {
+        read_message(&mut BufReader::new(bytes)).await
+    }
+
+    #[tokio::test]
+    async fn messages_round_trip_one_per_line() {
+        let mut wire = Vec::new();
+        let first = DaemonRequest::Ping;
+        let second = DaemonRequest::ApplyVhost {
+            site_id: SiteId::new(3).unwrap(),
+        };
+        write_message(&mut wire, &first).await.unwrap();
+        write_message(&mut wire, &second).await.unwrap();
+        assert_eq!(wire.iter().filter(|b| **b == b'\n').count(), 2);
+
+        let mut reader = BufReader::new(wire.as_slice());
+        for expected in [Some(first), Some(second), None] {
+            let got: Option<DaemonRequest> = read_message(&mut reader).await.unwrap();
+            assert_eq!(got, expected);
+        }
+    }
+
+    #[test]
+    fn wire_format_is_stable() {
+        assert_eq!(
+            serde_json::to_string(&DaemonRequest::ApplyServerConfig).unwrap(),
+            r#"{"op":"apply_server_config"}"#
+        );
+        let json = serde_json::to_string(&DaemonRequest::ApplyCage {
+            site_id: SiteId::new(9).unwrap(),
+        })
+        .unwrap();
+        assert_eq!(json, r#"{"op":"apply_cage","site_id":9}"#);
+    }
+
+    #[tokio::test]
+    async fn unknown_operations_fields_and_invalid_ids_are_rejected() {
+        for line in [
+            r#"{"op":"shell","cmd":"id"}"#,
+            r#"{"op":"apply_vhost","site_id":1,"extra":true}"#,
+            r#"{"op":"apply_vhost","site_id":0}"#,
+            "not json",
+        ] {
+            let result = read_from(format!("{line}\n").as_bytes()).await;
+            assert!(matches!(result, Err(FrameError::Decode(_))), "{line}");
+        }
+    }
+
+    #[tokio::test]
+    async fn oversized_and_truncated_frames_are_rejected() {
+        let oversized = vec![b'a'; MAX_FRAME_BYTES + 10];
+        assert!(matches!(
+            read_from(&oversized).await,
+            Err(FrameError::TooLarge)
+        ));
+
+        let truncated = br#"{"op":"ping"}"#;
+        assert!(matches!(
+            read_from(truncated).await,
+            Err(FrameError::Truncated)
+        ));
+    }
+}

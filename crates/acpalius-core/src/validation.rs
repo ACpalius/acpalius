@@ -1,0 +1,278 @@
+//! Strict validators. Every value that can reach a config file or a command
+//! line is a type that can only be constructed through these checks,
+//! including when it is deserialized from IPC or read back from the database.
+
+use std::fmt;
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum ValidationError {
+    #[error("invalid domain name: {0}")]
+    Domain(&'static str),
+    #[error("invalid path: {0}")]
+    Path(&'static str),
+    #[error("site id must be a positive integer")]
+    SiteId,
+    #[error("{field} must be between {min} and {max}")]
+    OutOfRange {
+        field: &'static str,
+        min: u32,
+        max: u32,
+    },
+    #[error("unsupported value for {0}")]
+    Unsupported(&'static str),
+}
+
+/// A lowercase, fully qualified host name such as `app.example.com`.
+/// Internationalized names must already be in punycode.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct DomainName(String);
+
+impl DomainName {
+    pub fn parse(input: &str) -> Result<Self, ValidationError> {
+        let fail = |reason| Err(ValidationError::Domain(reason));
+        if input.is_empty() || input.len() > 253 {
+            return fail("length must be 1-253 characters");
+        }
+        let mut labels = 0;
+        let mut last = "";
+        for label in input.split('.') {
+            if label.is_empty() || label.len() > 63 {
+                return fail("each label must be 1-63 characters");
+            }
+            if !label
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+            {
+                return fail("only a-z, 0-9, '-' and '.' are allowed");
+            }
+            if label.starts_with('-') || label.ends_with('-') {
+                return fail("labels cannot start or end with '-'");
+            }
+            labels += 1;
+            last = label;
+        }
+        if labels < 2 {
+            return fail("a fully qualified name needs at least two labels");
+        }
+        // Also excludes IPv4 literals.
+        if !last.starts_with(|c: char| c.is_ascii_lowercase()) {
+            return fail("top-level label must start with a letter");
+        }
+        Ok(Self(input.to_owned()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// A path below a site directory, e.g. `current/public`. It is never
+/// absolute and never contains `.` or `..` components.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct RelativePath(String);
+
+impl RelativePath {
+    pub fn parse(input: &str) -> Result<Self, ValidationError> {
+        let fail = |reason| Err(ValidationError::Path(reason));
+        if input.is_empty() || input.len() > 255 {
+            return fail("length must be 1-255 characters");
+        }
+        for part in input.split('/') {
+            if part.is_empty() {
+                return fail("absolute paths and empty components are not allowed");
+            }
+            if part == "." || part == ".." {
+                return fail("'.' and '..' are not allowed");
+            }
+            if part.starts_with('-') {
+                return fail("components cannot start with '-'");
+            }
+            if !part
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+            {
+                return fail("only A-Z, a-z, 0-9, '.', '_', '-' and '/' are allowed");
+            }
+        }
+        Ok(Self(input.to_owned()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    /// Joins the path under an absolute Unix base directory.
+    pub fn under(&self, base: &str) -> String {
+        format!("{}/{}", base.trim_end_matches('/'), self.0)
+    }
+}
+
+macro_rules! string_newtype {
+    ($name:ident) => {
+        impl TryFrom<String> for $name {
+            type Error = ValidationError;
+
+            fn try_from(value: String) -> Result<Self, Self::Error> {
+                Self::parse(&value)
+            }
+        }
+
+        impl From<$name> for String {
+            fn from(value: $name) -> Self {
+                value.0
+            }
+        }
+
+        impl fmt::Display for $name {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str(&self.0)
+            }
+        }
+    };
+}
+
+string_newtype!(DomainName);
+string_newtype!(RelativePath);
+
+/// Database id of a site. Linux user, directory and socket names derive from it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(try_from = "i64", into = "i64")]
+pub struct SiteId(u32);
+
+impl SiteId {
+    pub fn new(value: i64) -> Result<Self, ValidationError> {
+        match u32::try_from(value) {
+            Ok(id) if id > 0 => Ok(Self(id)),
+            _ => Err(ValidationError::SiteId),
+        }
+    }
+
+    pub fn get(self) -> i64 {
+        i64::from(self.0)
+    }
+
+    pub fn user_name(self) -> String {
+        format!("site_{}", self.0)
+    }
+}
+
+impl TryFrom<i64> for SiteId {
+    type Error = ValidationError;
+
+    fn try_from(value: i64) -> Result<Self, Self::Error> {
+        Self::new(value)
+    }
+}
+
+impl From<SiteId> for i64 {
+    fn from(value: SiteId) -> Self {
+        value.get()
+    }
+}
+
+impl fmt::Display for SiteId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn accepts_ordinary_domains() {
+        for input in [
+            "example.com",
+            "app.example.co.uk",
+            "a-1.example.io",
+            "xn--mez-1la.com.tr",
+            "shop.xn--p1ai",
+        ] {
+            assert_eq!(DomainName::parse(input).unwrap().as_str(), input);
+        }
+    }
+
+    #[test]
+    fn rejects_hostile_or_malformed_domains() {
+        let long_label = format!("{}.com", "a".repeat(64));
+        let long_name = format!("{}com", "abcdefgh.".repeat(30));
+        for input in [
+            "",
+            "localhost",
+            "Example.com",
+            "example.com.",
+            ".example.com",
+            "example..com",
+            "-a.example.com",
+            "a-.example.com",
+            "*.example.com",
+            "exa mple.com",
+            "example.com;",
+            "example.com\nserver_name evil.com",
+            "example.com/..",
+            "$host.com",
+            "{a}.com",
+            "ömez.com",
+            "192.168.1.1",
+            "example.123",
+            long_label.as_str(),
+            long_name.as_str(),
+        ] {
+            assert!(DomainName::parse(input).is_err(), "accepted {input:?}");
+        }
+    }
+
+    #[test]
+    fn accepts_relative_paths_below_a_base() {
+        let path = RelativePath::parse("current/public").unwrap();
+        assert_eq!(
+            path.under("/srv/sites/site_1"),
+            "/srv/sites/site_1/current/public"
+        );
+        assert!(RelativePath::parse("shared/.env").is_ok());
+    }
+
+    #[test]
+    fn rejects_traversal_and_unsafe_paths() {
+        for input in [
+            "",
+            "/etc/passwd",
+            "..",
+            "../x",
+            "a/../../etc",
+            "a/./b",
+            "a//b",
+            "a/",
+            "a\\..\\b",
+            "a b",
+            "a;b",
+            "a\0b",
+            "a\nb",
+            "$document_root",
+            "-rf",
+            "a/-rf",
+        ] {
+            assert!(RelativePath::parse(input).is_err(), "accepted {input:?}");
+        }
+    }
+
+    #[test]
+    fn site_id_must_be_positive_and_names_the_user() {
+        assert!(SiteId::new(0).is_err());
+        assert!(SiteId::new(-1).is_err());
+        assert!(SiteId::new(i64::from(u32::MAX) + 1).is_err());
+        assert_eq!(SiteId::new(7).unwrap().user_name(), "site_7");
+    }
+
+    #[test]
+    fn deserialization_cannot_bypass_validation() {
+        assert!(serde_json::from_str::<DomainName>("\"a;b.com\"").is_err());
+        assert!(serde_json::from_str::<RelativePath>("\"../x\"").is_err());
+        assert!(serde_json::from_str::<SiteId>("0").is_err());
+    }
+}

@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# Prepare a blank Ubuntu 24.04 server for ACpalius development and smoke tests.
+#
+#   sudo ./scripts/dev-setup-ubuntu.sh [--php 8.3|8.4] [--with-rust]
+#
+# --with-rust also installs rustup for the user who ran sudo, to build here.
+# Safe to run again.
+set -euo pipefail
+
+PHP=8.3
+WITH_RUST=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --php) PHP="${2:-}"; shift 2 ;;
+    --with-rust) WITH_RUST=1; shift ;;
+    *) echo "unknown argument: $1" >&2; exit 2 ;;
+  esac
+done
+
+die() { echo "error: $*" >&2; exit 1; }
+step() { printf '\n==> %s\n' "$*"; }
+
+case "$PHP" in 8.3 | 8.4) ;; *) die "--php must be 8.3 or 8.4" ;; esac
+[ "$(id -u)" -eq 0 ] || die "run with sudo"
+[ -d /run/systemd/system ] || die "systemd is not running"
+# shellcheck source=/dev/null
+. /etc/os-release
+[ "$ID" = ubuntu ] && [ "$VERSION_ID" = 24.04 ] || die "Ubuntu 24.04 is required, found $PRETTY_NAME"
+for conflicting in nginx apache2; do
+  ! systemctl is-active --quiet "$conflicting" || die "$conflicting is running; this script is for a blank server"
+done
+
+export DEBIAN_FRONTEND=noninteractive
+
+step "OpenResty APT repository"
+apt-get update
+apt-get install -y --no-install-recommends wget curl gnupg ca-certificates lsb-release
+wget -qO - https://openresty.org/package/pubkey.gpg |
+  gpg --dearmor --yes -o /usr/share/keyrings/openresty.gpg
+arch="$(dpkg --print-architecture)"
+case "$arch" in
+  amd64) repo=https://openresty.org/package/ubuntu ;;
+  arm64) repo=https://openresty.org/package/arm64/ubuntu ;;
+  *) die "unsupported architecture: $arch" ;;
+esac
+echo "deb [arch=$arch signed-by=/usr/share/keyrings/openresty.gpg] $repo $(lsb_release -sc) main" \
+  >/etc/apt/sources.list.d/openresty.list
+
+if [ "$PHP" = 8.4 ]; then
+  step "PHP 8.4 repository (ppa:ondrej/php)"
+  apt-get install -y --no-install-recommends software-properties-common
+  add-apt-repository -y ppa:ondrej/php
+fi
+
+step "Packages"
+apt-get update
+apt-get install -y openresty "php${PHP}-fpm" openssh-server openssh-client \
+  acl socat sqlite3 build-essential
+
+step "Services"
+# Every site gets its own FPM unit; the distribution's shared pool is not used.
+systemctl disable --now "php${PHP}-fpm"
+systemctl enable --now openresty
+# Ubuntu 24.04 starts sshd through its socket; keep that unless it already runs.
+systemctl is-active --quiet ssh || systemctl enable --now ssh.socket
+
+conf=/usr/local/openresty/nginx/conf/nginx.conf
+[ -e "$conf.dist" ] || cp -p "$conf" "$conf.dist"
+
+step "Group and directories"
+getent group acpalius >/dev/null || groupadd --system acpalius
+install -d -o root -g root -m 0755 /etc/acpalius /etc/acpalius/openresty \
+  /etc/acpalius/openresty/sites /etc/acpalius/php /etc/acpalius/ssh /etc/acpalius/ssh/keys
+install -d -o root -g acpalius -m 0750 /var/lib/acpalius
+install -d -o root -g root -m 0750 /var/log/acpalius
+setfacl -m u:www-data:x /var/log/acpalius
+install -d -o root -g root -m 0711 /srv/sites
+
+if [ "$WITH_RUST" -eq 1 ]; then
+  step "Rust toolchain"
+  user="${SUDO_USER:-root}"
+  home="$(getent passwd "$user" | cut -d: -f6)"
+  if [ -x "$home/.cargo/bin/cargo" ]; then
+    echo "rustup is already installed for $user"
+  else
+    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs |
+      runuser -u "$user" -- env HOME="$home" sh -s -- -y --profile minimal
+  fi
+fi
+
+step "Done"
+echo "Build:      . ~/.cargo/env && cargo build --release -p acpalius-daemon"
+echo "Smoke test: sudo ./scripts/smoke-test.sh --yes-this-server-is-disposable"

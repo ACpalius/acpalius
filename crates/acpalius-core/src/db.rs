@@ -1,0 +1,340 @@
+//! `state.db`: the single source of truth (SQLite in WAL mode).
+
+use std::path::Path;
+use std::time::Duration;
+
+use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePoolOptions};
+
+use crate::models::{
+    CageLimits, Framework, Job, JobStatus, NewSite, PhpVersion, RuntimeMode, Site, SiteStatus,
+};
+use crate::validation::{DomainName, SiteId, ValidationError};
+
+#[derive(Debug, thiserror::Error)]
+pub enum DbError {
+    #[error("database query failed: {0}")]
+    Query(#[from] sqlx::Error),
+    #[error("database migration failed: {0}")]
+    Migrate(#[from] sqlx::migrate::MigrateError),
+    #[error("stored value failed validation: {0}")]
+    Corrupt(#[from] ValidationError),
+    #[error("record not found")]
+    NotFound,
+}
+
+/// Opens (creating if needed) the database and applies pending migrations.
+pub async fn connect(path: &Path) -> Result<SqlitePool, DbError> {
+    let options = SqliteConnectOptions::new()
+        .filename(path)
+        .create_if_missing(true)
+        .journal_mode(SqliteJournalMode::Wal)
+        .foreign_keys(true)
+        .busy_timeout(Duration::from_millis(5000));
+    let pool = SqlitePoolOptions::new()
+        .max_connections(5)
+        .connect_with(options)
+        .await?;
+    sqlx::migrate!("../../migrations").run(&pool).await?;
+    Ok(pool)
+}
+
+pub async fn insert_site(pool: &SqlitePool, site: &NewSite) -> Result<SiteId, DbError> {
+    let domain = site.domain.as_str();
+    let framework = site.framework.as_str();
+    let php_version = site.php_version.as_str();
+    let runtime_mode = site.runtime_mode.as_str();
+    let memory = i64::from(site.limits.memory_limit_mb());
+    let cpu = i64::from(site.limits.cpu_quota_pct());
+    let result = sqlx::query!(
+        "INSERT INTO sites (domain, framework, php_version, runtime_mode,
+             memory_limit_mb, cpu_quota_pct, redis_enabled, varnish_enabled)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        domain,
+        framework,
+        php_version,
+        runtime_mode,
+        memory,
+        cpu,
+        site.redis_enabled,
+        site.varnish_enabled,
+    )
+    .execute(pool)
+    .await?;
+    Ok(SiteId::new(result.last_insert_rowid())?)
+}
+
+pub async fn get_site(pool: &SqlitePool, id: SiteId) -> Result<Site, DbError> {
+    let key = id.get();
+    let row = sqlx::query!(
+        r#"SELECT domain, framework, php_version, runtime_mode, memory_limit_mb,
+                  cpu_quota_pct, redis_enabled AS "redis_enabled: bool",
+                  varnish_enabled AS "varnish_enabled: bool", cf_zone_id, status
+           FROM sites WHERE id = ?"#,
+        key
+    )
+    .fetch_optional(pool)
+    .await?
+    .ok_or(DbError::NotFound)?;
+
+    // Stored values are validated again: the web process can write this file.
+    Ok(Site {
+        id,
+        domain: DomainName::parse(&row.domain)?,
+        framework: Framework::parse(&row.framework)?,
+        php_version: PhpVersion::parse(&row.php_version)?,
+        runtime_mode: RuntimeMode::parse(&row.runtime_mode)?,
+        limits: CageLimits::new(
+            u32::try_from(row.memory_limit_mb).unwrap_or(0),
+            u32::try_from(row.cpu_quota_pct).unwrap_or(0),
+        )?,
+        redis_enabled: row.redis_enabled,
+        varnish_enabled: row.varnish_enabled,
+        cf_zone_id: row.cf_zone_id,
+        status: SiteStatus::parse(&row.status)?,
+    })
+}
+
+pub async fn enqueue_job(
+    pool: &SqlitePool,
+    job_type: &str,
+    payload_json: &str,
+) -> Result<i64, DbError> {
+    let result = sqlx::query!(
+        "INSERT INTO jobs (job_type, payload_json) VALUES (?, ?)",
+        job_type,
+        payload_json
+    )
+    .execute(pool)
+    .await?;
+    Ok(result.last_insert_rowid())
+}
+
+struct JobRow {
+    id: i64,
+    job_type: String,
+    payload_json: String,
+    status: String,
+    log_output: String,
+    created_at: String,
+    finished_at: Option<String>,
+}
+
+impl TryFrom<JobRow> for Job {
+    type Error = DbError;
+
+    fn try_from(row: JobRow) -> Result<Self, Self::Error> {
+        Ok(Job {
+            id: row.id,
+            job_type: row.job_type,
+            payload_json: row.payload_json,
+            status: JobStatus::parse(&row.status)?,
+            log_output: row.log_output,
+            created_at: row.created_at,
+            finished_at: row.finished_at,
+        })
+    }
+}
+
+/// Atomically moves the oldest pending job to `running` and returns it.
+pub async fn claim_next_job(pool: &SqlitePool) -> Result<Option<Job>, DbError> {
+    let row = sqlx::query_as!(
+        JobRow,
+        r#"UPDATE jobs SET status = 'running'
+           WHERE id = (SELECT id FROM jobs WHERE status = 'pending' ORDER BY id LIMIT 1)
+           RETURNING id AS "id!", job_type AS "job_type!",
+                     payload_json AS "payload_json!", status AS "status!",
+                     log_output AS "log_output!", created_at AS "created_at!",
+                     finished_at"#
+    )
+    .fetch_optional(pool)
+    .await?;
+    row.map(Job::try_from).transpose()
+}
+
+/// Finishes a running job. Fails with `NotFound` if it is not running.
+pub async fn finish_job(
+    pool: &SqlitePool,
+    id: i64,
+    success: bool,
+    log_output: &str,
+) -> Result<(), DbError> {
+    let status = if success {
+        JobStatus::Done
+    } else {
+        JobStatus::Failed
+    }
+    .as_str();
+    let result = sqlx::query!(
+        "UPDATE jobs
+         SET status = ?, log_output = ?,
+             finished_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+         WHERE id = ? AND status = 'running'",
+        status,
+        log_output,
+        id
+    )
+    .execute(pool)
+    .await?;
+    if result.rows_affected() == 1 {
+        Ok(())
+    } else {
+        Err(DbError::NotFound)
+    }
+}
+
+pub async fn get_job(pool: &SqlitePool, id: i64) -> Result<Job, DbError> {
+    let row = sqlx::query_as!(
+        JobRow,
+        r#"SELECT id, job_type, payload_json, status, log_output, created_at, finished_at
+           FROM jobs WHERE id = ?"#,
+        id
+    )
+    .fetch_optional(pool)
+    .await?
+    .ok_or(DbError::NotFound)?;
+    Job::try_from(row)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    async fn open() -> (tempfile::TempDir, SqlitePool) {
+        let dir = tempfile::tempdir().unwrap();
+        let pool = connect(&dir.path().join("state.db")).await.unwrap();
+        (dir, pool)
+    }
+
+    fn new_site(domain: &str) -> NewSite {
+        NewSite {
+            domain: DomainName::parse(domain).unwrap(),
+            framework: Framework::Laravel,
+            php_version: PhpVersion::Php83,
+            runtime_mode: RuntimeMode::Fpm,
+            limits: CageLimits::new(512, 100).unwrap(),
+            redis_enabled: true,
+            varnish_enabled: false,
+        }
+    }
+
+    #[tokio::test]
+    async fn connection_uses_the_mandatory_pragmas() {
+        let (_dir, pool) = open().await;
+        let journal: String = sqlx::query_scalar("PRAGMA journal_mode")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        let foreign_keys: i64 = sqlx::query_scalar("PRAGMA foreign_keys")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        let busy_timeout: i64 = sqlx::query_scalar("PRAGMA busy_timeout")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(
+            (journal.as_str(), foreign_keys, busy_timeout),
+            ("wal", 1, 5000)
+        );
+    }
+
+    #[tokio::test]
+    async fn reopening_an_existing_database_keeps_data() {
+        let (dir, pool) = open().await;
+        let id = insert_site(&pool, &new_site("example.com")).await.unwrap();
+        pool.close().await;
+
+        let reopened = connect(&dir.path().join("state.db")).await.unwrap();
+        assert_eq!(get_site(&reopened, id).await.unwrap().id, id);
+    }
+
+    #[tokio::test]
+    async fn sites_round_trip() {
+        let (_dir, pool) = open().await;
+        let new = new_site("example.com");
+        let id = insert_site(&pool, &new).await.unwrap();
+        let site = get_site(&pool, id).await.unwrap();
+
+        assert_eq!(site.domain, new.domain);
+        assert_eq!(site.framework, new.framework);
+        assert_eq!(site.php_version, new.php_version);
+        assert_eq!(site.runtime_mode, new.runtime_mode);
+        assert_eq!(site.limits, new.limits);
+        assert_eq!((site.redis_enabled, site.varnish_enabled), (true, false));
+        assert_eq!(site.status, SiteStatus::Pending);
+        assert_eq!(site.cf_zone_id, None);
+
+        let user: String = sqlx::query_scalar("SELECT user_name FROM sites")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(user, id.user_name());
+    }
+
+    #[tokio::test]
+    async fn domains_are_unique_and_ids_are_never_reused() {
+        let (_dir, pool) = open().await;
+        let first = insert_site(&pool, &new_site("example.com")).await.unwrap();
+        assert!(insert_site(&pool, &new_site("example.com")).await.is_err());
+
+        sqlx::query("DELETE FROM sites")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let next = insert_site(&pool, &new_site("example.com")).await.unwrap();
+        assert!(next.get() > first.get());
+    }
+
+    #[tokio::test]
+    async fn missing_and_tampered_rows_are_errors() {
+        let (_dir, pool) = open().await;
+        let missing = SiteId::new(99).unwrap();
+        assert!(matches!(
+            get_site(&pool, missing).await,
+            Err(DbError::NotFound)
+        ));
+
+        let id = insert_site(&pool, &new_site("example.com")).await.unwrap();
+        sqlx::query("UPDATE sites SET domain = 'x.com;\nroot /;'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert!(matches!(
+            get_site(&pool, id).await,
+            Err(DbError::Corrupt(_))
+        ));
+    }
+
+    #[tokio::test]
+    async fn jobs_are_claimed_in_order_and_only_once() {
+        let (_dir, pool) = open().await;
+        let first = enqueue_job(&pool, "apply_vhost", r#"{"site_id":1}"#)
+            .await
+            .unwrap();
+        let second = enqueue_job(&pool, "apply_cage", r#"{"site_id":1}"#)
+            .await
+            .unwrap();
+
+        let claimed = claim_next_job(&pool).await.unwrap().unwrap();
+        assert_eq!((claimed.id, claimed.status), (first, JobStatus::Running));
+        assert_eq!(claim_next_job(&pool).await.unwrap().unwrap().id, second);
+        assert!(claim_next_job(&pool).await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn only_running_jobs_can_be_finished() {
+        let (_dir, pool) = open().await;
+        let id = enqueue_job(&pool, "apply_vhost", "{}").await.unwrap();
+        assert!(finish_job(&pool, id, true, "").await.is_err());
+
+        claim_next_job(&pool).await.unwrap();
+        finish_job(&pool, id, false, "openresty -t failed")
+            .await
+            .unwrap();
+        let job = get_job(&pool, id).await.unwrap();
+        assert_eq!(job.status, JobStatus::Failed);
+        assert_eq!(job.log_output, "openresty -t failed");
+        assert!(job.finished_at.is_some());
+        assert!(finish_job(&pool, id, true, "").await.is_err());
+    }
+}

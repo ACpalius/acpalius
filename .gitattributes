@@ -1,0 +1,4 @@
+# Files executed on, or rendered onto, Linux servers must keep LF endings.
+*.sh text eol=lf
+*.sql text eol=lf
+templates/** text eol=lf

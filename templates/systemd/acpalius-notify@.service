@@ -1,0 +1,12 @@
+# Managed by ACpalius. Manual changes are overwritten.
+# Records a failed unit in the journal. External notifications are added later.
+[Unit]
+Description=ACpalius failure notification for %i
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+ExecStart=/usr/bin/logger --priority daemon.err --tag acpalius-notify "unit %i failed"
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true

@@ -1,0 +1,132 @@
+//! The Linux account and directory tree of a site.
+//!
+//! `<sites_root>/site_<id>` is owned by root, as `ChrootDirectory` requires, so
+//! the site user cannot rename or replace its direct children. Anything deeper
+//! is controlled by the user, who could plant symlinks there; root therefore
+//! never touches it, and those commands run as the site user.
+
+use std::fs;
+use std::io;
+
+use acpalius_core::models::{Framework, Site};
+
+use crate::layout::Layout;
+use crate::system::CommandRunner;
+use crate::webserver::ApplyError;
+
+const NOLOGIN: &str = "/usr/sbin/nologin";
+
+async fn run<R: CommandRunner>(runner: &R, program: &str, args: &[&str]) -> Result<(), ApplyError> {
+    let output = runner.run(program, args).await?;
+    if output.success {
+        Ok(())
+    } else {
+        Err(ApplyError::CommandFailed {
+            tool: program.to_owned(),
+            output: output.stderr,
+        })
+    }
+}
+
+async fn run_as<R: CommandRunner>(
+    runner: &R,
+    user: &str,
+    command: &[&str],
+) -> Result<(), ApplyError> {
+    let mut args = vec!["-u", user, "--"];
+    args.extend_from_slice(command);
+    run(runner, "runuser", &args).await
+}
+
+/// Creates or repairs the account and directories. Safe to repeat.
+pub(crate) async fn ensure<R: CommandRunner>(
+    runner: &R,
+    layout: &Layout,
+    site: &Site,
+) -> Result<(), ApplyError> {
+    let user = site.id.user_name();
+    let root = layout.site_dir(site.id);
+    let path = |name: &str| format!("{root}/{name}");
+
+    if runner.run("id", &["-u", &user]).await?.success {
+        run(runner, "usermod", &["--shell", NOLOGIN, &user]).await?;
+    } else {
+        run(
+            runner,
+            "useradd",
+            &[
+                "--system",
+                "--user-group",
+                "--no-create-home",
+                "--home-dir",
+                &root,
+                "--shell",
+                NOLOGIN,
+                &user,
+            ],
+        )
+        .await?;
+    }
+
+    let (releases, shared) = (path("releases"), path("shared"));
+    let (logs, tmp) = (path("logs"), path("tmp"));
+    run(
+        runner,
+        "install",
+        &["-d", "-o", "root", "-g", &user, "-m", "0750", &root],
+    )
+    .await?;
+    run(
+        runner,
+        "install",
+        &[
+            "-d", "-o", &user, "-g", &user, "-m", "0750", &releases, &shared, &logs,
+        ],
+    )
+    .await?;
+    run(
+        runner,
+        "install",
+        &["-d", "-o", &user, "-g", &user, "-m", "0700", &tmp],
+    )
+    .await?;
+
+    // OpenResty may pass through the top levels and read the released code.
+    let pass = format!("u:{}:x", layout.web_user);
+    let read = format!("u:{0}:rx,d:u:{0}:rx", layout.web_user);
+    run(runner, "setfacl", &["-m", &pass, &root, &shared]).await?;
+    run(runner, "setfacl", &["-m", &read, &releases]).await?;
+
+    if site.framework == Framework::Laravel {
+        let storage = path("shared/storage");
+        let app = path("shared/storage/app");
+        let public = path("shared/storage/app/public");
+        run_as(
+            runner,
+            &user,
+            &["install", "-d", "-m", "0750", &storage, &app, &public],
+        )
+        .await?;
+        run_as(runner, &user, &["setfacl", "-m", &pass, &storage, &app]).await?;
+        run_as(runner, &user, &["setfacl", "-m", &read, &public]).await?;
+    }
+
+    // A first release, so that the vhost has a document root before any deploy.
+    let current = path("current");
+    match fs::symlink_metadata(&current) {
+        Ok(_) => return Ok(()),
+        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error.into()),
+        Err(_) => {}
+    }
+    let initial = path("releases/initial");
+    let public = path("releases/initial/public");
+    let mut command = vec!["install", "-d", "-m", "0750", &initial];
+    if site.framework != Framework::Generic {
+        command.push(&public);
+    }
+    run_as(runner, &user, &command).await?;
+    run(runner, "ln", &["-s", "-n", "releases/initial", &current]).await
+}
+
+#[cfg(test)]
+mod tests;

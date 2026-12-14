@@ -1,0 +1,212 @@
+//! OpenResty vhosts: render with Askama, test, then swap in atomically.
+
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use acpalius_core::models::{Framework, RuntimeMode, Site};
+use askama::Template;
+use tokio::sync::Mutex;
+
+use crate::atomic::{Committed, StagedFile};
+use crate::layout::Layout;
+use crate::system::CommandRunner;
+
+const MAX_TOOL_OUTPUT: usize = 4096;
+
+#[derive(Debug, thiserror::Error)]
+pub enum ApplyError {
+    #[error("{0} is not supported yet")]
+    Unsupported(&'static str),
+    #[error("template rendering failed: {0}")]
+    Render(#[from] askama::Error),
+    #[error("file operation failed: {0}")]
+    Io(#[from] io::Error),
+    #[error("{tool} rejected the new configuration: {output}")]
+    Rejected { tool: String, output: String },
+    #[error("{tool} failed: {output}")]
+    CommandFailed { tool: String, output: String },
+    #[error("activation failed, previous configuration restored: {0}")]
+    Activation(String),
+    #[error("{0} does not contain the expected vhost include line")]
+    MissingInclude(PathBuf),
+}
+
+/// Runs a config checker and turns a non-zero exit into `Rejected`.
+pub(crate) async fn check<R: CommandRunner>(
+    runner: &R,
+    program: &str,
+    args: &[&str],
+) -> Result<(), ApplyError> {
+    let output = runner.run(program, args).await?;
+    if output.success {
+        return Ok(());
+    }
+    Err(ApplyError::Rejected {
+        tool: program.to_owned(),
+        output: output.stderr.chars().take(MAX_TOOL_OUTPUT).collect(),
+    })
+}
+
+/// Tells systemd to pick up committed files; restores them if that fails.
+pub(crate) async fn activate<R: CommandRunner>(
+    runner: &R,
+    args: &[&str],
+    committed: Vec<Committed>,
+) -> Result<(), ApplyError> {
+    let reason = match runner.run("systemctl", args).await {
+        Ok(output) if output.success => return Ok(()),
+        Ok(output) => output.stderr,
+        Err(error) => error.to_string(),
+    };
+    for file in committed {
+        file.rollback()?;
+    }
+    Err(ApplyError::Activation(reason))
+}
+
+macro_rules! vhost_template {
+    ($name:ident, $path:literal) => {
+        #[derive(Template)]
+        #[template(path = $path, escape = "none")]
+        struct $name<'a> {
+            domain: &'a str,
+            document_root: &'a str,
+            log_dir: &'a str,
+            fpm_socket: &'a str,
+        }
+    };
+}
+
+vhost_template!(GenericVhost, "openresty/site.conf");
+vhost_template!(LaravelVhost, "openresty/laravel.conf");
+vhost_template!(SymfonyVhost, "openresty/symfony.conf");
+
+/// Renders the vhost of a site. Pure: same database row, same text.
+pub fn render_vhost(layout: &Layout, site: &Site) -> Result<String, ApplyError> {
+    if site.runtime_mode != RuntimeMode::Fpm {
+        return Err(ApplyError::Unsupported("the FrankenPHP runtime"));
+    }
+    let public = match site.framework {
+        Framework::Generic => "current",
+        Framework::Laravel | Framework::Symfony => "current/public",
+    };
+    let domain = site.domain.as_str();
+    let document_root = &format!("{}/{public}", layout.site_dir(site.id));
+    let log_dir = &layout.web_log_dir(site.id);
+    let fpm_socket = &layout.fpm_socket(site.id);
+
+    macro_rules! render {
+        ($template:ident) => {
+            $template {
+                domain,
+                document_root,
+                log_dir,
+                fpm_socket,
+            }
+            .render()
+        };
+    }
+    Ok(match site.framework {
+        Framework::Generic => render!(GenericVhost),
+        Framework::Laravel => render!(LaravelVhost),
+        Framework::Symfony => render!(SymfonyVhost),
+    }?)
+}
+
+/// The main config with the vhost glob replaced by an explicit list in which
+/// the live file `name` is swapped for `candidate`. Without this,
+/// `openresty -t` would never read a `.tmp` file.
+fn test_config(layout: &Layout, name: &str, candidate: &Path) -> Result<String, ApplyError> {
+    let main = fs::read_to_string(&layout.openresty_conf)?;
+    let glob = format!("include {}/*.conf;", layout.vhost_dir.display());
+    if !main.lines().any(|line| line.trim() == glob) {
+        return Err(ApplyError::MissingInclude(layout.openresty_conf.clone()));
+    }
+
+    let mut files = Vec::new();
+    for entry in fs::read_dir(&layout.vhost_dir)? {
+        let path = entry?.path();
+        let is_vhost = path.extension().is_some_and(|ext| ext == "conf");
+        if is_vhost && path.file_name().is_some_and(|file| file != name) {
+            files.push(path);
+        }
+    }
+    files.sort();
+    files.push(candidate.to_path_buf());
+    let includes: String = files
+        .iter()
+        .map(|path| format!("include \"{}\";\n", path.display()))
+        .collect();
+
+    Ok(main
+        .lines()
+        .map(|line| {
+            if line.trim() == glob {
+                includes.clone()
+            } else {
+                format!("{line}\n")
+            }
+        })
+        .collect())
+}
+
+pub struct VhostWriter<R> {
+    layout: Arc<Layout>,
+    runner: Arc<R>,
+    lock: Mutex<()>,
+}
+
+impl<R: CommandRunner> VhostWriter<R> {
+    pub fn new(layout: Arc<Layout>, runner: Arc<R>) -> Self {
+        Self {
+            layout,
+            runner,
+            lock: Mutex::new(()),
+        }
+    }
+
+    /// Returns the path of the active vhost file.
+    pub async fn apply(&self, site: &Site) -> Result<PathBuf, ApplyError> {
+        let text = render_vhost(&self.layout, site)?;
+        // One writer at a time: the test config must match what gets committed.
+        let _guard = self.lock.lock().await;
+
+        let name = format!("{}.conf", site.id.user_name());
+        let target = self.layout.vhost_dir.join(&name);
+        let candidate = self.layout.vhost_dir.join(format!("{name}.tmp"));
+        let harness_text = test_config(&self.layout, &name, &candidate)?;
+
+        fs::create_dir_all(self.layout.web_log_dir(site.id))?;
+        let staged = StagedFile::write(target.clone(), candidate, &text)?;
+
+        // Next to the main config so its relative includes keep resolving.
+        // Never committed, so it is removed when dropped.
+        let mut harness_path = self.layout.openresty_conf.clone().into_os_string();
+        harness_path.push(".acpalius-test");
+        let harness_path = PathBuf::from(harness_path);
+        let harness = StagedFile::write(harness_path.clone(), harness_path, &harness_text)?;
+
+        let harness_arg = harness.path().display().to_string();
+        check(
+            self.runner.as_ref(),
+            "openresty",
+            &["-t", "-c", &harness_arg],
+        )
+        .await?;
+        drop(harness);
+
+        let committed = staged.commit()?;
+        activate(
+            self.runner.as_ref(),
+            &["reload", "openresty"],
+            vec![committed],
+        )
+        .await?;
+        Ok(target)
+    }
+}
+
+#[cfg(test)]
+mod tests;

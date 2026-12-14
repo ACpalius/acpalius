@@ -1,0 +1,34 @@
+# Managed by ACpalius. Generated from state.db; manual changes are overwritten.
+[Unit]
+Description=ACpalius PHP {{ php_version }} FPM for {{ user }}
+After=network.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+OnFailure=acpalius-notify@%n.service
+
+[Service]
+Type=notify
+User={{ user }}
+Group={{ user }}
+ExecStart=/usr/sbin/php-fpm{{ php_version }} --nodaemonize --fpm-config {{ pool_file }}
+ExecReload=/bin/kill -USR2 $MAINPID
+Restart=on-failure
+RestartSec=2s
+RuntimeDirectory=acpalius/{{ user }}
+RuntimeDirectoryMode=0755
+
+ProtectSystem=strict
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectHome=true
+PrivateDevices=true
+ReadWritePaths={{ site_dir }}/shared {{ site_dir }}/tmp {{ site_dir }}/logs
+SystemCallFilter=@system-service
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+MemoryMax={{ memory_limit_mb }}M
+CPUQuota={{ cpu_quota_pct }}%
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target
