@@ -9,9 +9,10 @@ use acpalius_core::validation::SiteId;
 use askama::Template;
 use tokio::sync::Mutex;
 
-use crate::atomic::{Committed, StagedFile, remove_if_exists};
+use crate::atomic::StagedFile;
 use crate::layout::Layout;
 use crate::system::CommandRunner;
+use crate::systemd;
 use crate::webserver::{ApplyError, check};
 
 mod account;
@@ -139,16 +140,14 @@ impl<R: CommandRunner> CageProvisioner<R> {
         )
         .await?;
 
-        let had_service = self.layout.unit_dir.join(&unit).try_exists()?;
-        let pool = staged_pool.commit()?;
-        let committed_unit = match staged_unit.commit() {
-            Ok(committed) => committed,
-            Err(error) => {
-                pool.rollback()?;
-                return Err(error.into());
-            }
-        };
-        self.start(&unit, had_service, [pool, committed_unit]).await
+        systemd::install(
+            self.runner.as_ref(),
+            &self.layout,
+            &unit,
+            staged_pool,
+            staged_unit,
+        )
+        .await
     }
 
     /// Stops the service and removes the unit, pool, directories and account.
@@ -157,75 +156,9 @@ impl<R: CommandRunner> CageProvisioner<R> {
         let _guard = self.lock.lock().await;
         let user = id.user_name();
         let unit = unit_name(id);
-        let unit_path = self.layout.unit_dir.join(&unit);
-        if unit_path.try_exists()? {
-            self.required(&["disable", "--now", &unit]).await?;
-        }
-        for path in [unit_path, self.layout.pool_dir.join(format!("{user}.conf"))] {
-            let mut backup = path.clone().into_os_string();
-            backup.push(".bak");
-            remove_if_exists(&path)?;
-            remove_if_exists(backup.as_ref())?;
-        }
-        self.required(&["daemon-reload"]).await?;
-        self.best_effort(&["reset-failed", &unit]).await;
+        let pool_file = self.layout.pool_dir.join(format!("{user}.conf"));
+        systemd::uninstall(self.runner.as_ref(), &self.layout, &unit, &pool_file).await?;
         account::remove(self.runner.as_ref(), &self.layout, id).await
-    }
-
-    async fn required(&self, args: &[&str]) -> Result<(), ApplyError> {
-        self.systemctl(args)
-            .await
-            .map_err(|output| ApplyError::CommandFailed {
-                tool: "systemctl".into(),
-                output,
-            })
-    }
-
-    async fn start(
-        &self,
-        unit: &str,
-        had_service: bool,
-        committed: [Committed; 2],
-    ) -> Result<(), ApplyError> {
-        let Err(reason) = self.enable_and_restart(unit).await else {
-            return Ok(());
-        };
-        // `disable` needs the unit file, so it goes before the rollback.
-        if !had_service {
-            self.best_effort(&["disable", unit]).await;
-        }
-        for file in committed {
-            file.rollback()?;
-        }
-        self.best_effort(&["daemon-reload"]).await;
-        if had_service {
-            self.best_effort(&["restart", unit]).await;
-        }
-        Err(ApplyError::Activation(reason))
-    }
-
-    async fn enable_and_restart(&self, unit: &str) -> Result<(), String> {
-        self.systemctl(&["daemon-reload"]).await?;
-        self.systemctl(&["enable", unit]).await?;
-        // Clears the start limit, which repeated applies would otherwise hit.
-        // Fails harmlessly for a unit that was never started.
-        self.best_effort(&["reset-failed", unit]).await;
-        self.systemctl(&["restart", unit]).await
-    }
-
-    async fn systemctl(&self, args: &[&str]) -> Result<(), String> {
-        match self.runner.run("systemctl", args).await {
-            Ok(output) if output.success => Ok(()),
-            Ok(output) => Err(output.stderr),
-            Err(error) => Err(error.to_string()),
-        }
-    }
-
-    /// For cleanup and optional steps, where the first error matters more.
-    async fn best_effort(&self, args: &[&str]) {
-        if let Err(error) = self.systemctl(args).await {
-            tracing::debug!(?args, %error, "systemctl failed, continuing");
-        }
     }
 }
 

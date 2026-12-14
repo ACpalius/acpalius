@@ -196,6 +196,46 @@ impl Label {
 string_newtype!(Username);
 string_newtype!(Label);
 
+/// A database and its user, `s<site id>_<suffix>`. The prefix keeps sites
+/// apart and away from system databases. Safe between quotes in SQL.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DbName(String);
+
+impl DbName {
+    /// Keeps the longest name within the 32 characters both engines take.
+    pub const SUFFIX_LENGTH: usize = 20;
+
+    pub fn new(site: SiteId, suffix: &str) -> Result<Self, ValidationError> {
+        let plain = suffix.starts_with(|c: char| c.is_ascii_lowercase())
+            && suffix.len() <= Self::SUFFIX_LENGTH
+            && suffix
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
+        if !plain {
+            return Err(ValidationError::Unsupported("database name"));
+        }
+        Ok(Self(format!("s{site}_{suffix}")))
+    }
+
+    /// Accepts a full name only if it belongs to `site`.
+    pub fn parse(site: SiteId, name: &str) -> Result<Self, ValidationError> {
+        let suffix = name
+            .strip_prefix(&format!("s{site}_"))
+            .ok_or(ValidationError::Unsupported("database name"))?;
+        Self::new(site, suffix)
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for DbName {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
 /// Database id of a site. Linux user, directory and socket names derive from it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(try_from = "i64", into = "i64")]
@@ -215,6 +255,12 @@ impl SiteId {
 
     pub fn user_name(self) -> String {
         format!("site_{}", self.0)
+    }
+
+    /// The socket of the site's Redis; its directory is the unit's
+    /// `RuntimeDirectory` under `/run`.
+    pub fn redis_socket(self) -> String {
+        format!("/run/acpalius-redis/{}/redis.sock", self.user_name())
     }
 }
 
@@ -357,5 +403,36 @@ mod tests {
         assert!(serde_json::from_str::<DomainName>("\"a;b.com\"").is_err());
         assert!(serde_json::from_str::<RelativePath>("\"../x\"").is_err());
         assert!(serde_json::from_str::<SiteId>("0").is_err());
+    }
+}
+
+#[cfg(test)]
+mod db_name_tests {
+    use super::*;
+
+    #[test]
+    fn database_names_carry_their_site() {
+        let id = SiteId::new(7).unwrap();
+        let name = DbName::new(id, "shop_2").unwrap();
+        assert_eq!(name.as_str(), "s7_shop_2");
+        assert_eq!(DbName::parse(id, "s7_shop_2").unwrap(), name);
+        // A row naming another site's database, or a system one, is refused.
+        for bad in ["s1_shop", "s77_shop", "mysql", "postgres", "s7_", "s7_1x"] {
+            assert!(DbName::parse(id, bad).is_err(), "accepted {bad:?}");
+        }
+    }
+
+    #[test]
+    fn database_suffixes_are_short_plain_words() {
+        let id = SiteId::new(4_294_967_295).unwrap();
+        // The longest name still fits the 32 characters both engines take.
+        assert_eq!(DbName::new(id, &"a".repeat(20)).unwrap().as_str().len(), 32);
+        let long = "a".repeat(21);
+        for bad in [
+            "", "A", "1a", "_a", "a-b", "a b", "a;b", "a`b", "a\"b", "a'b", "a\\b", "a\n", "ç",
+            &long,
+        ] {
+            assert!(DbName::new(id, bad).is_err(), "accepted {bad:?}");
+        }
     }
 }

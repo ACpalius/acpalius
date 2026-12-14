@@ -12,7 +12,8 @@ Lisans MIT'dir. Depo, proje tamamlanana kadar kapalı (private) kalacaktır; `LI
 |-----|--------|-------|
 | 1 | Çekirdek ve kafes | Tamamlandı; Ubuntu 24.04'te uçtan uca denendi |
 | 2 | Web paneli ve site yönetimi | Tamamlandı; Ubuntu 24.04'te (WSL) uçtan uca denendi |
-| Sonrası | Veritabanları, Redis, SSL ve Cloudflare, Git deploy, yedekleme, izleme | Henüz planlanmadı |
+| 3 | MariaDB / PostgreSQL ve site başına Redis | Kod tamam; SQL ve Redis config'i Ubuntu 24.04 sürümleriyle denendi, sunucuda uçtan uca henüz denenmedi |
+| Sonrası | SSL ve Cloudflare, Git deploy, yedekleme, izleme | Henüz planlanmadı |
 
 **Faz 2 kapsamı**
 
@@ -21,6 +22,14 @@ Lisans MIT'dir. Depo, proje tamamlanana kadar kapalı (private) kalacaktır; `LI
 - Binary içine gömülü Tabler + HTMX + Alpine arayüzü; Türkçe ve İngilizce. Sunucuda Node.js gerekmez.
 - `acpalius-cli create-admin` ve `reset-2fa`.
 - SSL gelene kadar panel yalnızca `127.0.0.1` üzerinde dinler.
+
+**Faz 3 kapsamı**
+
+- Motorlar isteğe bağlıdır: `dev-setup-ubuntu.sh --with-mariadb --with-postgresql --with-redis`. İstenmeyen motor kurulmaz; panel yalnızca kurulu olanları gösterir (web süreci başlarken algılar, sonradan kurulan motor için yeniden başlatılır).
+- Veritabanı adı ve kullanıcı adı aynıdır: `s<siteid>_<ad>`. Kullanıcı yalnızca kendi veritabanına erişir.
+- Parola düz metin saklanmaz: panel üretir, bir kez gösterir. `state.db` yalnızca motorun kendi doğrulayıcısını tutar (MariaDB özeti, PostgreSQL SCRAM), bu yüzden kullanıcılar veritabanından yeniden kurulabilir.
+- Redis: her siteye kendi servisi (`acpalius-redis-site_<id>`), kendi kullanıcısı ve `0700` Unix soketi; TCP kapalı. `maxmemory` (16–4096 MB, varsayılan 64) ve buna bağlı cgroup sınırı (`maxmemory * 1,5 + 32` MB). `CONFIG`, `DEBUG`, `MODULE` kapalıdır; diske yazılmaz.
+- Uygulamalar MariaDB'ye `localhost` (soket), PostgreSQL'e `127.0.0.1:5432` üzerinden bağlanır.
 
 ## Mimari
 
@@ -36,13 +45,15 @@ Panel sisteme dokunmaz: değişikliği `state.db`'ye yazar ve aynı işlemde `jo
 | `provision_site` | Kafes, vhost ve anahtar dosyası; siteyi `active` veya `failed` yapar |
 | `delete_site` | Vhost, anahtarlar, servis, dosyalar, kullanıcı, loglar ve kayıt; yarıda kalırsa yeniden denenebilir |
 | `sync_ssh_keys` | `/etc/acpalius/ssh/keys/site_<id>` dosyasını veritabanından yeniden yazar |
+| `sync_databases` | Sitenin veritabanlarını ve kullanıcılarını oluşturur, parolayı uygular, silinecekleri kaldırır |
+| `sync_redis` | Sitenin Redis servisini kurar, günceller veya kaldırır |
 
 İş yükü yalnızca `{"site_id": N}` taşır.
 
 | Crate | Görevi |
 |-------|--------|
 | `acpalius-core` | Modeller, doğrulayıcılar, IPC protokolü, SQLite katmanı |
-| `acpalius-daemon` | Root yetkili işlemler: vhost, kafes, sunucu ayarları, IPC sunucusu |
+| `acpalius-daemon` | Root yetkili işlemler: vhost, kafes, veritabanı, Redis, sunucu ayarları, IPC sunucusu |
 | `acpalius-web` | Web arayüzü ve REST API (yetkisiz) |
 | `acpalius-cli` | Yönetici hesabı komutları (`create-admin`, `reset-2fa`) |
 
@@ -65,13 +76,20 @@ Daemon her açılışta `apply_server_config` işlemini kendisi de yapar.
 
 `Authorization: Bearer acp_…`; anahtar panelden üretilir. `GET`/`POST /api/v1/sites`, `GET`/`DELETE /api/v1/sites/<id>`, `GET /api/v1/jobs/<id>`, `GET`/`POST /api/v1/sites/<id>/ssh-keys`, `DELETE /api/v1/sites/<id>/ssh-keys/<anahtar>`. Değiştiren istekler 202 ve `job_id` döner.
 
+Veritabanı ve Redis:
+
+- `GET`/`POST /api/v1/sites/<id>/databases` (gövde: `{"engine":"mariadb","name":"app"}`; yanıt parolayı bir kez içerir)
+- `DELETE /api/v1/sites/<id>/databases/<veritabanı>`
+- `GET`/`PUT /api/v1/sites/<id>/redis` (gövde: `{"enabled":true,"memory_mb":64}`)
+
 ### Sunucudaki yerler
 
 | Yol | İçerik |
 |-----|--------|
 | `/var/lib/acpalius/state.db` | Tek doğruluk kaynağı (dizin `3770`, dosya `0660 root:acpalius`) |
 | `/srv/sites/site_<id>/` | `releases/`, `shared/`, `current`, `tmp/`, `logs/` |
-| `/etc/acpalius/` | Üretilen vhost ve FPM pool'ları, SFTP açık anahtarları |
+| `/etc/acpalius/` | Üretilen vhost, FPM pool'u ve Redis config'leri, SFTP açık anahtarları |
+| `/run/acpalius-redis/site_<id>/redis.sock` | Sitenin Redis soketi |
 | `/var/log/acpalius/` | OpenResty logları (root sahipliğinde) |
 
 ## Marka
@@ -83,7 +101,7 @@ Daemon her açılışta `apply_server_config` işlemini kendisi de yapar.
 - Arayüz kiti Tabler'dır (tabler.io, MIT). Dosyaları `crates/acpalius-web/assets/`, kullanılan ikonlar `templates/web/icons/` altındadır; sürümleri `VENDORED.md`'de yazar. CDN kullanılmaz.
 - Marka rengi `#c70e2d`, `assets/app.css` içinde Tabler değişkenlerinin üzerine yazılır. Yalnızca açık tema vardır.
 - Yerleşim CloudPanel 2 kullanıcılarına tanıdık gelecek şekildedir: solda ana menü, sitede sekmeler. CloudPanel'den kod, şablon, ikon veya görsel alınmaz.
-- Menüde ve sekmelerde yalnızca çalışan bölümler görünür. Şu an: Siteler, Güvenlik, Ayarlar; sitede Genel ve SSH/FTP. Databases, Monitoring, Vhost, SSL/TLS, Cache, Workers/Deploy ve Logs, ilgili özellik yazıldıkça eklenir.
+- Menüde ve sekmelerde yalnızca çalışan bölümler görünür. Şu an: Siteler, Veritabanları, Güvenlik, Ayarlar; sitede Genel, Veritabanları, SSH/FTP ve Önbellek. Veritabanları ve Önbellek yalnızca ilgili motor kuruluysa görünür. Monitoring, Vhost, SSL/TLS, Workers/Deploy ve Logs, ilgili özellik yazıldıkça eklenir.
 
 ## Değişmez kurallar
 
@@ -114,6 +132,7 @@ Daemon her açılışta `apply_server_config` işlemini kendisi de yapar.
 - Formlar CSRF belirteci taşır; oturum ve API anahtarlarının yalnızca SHA-256 özeti saklanır; TOTP kodu bir kez kullanılır.
 - 2FA isteğe bağlıdır. Açmak parola, kapatmak parola ve kod ister; açıldığında diğer oturumlar kapanır. Kayıp telefon için sunucuda `acpalius-cli reset-2fa` 2FA'yı kapatır.
 - `state.db` dizini sticky'dir: panel kullanıcısı veritabanını değiştirip root daemon'u bir symlink'e yönlendiremez.
+- SQL, istemciye argümanla değil stdin ile verilir; veritabanı adı ve parola doğrulayıcısı daemon tarafında yeniden doğrulanan tiplerdir.
 - TOTP sırları `state.db`'de düz metin durur; dosyayı yalnızca root ve `acpalius` grubu okuyabilir.
 
 ## Geliştirme
@@ -132,15 +151,18 @@ Proje Windows'ta da derlenir, ama soket sunucusu ve daemon girişi yalnızca Lin
 
 Her yeni modül birim testiyle gelir; sistem komutları `CommandRunner` trait'i üzerinden taklit edilir.
 
+`crates/acpalius-daemon/tests/engines.rs`, daemon'un SQL'ini ve Redis config'ini gerçek sunuculara karşı sınar. Varsayılan olarak atlanır; gereken ortam değişkenleri dosyanın başında yazar ve yalnızca geçici sunucularla çalıştırılmalıdır.
+
 ### Uçtan uca test
 
 **Yalnızca silinebilir bir Ubuntu 24.04 sunucusunda** çalıştırın; sunucu ayarlarını değiştirir.
 
 ```bash
-sudo bash scripts/dev-setup-ubuntu.sh --with-rust
+sudo bash scripts/dev-setup-ubuntu.sh --with-rust --with-mariadb --with-postgresql --with-redis
 . ~/.cargo/env && cargo build --release
 sudo bash scripts/smoke-test.sh --yes-this-server-is-disposable
 sudo bash scripts/panel-smoke-test.sh --yes-this-server-is-disposable
+sudo bash scripts/services-smoke-test.sh --yes-this-server-is-disposable
 # sunucuyu yeniden başlatın
 sudo bash scripts/smoke-test.sh --after-reboot
 ```
@@ -154,6 +176,8 @@ sudo bash scripts/install.sh
 sudo acpalius-cli create-admin yonetici
 ```
 
+Veritabanı veya Redis isteniyorsa `dev-setup-ubuntu.sh` komutuna ilgili `--with-…` bayrakları eklenir. Motor sonradan eklenecekse aynı komut bayrakla yeniden çalıştırılır, ardından `install.sh`.
+
 Panele kendi bilgisayarınızdan SSH tüneliyle erişilir: `ssh -L 8870:127.0.0.1:8870 kullanici@sunucu`, ardından `http://127.0.0.1:8870`.
 
 ## Bilinen eksikler
@@ -161,6 +185,8 @@ Panele kendi bilgisayarınızdan SSH tüneliyle erişilir: `ssh -L 8870:127.0.0.
 - Yalnızca HTTP; SSL yoktur.
 - `apply_cage`/`apply_vhost` dışında "tüm siteleri yeniden üret" komutu henüz yoktur.
 - Parola değiştirme ve yönetici silme komutu yoktur.
-- Redis, Varnish ve FrankenPHP henüz desteklenmez.
+- Varnish ve FrankenPHP henüz desteklenmez.
+- Veritabanı yedeklemesi ve donanıma göre `my.cnf` / `postgresql.conf` ayarı henüz yoktur.
+- Redis diske yazmaz: servis yeniden başlayınca önbellek ve kuyruktaki işler silinir.
 - Hata bildirimi yalnızca journal'a yazar.
 - Uçtan uca testler yalnızca PHP 8.3/8.4 kurulumunu destekler; panelde 8.5 seçilirse ve kurulu değilse kurulum başarısız olur.

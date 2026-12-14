@@ -1,0 +1,25 @@
+{% extends "web/layout.html" %}
+
+{% block on_databases %} active{% endblock %}
+
+{% block content %}
+<div class="page-header mb-3">
+  <h1 class="page-title">{{ t.databases }}</h1>
+</div>
+<div class="card">
+  {% if databases.is_empty() %}
+  <div class="card-body text-secondary">{{ t.no_databases }}</div>
+  {% else %}
+  <div class="list-group list-group-flush">
+    {% for listed in databases %}
+    <a class="list-group-item list-group-item-action d-flex flex-wrap align-items-center gap-2" href="/sites/{{ listed.site_id }}/databases">
+      <strong class="text-break">{{ listed.database.name }}</strong>
+      <span class="badge bg-secondary-lt">{% if listed.database.engine().as_str() == "mariadb" %}MariaDB{% else %}PostgreSQL{% endif %}</span>
+      <span class="badge {% if listed.database.status.as_str() == "active" %}bg-green-lt{% elif listed.database.status.as_str() == "failed" %}bg-red-lt{% else %}bg-yellow-lt{% endif %}">{{ t.database_status(listed.database.status) }}</span>
+      <span class="text-secondary ms-auto">{{ listed.domain }}</span>
+    </a>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

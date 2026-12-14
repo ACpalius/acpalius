@@ -2,17 +2,25 @@
 # Prepare a blank Ubuntu 24.04 server for ACpalius development and smoke tests.
 #
 #   sudo ./scripts/dev-setup-ubuntu.sh [--php 8.3|8.4] [--with-rust]
+#       [--with-mariadb] [--with-postgresql] [--with-redis]
 #
-# --with-rust also installs rustup for the user who ran sudo, to build here.
-# Safe to run again.
+# Database engines and Redis are installed only when asked for; the panel offers
+# only what is installed. --with-rust also installs rustup for the user who ran
+# sudo, to build here. Safe to run again, also to add an engine later.
 set -euo pipefail
 
 PHP=8.3
 WITH_RUST=0
+WITH_MARIADB=0
+WITH_POSTGRESQL=0
+WITH_REDIS=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --php) PHP="${2:-}"; shift 2 ;;
     --with-rust) WITH_RUST=1; shift ;;
+    --with-mariadb) WITH_MARIADB=1; shift ;;
+    --with-postgresql) WITH_POSTGRESQL=1; shift ;;
+    --with-redis) WITH_REDIS=1; shift ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -56,11 +64,31 @@ step "Packages"
 apt-get update
 apt-get install -y openresty "php${PHP}-fpm" openssh-server openssh-client \
   acl socat sqlite3 build-essential
+engines=()
+[ "$WITH_MARIADB" -eq 0 ] || engines+=(mariadb-server)
+[ "$WITH_POSTGRESQL" -eq 0 ] || engines+=(postgresql)
+[ "$WITH_REDIS" -eq 0 ] || engines+=(redis-server)
+[ "${#engines[@]}" -eq 0 ] || apt-get install -y "${engines[@]}"
+# PHP needs a client for every engine here, also one from an earlier run.
+extensions=()
+[ ! -x /usr/sbin/mariadbd ] || extensions+=("php${PHP}-mysql")
+! compgen -G '/usr/lib/postgresql/*/bin/postgres' >/dev/null || extensions+=("php${PHP}-pgsql")
+[ ! -x /usr/bin/redis-server ] || extensions+=("php${PHP}-redis")
+[ "${#extensions[@]}" -eq 0 ] || apt-get install -y "${extensions[@]}"
 
 step "Services"
 # Every site gets its own FPM unit; the distribution's shared pool is not used.
 systemctl disable --now "php${PHP}-fpm"
 systemctl enable --now openresty
+[ "$WITH_MARIADB" -eq 0 ] || systemctl enable --now mariadb
+[ "$WITH_POSTGRESQL" -eq 0 ] || systemctl enable --now postgresql
+# Every site gets its own Redis; a shared one must never run.
+if [ "$WITH_REDIS" -eq 1 ] && [ "$(systemctl is-enabled redis-server 2>/dev/null)" != masked ]; then
+  systemctl disable --now redis-server
+  systemctl mask redis-server
+fi
+# Sites that already run load new PHP extensions.
+[ "${#extensions[@]}" -eq 0 ] || systemctl try-restart 'acpalius-fpm-*.service'
 # Ubuntu 24.04 starts sshd through its socket; keep that unless it already runs.
 systemctl is-active --quiet ssh || systemctl enable --now ssh.socket
 
@@ -70,7 +98,8 @@ conf=/usr/local/openresty/nginx/conf/nginx.conf
 step "Group and directories"
 getent group acpalius >/dev/null || groupadd --system acpalius
 install -d -o root -g root -m 0755 /etc/acpalius /etc/acpalius/openresty \
-  /etc/acpalius/openresty/sites /etc/acpalius/php /etc/acpalius/ssh /etc/acpalius/ssh/keys
+  /etc/acpalius/openresty/sites /etc/acpalius/php /etc/acpalius/redis \
+  /etc/acpalius/ssh /etc/acpalius/ssh/keys
 # setgid and sticky: the panel writes the database but cannot replace it.
 install -d -o root -g acpalius -m 3770 /var/lib/acpalius
 install -d -o root -g root -m 0750 /var/log/acpalius
@@ -94,3 +123,7 @@ echo "Build:       . ~/.cargo/env && cargo build --release"
 echo "Install:     sudo ./scripts/install.sh"
 echo "Smoke tests: sudo ./scripts/smoke-test.sh --yes-this-server-is-disposable"
 echo "             sudo ./scripts/panel-smoke-test.sh --yes-this-server-is-disposable"
+if [ "${#extensions[@]}" -ne 0 ]; then
+  echo "             sudo ./scripts/services-smoke-test.sh --yes-this-server-is-disposable"
+  echo "A running panel notices a new engine after a restart (install.sh does that)."
+fi

@@ -8,6 +8,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use acpalius_core::auth;
 use acpalius_core::db::{self, accounts};
 use acpalius_core::validation::Username;
+use acpalius_web::installed::Installed;
 use acpalius_web::state::AppState;
 use axum::Router;
 use axum::body::{Body, to_bytes};
@@ -59,6 +60,10 @@ pub fn encode(fields: &[(&str, &str)]) -> String {
 
 impl App {
     pub async fn new() -> Self {
+        Self::with_installed(Installed::default()).await
+    }
+
+    pub async fn with_installed(installed: Installed) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let pool = db::connect(&dir.path().join("state.db")).await.unwrap();
         let secret = auth::new_totp_secret().unwrap();
@@ -71,7 +76,9 @@ impl App {
             .await
             .unwrap();
         accounts::enable_totp(&pool, id, 0, "none").await.unwrap();
-        let state = AppState::new(pool.clone(), dir.path().join("daemon.sock")).unwrap();
+        let state = AppState::new(pool.clone(), dir.path().join("daemon.sock"))
+            .unwrap()
+            .with_installed(installed);
         Self {
             router: acpalius_web::router(state),
             pool,

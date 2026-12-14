@@ -2,6 +2,7 @@
 
 pub mod accounts;
 pub mod panel;
+pub mod services;
 
 use std::path::Path;
 use std::time::Duration;

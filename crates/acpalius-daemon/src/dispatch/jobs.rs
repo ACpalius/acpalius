@@ -3,11 +3,12 @@
 use std::io;
 use std::time::Duration;
 
-use acpalius_core::db::{self, DbError, panel};
-use acpalius_core::models::{Job, JobKind, JobPayload, SiteStatus};
+use acpalius_core::db::{self, DbError, panel, services};
+use acpalius_core::models::{DatabaseStatus, Job, JobKind, JobPayload, SiteStatus};
 use acpalius_core::validation::SiteId;
 
 use super::{Dispatcher, Failure};
+use crate::database;
 use crate::ssh_keys;
 use crate::system::CommandRunner;
 
@@ -67,6 +68,8 @@ impl<R: CommandRunner> Dispatcher<R> {
             JobKind::ProvisionSite => self.provision(payload.site_id).await,
             JobKind::DeleteSite => self.delete(payload.site_id).await,
             JobKind::SyncSshKeys => self.sync_ssh_keys(payload.site_id).await,
+            JobKind::SyncDatabases => self.sync_databases(payload.site_id).await,
+            JobKind::SyncRedis => self.sync_redis(payload.site_id).await,
         }
     }
 
@@ -85,13 +88,18 @@ impl<R: CommandRunner> Dispatcher<R> {
         let site = db::get_site(&self.pool, id).await?;
         self.cages.apply(&site).await?;
         self.vhosts.apply(&site).await?;
-        self.sync_ssh_keys(id).await
+        self.sync_ssh_keys(id).await?;
+        self.sync_redis(id).await?;
+        self.sync_databases(id).await
     }
 
     async fn delete(&self, id: SiteId) -> Result<(), Failure> {
         // Vhost first, so no request reaches a half removed site.
         self.vhosts.remove(id).await?;
         ssh_keys::remove(&self.layout, id)?;
+        // While the record exists: a failed drop can then be retried.
+        self.remove_databases(id).await?;
+        self.redis.remove(id).await?;
         self.cages.remove(id).await?;
         match std::fs::remove_dir_all(self.layout.web_log_dir(id)) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error.into()),
@@ -104,6 +112,59 @@ impl<R: CommandRunner> Dispatcher<R> {
     async fn sync_ssh_keys(&self, id: SiteId) -> Result<(), Failure> {
         let keys = panel::list_ssh_keys(&self.pool, id).await?;
         ssh_keys::write(&self.layout, id, &keys)?;
+        Ok(())
+    }
+}
+
+impl<R: CommandRunner> Dispatcher<R> {
+    async fn sync_redis(&self, id: SiteId) -> Result<(), Failure> {
+        let site = db::get_site(&self.pool, id).await?;
+        if site.redis_enabled {
+            let memory = services::redis_memory_mb(&self.pool, id).await?;
+            self.redis.apply(&site, memory).await?;
+        } else {
+            self.redis.remove(id).await?;
+        }
+        Ok(())
+    }
+
+    /// Makes the servers match the rows. Every row is tried; the first failure
+    /// is the job's result.
+    async fn sync_databases(&self, id: SiteId) -> Result<(), Failure> {
+        let mut first_failure = None;
+        for database in services::list_databases(&self.pool, id).await? {
+            let deleting = database.status == DatabaseStatus::Deleting;
+            let result = if deleting {
+                database::remove(self.runner.as_ref(), &database).await
+            } else {
+                database::apply(self.runner.as_ref(), &database).await
+            };
+            match result {
+                Ok(()) if deleting => {
+                    services::delete_database_row(&self.pool, database.id).await?;
+                }
+                Ok(()) => {
+                    let status = DatabaseStatus::Active;
+                    services::set_database_status(&self.pool, database.id, status).await?;
+                }
+                Err(error) => {
+                    tracing::error!(database = %database.name, %error, "database sync failed");
+                    let status = DatabaseStatus::Failed;
+                    services::set_database_status(&self.pool, database.id, status).await?;
+                    first_failure.get_or_insert(Failure::Database(error));
+                }
+            }
+        }
+        first_failure.map_or(Ok(()), Err)
+    }
+
+    async fn remove_databases(&self, id: SiteId) -> Result<(), Failure> {
+        for database in services::list_databases(&self.pool, id).await? {
+            database::remove(self.runner.as_ref(), &database)
+                .await
+                .map_err(Failure::Database)?;
+            services::delete_database_row(&self.pool, database.id).await?;
+        }
         Ok(())
     }
 }

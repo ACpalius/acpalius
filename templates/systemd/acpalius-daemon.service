@@ -2,7 +2,7 @@
 [Unit]
 Description=ACpalius root daemon
 # openresty first: the daemon reloads it when it applies the server config.
-After=network.target openresty.service
+After=network.target openresty.service mariadb.service postgresql.service
 StartLimitIntervalSec=60
 StartLimitBurst=5
 OnFailure=acpalius-notify@%n.service

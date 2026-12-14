@@ -21,6 +21,10 @@ use tokio::io::BufReader;
 struct Recorder(Arc<Mutex<Vec<String>>>);
 
 impl CommandRunner for Recorder {
+    async fn run_input(&self, program: &str, args: &[&str], _: &str) -> io::Result<CommandOutput> {
+        self.run(program, args).await
+    }
+
     async fn run(&self, program: &str, args: &[&str]) -> io::Result<CommandOutput> {
         self.0
             .lock()
@@ -46,6 +50,7 @@ async fn a_fresh_server_can_host_a_laravel_site() {
         unit_dir: root.join("systemd"),
         sshd_dropin: root.join("sshd_config.d/acpalius-sftp.conf"),
         ssh_keys_dir: root.join("keys"),
+        redis_dir: root.join("redis"),
         ..Layout::default()
     };
 

@@ -32,6 +32,11 @@
             <li class="nav-item{% block on_sites %}{% endblock %}">
               <a class="nav-link" href="/"><span class="nav-link-icon">{% include "web/icons/world.svg" %}</span><span class="nav-link-title">{{ t.sites }}</span></a>
             </li>
+            {% if installed.databases() %}
+            <li class="nav-item{% block on_databases %}{% endblock %}">
+              <a class="nav-link" href="/databases"><span class="nav-link-icon">{% include "web/icons/database.svg" %}</span><span class="nav-link-title">{{ t.databases }}</span></a>
+            </li>
+            {% endif %}
             <li class="nav-item{% block on_security %}{% endblock %}">
               <a class="nav-link" href="/security"><span class="nav-link-icon">{% include "web/icons/shield-lock.svg" %}</span><span class="nav-link-title">{{ t.security }}</span></a>
             </li>

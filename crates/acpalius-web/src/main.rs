@@ -1,12 +1,13 @@
 //! `acpalius-web`: the panel, run as the unprivileged user `acpalius-web`.
 
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use acpalius_core::db;
 use acpalius_core::statefile::STATE_DB;
 use acpalius_web::config::{ConfigError, DEFAULT_LISTEN, parse_listen, runs_as_root};
+use acpalius_web::installed::Installed;
 use acpalius_web::ipc_client::DEFAULT_SOCKET;
 use acpalius_web::peer::refuse_site_users;
 use acpalius_web::state::AppState;
@@ -72,7 +73,9 @@ async fn run() -> Result<(), WebError> {
     let socket = PathBuf::from(env_or("ACPALIUS_SOCKET", DEFAULT_SOCKET));
 
     let pool = db::open_existing(&database).await?;
-    let router = acpalius_web::router(AppState::new(pool, socket)?);
+    let installed = Installed::detect(Path::new("/"));
+    tracing::info!(?installed, "optional services");
+    let router = acpalius_web::router(AppState::new(pool, socket)?.with_installed(installed));
     let listener = tokio::net::TcpListener::bind(listen).await?;
     // Port 0 would leave the table lookup with the wrong port.
     let router = restrict(router, listener.local_addr()?);

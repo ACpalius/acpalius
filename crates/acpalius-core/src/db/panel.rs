@@ -80,7 +80,7 @@ pub async fn request_site_job(
     Ok(job)
 }
 
-async fn ensure_site_accepts(
+pub(super) async fn ensure_site_accepts(
     conn: &mut SqliteConnection,
     id: SiteId,
     kind: JobKind,
@@ -113,7 +113,11 @@ async fn ensure_site_accepts(
     }
 }
 
-async fn queue(conn: &mut SqliteConnection, id: SiteId, kind: JobKind) -> Result<i64, DbError> {
+pub(super) async fn queue(
+    conn: &mut SqliteConnection,
+    id: SiteId,
+    kind: JobKind,
+) -> Result<i64, DbError> {
     let job_type = kind.as_str();
     let payload = serde_json::to_string(&JobPayload { site_id: id })
         .map_err(|error| sqlx::Error::Encode(Box::new(error)))?;

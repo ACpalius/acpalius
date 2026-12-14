@@ -1,7 +1,7 @@
 //! Turkish and English. Templates only ever write `t.<key>`, and a missing
 //! translation is a compile error.
 
-use acpalius_core::models::{Framework, JobStatus, SiteStatus};
+use acpalius_core::models::{DatabaseStatus, Framework, JobStatus, SiteStatus};
 use axum::http::{HeaderMap, header};
 
 use crate::auth::session::cookie;
@@ -84,8 +84,36 @@ texts! {
     add_key: "Add key", "Anahtarı ekle";
     remove: "Remove", "Kaldır";
     delete_site: "Delete site", "Siteyi sil";
-    delete_warning: "This permanently deletes the site, its files and its Linux user.",
-        "Bu işlem siteyi, dosyalarını ve Linux kullanıcısını kalıcı olarak siler.";
+    delete_warning: "This permanently deletes the site, its files, databases and Linux user.",
+        "Bu işlem siteyi, dosyalarını, veritabanlarını ve Linux kullanıcısını kalıcı olarak siler.";
+    databases: "Databases", "Veritabanları";
+    no_databases: "No databases yet.", "Henüz veritabanı yok.";
+    database_engine: "Engine", "Motor";
+    database_name: "Database name", "Veritabanı adı";
+    database_name_hint: "Lowercase letters, digits and _. The site prefix is added for you.",
+        "Küçük harf, rakam ve _. Site ön eki kendiliğinden eklenir.";
+    create_database: "Create database", "Veritabanı oluştur";
+    password_once: "Copy the password now. It is not shown again.",
+        "Parolayı şimdi kopyalayın. Bir daha gösterilmeyecek.";
+    host: "Host", "Sunucu";
+    port: "Port", "Port";
+    database_user: "User", "Kullanıcı";
+    new_password: "New password", "Yeni parola";
+    type_name: "Type the database name to delete it", "Silmek için veritabanı adını yazın";
+    delete: "Delete", "Sil";
+    db_pending: "Setting up", "Kuruluyor";
+    db_active: "Ready", "Hazır";
+    db_failed: "Failed", "Başarısız";
+    db_deleting: "Being deleted", "Siliniyor";
+    cache: "Cache", "Önbellek";
+    redis_intro: "This site's own Redis. It is reached through a socket only this site can open, and it has no TCP port.",
+        "Siteye özel Redis. Yalnızca bu sitenin açabildiği bir soketten erişilir; TCP portu yoktur.";
+    redis_enable: "Run Redis for this site", "Bu site için Redis çalıştır";
+    redis_memory: "Memory for data (MB)", "Veri için bellek (MB)";
+    redis_socket: "Socket path", "Soket yolu";
+    save: "Save", "Kaydet";
+    job_databases: "Updating databases", "Veritabanlarını güncelleme";
+    job_redis: "Updating Redis", "Redis'i güncelleme";
     type_domain: "Type the domain to confirm", "Onaylamak için alan adını yazın";
     new_api_key: "New API key", "Yeni API anahtarı";
     no_api_keys: "No API keys yet.", "Henüz API anahtarı yok.";
@@ -113,6 +141,10 @@ texts! {
     error_confirm: "The domain did not match. Nothing was deleted.",
         "Alan adı eşleşmedi. Hiçbir şey silinmedi.";
     error_password: "The password is wrong.", "Parola hatalı.";
+    error_confirm_name: "The name did not match. Nothing was deleted.",
+        "Ad eşleşmedi. Hiçbir şey silinmedi.";
+    error_not_installed: "That service is not installed on this server.",
+        "Bu hizmet sunucuda kurulu değil.";
     error_code: "The code is wrong or already used. Enter the newest one.",
         "Kod hatalı ya da kullanılmış. En yeni kodu girin.";
 }
@@ -140,6 +172,15 @@ impl Texts {
         }
     }
 
+    pub fn database_status(&self, status: &DatabaseStatus) -> &'static str {
+        match status {
+            DatabaseStatus::Pending => self.db_pending,
+            DatabaseStatus::Active => self.db_active,
+            DatabaseStatus::Failed => self.db_failed,
+            DatabaseStatus::Deleting => self.db_deleting,
+        }
+    }
+
     pub fn job_status(&self, status: &JobStatus) -> &'static str {
         match status {
             JobStatus::Pending => self.job_pending,
@@ -154,6 +195,8 @@ impl Texts {
             "provision_site" => self.job_provision,
             "delete_site" => self.job_delete,
             "sync_ssh_keys" => self.job_keys,
+            "sync_databases" => self.job_databases,
+            "sync_redis" => self.job_redis,
             _ => self.job_other,
         }
     }
@@ -175,6 +218,8 @@ impl Texts {
             "invalid_key" => Some(self.error_invalid_key),
             "confirm" => Some(self.error_confirm),
             "password" => Some(self.error_password),
+            "confirm_name" => Some(self.error_confirm_name),
+            "not_installed" => Some(self.error_not_installed),
             "code" => Some(self.error_code),
             "limited" => Some(self.login_limited),
             _ => None,

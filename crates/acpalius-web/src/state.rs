@@ -9,11 +9,14 @@ use sqlx::sqlite::SqlitePool;
 use tokio::sync::Semaphore;
 
 use crate::auth::limit::RateLimiter;
+use crate::installed::Installed;
 
 #[derive(Clone)]
 pub struct AppState {
     pub pool: SqlitePool,
     pub daemon_socket: PathBuf,
+    /// What the server can offer; the panel hides the rest.
+    pub installed: Installed,
     pub(crate) auth: Arc<Guards>,
 }
 
@@ -35,6 +38,7 @@ impl AppState {
         Ok(Self {
             pool,
             daemon_socket,
+            installed: Installed::default(),
             auth: Arc::new(Guards {
                 logins: RateLimiter::new(5, Duration::from_secs(15 * 60)),
                 bad_keys: RateLimiter::new(10, Duration::from_secs(5 * 60)),
@@ -43,5 +47,10 @@ impl AppState {
                 hashing: Semaphore::new(2),
             }),
         })
+    }
+
+    pub fn with_installed(mut self, installed: Installed) -> Self {
+        self.installed = installed;
+        self
     }
 }

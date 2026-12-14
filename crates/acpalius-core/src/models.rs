@@ -75,8 +75,47 @@ text_enum!(
         ProvisionSite => "provision_site",
         DeleteSite => "delete_site",
         SyncSshKeys => "sync_ssh_keys",
+        SyncDatabases => "sync_databases",
+        SyncRedis => "sync_redis",
     }
 );
+
+text_enum!(DbEngine, "engine" {
+    Mariadb => "mariadb",
+    Postgresql => "postgresql",
+});
+
+text_enum!(DatabaseStatus, "database status" {
+    Pending => "pending",
+    Active => "active",
+    Failed => "failed",
+    Deleting => "deleting",
+});
+
+/// `maxmemory` of a site's Redis.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RedisMemory(u32);
+
+impl RedisMemory {
+    pub const MB: (u32, u32) = (16, 4096);
+
+    pub fn new(mb: u32) -> Result<Self, ValidationError> {
+        let (min, max) = Self::MB;
+        if (min..=max).contains(&mb) {
+            Ok(Self(mb))
+        } else {
+            Err(ValidationError::OutOfRange {
+                field: "redis_memory_mb",
+                min,
+                max,
+            })
+        }
+    }
+
+    pub fn get(self) -> u32 {
+        self.0
+    }
+}
 
 text_enum!(ApiScope, "scope" {
     Read => "read",

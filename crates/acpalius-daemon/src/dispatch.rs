@@ -8,6 +8,7 @@ use acpalius_core::validation::SiteId;
 use sqlx::sqlite::SqlitePool;
 use tokio::sync::Mutex;
 
+use crate::cache::RedisProvisioner;
 use crate::cage::CageProvisioner;
 use crate::ipc_server::Handler;
 use crate::layout::Layout;
@@ -25,6 +26,8 @@ enum Failure {
     Io(#[from] std::io::Error),
     #[error("unknown job type or malformed payload")]
     BadJob,
+    #[error("database change failed: {0}")]
+    Database(ApplyError),
 }
 
 impl Failure {
@@ -40,6 +43,10 @@ impl Failure {
                 format!("{tool} rejected the new configuration"),
             ),
             Self::BadJob => (ErrorCode::Unsupported, self.to_string()),
+            Self::Database(_) => (
+                ErrorCode::Internal,
+                "the database server refused the change; see the daemon log".into(),
+            ),
             Self::Db(_) | Self::Apply(_) | Self::Io(_) => {
                 (ErrorCode::Internal, "internal daemon error".into())
             }
@@ -61,6 +68,8 @@ pub struct Dispatcher<R> {
     gate: Mutex<()>,
     vhosts: VhostWriter<R>,
     cages: CageProvisioner<R>,
+    redis: RedisProvisioner<R>,
+    runner: Arc<R>,
     server: ServerConfigurator<R>,
 }
 
@@ -74,6 +83,8 @@ impl<R: CommandRunner> Dispatcher<R> {
             gate: Mutex::new(()),
             vhosts: VhostWriter::new(layout.clone(), runner.clone()),
             cages: CageProvisioner::new(layout.clone(), runner.clone()),
+            redis: RedisProvisioner::new(layout.clone(), runner.clone()),
+            runner: runner.clone(),
             server: ServerConfigurator::new(layout, runner),
         }
     }

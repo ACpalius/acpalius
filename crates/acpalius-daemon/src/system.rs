@@ -6,6 +6,7 @@ use std::io;
 use std::process::Stdio;
 use std::time::Duration;
 
+use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 
 #[derive(Debug, Clone)]
@@ -19,6 +20,15 @@ pub trait CommandRunner: Send + Sync + 'static {
         &self,
         program: &str,
         args: &[&str],
+    ) -> impl Future<Output = io::Result<CommandOutput>> + Send;
+
+    /// Same, with `input` on stdin. For values that must not show up in the
+    /// process list.
+    fn run_input(
+        &self,
+        program: &str,
+        args: &[&str],
+        input: &str,
     ) -> impl Future<Output = io::Result<CommandOutput>> + Send;
 }
 
@@ -38,12 +48,48 @@ impl Default for SystemRunner {
 
 impl CommandRunner for SystemRunner {
     async fn run(&self, program: &str, args: &[&str]) -> io::Result<CommandOutput> {
-        let output = Command::new(program)
+        self.execute(program, args, None).await
+    }
+
+    async fn run_input(
+        &self,
+        program: &str,
+        args: &[&str],
+        input: &str,
+    ) -> io::Result<CommandOutput> {
+        self.execute(program, args, Some(input)).await
+    }
+}
+
+impl SystemRunner {
+    async fn execute(
+        &self,
+        program: &str,
+        args: &[&str],
+        input: Option<&str>,
+    ) -> io::Result<CommandOutput> {
+        let stdin = match input {
+            Some(_) => Stdio::piped(),
+            None => Stdio::null(),
+        };
+        let mut child = Command::new(program)
             .args(args)
-            .stdin(Stdio::null())
+            .stdin(stdin)
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
             .kill_on_drop(true)
-            .output();
-        let output = tokio::time::timeout(self.timeout, output)
+            .spawn()?;
+        let work = async {
+            if let (Some(mut pipe), Some(input)) = (child.stdin.take(), input) {
+                // A program that exits early closes the pipe; its status says why.
+                match pipe.write_all(input.as_bytes()).await {
+                    Err(error) if error.kind() != io::ErrorKind::BrokenPipe => return Err(error),
+                    _ => {}
+                }
+            }
+            child.wait_with_output().await
+        };
+        let output = tokio::time::timeout(self.timeout, work)
             .await
             .map_err(|_| {
                 io::Error::new(io::ErrorKind::TimedOut, format!("{program} timed out"))

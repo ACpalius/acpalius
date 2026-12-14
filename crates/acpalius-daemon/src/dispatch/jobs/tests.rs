@@ -1,11 +1,13 @@
 use std::path::PathBuf;
 
-use acpalius_core::db::{self, panel};
+use acpalius_core::db::{self, panel, services};
+use acpalius_core::dbauth::new_credential;
 use acpalius_core::models::{
-    CageLimits, Framework, JobKind, JobStatus, NewSite, PhpVersion, RuntimeMode, SiteStatus,
+    CageLimits, DatabaseStatus, DbEngine, Framework, JobKind, JobStatus, NewSite, PhpVersion,
+    RedisMemory, RuntimeMode, SiteStatus,
 };
 use acpalius_core::ssh::SshPublicKey;
-use acpalius_core::validation::{DomainName, Label, SiteId};
+use acpalius_core::validation::{DbName, DomainName, Label, SiteId};
 
 use sqlx::sqlite::SqlitePool;
 
@@ -181,4 +183,130 @@ async fn the_worker_resumes_interrupted_jobs_and_stops_on_request() {
         .await;
 
     assert_eq!(status(&f).await, SiteStatus::Active);
+}
+
+async fn add_database(f: &Fixture, engine: DbEngine, suffix: &str) -> i64 {
+    let name = DbName::new(f.id, suffix).unwrap();
+    let credential = new_credential(engine).unwrap();
+    services::create_database(&f.pool, f.id, &name, &credential.verifier)
+        .await
+        .unwrap()
+        .0
+}
+
+async fn database_states(f: &Fixture) -> Vec<DatabaseStatus> {
+    services::list_databases(&f.pool, f.id)
+        .await
+        .unwrap()
+        .iter()
+        .map(|database| database.status)
+        .collect()
+}
+
+#[tokio::test]
+async fn databases_are_created_and_removed_by_jobs() {
+    let f = fixture(MockRunner::default()).await;
+    run_all(&f).await;
+    let database = add_database(&f, DbEngine::Mariadb, "app").await;
+    run_all(&f).await;
+    assert_eq!(database_states(&f).await, [DatabaseStatus::Active]);
+
+    services::request_database_removal(&f.pool, f.id, database)
+        .await
+        .unwrap();
+    run_all(&f).await;
+    assert!(database_states(&f).await.is_empty());
+}
+
+#[tokio::test]
+async fn one_broken_engine_does_not_block_the_other() {
+    let f = fixture(MockRunner::failing("mariadb")).await;
+    run_all(&f).await;
+    add_database(&f, DbEngine::Mariadb, "one").await;
+    add_database(&f, DbEngine::Postgresql, "two").await;
+
+    run_all(&f).await;
+
+    assert_eq!(
+        database_states(&f).await,
+        [DatabaseStatus::Failed, DatabaseStatus::Active]
+    );
+    let job = panel::latest_job_for_site(&f.pool, f.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(job.status, JobStatus::Failed);
+    // The site itself keeps running.
+    assert_eq!(status(&f).await, SiteStatus::Active);
+}
+
+#[tokio::test]
+async fn redis_follows_the_site_setting() {
+    let f = fixture(MockRunner::default()).await;
+    run_all(&f).await;
+    let unit = f.layout.unit_dir.join("acpalius-redis-site_1.service");
+    let memory = RedisMemory::new(64).unwrap();
+
+    services::set_redis(&f.pool, f.id, true, memory)
+        .await
+        .unwrap();
+    run_all(&f).await;
+    assert!(unit.exists());
+
+    services::set_redis(&f.pool, f.id, false, memory)
+        .await
+        .unwrap();
+    run_all(&f).await;
+    assert!(!unit.exists());
+}
+
+#[tokio::test]
+async fn deleting_a_site_takes_its_databases_and_redis() {
+    let f = fixture(MockRunner::default()).await;
+    run_all(&f).await;
+    add_database(&f, DbEngine::Postgresql, "app").await;
+    services::set_redis(&f.pool, f.id, true, RedisMemory::new(64).unwrap())
+        .await
+        .unwrap();
+    run_all(&f).await;
+    let job = panel::request_site_job(&f.pool, f.id, JobKind::DeleteSite)
+        .await
+        .unwrap();
+
+    run_all(&f).await;
+
+    assert_eq!(
+        db::get_job(&f.pool, job).await.unwrap().status,
+        JobStatus::Done
+    );
+    assert!(
+        !f.layout
+            .unit_dir
+            .join("acpalius-redis-site_1.service")
+            .exists()
+    );
+    assert!(!f.layout.redis_dir.join("site_1.conf").exists());
+    assert!(panel::list_sites(&f.pool).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_database_that_cannot_be_dropped_keeps_the_site_record() {
+    let f = fixture(MockRunner::failing("psql")).await;
+    run_all(&f).await;
+    add_database(&f, DbEngine::Postgresql, "app").await;
+    let job = panel::request_site_job(&f.pool, f.id, JobKind::DeleteSite)
+        .await
+        .unwrap();
+
+    run_all(&f).await;
+
+    assert_eq!(
+        db::get_job(&f.pool, job).await.unwrap().status,
+        JobStatus::Failed
+    );
+    assert_eq!(panel::list_sites(&f.pool).await.unwrap().len(), 1);
+    assert_eq!(
+        services::list_databases(&f.pool, f.id).await.unwrap().len(),
+        1
+    );
 }

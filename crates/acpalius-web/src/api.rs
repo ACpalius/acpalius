@@ -15,6 +15,7 @@ use serde_json::json;
 
 use crate::auth::api_key::ApiAuth;
 use crate::forms;
+use crate::services::{self, Refused};
 use crate::state::AppState;
 
 #[derive(Debug, Clone, Copy)]
@@ -62,6 +63,15 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/sites/{id}", get(get_site).delete(delete_site))
         .route("/sites/{id}/ssh-keys", get(list_keys).post(add_key))
         .route("/sites/{id}/ssh-keys/{key_id}", delete(remove_key))
+        .route(
+            "/sites/{id}/databases",
+            get(list_databases).post(add_database),
+        )
+        .route(
+            "/sites/{id}/databases/{database_id}",
+            delete(remove_database),
+        )
+        .route("/sites/{id}/redis", get(get_redis).put(put_redis))
         .route("/jobs/{id}", get(get_job))
 }
 
@@ -226,5 +236,119 @@ async fn remove_key(
     Path((id, key_id)): Path<(i64, i64)>,
 ) -> Result<Response, ApiError> {
     let job = panel::delete_ssh_key(&state.pool, site_id(id)?, key_id).await?;
+    Ok((StatusCode::ACCEPTED, Json(json!({ "job_id": job }))).into_response())
+}
+
+impl From<Refused> for ApiError {
+    fn from(refused: Refused) -> Self {
+        match refused {
+            Refused::Invalid | Refused::NotInstalled => Self::Invalid,
+            Refused::Db(error) => error.into(),
+            Refused::Internal(error) => {
+                tracing::error!(%error, "API request failed");
+                Self::Internal
+            }
+        }
+    }
+}
+
+async fn list_databases(
+    _: ApiAuth,
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<Response, ApiError> {
+    let id = site_id(id)?;
+    db::get_site(&state.pool, id).await?;
+    let databases: Vec<_> = db::services::list_databases(&state.pool, id)
+        .await?
+        .into_iter()
+        .map(|database| {
+            json!({
+                "database_id": database.id,
+                "engine": database.engine().as_str(),
+                "database": database.name.as_str(),
+                "user": database.name.as_str(),
+                "status": database.status.as_str(),
+                "created_at": database.created_at,
+            })
+        })
+        .collect();
+    Ok(Json(databases).into_response())
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AddDatabase {
+    engine: String,
+    name: String,
+}
+
+async fn add_database(
+    ApiAuth(key): ApiAuth,
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+    input: Result<Json<AddDatabase>, JsonRejection>,
+) -> Result<Response, ApiError> {
+    let id = site_id(id)?;
+    let input = body(input)?;
+    let created = services::add_database(&state, id, &input.engine, &input.name).await?;
+    tracing::info!(api_key = %key.name, site_id = %id, database = %created.name, "database requested");
+    let (host, port) = services::address(created.engine);
+    let reply = Json(json!({
+        "database_id": created.database_id,
+        "job_id": created.job_id,
+        "database": created.name.as_str(),
+        "user": created.name.as_str(),
+        "password": created.password,
+        "host": host,
+        "port": port,
+    }));
+    Ok((StatusCode::ACCEPTED, reply).into_response())
+}
+
+async fn remove_database(
+    ApiAuth(key): ApiAuth,
+    State(state): State<AppState>,
+    Path((id, database_id)): Path<(i64, i64)>,
+) -> Result<Response, ApiError> {
+    let id = site_id(id)?;
+    let job = db::services::request_database_removal(&state.pool, id, database_id).await?;
+    tracing::info!(api_key = %key.name, site_id = %id, database_id, "database removal requested");
+    Ok((StatusCode::ACCEPTED, Json(json!({ "job_id": job }))).into_response())
+}
+
+async fn get_redis(
+    _: ApiAuth,
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<Response, ApiError> {
+    let id = site_id(id)?;
+    let site = db::get_site(&state.pool, id).await?;
+    let memory = db::services::redis_memory_mb(&state.pool, id).await?;
+    Ok(Json(json!({
+        "enabled": site.redis_enabled,
+        "memory_mb": memory.get(),
+        "socket": id.redis_socket(),
+    }))
+    .into_response())
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PutRedis {
+    enabled: bool,
+    memory_mb: u32,
+}
+
+async fn put_redis(
+    ApiAuth(key): ApiAuth,
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+    input: Result<Json<PutRedis>, JsonRejection>,
+) -> Result<Response, ApiError> {
+    let id = site_id(id)?;
+    let input = body(input)?;
+    let job = services::set_redis(&state, id, input.enabled, input.memory_mb).await?;
+    tracing::info!(api_key = %key.name, site_id = %id, enabled = input.enabled, "Redis changed");
     Ok((StatusCode::ACCEPTED, Json(json!({ "job_id": job }))).into_response())
 }

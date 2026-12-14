@@ -21,6 +21,7 @@ use crate::auth::unix_now;
 use crate::error::AppError;
 use crate::forms;
 use crate::i18n::{self, Texts};
+use crate::installed::Installed;
 use crate::state::AppState;
 
 pub(super) fn routes() -> Router<AppState> {
@@ -66,6 +67,7 @@ struct SecurityTemplate {
     t: &'static Texts,
     csrf: Option<String>,
     error: Option<&'static str>,
+    installed: Installed,
     two_factor: bool,
     enrolment: Option<Enrolment>,
     keys: Vec<ApiKey>,
@@ -92,6 +94,7 @@ async fn show(state: &AppState, headers: &HeaderMap, user: CurrentUser, view: Vi
         t: i18n::from_request(headers),
         csrf: Some(user.csrf),
         error: view.error,
+        installed: state.installed,
         two_factor,
         enrolment: view.enrolment,
         keys: accounts::list_api_keys(&state.pool).await?,

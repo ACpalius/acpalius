@@ -17,6 +17,7 @@ pub struct Layout {
     pub unit_dir: PathBuf,
     pub sshd_dropin: PathBuf,
     pub ssh_keys_dir: PathBuf,
+    pub redis_dir: PathBuf,
 }
 
 impl Default for Layout {
@@ -32,6 +33,7 @@ impl Default for Layout {
             unit_dir: "/etc/systemd/system".into(),
             sshd_dropin: "/etc/ssh/sshd_config.d/acpalius-sftp.conf".into(),
             ssh_keys_dir: "/etc/acpalius/ssh/keys".into(),
+            redis_dir: "/etc/acpalius/redis".into(),
         }
     }
 }

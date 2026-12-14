@@ -237,3 +237,72 @@ async fn guessing_keys_is_rate_limited() {
     let reply = call(&app, Method::GET, "/api/v1/sites", &token, None).await;
     assert_eq!(reply.status, StatusCode::TOO_MANY_REQUESTS);
 }
+
+#[tokio::test]
+async fn billing_systems_manage_databases_and_redis() {
+    let app = App::with_installed(acpalius_web::installed::Installed {
+        mariadb: true,
+        postgresql: false,
+        redis: true,
+    })
+    .await;
+    let token = key(&app, ApiScope::Write, &[]).await;
+    let created = call(
+        &app,
+        Method::POST,
+        "/api/v1/sites",
+        &token,
+        Some(new_site()),
+    )
+    .await;
+    assert_eq!(created.status, StatusCode::ACCEPTED);
+
+    let body = json!({"engine": "mariadb", "name": "shop"});
+    let reply = call(
+        &app,
+        Method::POST,
+        "/api/v1/sites/1/databases",
+        &token,
+        Some(body),
+    )
+    .await;
+    assert_eq!(reply.status, StatusCode::ACCEPTED, "{}", reply.body);
+    let database = value(&reply);
+    assert_eq!(database["database"], "s1_shop");
+    assert_eq!(database["host"], "localhost");
+    assert_eq!(database["password"].as_str().unwrap().len(), 32);
+
+    let list = value(&call(&app, Method::GET, "/api/v1/sites/1/databases", &token, None).await);
+    assert_eq!(list[0]["database"], "s1_shop");
+    assert!(list[0].get("password").is_none() && list[0].get("password_hash").is_none());
+
+    let body = json!({"engine": "postgresql", "name": "shop"});
+    let reply = call(
+        &app,
+        Method::POST,
+        "/api/v1/sites/1/databases",
+        &token,
+        Some(body),
+    )
+    .await;
+    assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    let uri = format!("/api/v1/sites/1/databases/{}", database["database_id"]);
+    let reply = call(&app, Method::DELETE, &uri, &token, None).await;
+    assert_eq!(reply.status, StatusCode::ACCEPTED);
+
+    let body = json!({"enabled": true, "memory_mb": 32});
+    let reply = call(
+        &app,
+        Method::PUT,
+        "/api/v1/sites/1/redis",
+        &token,
+        Some(body),
+    )
+    .await;
+    assert_eq!(reply.status, StatusCode::ACCEPTED, "{}", reply.body);
+    let redis = value(&call(&app, Method::GET, "/api/v1/sites/1/redis", &token, None).await);
+    assert_eq!(redis["enabled"], true);
+    assert_eq!(redis["memory_mb"], 32);
+    assert_eq!(redis["socket"], "/run/acpalius-redis/site_1/redis.sock");
+}

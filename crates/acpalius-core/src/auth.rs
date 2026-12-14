@@ -41,7 +41,7 @@ pub fn verify_password(password: &str, hash: &str) -> bool {
     })
 }
 
-fn random_bytes<const N: usize>() -> Result<[u8; N], AuthError> {
+pub(crate) fn random_bytes<const N: usize>() -> Result<[u8; N], AuthError> {
     let mut bytes = [0u8; N];
     getrandom::fill(&mut bytes).map_err(|_| AuthError::Random)?;
     Ok(bytes)

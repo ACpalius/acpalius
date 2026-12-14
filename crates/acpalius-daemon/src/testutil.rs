@@ -18,6 +18,7 @@ pub struct MockRunner {
     fail_exactly: Option<String>,
     calls: Mutex<Vec<String>>,
     seen_files: Mutex<Vec<(PathBuf, String)>>,
+    inputs: Mutex<Vec<String>>,
 }
 
 impl MockRunner {
@@ -40,12 +41,27 @@ impl MockRunner {
         self.calls.lock().unwrap().clone()
     }
 
+    /// Everything fed to stdin, one entry per call that had input.
+    pub fn inputs(&self) -> Vec<String> {
+        self.inputs.lock().unwrap().clone()
+    }
+
     pub fn seen_files(&self) -> Vec<(PathBuf, String)> {
         self.seen_files.lock().unwrap().clone()
     }
 }
 
 impl CommandRunner for MockRunner {
+    async fn run_input(
+        &self,
+        program: &str,
+        args: &[&str],
+        input: &str,
+    ) -> io::Result<CommandOutput> {
+        self.inputs.lock().unwrap().push(input.to_owned());
+        self.run(program, args).await
+    }
+
     async fn run(&self, program: &str, args: &[&str]) -> io::Result<CommandOutput> {
         let line = format!("{program} {}", args.join(" "));
         for arg in args {
@@ -86,6 +102,7 @@ pub fn layout() -> (tempfile::TempDir, Layout) {
         vhost_dir: root.join("sites"),
         pool_dir: root.join("php"),
         unit_dir: root.join("systemd"),
+        redis_dir: root.join("redis"),
         ..Layout::default()
     };
     for path in [&layout.vhost_dir, &layout.pool_dir, &layout.unit_dir] {

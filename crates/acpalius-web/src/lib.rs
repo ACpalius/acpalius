@@ -8,9 +8,11 @@ pub mod config;
 mod error;
 pub mod forms;
 pub mod i18n;
+pub mod installed;
 pub mod ipc_client;
 pub mod peer;
 pub mod security;
+mod services;
 pub mod state;
 pub mod ui;
 

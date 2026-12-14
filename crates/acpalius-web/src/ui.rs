@@ -20,10 +20,12 @@ use crate::auth::session::{Credentials, CurrentUser, LoginOutcome, Protected, lo
 use crate::error::AppError;
 use crate::forms;
 use crate::i18n::{self, Texts};
+use crate::installed::Installed;
 use crate::ipc_client;
 use crate::state::AppState;
 
 mod security;
+mod services;
 
 type Page = Result<Response, AppError>;
 
@@ -44,6 +46,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/sites/{id}/ssh-keys/{key_id}/delete", post(remove_key))
         .route("/settings", get(settings))
         .merge(security::routes())
+        .merge(services::routes())
 }
 
 #[derive(Template)]
@@ -52,6 +55,7 @@ struct LoginTemplate {
     t: &'static Texts,
     csrf: Option<String>,
     error: Option<&'static str>,
+    installed: Installed,
 }
 
 #[derive(Template)]
@@ -60,6 +64,7 @@ struct DashboardTemplate {
     t: &'static Texts,
     csrf: Option<String>,
     error: Option<&'static str>,
+    installed: Installed,
     sites: Vec<Site>,
     frameworks: &'static [Framework],
     php_versions: &'static [PhpVersion],
@@ -84,9 +89,10 @@ struct SiteTemplate {
     t: &'static Texts,
     csrf: Option<String>,
     error: Option<&'static str>,
+    installed: Installed,
     site: Site,
     user: String,
-    /// Which tab is open: "overview" or "ssh".
+    /// Which tab is open.
     tab: &'static str,
     task: Option<Task>,
     keys: Vec<SshKey>,
@@ -106,6 +112,7 @@ struct SettingsTemplate {
     t: &'static Texts,
     csrf: Option<String>,
     error: Option<&'static str>,
+    installed: Installed,
 }
 
 #[derive(Template)]
@@ -142,6 +149,7 @@ async fn login_page(headers: HeaderMap) -> Page {
         t: i18n::from_request(&headers),
         csrf: None,
         error: None,
+        installed: Installed::default(),
     })
 }
 
@@ -164,6 +172,7 @@ async fn login(
         t,
         csrf: None,
         error: Some(error),
+        installed: Installed::default(),
     };
     Ok((status, Html(page.render()?)).into_response())
 }
@@ -195,6 +204,7 @@ async fn dashboard(
         t,
         csrf: Some(user.csrf),
         error: t.error(&query.error),
+        installed: state.installed,
         sites: panel::list_sites(&state.pool).await?,
         frameworks: Framework::ALL,
         php_versions: PhpVersion::ALL,
@@ -261,6 +271,7 @@ async fn site_view(
         t,
         csrf: Some(user.csrf),
         error: t.error(error),
+        installed: state.installed,
         user: id.user_name(),
         tab,
         task: panel::latest_job_for_site(&state.pool, id)
@@ -406,8 +417,9 @@ async fn remove_key(
     after_change(format!("/sites/{id}/ssh"), result.map(drop))
 }
 
-async fn settings(user: CurrentUser, headers: HeaderMap) -> Page {
+async fn settings(user: CurrentUser, State(state): State<AppState>, headers: HeaderMap) -> Page {
     render(&SettingsTemplate {
+        installed: state.installed,
         t: i18n::from_request(&headers),
         csrf: Some(user.csrf),
         error: None,
