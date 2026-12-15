@@ -82,6 +82,32 @@ async fn the_top_menu_reaches_every_area() {
 }
 
 #[tokio::test]
+async fn service_settings_live_inside_instance() {
+    let (app, login, _) = with_site().await;
+    let instance = app.get("/admin/instance", Some(&login)).await.body;
+    assert!(instance.contains("href=\"/admin/instance/settings\""));
+    assert!(
+        !instance.contains("href=\"/admin/php\""),
+        "no menu entry of its own"
+    );
+
+    let first = app.get("/admin/instance/settings", Some(&login)).await;
+    assert_eq!(first.header("location"), "/admin/instance/settings/php");
+
+    let php = app.get("/admin/instance/settings/php", Some(&login)).await;
+    assert_eq!(php.status, StatusCode::OK);
+    for part in [
+        // The side menu stays on Instance.
+        "class=\"active\" aria-current=\"page\" href=\"/admin/instance\"",
+        "href=\"/admin/instance/settings/php\"",
+    ] {
+        assert!(php.body.contains(part), "{part}");
+    }
+    let old = app.get("/admin/php", Some(&login)).await;
+    assert_eq!(old.status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
 async fn every_site_tab_opens_under_the_same_summary() {
     let (app, login, id) = with_site().await;
     let tabs = [
@@ -479,7 +505,7 @@ async fn no_page_carries_a_script_the_browser_would_block() {
         format!("/sites/{id}"),
         "/admin/users".to_owned(),
         "/admin/settings".to_owned(),
-        "/admin/php".to_owned(),
+        "/admin/instance/settings/php".to_owned(),
     ] {
         let page = app.get(&path, Some(&login)).await.body;
         assert!(!page.contains("<script>"), "{path}");

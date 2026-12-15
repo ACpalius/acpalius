@@ -13,7 +13,9 @@ use crate::auth::session::{CurrentUser, Protected};
 use crate::state::AppState;
 use crate::ui::{Page, redirect, render};
 
-page!("web/admin/php.html" PhpTemplate {
+pub(super) const PAGE: &str = "/admin/instance/settings/php";
+
+page!("web/admin/services/php.html" PhpTemplate {
     versions: Vec<PhpVersion>,
     selected_version: PhpVersion,
     configuration: Option<PhpConfiguration>,
@@ -40,10 +42,10 @@ pub(super) async fn page(
         versions.first().copied().unwrap_or(PhpVersion::Php83)
     } else {
         let Ok(version) = PhpVersion::parse(&view.version) else {
-            return redirect("/admin/php?error=invalid");
+            return redirect(&format!("{PAGE}?error=invalid"));
         };
         if !versions.contains(&version) {
-            return redirect("/admin/php?error=invalid");
+            return redirect(&format!("{PAGE}?error=invalid"));
         }
         version
     };
@@ -93,7 +95,7 @@ pub(super) async fn page(
         .is_some_and(|configuration| configuration.custom_ini.is_some());
     render(&PhpTemplate::of(
         frame,
-        "php",
+        "instance",
         versions,
         selected_version,
         configuration,
@@ -113,21 +115,21 @@ pub(super) async fn save_custom(
     request: Protected<CustomIniForm>,
 ) -> Page {
     let Ok(version) = PhpVersion::parse(&request.form.version) else {
-        return redirect("/admin/php?error=invalid");
+        return redirect(&format!("{PAGE}?error=invalid"));
     };
     if !state.installed.php_versions().contains(&version) {
-        return redirect("/admin/php?error=invalid");
+        return redirect(&format!("{PAGE}?error=invalid"));
     }
     let Ok(custom_ini) = PhpIni::parse(&request.form.custom_ini) else {
         return redirect(&format!(
-            "/admin/php?version={}&error=invalid",
+            "{PAGE}?version={}&error=invalid",
             version.as_str()
         ));
     };
     order(
         &state,
         &request.user,
-        &format!("/admin/php?version={}", version.as_str()),
+        &format!("{PAGE}?version={}", version.as_str()),
         "php.custom_ini",
         version.as_str(),
         DaemonRequest::SetPhpCustomIni {
@@ -148,15 +150,15 @@ pub(super) async fn reset_custom(
     request: Protected<VersionForm>,
 ) -> Page {
     let Ok(version) = PhpVersion::parse(&request.form.version) else {
-        return redirect("/admin/php?error=invalid");
+        return redirect(&format!("{PAGE}?error=invalid"));
     };
     if !state.installed.php_versions().contains(&version) {
-        return redirect("/admin/php?error=invalid");
+        return redirect(&format!("{PAGE}?error=invalid"));
     }
     order(
         &state,
         &request.user,
-        &format!("/admin/php?version={}", version.as_str()),
+        &format!("{PAGE}?version={}", version.as_str()),
         "php.custom_ini.reset",
         version.as_str(),
         DaemonRequest::SetPhpCustomIni {
@@ -179,21 +181,21 @@ pub(super) async fn set_extension(
     request: Protected<ExtensionForm>,
 ) -> Page {
     let Ok(version) = PhpVersion::parse(&request.form.version) else {
-        return redirect("/admin/php?error=invalid");
+        return redirect(&format!("{PAGE}?error=invalid"));
     };
     let Ok(extension) = PhpExtension::parse(&request.form.extension) else {
         return redirect(&format!(
-            "/admin/php?version={}&error=invalid",
+            "{PAGE}?version={}&error=invalid",
             version.as_str()
         ));
     };
     if !state.installed.php_versions().contains(&version) {
-        return redirect("/admin/php?error=invalid");
+        return redirect(&format!("{PAGE}?error=invalid"));
     }
     order(
         &state,
         &request.user,
-        &format!("/admin/php?version={}", version.as_str()),
+        &format!("{PAGE}?version={}", version.as_str()),
         "php.extension",
         &format!("{} {}", version.as_str(), extension.as_str()),
         DaemonRequest::SetPhpExtension {

@@ -1,0 +1,11 @@
+{% extends "web/layout_admin.html" %}
+
+{% block section %}
+{% let instance_tab = "settings" %}
+{% include "web/admin/instance_tabs.html" %}
+{# One entry per service that has settings here. #}
+<nav class="nav nav-pills mb-3" aria-label="{{ t.service_settings }}">
+  <a class="nav-link active" aria-current="page" href="/admin/instance/settings/php">PHP</a>
+</nav>
+{% block service %}{% endblock %}
+{% endblock %}

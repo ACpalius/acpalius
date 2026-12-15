@@ -134,7 +134,7 @@ root_b="/home/$ub/$pb"
 step "Panel pages"
 for path in / /sites "/sites/$a" "/sites/$a/vhost" "/sites/$a/databases" "/sites/$a/cache" \
   "/sites/$a/ssl" "/sites/$a/security" "/sites/$a/ssh" "/sites/$a/files" "/sites/$a/cron" \
-  "/sites/$a/logs" /admin/users /admin/instance /admin/security /admin/events /admin/settings /admin/databases /admin/php; do
+  "/sites/$a/logs" /admin/users /admin/instance /admin/security /admin/events /admin/settings /admin/databases /admin/instance/settings/php; do
   expect "$path" "$(code "$PANEL$path")" 200
 done
 

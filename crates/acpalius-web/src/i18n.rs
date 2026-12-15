@@ -410,6 +410,8 @@ texts! {
     events: "Events", "Olaylar";
     change_done: "Done. The server took the change.", "Tamamlandı. Sunucu değişikliği uyguladı.";
     system_services: "System services", "Sistem servisleri";
+    instance_overview: "Overview", "Genel bakış";
+    service_settings: "Service settings", "Servis ayarları";
     service: "Service", "Servis";
     actions: "Actions", "İşlemler";
     start: "Start", "Başlat";

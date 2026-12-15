@@ -1,12 +1,12 @@
-{% extends "web/layout_admin.html" %}
+{% extends "web/admin/services/layout.html" %}
 {% import "web/components/ui.html" as ui %}
 
-{% block section %}
+{% block service %}
 <div class="card">
   {% call ui::card_header(t.php_server_settings) %}{% endcall %}
   <div class="card-body">
     <p class="text-secondary">{{ t.php_ini_untouched }}</p>
-    <form method="get" action="/admin/php" class="row g-3 align-items-end">
+    <form method="get" action="/admin/instance/settings/php" class="row g-3 align-items-end">
       <div class="col-sm-6 col-lg-4 acp-field">
         <label class="form-label" for="php-version">{{ t.php_version }}</label>
         <select class="form-select" id="php-version" name="version">
@@ -31,7 +31,7 @@
         {% if custom_active %}{% call ui::badge("brand", t.php_custom_active) %}{% endcall %}{% else %}{% call ui::badge("off", t.php_default_active) %}{% endcall %}{% endif %}
       </div>
       <div class="card-body">
-        <form method="post" action="/admin/php/custom">
+        <form method="post" action="/admin/instance/settings/php/custom">
           {% call ui::csrf_field(csrf) %}{% endcall %}
           <input type="hidden" name="version" value="{{ selected_version.as_str() }}">
           <div class="acp-field">
@@ -47,7 +47,7 @@
             <button class="btn btn-primary">{{ t.php_save_custom }}</button>
           </div>
         </form>
-        <form method="post" action="/admin/php/reset" class="mt-3">
+        <form method="post" action="/admin/instance/settings/php/reset" class="mt-3">
           {% call ui::csrf_field(csrf) %}{% endcall %}
           <input type="hidden" name="version" value="{{ selected_version.as_str() }}">
           <button class="btn btn-white" data-confirm="{{ t.php_reset_confirm }}" data-title="{{ t.php_reset_custom }}"{% if !custom_active %} disabled{% endif %}>{{ t.php_reset_custom }}</button>
@@ -76,7 +76,7 @@
                   {% else %}{% call ui::badge("off", t.php_extension_disabled) %}{% endcall %}{% endif %}
                 </td>
                 <td class="text-end">
-                  <form method="post" action="/admin/php/extension" class="d-inline">
+                  <form method="post" action="/admin/instance/settings/php/extension" class="d-inline">
                     {% call ui::csrf_field(csrf) %}{% endcall %}
                     <input type="hidden" name="version" value="{{ selected_version.as_str() }}">
                     <input type="hidden" name="extension" value="{{ module.extension.as_str() }}">

@@ -39,6 +39,7 @@ impl Handler for Recorder {
                 | DaemonRequest::Processes
                 | DaemonRequest::FirewallStatus
                 | DaemonRequest::CrowdsecStatus
+                | DaemonRequest::PhpConfiguration { .. }
         );
         if !reads {
             self.0.lock().unwrap().push(request);
@@ -90,6 +91,34 @@ impl Panel {
     fn asked(&self) -> Vec<DaemonRequest> {
         std::mem::take(&mut *self.daemon.0.lock().unwrap())
     }
+}
+
+#[tokio::test]
+async fn a_saved_php_setting_comes_back_to_its_version_as_done() {
+    let panel = Panel::new().await;
+    let back = "/admin/instance/settings/php?version=8.3&done=1";
+    let forms: [(&str, &[(&str, &str)]); 3] = [
+        (
+            "custom",
+            &[("version", "8.3"), ("custom_ini", "memory_limit = 256M")],
+        ),
+        ("reset", &[("version", "8.3")]),
+        (
+            "extension",
+            &[
+                ("version", "8.3"),
+                ("extension", "zip"),
+                ("enabled", "true"),
+            ],
+        ),
+    ];
+    for (form, fields) in forms {
+        let to = panel
+            .submit(&format!("/admin/instance/settings/php/{form}"), fields)
+            .await;
+        assert_eq!(to, back, "{form}");
+    }
+    assert_eq!(panel.asked().len(), 3);
 }
 
 #[tokio::test]

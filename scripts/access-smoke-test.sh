@@ -153,7 +153,7 @@ for path in "/sites/$a" "/sites/$a/security" "/sites/$a/cache" "/sites/$a/files"
 done
 for path in "/sites/$b" "/sites/$b/files" "/sites/$b/fs/list" "/sites/$a/vhost" /admin \
   /admin/instance /admin/instance/processes /admin/users /admin/databases /admin/security \
-  /admin/events /admin/settings /admin/php /dashboard/metrics; do
+  /admin/events /admin/settings /admin/instance/settings/php /dashboard/metrics; do
   expect "manager $path" "$(code manager "$PANEL$path")" 403
 done
 expect "manager deletes own site" \

@@ -136,6 +136,7 @@ async fn a_manager_is_refused_by_address_too() {
         "/admin",
         "/admin/instance",
         "/admin/instance/processes",
+        "/admin/instance/settings/php",
         "/admin/databases",
         "/admin/users",
         "/admin/security",

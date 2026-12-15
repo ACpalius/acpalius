@@ -85,7 +85,7 @@ ACpalius arayüzü birbirine karışmayan **3 ayrı alandan** oluşur:
 * **Üst Bilgi Şeridi:** Header'daki ana linkler yerine sağa yaslı kompakt sunucu özeti gösterilir: `IPv4 · OS · Hostname · Timezone · CPU · RAM`. Sağ blokta `Admin Area` yerine **İşler / Bildirim Zili** (aktif arka plan işleri `jobs` sayacı) bulunur.
 * **Sol Menü (Sidebar):** Genişlik `235px` (logo hücresiyle tam hizalı), arka plan `var(--sidebar-bg)`, `border-right: 1px solid var(--border-strong)`, tam yükseklik:
   * En üstte **`‹ Back to Sites`** linki (`/` veya `/sites` dönüşü).
-  * Menü sırası: **Instance** · **PHP Settings** · **Database Engines** · **Users** · **Events** · **Backups** · **Security** · **Settings**.
+  * Menü sırası: **Instance** · **Database Engines** · **Users** · **Events** · **Backups** · **Security** · **Settings**.
   * Aktif öğe: `background: var(--sidebar-active); border-left: 3px solid var(--primary); color: var(--primary); font-weight: 600`.
 * **İçerik Alanı:** Sidebar'ın sağında akışkan genişlik (`padding: 0 24px 68px 24px`).
 
@@ -229,12 +229,12 @@ Yerleşim: **Site Bilgi Şeridi** → **Yatay Sekme Çubuğu** → **Kartlar**. 
 
 ## 5. Admin Area (`layout-admin` — `/admin/...`)
 
-Sağ üstteki **`Admin Area`** butonundan erişilir. Sol menü sırası: **`‹ Back to Sites`** · **Instance** · **PHP Settings** · **Database Engines** · **Users** · **Events** · **Backups** · **Security** · **Settings**.
+Sağ üstteki **`Admin Area`** butonundan erişilir. Sol menü sırası: **`‹ Back to Sites`** · **Instance** · **Database Engines** · **Users** · **Events** · **Backups** · **Security** · **Settings**.
 
 | Menü / Rota | İçerik ve Gerçek Sistem İşlemleri |
 |---|---|
 | **Instance**<br>`/admin/instance` | Sağ üstte onay modalılı **`Reboot Server`** butonu. İki bölüm:<br>1. **System Services:** Kurulu servislerin (`openresty`, `php8.3-fpm` / `php8.4-fpm`, `mariadb`, `postgresql`, `redis`, `varnish`, `acpalius-daemon`) durumu, PID, RAM ve **`Start` / `Stop` / `Restart` / `Reload`** butonları (`DaemonRequest::ControlService`).<br>2. **Running Processes:** `/proc` üzerinden okunan aktif süreçler (`PID`, `Kullanıcı / Site Kafesi`, `Komut`, `CPU %`, `RAM MB`, `Durum`), `Tümü / Site Kafesleri / Sistem` filtresi ve `acpalius-*` kritik süreçler hariç **`Terminate (SIGTERM)`** aksiyonu. |
-| **PHP Settings**<br>`/admin/php` | Her kurulu PHP sürümü için ayrı ayarlar. Paket tarafından sağlanan `php.ini` değiştirilmez; özel yönergeler ACpalius override dosyasına yazılır, `php-fpm -t` ile sınanır ve yalnızca o sürümün etkin site FPM servisleri yeniden başlatılır. Özel ayar tek işlemle kaldırılarak paket varsayılanlarına dönülebilir. ZIP ve ionCube gibi yalnızca sunucuda kurulu modüller açılıp kapatılabilir; modül dosyası yükleme arayüzü yoktur. |
+| **Instance → Service Settings**<br>`/admin/instance/settings/<servis>` | Instance sayfasının iki sekmesi vardır: **Overview** (yukarıdaki iki bölüm) ve **Service Settings**. Service Settings içinde her servisin temel ayarları kendi sayfasındadır. Ayarlar ham config dosyası olarak düzenlenmez; doğrulanan alanlar ve tipli IPC istekleri kullanılır. Şimdilik **PHP** (`…/settings/php`) vardır; MariaDB, PostgreSQL, OpenResty ve Redis sonradan eklenir.<br>**PHP:** Her kurulu PHP sürümü için ayrı ayarlar. Paket tarafından sağlanan `php.ini` değiştirilmez; özel yönergeler ACpalius override dosyasına yazılır, `php-fpm -t` ile sınanır ve yalnızca o sürümün etkin site FPM servisleri yeniden başlatılır. Özel ayar tek işlemle kaldırılarak paket varsayılanlarına dönülebilir. ZIP ve ionCube gibi yalnızca sunucuda kurulu modüller açılıp kapatılabilir; modül dosyası yükleme arayüzü yoktur. |
 | **Database Engines**<br>`/admin/databases` | *Kiracı sitelerin veritabanları burada kesinlikle gösterilmez.*<br>Yalnızca kurulu veritabanı motorları (**MariaDB** / **PostgreSQL**), servis durumu, aktif bağlantı sayısı ve donanıma göre otomatik hesaplanan sunucu performans profilleri (**`low_ram`**, **`balanced`**, **`high_traffic`**) yönetilir (`DaemonRequest::ApplyDbProfile`). |
 | **Users**<br>`/admin/users` | Panel kullanıcıları listesi (`USER NAME`, `SITES / LIMIT`, `ROLE`, `STATUS`) ve ekleme/düzenleme formu. Roller: **`Admin`** (tam yetki, site sayısı sınırsız) ve **`Site Manager`** (yalnızca seçili sitelere erişim; Admin Area'ya giremez). Site Manager için ekleme/düzenlemede atanabilecek azami site sayısı belirlenir ve atama işlemi bu sınırı aşamaz. |
 | **Events**<br>`/admin/events` | İki sekme: **Audit Log** (`DATE`, `USER`, `EVENT`, `IP` — girişler, servis müdahaleleri, ayar değişiklikleri) ve **Background Jobs** (`jobs` kuyruğu durumu ve hata çıktıları). |

@@ -37,7 +37,6 @@
       <nav class="app-menu">
         <a class="app-back" href="/sites">‹ {{ t.back_to_sites }}</a>
         <a{% if section == "instance" %} class="active" aria-current="page"{% endif %} href="/admin/instance">{{ t.instance }}</a>
-        <a{% if section == "php" %} class="active" aria-current="page"{% endif %} href="/admin/php">{{ t.php_settings }}</a>
         <a{% if section == "databases" %} class="active" aria-current="page"{% endif %} href="/admin/databases">{{ t.database_engines }}</a>
         <a{% if section == "users" %} class="active" aria-current="page"{% endif %} href="/admin/users">{{ t.users }}</a>
         <a{% if section == "events" %} class="active" aria-current="page"{% endif %} href="/admin/events">{{ t.events }}</a>
@@ -49,7 +48,7 @@
   </aside>
   <main class="app-content">
     <div class="acp-page-header">
-      <h1 class="app-page-title">{% if section == "instance" %}{{ t.instance }}{% elif section == "php" %}{{ t.php_settings }}{% elif section == "databases" %}{{ t.database_engines }}{% elif section == "users" %}{{ t.users }}{% elif section == "events" %}{{ t.events }}{% elif section == "backups" %}{{ t.backups }}{% elif section == "security" %}{{ t.security }}{% elif section == "settings" %}{{ t.settings }}{% endif %}</h1>
+      <h1 class="app-page-title">{% if section == "instance" %}{{ t.instance }}{% elif section == "databases" %}{{ t.database_engines }}{% elif section == "users" %}{{ t.users }}{% elif section == "events" %}{{ t.events }}{% elif section == "backups" %}{{ t.backups }}{% elif section == "security" %}{{ t.security }}{% elif section == "settings" %}{{ t.settings }}{% endif %}</h1>
     </div>
     {% if let Some(message) = error %}<div class="alert alert-danger" role="alert">{{ message }}</div>{% endif %}
     {% if done %}<div class="alert alert-success" role="status">{{ t.change_done }}</div>{% endif %}

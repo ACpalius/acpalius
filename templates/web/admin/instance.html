@@ -2,6 +2,8 @@
 {% import "web/components/ui.html" as ui %}
 
 {% block section %}
+{% let instance_tab = "overview" %}
+{% include "web/admin/instance_tabs.html" %}
 <div class="card">
   {% call ui::card_header(t.system_services) %}{% endcall %}
   {% if let Some(rows) = services %}

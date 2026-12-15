@@ -43,10 +43,24 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/admin/instance/processes", get(instance::processes))
         .route("/admin/instance/service", post(instance::control))
         .route("/admin/instance/signal", post(instance::signal))
-        .route("/admin/php", get(php::page))
-        .route("/admin/php/custom", post(php::save_custom))
-        .route("/admin/php/reset", post(php::reset_custom))
-        .route("/admin/php/extension", post(php::set_extension))
+        // Service Settings, part of Instance: one page per service.
+        .route(
+            "/admin/instance/settings",
+            get(|_: CurrentUser| async { Redirect::to(php::PAGE) }),
+        )
+        .route(php::PAGE, get(php::page))
+        .route(
+            "/admin/instance/settings/php/custom",
+            post(php::save_custom),
+        )
+        .route(
+            "/admin/instance/settings/php/reset",
+            post(php::reset_custom),
+        )
+        .route(
+            "/admin/instance/settings/php/extension",
+            post(php::set_extension),
+        )
         .route("/admin/databases", get(databases::page))
         .route("/admin/databases/service", post(databases::control))
         .route("/admin/databases/profile", post(databases::apply_profile))
@@ -250,8 +264,10 @@ async fn order(
         failure.is_none(),
     )
     .await;
+    // `page` may already say which part of it is open.
+    let next = if page.contains('?') { '&' } else { '?' };
     match failure {
-        None => redirect(&format!("{page}?done=1")),
-        Some(code) => redirect(&format!("{page}?error={code}")),
+        None => redirect(&format!("{page}{next}done=1")),
+        Some(code) => redirect(&format!("{page}{next}error={code}")),
     }
 }
