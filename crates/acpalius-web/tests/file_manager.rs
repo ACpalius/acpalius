@@ -183,3 +183,148 @@ async fn changes_reach_the_disk_and_refusals_keep_their_reason() {
         .await;
     assert_eq!(reply.status, StatusCode::FORBIDDEN, "{}", reply.body);
 }
+
+#[tokio::test]
+async fn the_editor_gets_text_but_not_binary_or_oversized_files() {
+    let files = Files::new().await;
+    let root = files.site.path();
+    fs::write(root.join("a.txt"), "héllo\n").unwrap();
+    fs::write(root.join("b.bin"), b"ab\0cd").unwrap();
+    fs::write(root.join("latin.txt"), b"caf\xe9").unwrap();
+    fs::write(
+        root.join("big.txt"),
+        vec![b'x'; usize::try_from(acpalius_core::files::MAX_EDIT_BYTES).unwrap() + 1],
+    )
+    .unwrap();
+    let get = |name: &'static str| {
+        let files = &files;
+        async move {
+            let reply = files
+                .app
+                .get(&format!("/sites/1/fs/text?path={name}"), Some(&files.login))
+                .await;
+            assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+            serde_json::from_str::<serde_json::Value>(&reply.body).unwrap()
+        }
+    };
+    assert_eq!(get("a.txt").await["text"], "héllo\n");
+    assert_eq!(get("b.bin").await["error"], "binary");
+    assert_eq!(get("latin.txt").await["error"], "binary");
+    assert_eq!(get("big.txt").await["error"], "too_large");
+}
+
+#[tokio::test]
+async fn a_syntax_check_does_not_save() {
+    let files = Files::new().await;
+    let request = files.request(
+        "POST",
+        "/sites/1/fs/check?path=conf.json",
+        b"{\"a\": ".to_vec(),
+    );
+    let reply = files.app.send(request).await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+    let report: serde_json::Value = serde_json::from_str(&reply.body).unwrap();
+    assert_eq!(report["checked"], true);
+    assert_eq!(report["issues"].as_array().unwrap().len(), 1);
+    assert!(!files.site.path().join("conf.json").exists());
+    // Without the token, as from another site's page, nothing is read.
+    let mut request = files.request("POST", "/sites/1/fs/check?path=conf.json", b"{}".to_vec());
+    request.headers_mut().remove("x-csrf-token");
+    assert_eq!(files.app.send(request).await.status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn a_search_returns_hits_and_refuses_empty_text() {
+    let files = Files::new().await;
+    fs::write(
+        files.site.path().join("current/readme.txt"),
+        "find the NEEDLE\n",
+    )
+    .unwrap();
+    let reply = files
+        .app
+        .get(
+            "/sites/1/fs/search?q=needle&content=true",
+            Some(&files.login),
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+    assert!(reply.body.contains("current/readme.txt"), "{}", reply.body);
+    for bad in ["q=", "q=%0A", "q=a&path=../x"] {
+        let reply = files
+            .app
+            .get(&format!("/sites/1/fs/search?{bad}"), Some(&files.login))
+            .await;
+        assert_eq!(reply.status, StatusCode::BAD_REQUEST, "{bad}");
+    }
+}
+
+#[tokio::test]
+async fn an_upload_name_is_made_safe_and_changes_are_audited() {
+    let files = Files::new().await;
+    let upload = files.request(
+        "PUT",
+        "/sites/1/fs/file?path=current/a%5Cb%0Ac.txt",
+        b"x".to_vec(),
+    );
+    assert_eq!(files.app.send(upload).await.status, StatusCode::BAD_REQUEST);
+    // Control characters are refused by the path itself; a backslash is not
+    // a separator on this host and is replaced.
+    let upload = files.request(
+        "PUT",
+        "/sites/1/fs/file?path=current/a%5Cb.txt",
+        b"x".to_vec(),
+    );
+    assert_eq!(files.app.send(upload).await.status, StatusCode::NO_CONTENT);
+    assert!(files.site.path().join("current/a_b.txt").is_file());
+
+    files.op(r#"{"kind":"mkdir","path":"current/d"}"#).await;
+    files
+        .op(r#"{"kind":"chmod","path":"current/d","mode":493,"recursive":true,"scope":"dirs"}"#)
+        .await;
+    files
+        .op(r#"{"kind":"delete","paths":["current/a_b.txt"]}"#)
+        .await;
+    let entries = acpalius_core::db::audit::latest(&files.app.pool, 20)
+        .await
+        .unwrap();
+    let actions: Vec<&str> = entries.iter().map(|e| e.action.as_str()).collect();
+    for wanted in ["files.write", "files.chmod", "files.delete"] {
+        assert!(actions.contains(&wanted), "{wanted} missing in {actions:?}");
+    }
+    // A plain mkdir is not worth an entry.
+    assert!(!actions.contains(&"files.mkdir"));
+}
+
+#[tokio::test]
+async fn unpacking_answers_with_the_count_and_a_refused_one_with_its_reason() {
+    use std::io::Write;
+
+    let files = Files::new().await;
+    let root = files.site.path();
+    let mut zip = zip::ZipWriter::new(fs::File::create(root.join("x.zip")).unwrap());
+    zip.start_file("a.txt", zip::write::SimpleFileOptions::default())
+        .unwrap();
+    zip.write_all(b"12345").unwrap();
+    zip.finish().unwrap();
+    fs::create_dir(root.join("out")).unwrap();
+    let request = files.request(
+        "POST",
+        "/sites/1/fs/op",
+        br#"{"kind":"extract","path":"x.zip","to":"out"}"#.to_vec(),
+    );
+    let reply = files.app.send(request).await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+    let report: serde_json::Value = serde_json::from_str(&reply.body).unwrap();
+    assert_eq!(
+        (report["files"].as_u64(), report["bytes"].as_u64()),
+        (Some(1), Some(5))
+    );
+    // Protected folders cannot be deleted from the panel.
+    fs::create_dir(root.join("htdocs")).unwrap();
+    assert_eq!(
+        files.op(r#"{"kind":"delete","paths":["htdocs"]}"#).await,
+        StatusCode::FORBIDDEN
+    );
+    assert!(root.join("htdocs").is_dir());
+}

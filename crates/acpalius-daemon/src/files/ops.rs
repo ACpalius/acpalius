@@ -13,7 +13,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use acpalius_core::files::{
     ArchiveFormat, ChmodScope, EntryKind, ExtractReport, FileAction, FileEntry, FilePath,
-    MAX_EDIT_BYTES, MAX_ITEMS,
+    MAX_EDIT_BYTES, MAX_ITEMS, MAX_SEARCH_HITS, SearchHit, SearchResult,
 };
 
 const MAX_ENTRIES: usize = 10_000;
@@ -178,8 +178,38 @@ impl Drop for Part {
     }
 }
 
+/// `name:x:id:` lines of `/etc/passwd` or `/etc/group`, by number.
+fn names_in(file: &str) -> std::collections::HashMap<u32, String> {
+    let mut names = std::collections::HashMap::new();
+    if let Ok(text) = fs::read_to_string(file) {
+        for line in text.lines() {
+            let mut fields = line.split(':');
+            if let (Some(name), Some(_), Some(Ok(id))) = (
+                fields.next(),
+                fields.next(),
+                fields.next().map(str::parse::<u32>),
+            ) {
+                names.entry(id).or_insert_with(|| name.to_owned());
+            }
+        }
+    }
+    names
+}
+
+#[cfg(unix)]
+fn ids_of(meta: &fs::Metadata) -> (u32, u32) {
+    use std::os::unix::fs::MetadataExt;
+    (meta.uid(), meta.gid())
+}
+
+#[cfg(not(unix))]
+fn ids_of(_meta: &fs::Metadata) -> (u32, u32) {
+    (0, 0)
+}
+
 fn list(jail: &Jail, path: &FilePath) -> Result<Output, FileError> {
     let folder = jail.resolve(path)?;
+    let (users, groups) = (names_in("/etc/passwd"), names_in("/etc/group"));
     let mut entries = Vec::new();
     for item in fs::read_dir(folder)? {
         let item = item?;
@@ -212,6 +242,14 @@ fn list(jail: &Jail, path: &FilePath) -> Result<Output, FileError> {
             opens,
             size: meta.len(),
             mode: mode_of(&meta),
+            owner: {
+                let (uid, _) = ids_of(&meta);
+                users.get(&uid).cloned().unwrap_or_else(|| uid.to_string())
+            },
+            group: {
+                let (_, gid) = ids_of(&meta);
+                groups.get(&gid).cloned().unwrap_or_else(|| gid.to_string())
+            },
             modified,
         });
         if entries.len() > MAX_ENTRIES {
@@ -751,6 +789,123 @@ fn extract(
     Ok(Output::Bytes(json))
 }
 
+const SEARCH_ENTRIES: usize = 50_000;
+const SEARCH_TIME: std::time::Duration = std::time::Duration::from_secs(5);
+const SEARCH_FILE_BYTES: u64 = 1024 * 1024;
+
+struct Searching<'a> {
+    needle: String,
+    content: bool,
+    started: std::time::Instant,
+    seen: usize,
+    result: SearchResult,
+    root: &'a Path,
+}
+
+impl Searching<'_> {
+    fn done(&mut self) -> bool {
+        if self.seen >= SEARCH_ENTRIES
+            || self.started.elapsed() > SEARCH_TIME
+            || self.result.hits.len() >= MAX_SEARCH_HITS
+        {
+            self.result.truncated = true;
+            return true;
+        }
+        false
+    }
+
+    fn relative(&self, path: &Path) -> String {
+        path.strip_prefix(self.root)
+            .unwrap_or(path)
+            .to_string_lossy()
+            .into_owned()
+    }
+
+    fn text_match(&self, path: &Path, size: u64) -> Option<(u32, String)> {
+        if size > SEARCH_FILE_BYTES {
+            return None;
+        }
+        let bytes = fs::read(path).ok()?;
+        if bytes.contains(&0) {
+            return None;
+        }
+        let text = String::from_utf8_lossy(&bytes);
+        text.lines().enumerate().find_map(|(index, line)| {
+            line.to_lowercase().contains(&self.needle).then(|| {
+                let snippet: String = line.trim().chars().take(120).collect();
+                (u32::try_from(index + 1).unwrap_or(u32::MAX), snippet)
+            })
+        })
+    }
+
+    /// Links are never followed.
+    fn walk(&mut self, folder: &Path, depth: usize) {
+        if depth > 32 {
+            return;
+        }
+        let Ok(items) = fs::read_dir(folder) else {
+            return;
+        };
+        for item in items.flatten() {
+            if self.done() {
+                return;
+            }
+            self.seen += 1;
+            let path = item.path();
+            let Ok(meta) = fs::symlink_metadata(&path) else {
+                continue;
+            };
+            let name = item.file_name().to_string_lossy().to_lowercase();
+            let kind = if meta.is_dir() {
+                EntryKind::Directory
+            } else if meta.is_file() {
+                EntryKind::File
+            } else {
+                continue;
+            };
+            if name.contains(&self.needle) {
+                let found = self.relative(&path);
+                self.result.hits.push(SearchHit {
+                    path: found,
+                    kind,
+                    line: None,
+                    snippet: None,
+                });
+            } else if let Some((line, snippet)) = (self.content && kind == EntryKind::File)
+                .then(|| self.text_match(&path, meta.len()))
+                .flatten()
+            {
+                let found = self.relative(&path);
+                self.result.hits.push(SearchHit {
+                    path: found,
+                    kind,
+                    line: Some(line),
+                    snippet: Some(snippet),
+                });
+            }
+            if kind == EntryKind::Directory {
+                self.walk(&path, depth + 1);
+            }
+        }
+    }
+}
+
+fn search(jail: &Jail, path: &FilePath, query: &str, content: bool) -> Result<Output, FileError> {
+    let folder = jail.resolve(path)?;
+    let mut searching = Searching {
+        needle: query.to_lowercase(),
+        content,
+        started: std::time::Instant::now(),
+        seen: 0,
+        result: SearchResult::default(),
+        root: &jail.root,
+    };
+    searching.walk(&folder, 0);
+    let json =
+        serde_json::to_vec(&searching.result).map_err(|error| FileError::Io(error.into()))?;
+    Ok(Output::Bytes(json))
+}
+
 /// The site's PHP command line, which the daemon names in `ACP_PHP`: only
 /// `/usr/bin/php` and a version number are accepted.
 fn php_binary() -> Option<PathBuf> {
@@ -843,6 +998,11 @@ pub fn perform(
             let json = serde_json::to_vec(&report).map_err(|error| FileError::Io(error.into()))?;
             Ok(Output::Bytes(json))
         }
+        FileAction::Search {
+            path,
+            query,
+            content,
+        } => search(&jail, path, query.as_str(), *content),
         FileAction::Repair { .. } => Err(FileError::Refused(
             "ownership is repaired by the daemon, not the helper",
         )),

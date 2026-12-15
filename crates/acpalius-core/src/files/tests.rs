@@ -56,6 +56,27 @@ fn extract_names_follow_the_archive() {
 }
 
 #[test]
+fn upload_names_are_made_safe() {
+    assert_eq!(sanitize_name("photo.jpg").as_deref(), Some("photo.jpg"));
+    assert_eq!(
+        sanitize_name("../../etc/passwd").as_deref(),
+        Some(".._.._etc_passwd")
+    );
+    assert_eq!(sanitize_name("a\\b\0c\n.txt").as_deref(), Some("a_bc.txt"));
+    assert_eq!(sanitize_name(".htaccess").as_deref(), Some(".htaccess"));
+    assert_eq!(
+        sanitize_name("  spaced name  ").as_deref(),
+        Some("spaced name")
+    );
+    for bad in ["", "   ", ".", "..", "\n"] {
+        assert_eq!(sanitize_name(bad), None, "{bad:?}");
+    }
+    let long = "ç".repeat(200);
+    let clean = sanitize_name(&long).unwrap();
+    assert!(clean.len() <= 255 && FilePath::parse(&clean).is_ok());
+}
+
+#[test]
 fn ordinary_paths_are_accepted() {
     for input in [
         "",

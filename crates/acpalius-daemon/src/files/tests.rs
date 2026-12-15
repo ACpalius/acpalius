@@ -757,3 +757,72 @@ fn a_check_reads_the_sent_text_and_writes_nothing() {
     let result = site.send_claiming(big, b"", acpalius_core::files::MAX_EDIT_BYTES + 1);
     assert!(matches!(result, Err(FileError::Refused(_))));
 }
+
+#[test]
+fn a_search_finds_names_and_text_and_stays_inside() {
+    use acpalius_core::files::{SearchQuery, SearchResult};
+
+    let site = site();
+    site.run(FileAction::Mkdir { path: path("d") }).unwrap();
+    site.write("d/Config.php", "<?php\n$secret = 1;\n");
+    site.write("d/notes.txt", "first\nthe NEEDLE is here\n");
+    fs::write(site.root.join("d/blob.bin"), b"needle\0binary").unwrap();
+    let search = |query: &str, content| -> SearchResult {
+        let json = site
+            .run(FileAction::Search {
+                path: path(""),
+                query: SearchQuery::parse(query).unwrap(),
+                content,
+            })
+            .unwrap();
+        serde_json::from_slice(&json).unwrap()
+    };
+    let by_name = search("config", false);
+    assert_eq!(by_name.hits.len(), 1);
+    assert_eq!(by_name.hits[0].path, "d/Config.php");
+    assert!(search("needle", false).hits.is_empty());
+    let by_text = search("needle", true);
+    assert_eq!(by_text.hits.len(), 1, "{by_text:?}");
+    assert_eq!(
+        (by_text.hits[0].path.as_str(), by_text.hits[0].line),
+        ("d/notes.txt", Some(2))
+    );
+    assert!(!by_text.truncated);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_search_does_not_follow_links_out() {
+    use std::os::unix::fs::symlink;
+
+    use acpalius_core::files::{SearchQuery, SearchResult};
+
+    let site = site();
+    symlink(&site.outside, site.root.join("out")).unwrap();
+    let json = site
+        .run(FileAction::Search {
+            path: path(""),
+            query: SearchQuery::parse("secret").unwrap(),
+            content: true,
+        })
+        .unwrap();
+    let result: SearchResult = serde_json::from_slice(&json).unwrap();
+    assert!(result.hits.is_empty(), "{result:?}");
+    let started = site.run(FileAction::Search {
+        path: path("out"),
+        query: SearchQuery::parse("secret").unwrap(),
+        content: false,
+    });
+    assert!(started.is_err());
+}
+
+#[test]
+fn a_search_text_has_limits() {
+    use acpalius_core::files::SearchQuery;
+
+    assert!(SearchQuery::parse("").is_err());
+    assert!(SearchQuery::parse("   ").is_err());
+    assert!(SearchQuery::parse("a\nb").is_err());
+    assert!(SearchQuery::parse(&"x".repeat(101)).is_err());
+    assert!(SearchQuery::parse(&"x".repeat(100)).is_ok());
+}

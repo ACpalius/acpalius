@@ -1,18 +1,119 @@
 {% if let Some(token) = csrf %}
-<div class="card" id="files" data-base="/sites/{{ site.id }}/fs" data-csrf="{{ token }}"
-  data-t-home="{{ t.fm_home }}" data-t-new-file="{{ t.fm_new_file }}" data-t-new-folder="{{ t.fm_new_folder }}"
-  data-t-rename="{{ t.fm_rename }}" data-t-compress="{{ t.fm_compress }}" data-t-extract="{{ t.fm_extract }}"
-  data-t-permissions="{{ t.fm_permissions }}" data-t-delete="{{ t.delete }}" data-t-name="{{ t.fm_name }}"
-  data-t-mode="{{ t.fm_mode_hint }}" data-t-destination="{{ t.fm_destination }}"
-  data-t-confirm-delete="{{ t.fm_confirm_delete }}" data-t-confirm-replace="{{ t.fm_confirm_replace }}"
-  data-t-discard="{{ t.fm_discard }}" data-t-too-large="{{ t.fm_too_large }}" data-t-binary="{{ t.fm_binary }}"
-  data-t-saved="{{ t.fm_saved }}" data-t-uploading="{{ t.fm_uploading }}" data-t-working="{{ t.fm_working }}"
-  data-t-bad-name="{{ t.fm_bad_name }}" data-t-not_found="{{ t.fm_not_found }}" data-t-exists="{{ t.fm_exists }}"
-  data-t-refused="{{ t.fm_refused }}" data-t-invalid="{{ t.error_invalid }}" data-t-unavailable="{{ t.daemon_down }}"
-  data-t-failed="{{ t.job_failed }}">
+<div class="card" id="files" data-base="/sites/{{ site.id }}/fs" data-csrf="{{ token }}">
+  <div id="fm-text" hidden>
+    <span data-k="home">{{ t.fm_home }}</span>
+    <span data-k="new-file">{{ t.fm_new_file }}</span>
+    <span data-k="new-folder">{{ t.fm_new_folder }}</span>
+    <span data-k="rename">{{ t.fm_rename }}</span>
+    <span data-k="compress">{{ t.fm_compress }}</span>
+    <span data-k="extract">{{ t.fm_extract }}</span>
+    <span data-k="permissions">{{ t.fm_permissions }}</span>
+    <span data-k="delete">{{ t.delete }}</span>
+    <span data-k="name">{{ t.fm_name }}</span>
+    <span data-k="mode">{{ t.fm_mode_hint }}</span>
+    <span data-k="destination">{{ t.fm_destination }}</span>
+    <span data-k="confirm-delete">{{ t.fm_confirm_delete }}</span>
+    <span data-k="confirm-replace">{{ t.fm_confirm_replace }}</span>
+    <span data-k="discard">{{ t.fm_discard }}</span>
+    <span data-k="too-large">{{ t.fm_too_large }}</span>
+    <span data-k="binary">{{ t.fm_binary }}</span>
+    <span data-k="saved">{{ t.fm_saved }}</span>
+    <span data-k="uploading">{{ t.fm_uploading }}</span>
+    <span data-k="working">{{ t.fm_working }}</span>
+    <span data-k="bad-name">{{ t.fm_bad_name }}</span>
+    <span data-k="not_found">{{ t.fm_not_found }}</span>
+    <span data-k="exists">{{ t.fm_exists }}</span>
+    <span data-k="refused">{{ t.fm_refused }}</span>
+    <span data-k="invalid">{{ t.error_invalid }}</span>
+    <span data-k="unavailable">{{ t.daemon_down }}</span>
+    <span data-k="failed">{{ t.job_failed }}</span>
+    <span data-k="cancel">{{ t.fm_cancel }}</span>
+    <span data-k="ok">{{ t.confirm }}</span>
+    <span data-k="close">{{ t.fm_close }}</span>
+    <span data-k="save">{{ t.save }}</span>
+    <span data-k="edit">{{ t.fm_edit }}</span>
+    <span data-k="download">{{ t.fm_download }}</span>
+    <span data-k="filter">{{ t.fm_filter }}</span>
+    <span data-k="search">{{ t.fm_search }}</span>
+    <span data-k="search-content">{{ t.fm_search_content }}</span>
+    <span data-k="search-go">{{ t.fm_search_go }}</span>
+    <span data-k="search-none">{{ t.fm_search_none }}</span>
+    <span data-k="search-cut">{{ t.fm_search_cut }}</span>
+    <span data-k="search-results">{{ t.fm_search_results }}</span>
+    <span data-k="hidden">{{ t.fm_hidden }}</span>
+    <span data-k="copy">{{ t.fm_copy }}</span>
+    <span data-k="cut">{{ t.fm_cut }}</span>
+    <span data-k="paste">{{ t.fm_paste }}</span>
+    <span data-k="duplicate">{{ t.fm_duplicate }}</span>
+    <span data-k="archive">{{ t.fm_archive }}</span>
+    <span data-k="repair">{{ t.fm_repair }}</span>
+    <span data-k="repair-hint">{{ t.fm_repair_hint }}</span>
+    <span data-k="repaired">{{ t.fm_repaired }}</span>
+    <span data-k="changed">{{ t.fm_changed }}</span>
+    <span data-k="skipped">{{ t.fm_skipped }}</span>
+    <span data-k="copy-path">{{ t.fm_copy_path }}</span>
+    <span data-k="copied">{{ t.fm_copied }}</span>
+    <span data-k="open">{{ t.fm_open }}</span>
+    <span data-k="go">{{ t.fm_go }}</span>
+    <span data-k="path-input">{{ t.fm_path_input }}</span>
+    <span data-k="owner">{{ t.fm_owner }}</span>
+    <span data-k="actions">{{ t.fm_actions }}</span>
+    <span data-k="more">{{ t.fm_more }}</span>
+    <span data-k="extract-here">{{ t.fm_extract_here }}</span>
+    <span data-k="extract-named">{{ t.fm_extract_named }}</span>
+    <span data-k="extract-custom">{{ t.fm_extract_custom }}</span>
+    <span data-k="extract-custom-hint">{{ t.fm_extract_custom_hint }}</span>
+    <span data-k="overwrite">{{ t.fm_overwrite }}</span>
+    <span data-k="skip">{{ t.fm_skip }}</span>
+    <span data-k="extracted">{{ t.fm_extracted }}</span>
+    <span data-k="files">{{ t.fm_files }}</span>
+    <span data-k="archive-name">{{ t.fm_archive_name }}</span>
+    <span data-k="archive-dest">{{ t.fm_archive_dest }}</span>
+    <span data-k="replace-archive">{{ t.fm_replace_archive }}</span>
+    <span data-k="perm-owner">{{ t.fm_perm_owner }}</span>
+    <span data-k="perm-group">{{ t.fm_perm_group }}</span>
+    <span data-k="perm-public">{{ t.fm_perm_public }}</span>
+    <span data-k="perm-read">{{ t.fm_perm_read }}</span>
+    <span data-k="perm-write">{{ t.fm_perm_write }}</span>
+    <span data-k="perm-exec">{{ t.fm_perm_exec }}</span>
+    <span data-k="perm-octal">{{ t.fm_perm_octal }}</span>
+    <span data-k="recursive">{{ t.fm_recursive }}</span>
+    <span data-k="scope-both">{{ t.fm_scope_both }}</span>
+    <span data-k="scope-files">{{ t.fm_scope_files }}</span>
+    <span data-k="scope-dirs">{{ t.fm_scope_dirs }}</span>
+    <span data-k="preset-files">{{ t.fm_preset_files }}</span>
+    <span data-k="preset-dirs">{{ t.fm_preset_dirs }}</span>
+    <span data-k="check-syntax">{{ t.fm_check_syntax }}</span>
+    <span data-k="syntax-ok">{{ t.fm_syntax_ok }}</span>
+    <span data-k="syntax-unchecked">{{ t.fm_syntax_unchecked }}</span>
+    <span data-k="syntax-found">{{ t.fm_syntax_found }}</span>
+    <span data-k="syntax-save-anyway">{{ t.fm_syntax_save_anyway }}</span>
+    <span data-k="line">{{ t.fm_line }}</span>
+    <span data-k="goto-line">{{ t.fm_goto_line }}</span>
+    <span data-k="wrap">{{ t.fm_wrap }}</span>
+    <span data-k="fullscreen">{{ t.fm_fullscreen }}</span>
+    <span data-k="find">{{ t.fm_find }}</span>
+    <span data-k="replace">{{ t.fm_replace }}</span>
+    <span data-k="replace-all">{{ t.fm_replace_all }}</span>
+    <span data-k="next">{{ t.fm_next }}</span>
+    <span data-k="preview">{{ t.fm_preview }}</span>
+    <span data-k="dimensions">{{ t.fm_dimensions }}</span>
+    <span data-k="unsaved">{{ t.fm_unsaved }}</span>
+    <span data-k="upload-cancel">{{ t.fm_upload_cancel }}</span>
+    <span data-k="cancelled">{{ t.fm_cancelled }}</span>
+    <span data-k="per-second">{{ t.fm_per_second }}</span>
+    <span data-k="selected">{{ t.fm_selected }}</span>
+    <span data-k="fold">{{ t.fm_fold }}</span>
+    <span data-k="paste-conflict">{{ t.fm_paste_conflict }}</span>
+    <span data-k="no-name">{{ t.fm_no_name }}</span>
+  </div>
 
-  <div class="card-header d-flex flex-wrap gap-2">
+  <div class="card-header d-flex flex-wrap gap-2 align-items-center">
     <ol class="breadcrumb acp-files-path mb-0 me-auto" id="fm-path" aria-label="{{ t.fm_path }}"></ol>
+    <form id="fm-goto" class="d-flex gap-1">
+      <input class="form-control form-control-sm font-monospace" id="fm-goto-input" aria-label="{{ t.fm_path_input }}" autocomplete="off" spellcheck="false" maxlength="4096">
+      <button class="btn btn-sm">{{ t.fm_go }}</button>
+    </form>
     <button type="button" class="btn btn-sm" data-do="up">{{ t.fm_up }}</button>
     <button type="button" class="btn btn-sm" data-do="refresh">{{ t.fm_refresh }}</button>
   </div>
@@ -22,19 +123,33 @@
     <button type="button" class="btn btn-sm" data-do="new-file">{{ t.fm_new_file }}</button>
     <button type="button" class="btn btn-sm" data-do="new-folder">{{ t.fm_new_folder }}</button>
     <span class="vr mx-1"></span>
-    <button type="button" class="btn btn-sm" data-do="edit" data-need="file" disabled>{{ t.fm_edit }}</button>
-    <button type="button" class="btn btn-sm" data-do="download" data-need="file" disabled>{{ t.fm_download }}</button>
-    <button type="button" class="btn btn-sm" data-do="rename" data-need="one" disabled>{{ t.fm_rename }}</button>
-    <button type="button" class="btn btn-sm" data-do="chmod" data-need="one" disabled>{{ t.fm_permissions }}</button>
-    <button type="button" class="btn btn-sm" data-do="compress" data-need="some" disabled>{{ t.fm_compress }}</button>
-    <button type="button" class="btn btn-sm" data-do="extract" data-need="archive" disabled>{{ t.fm_extract }}</button>
-    <button type="button" class="btn btn-sm btn-outline-danger ms-auto" data-do="delete" data-need="some" disabled>{{ t.delete }}</button>
+    <button type="button" class="btn btn-sm" data-do="archive" data-need="some" disabled>{{ t.fm_archive }}</button>
+    <button type="button" class="btn btn-sm" data-do="copy" data-need="some" disabled>{{ t.fm_copy }}</button>
+    <button type="button" class="btn btn-sm" data-do="cut" data-need="some" disabled>{{ t.fm_cut }}</button>
+    <button type="button" class="btn btn-sm" data-do="paste" data-need="paste" disabled>{{ t.fm_paste }}</button>
+    <button type="button" class="btn btn-sm" data-do="chmod" data-need="some" disabled>{{ t.fm_permissions }}</button>
+    <button type="button" class="btn btn-sm" data-do="repair" data-need="some" disabled>{{ t.fm_repair }}</button>
+    <button type="button" class="btn btn-sm btn-danger ms-auto" data-do="delete" data-need="some" disabled>{{ t.delete }}</button>
     <input type="file" id="fm-picker" multiple hidden>
   </div>
 
+  <div class="card-body border-bottom d-flex flex-wrap gap-2 align-items-center py-2">
+    <input class="form-control form-control-sm acp-w-12" id="fm-filter" type="search" placeholder="{{ t.fm_filter }}" aria-label="{{ t.fm_filter }}" autocomplete="off">
+    <form id="fm-search" class="d-flex flex-wrap gap-2 align-items-center">
+      <input class="form-control form-control-sm acp-w-12" id="fm-search-q" type="search" maxlength="100" placeholder="{{ t.fm_search }}" aria-label="{{ t.fm_search }}" autocomplete="off">
+      <label class="form-check mb-0"><input class="form-check-input" type="checkbox" id="fm-search-content"><span class="form-check-label">{{ t.fm_search_content }}</span></label>
+      <button class="btn btn-sm">{{ t.fm_search_go }}</button>
+    </form>
+    <label class="form-check form-switch mb-0 ms-auto"><input class="form-check-input" type="checkbox" id="fm-hidden"><span class="form-check-label">{{ t.fm_hidden }}</span></label>
+  </div>
+
   <div class="alert alert-danger flex-column m-3 mb-0" id="fm-error" role="alert" hidden></div>
+  <div class="alert alert-success flex-column m-3 mb-0" id="fm-notice" role="status" hidden></div>
   <div class="px-3 pt-2" id="fm-progress" hidden>
-    <div class="text-secondary small" id="fm-progress-text"></div>
+    <div class="d-flex gap-2 align-items-center">
+      <div class="text-secondary small me-auto font-monospace" id="fm-progress-text"></div>
+      <button type="button" class="btn btn-sm" id="fm-progress-cancel" hidden>{{ t.fm_upload_cancel }}</button>
+    </div>
     <progress class="progress progress-sm" id="fm-progress-bar" max="100" value="0"></progress>
   </div>
 
@@ -44,14 +159,16 @@
     </div>
     <div class="col-md-9" id="fm-drop">
       <div class="table-responsive">
-        <table class="table table-vcenter table-hover mb-0">
+        <table class="table table-vcenter table-hover mb-0 acp-fm-table" id="fm-table">
           <thead>
             <tr>
               <th class="w-1"><input type="checkbox" class="form-check-input" id="fm-all" aria-label="{{ t.fm_select_all }}"></th>
-              <th>{{ t.fm_name }}</th>
-              <th class="text-end">{{ t.fm_size }}</th>
+              <th><button type="button" class="acp-sort" data-sort="name">{{ t.fm_name }}</button></th>
+              <th class="text-end"><button type="button" class="acp-sort" data-sort="size">{{ t.fm_size }}</button></th>
               <th>{{ t.fm_permissions }}</th>
-              <th>{{ t.fm_modified }}</th>
+              <th>{{ t.fm_owner }}</th>
+              <th><button type="button" class="acp-sort" data-sort="modified">{{ t.fm_modified }}</button></th>
+              <th class="text-end">{{ t.fm_actions }}</th>
             </tr>
           </thead>
           <tbody id="fm-rows"></tbody>
@@ -62,18 +179,88 @@
     </div>
   </div>
 
+  <ul class="acp-menu" id="fm-menu" role="menu" hidden></ul>
+
   <dialog class="acp-dialog" id="fm-ask">
     <form method="dialog">
       <h2 class="h3" id="fm-ask-title"></h2>
       <p class="text-break" id="fm-ask-text"></p>
       <input class="form-control mb-3" id="fm-ask-input" autocomplete="off" autocapitalize="none" spellcheck="false">
-      <select class="form-select mb-3" id="fm-ask-format" aria-label="{{ t.fm_format }}">
-        <option value="zip">.zip</option>
-        <option value="tar.gz">.tar.gz</option>
-      </select>
       <div class="d-flex justify-content-end gap-2">
         <button class="btn" value="cancel" formnovalidate>{{ t.fm_cancel }}</button>
         <button class="btn btn-primary" value="ok" id="fm-ask-ok">{{ t.confirm }}</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="acp-dialog" id="fm-archive">
+    <form method="dialog">
+      <h2 class="h3">{{ t.fm_archive }}</h2>
+      <label class="form-label" for="fm-archive-name">{{ t.fm_archive_name }}</label>
+      <input class="form-control mb-3 font-monospace" id="fm-archive-name" required maxlength="255" autocomplete="off" spellcheck="false">
+      <label class="form-label" for="fm-archive-format">{{ t.fm_format }}</label>
+      <select class="form-select mb-3" id="fm-archive-format">
+        <option value="zip">.zip</option>
+        <option value="tar.gz">.tar.gz</option>
+      </select>
+      <label class="form-label" for="fm-archive-dest">{{ t.fm_archive_dest }}</label>
+      <input class="form-control mb-3 font-monospace" id="fm-archive-dest" autocomplete="off" spellcheck="false" maxlength="4096">
+      <div class="d-flex justify-content-end gap-2">
+        <button class="btn" value="cancel" formnovalidate>{{ t.fm_cancel }}</button>
+        <button class="btn btn-primary" value="ok">{{ t.confirm }}</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="acp-dialog" id="fm-extract">
+    <form method="dialog">
+      <h2 class="h3">{{ t.fm_extract }}</h2>
+      <p class="text-break font-monospace" id="fm-extract-name"></p>
+      <label class="form-check"><input class="form-check-input" type="radio" name="where" value="here" checked><span class="form-check-label">{{ t.fm_extract_here }}</span></label>
+      <label class="form-check"><input class="form-check-input" type="radio" name="where" value="named"><span class="form-check-label">{{ t.fm_extract_named }} <code id="fm-extract-folder"></code></span></label>
+      <label class="form-check"><input class="form-check-input" type="radio" name="where" value="custom"><span class="form-check-label">{{ t.fm_extract_custom }}</span></label>
+      <input class="form-control my-2 font-monospace" id="fm-extract-custom" placeholder="{{ t.fm_extract_custom_hint }}" autocomplete="off" spellcheck="false" maxlength="4096">
+      <select class="form-select mb-3" id="fm-extract-overwrite" aria-label="{{ t.fm_overwrite }}">
+        <option value="skip">{{ t.fm_skip }}</option>
+        <option value="overwrite">{{ t.fm_overwrite }}</option>
+      </select>
+      <div class="d-flex justify-content-end gap-2">
+        <button class="btn" value="cancel" formnovalidate>{{ t.fm_cancel }}</button>
+        <button class="btn btn-primary" value="ok">{{ t.fm_extract }}</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="acp-dialog" id="fm-chmod">
+    <form method="dialog">
+      <h2 class="h3">{{ t.fm_permissions }}</h2>
+      <p class="text-break font-monospace" id="fm-chmod-names"></p>
+      <table class="acp-perm" aria-label="{{ t.fm_permissions }}">
+        <thead><tr><th></th><th>{{ t.fm_perm_read }}</th><th>{{ t.fm_perm_write }}</th><th>{{ t.fm_perm_exec }}</th></tr></thead>
+        <tbody>
+          <tr><th>{{ t.fm_perm_owner }}</th><td><input type="checkbox" class="form-check-input" data-bit="256" aria-label="{{ t.fm_perm_owner }} {{ t.fm_perm_read }}"></td><td><input type="checkbox" class="form-check-input" data-bit="128" aria-label="{{ t.fm_perm_owner }} {{ t.fm_perm_write }}"></td><td><input type="checkbox" class="form-check-input" data-bit="64" aria-label="{{ t.fm_perm_owner }} {{ t.fm_perm_exec }}"></td></tr>
+          <tr><th>{{ t.fm_perm_group }}</th><td><input type="checkbox" class="form-check-input" data-bit="32" aria-label="{{ t.fm_perm_group }} {{ t.fm_perm_read }}"></td><td><input type="checkbox" class="form-check-input" data-bit="16" aria-label="{{ t.fm_perm_group }} {{ t.fm_perm_write }}"></td><td><input type="checkbox" class="form-check-input" data-bit="8" aria-label="{{ t.fm_perm_group }} {{ t.fm_perm_exec }}"></td></tr>
+          <tr><th>{{ t.fm_perm_public }}</th><td><input type="checkbox" class="form-check-input" data-bit="4" aria-label="{{ t.fm_perm_public }} {{ t.fm_perm_read }}"></td><td><input type="checkbox" class="form-check-input" data-bit="2" aria-label="{{ t.fm_perm_public }} {{ t.fm_perm_write }}"></td><td><input type="checkbox" class="form-check-input" data-bit="1" aria-label="{{ t.fm_perm_public }} {{ t.fm_perm_exec }}"></td></tr>
+        </tbody>
+      </table>
+      <label class="form-label mt-3" for="fm-chmod-octal">{{ t.fm_perm_octal }}</label>
+      <input class="form-control font-monospace mb-1" id="fm-chmod-octal" inputmode="numeric" pattern="[0-7]{3}" maxlength="3" required autocomplete="off">
+      <p class="text-secondary small">{{ t.fm_mode_hint }}</p>
+      <div id="fm-chmod-tree" hidden>
+        <label class="form-check"><input class="form-check-input" type="checkbox" id="fm-chmod-recursive"><span class="form-check-label">{{ t.fm_recursive }}</span></label>
+        <div class="d-flex flex-wrap gap-2 my-2">
+          <button type="button" class="btn btn-sm" id="fm-chmod-files">{{ t.fm_preset_files }}</button>
+          <button type="button" class="btn btn-sm" id="fm-chmod-dirs">{{ t.fm_preset_dirs }}</button>
+        </div>
+        <select class="form-select mb-3" id="fm-chmod-scope" aria-label="{{ t.fm_recursive }}">
+          <option value="both">{{ t.fm_scope_both }}</option>
+          <option value="files">{{ t.fm_scope_files }}</option>
+          <option value="dirs">{{ t.fm_scope_dirs }}</option>
+        </select>
+      </div>
+      <div class="d-flex justify-content-end gap-2">
+        <button class="btn" value="cancel" formnovalidate>{{ t.fm_cancel }}</button>
+        <button class="btn btn-primary" value="ok">{{ t.confirm }}</button>
       </div>
     </form>
   </dialog>
@@ -82,10 +269,38 @@
     <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
       <code class="text-break me-auto" id="fm-editor-name"></code>
       <span class="text-secondary" id="fm-editor-state" role="status"></span>
+      <form id="fm-editor-goto" class="d-flex gap-1">
+        <input class="form-control form-control-sm acp-w-6 font-monospace" id="fm-editor-line" inputmode="numeric" pattern="[0-9]*" aria-label="{{ t.fm_goto_line }}" placeholder="{{ t.fm_line }}">
+        <button class="btn btn-sm">{{ t.fm_goto_line }}</button>
+      </form>
+      <label class="form-check mb-0"><input class="form-check-input" type="checkbox" id="fm-editor-wrap"><span class="form-check-label">{{ t.fm_wrap }}</span></label>
+      <button type="button" class="btn btn-sm" id="fm-editor-find">{{ t.fm_find }}</button>
+      <button type="button" class="btn btn-sm" id="fm-editor-full">{{ t.fm_fullscreen }}</button>
+      <button type="button" class="btn btn-sm" id="fm-editor-check">{{ t.fm_check_syntax }}</button>
       <button type="button" class="btn btn-sm" id="fm-editor-close">{{ t.fm_close }}</button>
       <button type="button" class="btn btn-sm btn-primary" id="fm-editor-save">{{ t.save }}</button>
     </div>
+    <div class="alert alert-danger mb-2" id="fm-syntax" role="alert" hidden>
+      <span id="fm-syntax-text"></span>
+      <button type="button" class="btn btn-link p-0 ms-2" id="fm-syntax-jump"></button>
+    </div>
+    <div class="d-flex flex-wrap gap-2 mb-2" id="fm-find-bar" hidden>
+      <input class="form-control form-control-sm acp-w-12" id="fm-find-text" aria-label="{{ t.fm_find }}" placeholder="{{ t.fm_find }}" autocomplete="off">
+      <input class="form-control form-control-sm acp-w-12" id="fm-replace-text" aria-label="{{ t.fm_replace }}" placeholder="{{ t.fm_replace }}" autocomplete="off">
+      <button type="button" class="btn btn-sm" id="fm-find-next">{{ t.fm_next }}</button>
+      <button type="button" class="btn btn-sm" id="fm-replace-one">{{ t.fm_replace }}</button>
+      <button type="button" class="btn btn-sm" id="fm-replace-all">{{ t.fm_replace_all }}</button>
+    </div>
     <textarea id="fm-editor-text" aria-label="{{ t.fm_edit }}"></textarea>
+  </dialog>
+
+  <dialog class="acp-dialog acp-preview" id="fm-preview">
+    <div class="d-flex align-items-center gap-2 mb-2">
+      <code class="text-break me-auto" id="fm-preview-name"></code>
+      <span class="text-secondary font-monospace" id="fm-preview-info"></span>
+      <button type="button" class="btn btn-sm" id="fm-preview-close">{{ t.fm_close }}</button>
+    </div>
+    <div class="acp-preview-stage"><img id="fm-preview-img" alt=""></div>
   </dialog>
 
   <template id="fm-icon-directory">{% include "web/icons/folder.svg" %}</template>

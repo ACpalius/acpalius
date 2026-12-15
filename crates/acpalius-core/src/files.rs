@@ -104,6 +104,75 @@ pub enum ChmodScope {
 /// removed, moved or renamed from the file manager.
 pub const PROTECTED_TOP: [&str; 3] = ["htdocs", "tmp", "logs"];
 
+/// A file name made safe for an upload: no separators or control characters,
+/// not `.` or `..`, at most 255 bytes. `None` when nothing is left.
+pub fn sanitize_name(name: &str) -> Option<String> {
+    let mut clean: String = name
+        .chars()
+        .filter(|c| !c.is_control())
+        .map(|c| if matches!(c, '/' | '\\') { '_' } else { c })
+        .collect();
+    clean = clean.trim().to_owned();
+    while clean.len() > MAX_NAME_BYTES {
+        clean.pop();
+    }
+    (!matches!(clean.as_str(), "" | "." | "..")).then_some(clean)
+}
+
+/// What is looked for: one to a hundred characters of plain text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct SearchQuery(String);
+
+impl SearchQuery {
+    pub fn parse(input: &str) -> Result<Self, ValidationError> {
+        let input = input.trim();
+        if input.is_empty() || input.chars().count() > 100 || input.chars().any(char::is_control) {
+            return Err(ValidationError::Path(
+                "a search is 1 to 100 characters of text",
+            ));
+        }
+        Ok(Self(input.to_owned()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl TryFrom<String> for SearchQuery {
+    type Error = ValidationError;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        Self::parse(&value)
+    }
+}
+
+impl From<SearchQuery> for String {
+    fn from(value: SearchQuery) -> Self {
+        value.0
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SearchHit {
+    pub path: String,
+    pub kind: EntryKind,
+    /// The first line that matched, for a content search.
+    pub line: Option<u32>,
+    pub snippet: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SearchResult {
+    pub hits: Vec<SearchHit>,
+    /// The search stopped at a limit before it was through.
+    pub truncated: bool,
+}
+
+/// Most hits a search returns.
+pub const MAX_SEARCH_HITS: usize = 200;
+
 /// Largest text the editor opens or checks.
 pub const MAX_EDIT_BYTES: u64 = 5 * 1024 * 1024;
 
@@ -214,6 +283,15 @@ pub enum FileAction {
     Check {
         path: FilePath,
     },
+    /// Names, and with `content` the text of small files, below a folder.
+    /// Bounded in entries, time and result size; the answer is a
+    /// [`SearchResult`].
+    Search {
+        path: FilePath,
+        query: SearchQuery,
+        #[serde(default)]
+        content: bool,
+    },
     /// Unpacks a `.zip`, `.tar.gz`, `.tgz` or `.tar` into a directory; the
     /// answer is an [`ExtractReport`]. Files that already exist are skipped
     /// unless `overwrite`.
@@ -303,7 +381,7 @@ impl FileAction {
     pub fn reads_only(&self) -> bool {
         matches!(
             self,
-            Self::List { .. } | Self::Read { .. } | Self::Check { .. }
+            Self::List { .. } | Self::Read { .. } | Self::Check { .. } | Self::Search { .. }
         )
     }
 }
@@ -326,6 +404,11 @@ pub struct FileEntry {
     pub opens: bool,
     pub size: u64,
     pub mode: u32,
+    /// Account and group names, or their numbers when `/etc` has no name.
+    #[serde(default)]
+    pub owner: String,
+    #[serde(default)]
+    pub group: String,
     /// Seconds since 1970.
     pub modified: i64,
 }

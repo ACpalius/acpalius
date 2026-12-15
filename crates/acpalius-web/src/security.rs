@@ -15,8 +15,9 @@ use crate::state::AppState;
 const HEADERS: [(&str, &str); 5] = [
     (
         "content-security-policy",
-        // data: images stay allowed for small inline icons.
-        "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; form-action 'self'; \
+        // data: images stay allowed for small inline icons; blob: shows an image
+        // the file manager fetched itself, in an <img>, where an SVG runs no script.
+        "default-src 'self'; img-src 'self' data: blob:; frame-ancestors 'none'; form-action 'self'; \
          base-uri 'none'; object-src 'none'",
     ),
     ("x-content-type-options", "nosniff"),

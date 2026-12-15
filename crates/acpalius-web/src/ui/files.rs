@@ -5,7 +5,7 @@ use std::io;
 
 use acpalius_core::auth::token_digest;
 use acpalius_core::db::{self, DbError};
-use acpalius_core::files::{FileAction, FilePath};
+use acpalius_core::files::{FileAction, FilePath, MAX_EDIT_BYTES, SearchQuery, sanitize_name};
 use acpalius_core::ipc::ErrorCode;
 use acpalius_core::validation::SiteId;
 use axum::Json;
@@ -35,6 +35,9 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/sites/{id}/fs/list", get(list))
         .route("/sites/{id}/fs/file", get(download).put(upload))
         .route("/sites/{id}/fs/op", post(operate))
+        .route("/sites/{id}/fs/text", get(text))
+        .route("/sites/{id}/fs/check", post(check))
+        .route("/sites/{id}/fs/search", get(search))
 }
 
 fn refuse(status: StatusCode, code: &str, message: &str) -> Response {
@@ -171,6 +174,7 @@ async fn upload(
     require_token(&user, &headers)?;
     let site = known_site(&state, &id).await?;
     let path = FilePath::parse(&at.path).map_err(|_| invalid())?;
+    let path = clean_name(&path).ok_or_else(invalid)?;
     let length: u64 = headers
         .get(header::CONTENT_LENGTH)
         .and_then(|value| value.to_str().ok())
@@ -179,15 +183,23 @@ async fn upload(
     tracing::info!(user = %user.username, site_id = %site, %path, length, "file upload");
     let stream = body.into_data_stream().map_err(io::Error::other);
     let mut reader = StreamReader::new(stream);
-    ipc_client::files(
+    let written = ipc_client::files(
         &state.daemon_socket,
         site,
-        FileAction::Write { path },
+        FileAction::Write { path: path.clone() },
         &mut reader,
         length,
     )
-    .await
-    .map_err(failed)?;
+    .await;
+    crate::audit::record(
+        &state,
+        user.username.as_str(),
+        "files.write",
+        &format!("site {site}: {path}"),
+        written.is_ok(),
+    )
+    .await;
+    written.map_err(failed)?;
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
@@ -209,6 +221,180 @@ async fn operate(
         return Err(invalid());
     }
     tracing::info!(user = %user.username, site_id = %site, ?action, "file change");
-    ask(&state, site, action).await?;
+    let entry = audited(site, &action);
+    let reports = matches!(
+        action,
+        FileAction::Extract { .. } | FileAction::Repair { .. }
+    );
+    let result = ask(&state, site, action).await;
+    if let Some((name, detail)) = entry {
+        crate::audit::record(
+            &state,
+            user.username.as_str(),
+            name,
+            &detail,
+            result.is_ok(),
+        )
+        .await;
+    }
+    let answer = result?;
+    if reports {
+        let bytes = read_all(answer, MAX_REPORT_BYTES).await?;
+        return Ok(([(header::CONTENT_TYPE, "application/json")], bytes).into_response());
+    }
     Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+/// What the Events page shows of a change: deleting, changing modes or
+/// owners, unpacking. Saving is noted where the bytes arrive.
+fn audited(site: SiteId, action: &FileAction) -> Option<(&'static str, String)> {
+    let list = |paths: &[FilePath]| {
+        paths
+            .iter()
+            .take(5)
+            .map(FilePath::as_str)
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    Some(match action {
+        FileAction::Delete { paths } => ("files.delete", format!("site {site}: {}", list(paths))),
+        FileAction::Chmod {
+            path,
+            mode,
+            recursive,
+            ..
+        } => (
+            "files.chmod",
+            format!(
+                "site {site}: {path} {mode:04o}{}",
+                if *recursive { " recursive" } else { "" }
+            ),
+        ),
+        FileAction::Repair { paths, recursive } => (
+            "files.repair",
+            format!(
+                "site {site}: {}{}",
+                list(paths),
+                if *recursive { " recursive" } else { "" }
+            ),
+        ),
+        FileAction::Extract { path, to, .. } => {
+            ("files.extract", format!("site {site}: {path} to {to}"))
+        }
+        _ => return None,
+    })
+}
+
+/// The new name of an upload, made safe, in the same folder.
+fn clean_name(path: &FilePath) -> Option<FilePath> {
+    let (folder, name) = match path.as_str().rsplit_once('/') {
+        Some((folder, name)) => (format!("{folder}/"), name),
+        None => (String::new(), path.as_str()),
+    };
+    FilePath::parse(&format!("{folder}{}", sanitize_name(name)?)).ok()
+}
+
+const MAX_REPORT_BYTES: u64 = 64 * 1024;
+
+async fn read_all(answer: FileResponse, limit: u64) -> Result<Vec<u8>, Response> {
+    let mut bytes = Vec::new();
+    answer
+        .body
+        .take(limit)
+        .read_to_end(&mut bytes)
+        .await
+        .map_err(|_| failed(FileFailure::Unavailable))?;
+    Ok(bytes)
+}
+
+/// A text file for the editor: refused when it is too large or is binary.
+async fn text(
+    _: CurrentUser,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Query(at): Query<At>,
+) -> Result<Response, Response> {
+    let site = known_site(&state, &id).await?;
+    let path = FilePath::parse(&at.path).map_err(|_| invalid())?;
+    let answer = ask(&state, site, FileAction::Read { path }).await?;
+    let size = answer.len;
+    if size > MAX_EDIT_BYTES {
+        return Ok(Json(json!({ "error": "too_large", "size": size })).into_response());
+    }
+    let bytes = read_all(answer, MAX_EDIT_BYTES).await?;
+    // A null byte is never text; a file that is not UTF-8 would be damaged
+    // by saving it back.
+    match String::from_utf8(bytes) {
+        Ok(text) if !text.contains('\0') => {
+            Ok(Json(json!({ "text": text, "size": size })).into_response())
+        }
+        _ => Ok(Json(json!({ "error": "binary", "size": size })).into_response()),
+    }
+}
+
+/// The text in the body is checked as the file at `path`; nothing is saved.
+async fn check(
+    user: CurrentUser,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Query(at): Query<At>,
+    headers: HeaderMap,
+    body: Body,
+) -> Result<Response, Response> {
+    require_token(&user, &headers)?;
+    let site = known_site(&state, &id).await?;
+    let path = FilePath::parse(&at.path).map_err(|_| invalid())?;
+    let length: u64 = headers
+        .get(header::CONTENT_LENGTH)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse().ok())
+        .ok_or_else(invalid)?;
+    if length > MAX_EDIT_BYTES {
+        return Err(refuse(StatusCode::PAYLOAD_TOO_LARGE, "too_large", ""));
+    }
+    let stream = body.into_data_stream().map_err(io::Error::other);
+    let mut reader = StreamReader::new(stream);
+    let answer = ipc_client::files(
+        &state.daemon_socket,
+        site,
+        FileAction::Check { path },
+        &mut reader,
+        length,
+    )
+    .await
+    .map_err(failed)?;
+    let bytes = read_all(answer, MAX_REPORT_BYTES).await?;
+    Ok(([(header::CONTENT_TYPE, "application/json")], bytes).into_response())
+}
+
+#[derive(Deserialize)]
+struct Find {
+    #[serde(default)]
+    path: String,
+    q: String,
+    #[serde(default)]
+    content: bool,
+}
+
+async fn search(
+    _: CurrentUser,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Query(find): Query<Find>,
+) -> Result<Response, Response> {
+    let site = known_site(&state, &id).await?;
+    let path = FilePath::parse(&find.path).map_err(|_| invalid())?;
+    let query = SearchQuery::parse(&find.q).map_err(|_| invalid())?;
+    let answer = ask(
+        &state,
+        site,
+        FileAction::Search {
+            path,
+            query,
+            content: find.content,
+        },
+    )
+    .await?;
+    let bytes = read_all(answer, MAX_LIST_BYTES).await?;
+    Ok(([(header::CONTENT_TYPE, "application/json")], bytes).into_response())
 }

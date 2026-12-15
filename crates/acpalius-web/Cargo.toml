@@ -27,6 +27,7 @@ tracing-subscriber.workspace = true
 acpalius-daemon = { path = "../acpalius-daemon" }
 tempfile.workspace = true
 tower.workspace = true
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 
 [lints]
 workspace = true

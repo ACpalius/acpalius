@@ -551,6 +551,47 @@ body.modal-open { overflow: hidden; }
 }
 
 .acp-dropping { outline: 2px dashed var(--ac-brand); outline-offset: -6px; }
+.form-control-sm { height: 30px; padding: 3px 10px; font-size: var(--fs-sm); }
+.acp-w-6 { width: 6rem; }
+.acp-w-12 { width: 12rem; }
+.acp-mono { font-family: var(--cp-font-mono); font-size: var(--fs-sm); }
+.acp-fm-table td { vertical-align: middle; }
+.acp-sort { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-transform: inherit; letter-spacing: inherit; cursor: pointer; }
+
+/* The right-click menu of a file. */
+.acp-menu {
+  position: fixed;
+  z-index: 60;
+  min-width: 12rem;
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+  background: var(--cp-white);
+  border: 1px solid var(--cp-border);
+  border-top: 3px solid var(--ac-brand);
+  border-radius: var(--radius);
+}
+.acp-menu[hidden] { display: none; }
+.acp-menu-item { display: block; width: 100%; padding: 6px 14px; border: 0; background: transparent; color: var(--cp-text); font: inherit; text-align: left; cursor: pointer; }
+.acp-menu-item:hover, .acp-menu-item:focus { background: var(--cp-dark); color: var(--cp-white); outline: 0; }
+
+/* The permission grid: owner, group and public by read, write, execute. */
+.acp-perm { border-collapse: collapse; }
+.acp-perm th, .acp-perm td { padding: 6px 14px; text-align: center; }
+.acp-perm tbody th { text-align: left; font-weight: 500; }
+
+/* The editor: error lines, fold arrows, full screen. */
+.acp-err-line { background: var(--ac-hover-on-dark); box-shadow: inset 3px 0 0 var(--cp-danger); }
+.acp-gutter-dot { color: var(--cp-danger); cursor: help; }
+.acp-fold-arrow { color: var(--cp-steel); cursor: pointer; }
+.acp-fold-widget { padding: 0 6px; background: var(--cp-dark); color: var(--cp-steel-light); cursor: pointer; }
+.acp-editor.acp-full { width: 100vw; max-width: 100vw; height: 100vh; max-height: 100vh; margin: 0; border-radius: 0; }
+.acp-editor.acp-full .CodeMirror { height: calc(100vh - 11rem); }
+.CodeMirror-gutter.acp-fold { width: 16px; }
+
+.acp-dialog.acp-preview { width: min(60rem, 96vw); }
+.acp-preview-stage { display: flex; justify-content: center; max-height: 70vh; overflow: auto; background: var(--cp-code-bg); }
+.acp-preview-stage img { max-width: 100%; height: auto; }
 #fm-progress progress { width: 100%; }
 
 /* ---------- Dashboard charts and bars ---------- */
