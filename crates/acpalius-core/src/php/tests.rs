@@ -113,3 +113,26 @@ fn the_web_root_stays_below_the_project_root() {
     assert_eq!(WebRoot::default_for(Framework::Laravel).as_str(), "public");
     assert_eq!(WebRoot::default_for(Framework::Generic).as_str(), "");
 }
+
+#[test]
+fn server_settings_accept_only_the_listed_directives() {
+    let accepted = "memory_limit = 256M\nupload_max_filesize = 64M\n\
+                    date.timezone = Europe/Istanbul\nerror_reporting = E_ALL & ~E_NOTICE\n\
+                    display_errors = Off\nopcache.jit = tracing";
+    assert!(PhpIni::parse(accepted).is_ok());
+    // Harmless or not, a directive nobody has listed is refused.
+    for input in [
+        "ffi.enable = true",
+        "disable_functions = exec",
+        "apc.preload_path = x",
+        "error_prepend_string = x",
+        "opcache.lockfile_path = x",
+        "session.save_handler = files",
+        "xdebug.mode = debug",
+    ] {
+        assert!(PhpIni::parse(input).is_err(), "accepted {input:?}");
+    }
+    // What arrives over IPC is held to the same list.
+    let sent = r#"[{"name":"ffi.enable","value":"true"}]"#;
+    assert!(serde_json::from_str::<PhpIni>(sent).is_err());
+}

@@ -223,8 +223,8 @@ texts! {
     php_settings: "PHP settings", "PHP ayarları";
     php_server_settings: "Server-wide PHP configuration", "Sunucu geneli PHP yapılandırması";
     php_ini_untouched: "The distribution's php.ini is never changed. Custom values live in a separate ACpalius override for this PHP version.", "Dağıtımın php.ini dosyası değiştirilmez. Özel değerler bu PHP sürümüne ait ayrı bir ACpalius dosyasında tutulur.";
-    php_ini_editor_hint: "Use one directive = value per line. Other validated scalar directives are accepted; comments, file paths, module loading and file-executing directives are rejected.", "Her satıra bir yönerge = değer yazın. Doğrulanan diğer basit değerli yönergeler kabul edilir; yorumlar, dosya yolları, modül yükleme ve dosya çalıştıran yönergeler reddedilir.";
-    php_supported_directives: "Examples", "Örnekler";
+    php_ini_editor_hint: "Use one directive = value per line. Only the directives listed below are accepted, without comments.", "Her satıra bir yönerge = değer yazın. Yalnızca aşağıda listelenen yönergeler kabul edilir; yorum satırı yazılmaz.";
+    php_supported_directives: "Accepted directives", "Kabul edilen yönergeler";
     php_custom_active: "Custom override active", "Özel ayar etkin";
     php_default_active: "Package defaults active", "Paket varsayılanları etkin";
     php_save_custom: "Save custom PHP settings", "Özel PHP ayarlarını kaydet";

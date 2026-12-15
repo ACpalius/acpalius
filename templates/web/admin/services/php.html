@@ -40,7 +40,7 @@
             <span class="form-hint" id="php-ini-hint">{{ t.php_ini_editor_hint }}</span>
             <details class="mt-2">
               <summary>{{ t.php_supported_directives }}</summary>
-              <p class="small text-secondary mt-2 mb-0">memory_limit · max_execution_time · max_input_time · max_input_vars · max_input_nesting_level · post_max_size · upload_max_filesize · max_file_uploads · default_socket_timeout · date.timezone · error_reporting · display_errors · display_startup_errors · log_errors · expose_php · allow_url_fopen · zlib.output_compression · session.gc_maxlifetime · session.cookie_secure · session.cookie_httponly · session.use_strict_mode · opcache.enable · opcache.enable_cli · opcache.memory_consumption · opcache.interned_strings_buffer · opcache.max_accelerated_files · opcache.validate_timestamps · opcache.revalidate_freq · opcache.jit · opcache.jit_buffer_size</p>
+              <p class="small text-secondary mt-2 mb-0">{{ acpalius_core::php::SERVER_DIRECTIVES.join(" · ") }}</p>
             </details>
           </div>
           <div class="acp-actions mt-3">

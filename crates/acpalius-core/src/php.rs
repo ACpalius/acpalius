@@ -51,47 +51,51 @@ impl Default for PhpValues {
     }
 }
 
-/// An INI key constrained to PHP's directive-name grammar and protected
-/// directives. It is a typed key, not a line of configuration text.
+/// One of [`SERVER_DIRECTIVES`]. It is a typed key, not a line of
+/// configuration text.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct PhpDirectiveName(String);
 
-const BLOCKED_SERVER_DIRECTIVES: &[&str] = &[
-    "auto_append_file",
-    "auto_prepend_file",
-    "curl.cainfo",
-    "doc_root",
-    "error_log",
-    "extension",
-    "extension_dir",
-    "ffi.preload",
-    "include_path",
-    "mail.log",
-    "mysqli.default_socket",
-    "openssl.cafile",
-    "openssl.capath",
-    "opcache.file_cache",
-    "opcache.file_cache_only",
-    "opcache.preload",
-    "opcache.preload_user",
-    "open_basedir",
-    "pdo_mysql.default_socket",
-    "sendmail_path",
-    "session.save_path",
-    "soap.wsdl_cache_dir",
-    "sqlite3.extension_dir",
-    "sys_temp_dir",
-    "upload_tmp_dir",
-    "user_ini.filename",
-    "zend_extension",
-    "allow_url_include",
+/// Every directive the server settings accept. Anything else is refused: PHP
+/// and its extensions have too many that load code or move files to name them.
+pub const SERVER_DIRECTIVES: &[&str] = &[
+    "memory_limit",
+    "max_execution_time",
+    "max_input_time",
+    "max_input_vars",
+    "max_input_nesting_level",
+    "post_max_size",
+    "upload_max_filesize",
+    "max_file_uploads",
+    "default_socket_timeout",
+    "date.timezone",
+    "error_reporting",
+    "display_errors",
+    "display_startup_errors",
+    "log_errors",
+    "expose_php",
+    "allow_url_fopen",
+    "zlib.output_compression",
+    "session.gc_maxlifetime",
+    "session.cookie_secure",
+    "session.cookie_httponly",
+    "session.use_strict_mode",
+    "opcache.enable",
+    "opcache.enable_cli",
+    "opcache.memory_consumption",
+    "opcache.interned_strings_buffer",
+    "opcache.max_accelerated_files",
+    "opcache.validate_timestamps",
+    "opcache.revalidate_freq",
+    "opcache.jit",
+    "opcache.jit_buffer_size",
 ];
 
 impl PhpDirectiveName {
     fn parse(input: &str) -> Result<Self, ValidationError> {
         let name = input.to_ascii_lowercase();
-        if !is_directive_name(&name) || BLOCKED_SERVER_DIRECTIVES.contains(&name.as_str()) {
+        if !SERVER_DIRECTIVES.contains(&name.as_str()) {
             return Err(ValidationError::Unsupported("PHP directive"));
         }
         Ok(Self(name))
