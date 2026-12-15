@@ -3,6 +3,7 @@
 
 pub mod backup;
 pub mod disk;
+pub mod logs;
 pub mod notify;
 pub mod tracker;
 pub mod units;
@@ -110,6 +111,7 @@ pub struct Watchdog<R> {
     failed: BTreeSet<String>,
     cleaned_at: Option<u64>,
     backed_up: Option<u64>,
+    rotated: Option<u64>,
     quota_told: bool,
 }
 
@@ -130,6 +132,7 @@ impl<R: CommandRunner> Watchdog<R> {
             failed: BTreeSet::new(),
             cleaned_at: None,
             backed_up: None,
+            rotated: None,
             quota_told: false,
         }
     }
@@ -160,6 +163,7 @@ impl<R: CommandRunner> Watchdog<R> {
             if round.is_multiple_of(HEALTH_ROUNDS) {
                 alerts.extend(self.check_health(unix_now()).await);
                 self.back_up(unix_now()).await;
+                self.rotate_logs(unix_now()).await;
             }
             round = round.wrapping_add(1);
             // The gate is free again: sending may take seconds.
@@ -502,6 +506,26 @@ impl<R: CommandRunner> Watchdog<R> {
                 Ok(count) => tracing::info!(site_id = %site.id, count, "old web logs removed"),
                 Err(error) => tracing::debug!(site_id = %site.id, %error, "no web logs to remove"),
             }
+        }
+    }
+
+    /// Looks once in every clock hour; `logrotate` rotates what is due, by
+    /// day or by size.
+    async fn rotate_logs(&mut self, now: u64) {
+        let hour = now / HOUR;
+        if self.rotated.is_some_and(|last| last >= hour) {
+            return;
+        }
+        self.rotated = Some(hour);
+        let sites = match panel::list_sites(&self.pool).await {
+            Ok(sites) => sites,
+            Err(error) => {
+                tracing::warn!(%error, "PHP logs not rotated: cannot list the sites");
+                return;
+            }
+        };
+        if let Err(error) = logs::rotate(self.runner.as_ref(), &self.layout, &sites).await {
+            tracing::warn!(%error, "PHP logs not rotated");
         }
     }
 

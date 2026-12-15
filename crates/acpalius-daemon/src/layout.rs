@@ -25,6 +25,8 @@ pub struct Layout {
     pub access_dir: PathBuf,
     /// Generated user quota markers, keyed by the site's Linux account.
     pub quota_dir: PathBuf,
+    /// One `logrotate` config per site for its PHP logs; only root writes it.
+    pub logrotate_dir: PathBuf,
     /// OpenResty's host map for sites over their monthly transfer limit.
     pub site_limits_map: PathBuf,
     pub varnishd: PathBuf,
@@ -65,6 +67,7 @@ impl Default for Layout {
             base_dir: "/etc/acpalius/openresty/base".into(),
             access_dir: "/etc/acpalius/openresty/access".into(),
             quota_dir: "/etc/acpalius/quotas".into(),
+            logrotate_dir: "/etc/acpalius/logrotate".into(),
             site_limits_map: "/etc/acpalius/openresty/site-limits.map".into(),
             varnishd: "/usr/sbin/varnishd".into(),
             varnish_vcl: "/etc/acpalius/varnish/acpalius.vcl".into(),

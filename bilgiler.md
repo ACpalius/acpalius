@@ -254,6 +254,6 @@ Panele kendi bilgisayarınızdan SSH tüneliyle erişilir: `ssh -L 8870:127.0.0.
 - OpenResty ve PHP ayarları donanım profiline göre henüz değişmez; profiller yalnızca veritabanı motorlarını ayarlar.
 - Redis diske yazmaz: servis yeniden başlayınca önbellek ve kuyruktaki işler silinir.
 - Site disk limiti yalnızca `/home` `usrquota`/`uquota` ile bağlıysa uygulanır; değilse yöneticiye bir kez uyarı gider.
-- PHP loglarında (`/home/<site_user>/logs`) `logrotate` yoktur; web logları günlük döndürülür ve 14 gün tutulur.
+- Web logları (`/var/log/acpalius/site_<id>/`) sistemin `logrotate`'i ile günlük döndürülür ve 14 gün tutulur. PHP logları (`/home/<site_user>/logs/php-fpm.log`, `php-error.log`) site kullanıcısına ait dizinde olduğu için root onları açmaz: daemon her saat başı `/etc/acpalius/logrotate/<kullanıcı>.conf` dosyasını (yalnızca root yazar) üretir ve `runuser -u <kullanıcı> -- logrotate` ile o kullanıcı olarak çalıştırır. Günlük döner, 100 MB'ı geçen dosya günü beklemeden döner, 7 kopya tutulur, sıkıştırılır, `copytruncate` kullanılır (FPM dosyayı açık tutar). Durum dosyası `logs/.logrotate.state`'tir. Silinen sitenin config dosyası bir sonraki turda kaldırılır.
 - Watchdog, trafik sınırı, log döndürme, yedekten dönüş, PHP servis ayarları ve yeni dizin yapısı WSL `Ubuntu-24.04` üzerinde yedi betikle denendi. Disk kotası (WSL'de yok), yeniden başlatma sonrası denetim ve gerçek bir VPS denenmedi.
 - Uçtan uca testler yalnızca PHP 8.3/8.4 kurulumunu destekler; panelde 8.5 seçilirse ve kurulu değilse kurulum başarısız olur.

@@ -145,6 +145,7 @@ impl<R: CommandRunner> ServerConfigurator<R> {
             &layout.access_dir,
             &layout.panel_dir,
             &layout.quota_dir,
+            &layout.logrotate_dir,
         ] {
             fs::create_dir_all(dir)?;
         }

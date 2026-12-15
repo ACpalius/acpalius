@@ -23,6 +23,7 @@ id -u acpalius-web >/dev/null 2>&1 ||
 
 command -v setquota >/dev/null 2>&1 || die "quota tools are missing; run dev-setup-ubuntu.sh"
 command -v quotaon >/dev/null 2>&1 || die "quota tools are missing; run dev-setup-ubuntu.sh"
+command -v logrotate >/dev/null 2>&1 || die "logrotate is missing; run dev-setup-ubuntu.sh"
 
 mount_options="$(findmnt --noheadings --output OPTIONS --target /home 2>/dev/null || true)"
 case ",$mount_options," in

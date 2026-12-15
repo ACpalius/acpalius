@@ -223,3 +223,33 @@ async fn an_alert_rings_the_bell_only_when_it_is_announced() {
     assert_eq!(events::unread(&pool).await.unwrap(), 1);
     assert_eq!(events::latest(&pool, 10).await.unwrap().len(), 2);
 }
+
+#[tokio::test]
+async fn php_logs_are_looked_at_once_in_every_clock_hour() {
+    let (dir, layout) = layout();
+    let pool = pool(dir.path()).await;
+    let from = site(Framework::Generic);
+    let new = NewSite {
+        domain: from.domain,
+        site_user: from.site_user,
+        framework: from.framework,
+        php_version: from.php_version,
+        runtime_mode: from.runtime_mode,
+        limits: from.limits,
+        redis_enabled: false,
+        varnish_enabled: false,
+    };
+    let (id, _) = panel::create_site(&pool, &new).await.unwrap();
+    panel::set_site_status(&pool, id, SiteStatus::Active)
+        .await
+        .unwrap();
+    let runner = Arc::new(MockRunner::default());
+    let mut watchdog = Watchdog::new(pool, Arc::new(layout), runner.clone());
+
+    watchdog.rotate_logs(10 * HOUR + 5).await;
+    watchdog.rotate_logs(10 * HOUR + 3000).await;
+    assert_eq!(runner.calls().len(), 1, "{:?}", runner.calls());
+    watchdog.rotate_logs(11 * HOUR).await;
+    assert_eq!(runner.calls().len(), 2);
+    assert!(runner.calls()[0].starts_with("runuser -u site_1 -- logrotate -s "));
+}

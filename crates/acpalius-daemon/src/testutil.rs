@@ -131,6 +131,7 @@ pub fn layout() -> (tempfile::TempDir, Layout) {
         base_dir: root.join("base"),
         access_dir: root.join("access"),
         quota_dir: root.join("quotas"),
+        logrotate_dir: root.join("logrotate"),
         site_limits_map: root.join("site-limits.map"),
         varnishd: root.join("varnishd"),
         varnish_vcl: root.join("varnish/acpalius.vcl"),

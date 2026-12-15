@@ -54,6 +54,7 @@ async fn a_fresh_server_can_host_a_laravel_site() {
         redis_dir: root.join("redis"),
         base_dir: root.join("base"),
         quota_dir: root.join("quotas"),
+        logrotate_dir: root.join("logrotate"),
         site_limits_map: root.join("site-limits.map"),
         backup_dir: root.join("backup"),
         access_dir: root.join("access"),
