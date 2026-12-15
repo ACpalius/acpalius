@@ -253,7 +253,6 @@ texts! {
     vhost_reset: "Go back to the generated vhost", "Panelin ürettiği vhost'a dön";
     coming_soon: "Coming soon", "Yakında";
     phase: "Phase", "Faz";
-    soon_ssl: "DNS records and Let's Encrypt certificates through Cloudflare.", "Cloudflare üzerinden DNS kayıtları ve Let's Encrypt sertifikaları.";
     soon_security: "Firewall, CrowdSec and web application firewall rules for this site.", "Bu siteye özel güvenlik duvarı, CrowdSec ve web uygulama güvenlik duvarı kuralları.";
     soon_cron: "Scheduled tasks and queue workers that run as the site's user.", "Site kullanıcısıyla çalışan zamanlanmış görevler ve kuyruk işçileri.";
     soon_logs: "Access, error and PHP logs of this site.", "Bu sitenin erişim, hata ve PHP günlükleri.";
@@ -673,6 +672,36 @@ texts! {
     error_gone: "It is no longer there.", "Artık mevcut değil.";
     error_refused: "That is not allowed.", "Bu işleme izin verilmiyor.";
     error_taken: "The port, name or rule is already in use.", "Port, ad ya da kural zaten kullanımda.";
+    ssl_title: "Certificate", "Sertifika";
+    ssl_none: "This site has no certificate and is served over HTTP only.", "Bu sitenin sertifikası yok; yalnızca HTTP ile sunuluyor.";
+    ssl_source_manual: "Own certificate", "Kendi sertifikanız";
+    ssl_state_valid: "Valid", "Geçerli";
+    ssl_state_soon: "Expires soon", "Yakında bitiyor";
+    ssl_state_expired: "Expired", "Süresi doldu";
+    ssl_issuer: "Issuer", "Veren";
+    ssl_fingerprint: "SHA-256 fingerprint", "SHA-256 parmak izi";
+    ssl_valid_from: "Valid from", "Başlangıç";
+    ssl_valid_until: "Valid until", "Bitiş";
+    ssl_days_left: "days left", "gün kaldı";
+    ssl_force: "Redirect HTTP to HTTPS", "HTTP isteklerini HTTPS'e yönlendir";
+    ssl_force_hint: "Every plain request is answered with a permanent redirect to the secure address.", "Düz her istek güvenli adrese kalıcı yönlendirmeyle yanıtlanır.";
+    ssl_install_title: "Install your own certificate", "Kendi sertifikanızı yükleyin";
+    ssl_replace_title: "Replace the certificate", "Sertifikayı değiştirin";
+    ssl_chain: "Certificate and chain (PEM)", "Sertifika ve zincir (PEM)";
+    ssl_chain_hint: "The certificate of this site first, then the intermediate certificates.", "Önce bu sitenin sertifikası, ardından ara sertifikalar.";
+    ssl_key: "Private key (PEM)", "Özel anahtar (PEM)";
+    ssl_key_hint: "Without a passphrase. Checked against the certificate, stored encrypted and never shown again.", "Parolasız olmalı. Sertifikayla eşleştiği denetlenir, şifreli saklanır ve bir daha gösterilmez.";
+    ssl_install: "Check and install", "Denetle ve yükle";
+    ssl_remove: "Remove the certificate", "Sertifikayı kaldır";
+    ssl_remove_confirm: "Remove the certificate? The site is served over HTTP only afterwards.", "Sertifika kaldırılsın mı? Sonrasında site yalnızca HTTP ile sunulur.";
+    ssl_more: "Let's Encrypt and Cloudflare certificates are added in the next steps.", "Let's Encrypt ve Cloudflare sertifikaları sonraki adımlarda eklenecek.";
+    error_ssl_format: "That is not a PEM certificate chain and private key.", "Bu, PEM biçiminde bir sertifika zinciri ve özel anahtar değil.";
+    error_ssl_encrypted: "The private key is protected by a passphrase. Remove the passphrase first.", "Özel anahtar parolayla korunuyor. Önce parolayı kaldırın.";
+    error_ssl_key: "The private key does not belong to this certificate.", "Özel anahtar bu sertifikaya ait değil.";
+    error_ssl_name: "The certificate is not valid for this site's domain.", "Sertifika bu sitenin alan adı için geçerli değil.";
+    error_ssl_expired: "The certificate has expired.", "Sertifikanın süresi dolmuş.";
+    error_ssl_early: "The certificate is not valid yet.", "Sertifika henüz geçerli değil.";
+    error_ssl_config: "OpenResty did not accept the configuration with this certificate. Nothing changed.", "OpenResty bu sertifikayla yapılandırmayı kabul etmedi. Hiçbir şey değişmedi.";
     error_certificate: "The certificate or key is not usable for this name. Nothing changed.", "Sertifika ya da anahtar bu alan adı için kullanılamıyor. Hiçbir şey değişmedi.";
     error_php_config: "PHP rejected the proposed settings. The previous configuration remains active.", "PHP önerilen ayarları kabul etmedi. Önceki yapılandırma etkin kalmaya devam ediyor.";
     error_service_config: "The service did not accept the settings. The previous settings remain active.", "Servis ayarları kabul etmedi. Önceki ayarlar etkin kalmaya devam ediyor.";
@@ -785,6 +814,13 @@ impl Texts {
             "refused" => Some(self.error_refused),
             "taken" => Some(self.error_taken),
             "certificate" => Some(self.error_certificate),
+            "ssl_format" => Some(self.error_ssl_format),
+            "ssl_encrypted" => Some(self.error_ssl_encrypted),
+            "ssl_key" => Some(self.error_ssl_key),
+            "ssl_name" => Some(self.error_ssl_name),
+            "ssl_expired" => Some(self.error_ssl_expired),
+            "ssl_early" => Some(self.error_ssl_early),
+            "ssl_config" => Some(self.error_ssl_config),
             "php_config" => Some(self.error_php_config),
             "service_config" => Some(self.error_service_config),
             "rejected" => Some(self.error_rejected),

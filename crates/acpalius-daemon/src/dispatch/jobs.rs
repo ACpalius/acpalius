@@ -121,6 +121,7 @@ impl<R: CommandRunner> Dispatcher<R> {
         if site.varnish_enabled {
             self.sync_varnish(None).await?;
         }
+        self.ensure_certificate_files(id).await?;
         self.vhosts.apply(&site, &config).await?;
         if !site.varnish_enabled {
             self.sync_varnish(None).await?;
@@ -175,6 +176,7 @@ impl<R: CommandRunner> Dispatcher<R> {
         let site = db::get_site(&self.pool, id).await?;
         // Vhost first, so no request reaches a half removed site.
         self.vhosts.remove(id).await?;
+        crate::certificates::remove_files(&self.layout, id)?;
         self.sync_varnish(Some(id)).await?;
         self.sync_site_users(Some(id)).await?;
         ssh_keys::remove(&self.layout, &site.site_user)?;

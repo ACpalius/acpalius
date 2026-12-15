@@ -169,6 +169,11 @@ async fn every_site_tab_opens_under_the_same_summary() {
         .get(&format!("/sites/{id}/ssl"), Some(&login))
         .await
         .body;
+    assert!(page.contains("This site has no certificate") && page.contains("/ssl/install"));
+    let page = app
+        .get(&format!("/sites/{id}/cron"), Some(&login))
+        .await
+        .body;
     assert!(page.contains("Coming soon"));
 }
 

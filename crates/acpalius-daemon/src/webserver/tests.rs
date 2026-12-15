@@ -1,4 +1,4 @@
-use acpalius_core::db::config::SiteConfig;
+use acpalius_core::db::config::{SiteConfig, TlsSettings};
 use acpalius_core::models::{Framework, IpAction, RuntimeMode};
 
 use super::*;
@@ -483,4 +483,68 @@ async fn the_password_file_follows_basic_auth() {
         .await
         .unwrap();
     assert!(!file.exists());
+}
+
+fn with_tls(force_https: bool) -> SiteConfig {
+    let mut config = config(Framework::Generic);
+    config.tls = Some(TlsSettings { force_https });
+    config
+}
+
+#[test]
+fn a_site_with_a_certificate_listens_on_443_from_its_own_files() {
+    let layout = Layout::default();
+    let site = site(Framework::Generic);
+    let config = with_tls(false);
+    let base = render_vhost(&layout, &site, &config).unwrap();
+    let text = compose_vhost(&layout, &site, &config, &base).unwrap();
+    let (chain, key) = layout.site_cert_files(site.id);
+    position(&text, "listen 443 ssl;");
+    position(&text, "listen [::]:443 ssl;");
+    position(&text, &format!("ssl_certificate \"{}\";", chain.display()));
+    position(
+        &text,
+        &format!("ssl_certificate_key \"{}\";", key.display()),
+    );
+    position(&text, "ssl_protocols TLSv1.2 TLSv1.3;");
+    assert!(!text.contains("return 301"), "{text}");
+    // Still reachable over HTTP.
+    assert_eq!(text.matches("listen 80;").count(), 1);
+}
+
+#[test]
+fn forcing_https_redirects_plain_requests() {
+    let layout = Layout::default();
+    let site = site(Framework::Generic);
+    let config = with_tls(true);
+    let base = render_vhost(&layout, &site, &config).unwrap();
+    let text = compose_vhost(&layout, &site, &config, &base).unwrap();
+    position(
+        &text,
+        "if ($scheme = http) { return 301 https://$host$request_uri; }",
+    );
+}
+
+#[test]
+fn without_a_certificate_there_is_no_tls() {
+    let layout = Layout::default();
+    let site = site(Framework::Generic);
+    let config = config(Framework::Generic);
+    let base = render_vhost(&layout, &site, &config).unwrap();
+    let text = compose_vhost(&layout, &site, &config, &base).unwrap();
+    assert!(!text.contains("443") && !text.contains("ssl_"), "{text}");
+}
+
+#[test]
+fn with_varnish_tls_ends_in_the_public_block() {
+    let layout = Layout::default();
+    let mut site = site(Framework::Generic);
+    site.varnish_enabled = true;
+    let config = with_tls(true);
+    let base = render_vhost(&layout, &site, &config).unwrap();
+    let text = compose_vhost(&layout, &site, &config, &base).unwrap();
+    let backend = position(&text, "listen unix:/run/acpalius-varnish/backend.sock;");
+    assert_eq!(text.matches("listen 443 ssl;").count(), 1, "{text}");
+    assert!(position(&text, "listen 443 ssl;") < backend);
+    assert!(position(&text, "ssl_certificate_key") < backend);
 }

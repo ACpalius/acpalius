@@ -454,3 +454,188 @@ async fn a_cloudflare_token_for_an_unknown_account_is_refused() {
         .await;
     assert_eq!(code(answer), Some(ErrorCode::Rejected));
 }
+
+mod certificates {
+    use super::*;
+    use acpalius_core::certificate::{ChainPem, PrivateKeyPem};
+    use acpalius_core::db::certificates as store;
+
+    const BODY: &str = "MIIBszCCAVmgAwIBAgIUQ0lQZ2V0QW55dGhpbmdIZXJlMDEwDQYJKoZIhvcNAQEL";
+
+    fn chain() -> ChainPem {
+        ChainPem::parse(&format!(
+            "-----BEGIN CERTIFICATE-----\n{BODY}\n-----END CERTIFICATE-----\n"
+        ))
+        .unwrap()
+    }
+
+    fn key() -> PrivateKeyPem {
+        PrivateKeyPem::parse(&format!(
+            "-----BEGIN PRIVATE KEY-----\n{BODY}\n-----END PRIVATE KEY-----\n"
+        ))
+        .unwrap()
+    }
+
+    fn printed() -> String {
+        format!(
+            "notBefore=Jan  1 00:00:00 2020 GMT\nnotAfter=Jan  1 00:00:00 2099 GMT\nissuer=CN = Test CA\nsha256 Fingerprint={}\n",
+            ["AB"; 32].join(":")
+        )
+    }
+
+    fn openssl(from_key: &str) -> MockRunner {
+        MockRunner::answering(&[
+            ("-startdate", &printed()),
+            ("-checkhost", "Hostname example.com does match certificate"),
+            ("-pubkey", "PUB"),
+            ("-pubout", from_key),
+        ])
+    }
+
+    async fn ready(runner: MockRunner) -> (tempfile::TempDir, Dispatcher<MockRunner>, SiteId) {
+        let (dir, dispatcher, id) = dispatcher(runner, RuntimeMode::Fpm).await;
+        panel::set_site_status(&dispatcher.pool, id, SiteStatus::Active)
+            .await
+            .unwrap();
+        (dir, dispatcher, id)
+    }
+
+    fn install(site_id: SiteId) -> DaemonRequest {
+        DaemonRequest::InstallCertificate {
+            site_id,
+            chain: chain(),
+            key: key(),
+        }
+    }
+
+    fn vhost(dir: &tempfile::TempDir) -> String {
+        std::fs::read_to_string(dir.path().join("sites/site_1.conf")).unwrap()
+    }
+
+    #[tokio::test]
+    async fn an_installed_certificate_is_sealed_written_and_served() {
+        let (dir, dispatcher, id) = ready(openssl("PUB")).await;
+        assert_eq!(dispatcher.handle(install(id)).await, DaemonResponse::Done);
+        let (chain_path, key_path) = dispatcher.layout.site_cert_files(id);
+        assert!(
+            std::fs::read_to_string(chain_path)
+                .unwrap()
+                .contains("CERTIFICATE")
+        );
+        assert!(
+            std::fs::read_to_string(key_path)
+                .unwrap()
+                .contains("PRIVATE KEY")
+        );
+        assert!(vhost(&dir).contains("listen 443 ssl;"));
+        let stored = store::material(&dispatcher.pool, id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(!stored.sealed_key.contains("PRIVATE KEY") && !stored.sealed_key.contains(BODY));
+        let info = store::installed(&dispatcher.pool, id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!((info.source.as_str(), info.force_https), ("manual", false));
+    }
+
+    #[tokio::test]
+    async fn a_key_that_does_not_fit_stores_nothing() {
+        let (dir, dispatcher, id) = ready(openssl("OTHER")).await;
+        let reply = dispatcher.handle(install(id)).await;
+        assert_eq!(code(reply.clone()), Some(ErrorCode::Rejected));
+        assert!(matches!(reply, DaemonResponse::Error { message, .. } if message == "ssl_key"));
+        assert!(
+            store::installed(&dispatcher.pool, id)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert!(!dispatcher.layout.site_cert_files(id).0.exists());
+        assert!(!vhost_exists(&dir));
+    }
+
+    fn vhost_exists(dir: &tempfile::TempDir) -> bool {
+        dir.path().join("sites/site_1.conf").exists()
+    }
+
+    #[tokio::test]
+    async fn a_vhost_openresty_refuses_leaves_no_certificate_behind() {
+        let runner = openssl("PUB").and_failing_on("openresty -t");
+        let (_dir, dispatcher, id) = ready(runner).await;
+        let reply = dispatcher.handle(install(id)).await;
+        assert_eq!(code(reply), Some(ErrorCode::ConfigRejected));
+        assert!(
+            store::installed(&dispatcher.pool, id)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert!(!dispatcher.layout.site_cert_files(id).0.exists());
+    }
+
+    #[tokio::test]
+    async fn removing_the_certificate_serves_the_site_over_http_again() {
+        let (dir, dispatcher, id) = ready(openssl("PUB")).await;
+        dispatcher.handle(install(id)).await;
+        assert_eq!(
+            dispatcher
+                .handle(DaemonRequest::RemoveCertificate { site_id: id })
+                .await,
+            DaemonResponse::Done
+        );
+        assert!(!vhost(&dir).contains("443"));
+        assert!(!dispatcher.layout.site_cert_files(id).0.exists());
+        assert!(
+            store::installed(&dispatcher.pool, id)
+                .await
+                .unwrap()
+                .is_none()
+        );
+    }
+
+    #[tokio::test]
+    async fn https_is_forced_only_for_a_site_with_a_certificate() {
+        let (dir, dispatcher, id) = ready(openssl("PUB")).await;
+        let force = |enabled| DaemonRequest::SetForceHttps {
+            site_id: id,
+            enabled,
+        };
+        assert_eq!(
+            code(dispatcher.handle(force(true)).await),
+            Some(ErrorCode::NotFound)
+        );
+        dispatcher.handle(install(id)).await;
+        assert_eq!(dispatcher.handle(force(true)).await, DaemonResponse::Done);
+        assert!(vhost(&dir).contains("return 301 https://"));
+        // A new certificate keeps the choice.
+        dispatcher.handle(install(id)).await;
+        assert!(vhost(&dir).contains("return 301 https://"));
+        assert_eq!(dispatcher.handle(force(false)).await, DaemonResponse::Done);
+        assert!(!vhost(&dir).contains("return 301"));
+    }
+
+    #[tokio::test]
+    async fn a_site_that_is_not_set_up_takes_no_certificate() {
+        let (_dir, dispatcher, id) = dispatcher(openssl("PUB"), RuntimeMode::Fpm).await;
+        assert_eq!(
+            code(dispatcher.handle(install(id)).await),
+            Some(ErrorCode::Refused)
+        );
+    }
+
+    #[tokio::test]
+    async fn a_missing_certificate_file_is_written_again_from_state_db() {
+        let (_dir, dispatcher, id) = ready(openssl("PUB")).await;
+        dispatcher.handle(install(id)).await;
+        let (chain_path, key_path) = dispatcher.layout.site_cert_files(id);
+        let key_before = std::fs::read_to_string(&key_path).unwrap();
+        std::fs::remove_file(&key_path).unwrap();
+        assert!(!dispatcher.certificate_is_current(id).await.unwrap());
+        dispatcher.ensure_certificate_files(id).await.unwrap();
+        assert!(dispatcher.certificate_is_current(id).await.unwrap());
+        assert_eq!(std::fs::read_to_string(key_path).unwrap(), key_before);
+        assert!(chain_path.exists());
+    }
+}

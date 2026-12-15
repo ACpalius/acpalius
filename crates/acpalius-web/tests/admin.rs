@@ -1110,3 +1110,65 @@ async fn an_account_page_shows_only_its_own_cloudflare_link() {
     assert!(page.body.contains("WXYZ") && !page.body.contains("QQQQ"));
     assert!(!page.body.contains("sealed"));
 }
+
+#[tokio::test]
+async fn the_ssl_forms_send_one_typed_request_for_their_site() {
+    use acpalius_core::certificate::{ChainPem, PrivateKeyPem};
+    use acpalius_core::validation::SiteId;
+    let installed = Installed {
+        php83: true,
+        php84: true,
+        php85: false,
+        mariadb: true,
+        postgresql: true,
+        redis: true,
+        varnish: true,
+    };
+    let panel = Panel::on(App::with_installed(installed).await).await;
+    let fields = [
+        ("domain", "mine.example.com"),
+        ("framework", "generic"),
+        ("php_version", "8.3"),
+        ("memory_limit_mb", "256"),
+        ("cpu_quota_pct", "100"),
+    ];
+    panel.submit("/sites", &fields).await;
+    let site_id = SiteId::new(1).unwrap();
+    let cert = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n";
+    let key = "-----BEGIN PRIVATE KEY-----\nBBBB\n-----END PRIVATE KEY-----\n";
+    let back = panel
+        .submit("/sites/1/ssl/install", &[("chain", cert), ("key", key)])
+        .await;
+    assert_eq!(back, "/sites/1/ssl");
+    assert_eq!(
+        panel.asked(),
+        [DaemonRequest::InstallCertificate {
+            site_id,
+            chain: ChainPem::parse(cert).unwrap(),
+            key: PrivateKeyPem::parse(key).unwrap(),
+        }]
+    );
+    panel
+        .submit("/sites/1/ssl/force", &[("enabled", "yes")])
+        .await;
+    panel.submit("/sites/1/ssl/force", &[]).await;
+    panel.submit("/sites/1/ssl/remove", &[]).await;
+    assert_eq!(
+        panel.asked(),
+        [
+            DaemonRequest::SetForceHttps {
+                site_id,
+                enabled: true
+            },
+            DaemonRequest::SetForceHttps {
+                site_id,
+                enabled: false
+            },
+            DaemonRequest::RemoveCertificate { site_id },
+        ]
+    );
+    // The key is not in the audit trail.
+    let entries = audit::latest(&panel.app.pool, 20).await.unwrap();
+    assert!(entries.iter().any(|entry| entry.action == "ssl.install"));
+    assert!(entries.iter().all(|entry| !entry.detail.contains("BBBB")));
+}

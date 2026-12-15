@@ -35,7 +35,7 @@ use crate::state::AppState;
 const VHOST_FORM_BYTES: usize = 4 * vhost::MAX_VHOST_BYTES;
 
 /// Tabs that are only announced, and the phase that fills them.
-const PLANNED: [(&str, &str); 3] = [("ssl", "4"), ("cron", "5"), ("logs", "5")];
+const PLANNED: [(&str, &str); 2] = [("cron", "5"), ("logs", "5")];
 
 pub(super) fn routes() -> Router<AppState> {
     let mut router = Router::new()
@@ -174,6 +174,7 @@ pub(super) struct SiteTemplate {
     pub access: Access,
     pub exclusions: String,
     pub phase: &'static str,
+    pub cert: Option<super::ssl::CertView>,
     usage: Option<Usage>,
     transfer_used_mb: i64,
 }
@@ -215,6 +216,7 @@ impl SiteTemplate {
             access: Access::default(),
             exclusions: String::new(),
             phase: "",
+            cert: None,
             usage: live_usage(state, site.id).await,
             transfer_used_mb: 0,
             site,

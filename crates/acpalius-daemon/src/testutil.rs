@@ -49,6 +49,12 @@ impl MockRunner {
         }
     }
 
+    /// Also fails every call whose command line contains `needle`.
+    pub fn and_failing_on(mut self, needle: &str) -> Self {
+        self.fail_on = Some(needle.to_owned());
+        self
+    }
+
     /// Also fails the call whose whole command line is `line`.
     pub fn and_failing(mut self, line: &str) -> Self {
         self.fail_exactly = Some(line.to_owned());
@@ -146,6 +152,7 @@ pub fn layout() -> (tempfile::TempDir, Layout) {
         crowdsec_dir: root.join("crowdsec"),
         secret_key: root.join("secret.key"),
         backup_dir: root.join("backup"),
+        ssl_dir: root.join("ssl"),
         root: root.join("fs"),
         ..Layout::default()
     };
@@ -189,5 +196,6 @@ pub fn config(framework: Framework) -> acpalius_core::db::config::SiteConfig {
         vhost: None,
         access: Default::default(),
         cache_exclusions: Default::default(),
+        tls: None,
     }
 }

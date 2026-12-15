@@ -48,6 +48,8 @@ pub struct Layout {
     pub secret_key: PathBuf,
     /// Where the hourly copy of `state.db` goes; only root may look.
     pub backup_dir: PathBuf,
+    /// Certificates and keys of the sites, one folder each; only root reads them.
+    pub ssl_dir: PathBuf,
     /// Where `/proc`, `/sys`, `/etc` and `/usr` are read from.
     pub root: PathBuf,
 }
@@ -84,6 +86,7 @@ impl Default for Layout {
             crowdsec_dir: "/etc/crowdsec".into(),
             secret_key: "/etc/acpalius/secret.key".into(),
             backup_dir: "/var/lib/acpalius-backup".into(),
+            ssl_dir: "/etc/acpalius/ssl".into(),
             root: "/".into(),
         }
     }
@@ -117,6 +120,12 @@ impl Layout {
 
     pub fn password_file(&self, id: SiteId) -> PathBuf {
         self.access_dir.join(format!("{}.htpasswd", id.file_stem()))
+    }
+
+    /// The certificate chain and the private key of a site.
+    pub fn site_cert_files(&self, id: SiteId) -> (PathBuf, PathBuf) {
+        let dir = self.ssl_dir.join(id.file_stem());
+        (dir.join("fullchain.pem"), dir.join("privkey.pem"))
     }
 
     pub fn fpm_socket(&self, user: &SiteUser) -> String {

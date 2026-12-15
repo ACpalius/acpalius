@@ -57,7 +57,7 @@ fn port_is_free(port: u16) -> bool {
 }
 
 /// A new file only root can read; OpenResty's master reads keys as root.
-fn write_private(path: &Path, contents: &str) -> io::Result<()> {
+pub(crate) fn write_private(path: &Path, contents: &str) -> io::Result<()> {
     remove_if_exists(path)?;
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);

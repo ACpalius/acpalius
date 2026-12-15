@@ -33,6 +33,7 @@ mod files;
 mod protection;
 mod services;
 mod site;
+mod ssl;
 mod styleguide;
 
 type Page = Result<Response, AppError>;
@@ -53,6 +54,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .merge(site::routes())
         .merge(services::routes())
         .merge(files::routes())
+        .merge(ssl::routes())
         .merge(admin::routes())
         .merge(styleguide::routes())
 }

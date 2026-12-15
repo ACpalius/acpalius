@@ -3,6 +3,7 @@
 pub mod access;
 pub mod accounts;
 pub mod audit;
+pub mod certificates;
 pub mod cloudflare;
 pub mod config;
 pub mod events;

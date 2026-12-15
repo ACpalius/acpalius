@@ -22,6 +22,14 @@ pub struct SiteConfig {
     pub access: Access,
     /// What Varnish never keeps, when the site uses it.
     pub cache_exclusions: CacheExclusions,
+    /// Present when the site has a certificate installed.
+    pub tls: Option<TlsSettings>,
+}
+
+/// How the vhost uses the certificate of its site.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TlsSettings {
+    pub force_https: bool,
 }
 
 fn number(value: i64) -> u32 {
@@ -60,6 +68,13 @@ pub async fn site_config(pool: &SqlitePool, id: SiteId) -> Result<SiteConfig, Db
         vhost: row.vhost_custom,
         access: access::access(pool, id).await?,
         cache_exclusions: access::cache_exclusions(pool, id).await?,
+        tls: sqlx::query_scalar!(
+            r#"SELECT force_https AS "force_https!: bool" FROM site_certificates WHERE site_id = ?"#,
+            key
+        )
+        .fetch_optional(pool)
+        .await?
+        .map(|force_https| TlsSettings { force_https }),
     })
 }
 

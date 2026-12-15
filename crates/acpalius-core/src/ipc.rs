@@ -39,6 +39,22 @@ pub enum DaemonRequest {
     ApplyVhost {
         site_id: SiteId,
     },
+    /// Serve a site over HTTPS with a certificate the person brings. Checked
+    /// against the site's domain first; the key is stored sealed.
+    InstallCertificate {
+        site_id: SiteId,
+        chain: crate::certificate::ChainPem,
+        key: crate::certificate::PrivateKeyPem,
+    },
+    /// Take the certificate of a site away; it is served over HTTP again.
+    RemoveCertificate {
+        site_id: SiteId,
+    },
+    /// Redirect every HTTP request of a site to HTTPS, or stop doing so.
+    SetForceHttps {
+        site_id: SiteId,
+        enabled: bool,
+    },
     /// Render, test and install the PHP-FPM pool and systemd unit of a site.
     ApplyCage {
         site_id: SiteId,

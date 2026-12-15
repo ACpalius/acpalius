@@ -2,7 +2,7 @@
   <div class="empty">
     <p class="empty-title">{{ t.coming_soon }}</p>
     <p class="empty-subtitle text-secondary">
-      {% if tab == "ssl" %}{{ t.soon_ssl }}{% elif tab == "security" %}{{ t.soon_security }}{% elif tab == "cron" %}{{ t.soon_cron }}{% else %}{{ t.soon_logs }}{% endif %}
+      {% if tab == "security" %}{{ t.soon_security }}{% elif tab == "cron" %}{{ t.soon_cron }}{% else %}{{ t.soon_logs }}{% endif %}
     </p>
     <span class="badge bg-primary-lt">{{ t.phase }} {{ phase }}</span>
   </div>

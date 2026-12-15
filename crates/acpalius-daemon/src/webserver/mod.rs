@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use acpalius_core::db::access::Access;
-use acpalius_core::db::config::SiteConfig;
+use acpalius_core::db::config::{SiteConfig, TlsSettings};
 use acpalius_core::models::{Framework, IpAction, RuntimeMode, Site};
 use acpalius_core::validation::SiteId;
 use acpalius_core::vhost::{self, VhostError, VhostRules};
@@ -194,6 +194,24 @@ fn access_lines(layout: &Layout, site: &Site, access: &Access) -> Vec<String> {
     lines
 }
 
+/// What serves a site over HTTPS: the certificate files only root can read
+/// and, when asked, the redirect from plain HTTP.
+fn tls_lines(layout: &Layout, site: &Site, tls: TlsSettings) -> Vec<String> {
+    let (chain, key) = layout.site_cert_files(site.id);
+    let mut lines = vec![
+        "listen 443 ssl;".to_owned(),
+        "listen [::]:443 ssl;".to_owned(),
+        "http2 on;".to_owned(),
+        format!("ssl_certificate \"{}\";", chain.display()),
+        format!("ssl_certificate_key \"{}\";", key.display()),
+        "ssl_protocols TLSv1.2 TLSv1.3;".to_owned(),
+    ];
+    if tls.force_https {
+        lines.push("if ($scheme = http) { return 301 https://$host$request_uri; }".to_owned());
+    }
+    lines
+}
+
 /// The file OpenResty serves: the site's vhost with its access rules added
 /// and, when it uses Varnish, turned into the backend behind a public block.
 pub fn compose_vhost(
@@ -203,6 +221,10 @@ pub fn compose_vhost(
     base: &str,
 ) -> Result<String, ApplyError> {
     let mut access = access_lines(layout, site, &config.access);
+    if let Some(tls) = config.tls {
+        // With Varnish the block that faces the visitor is the one that speaks TLS.
+        access.splice(0..0, tls_lines(layout, site, tls));
+    }
     if !site.varnish_enabled {
         access.insert(
             0,

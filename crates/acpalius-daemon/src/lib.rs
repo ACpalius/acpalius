@@ -4,6 +4,7 @@
 pub mod atomic;
 pub mod cache;
 pub mod cage;
+pub mod certificates;
 pub mod control;
 pub mod crowdsec;
 pub mod database;

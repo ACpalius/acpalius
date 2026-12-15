@@ -264,6 +264,17 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
             },
             DaemonRequest::ApplyVhost { site_id } => self.apply(Target::Vhost, site_id).await,
             DaemonRequest::ApplyCage { site_id } => self.apply(Target::Cage, site_id).await,
+            DaemonRequest::InstallCertificate {
+                site_id,
+                chain,
+                key,
+            } => answer(self.install_certificate(site_id, chain, key).await),
+            DaemonRequest::RemoveCertificate { site_id } => {
+                answer(self.remove_certificate(site_id).await)
+            }
+            DaemonRequest::SetForceHttps { site_id, enabled } => {
+                answer(self.set_force_https(site_id, enabled).await)
+            }
             DaemonRequest::ApplyServerConfig => self.apply_server_config().await,
             DaemonRequest::SystemInfo => self.measured(|sampler| DaemonResponse::SystemInfo {
                 info: sampler.system(),
@@ -454,6 +465,7 @@ fn answer(outcome: Result<DaemonResponse, (ErrorCode, String)>) -> DaemonRespons
 }
 
 mod admin;
+mod certificates;
 mod heal;
 mod jobs;
 

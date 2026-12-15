@@ -406,3 +406,58 @@ async fn a_manager_connects_a_cloudflare_account_of_their_own() {
     assert_eq!(reply.status, StatusCode::SEE_OTHER);
     assert_eq!(reply.header("location"), "/account?error=invalid");
 }
+
+#[tokio::test]
+async fn the_ssl_tab_of_another_site_is_closed_to_a_manager() {
+    let (app, _admin, manager) = with_manager().await;
+    let reply = app.get("/sites/2/ssl", Some(&manager)).await;
+    assert_eq!(reply.status, StatusCode::FORBIDDEN);
+    let fields = [("chain", "x"), ("key", "y"), ("enabled", "yes")];
+    for uri in [
+        "/sites/2/ssl/install",
+        "/sites/2/ssl/remove",
+        "/sites/2/ssl/force",
+    ] {
+        let reply = app.submit(uri, &manager, &fields).await;
+        assert_eq!(reply.status, StatusCode::FORBIDDEN, "POST {uri}");
+    }
+    let own = app.get("/sites/1/ssl", Some(&manager)).await;
+    assert_eq!(own.status, StatusCode::OK);
+    assert!(own.body.contains("/sites/1/ssl/install"));
+}
+
+#[tokio::test]
+async fn text_that_is_not_pem_never_reaches_the_daemon() {
+    let (app, _admin, manager) = with_manager().await;
+    for (chain, key, error) in [
+        ("hello", "world", "ssl_format"),
+        (
+            "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----",
+            "-----BEGIN ENCRYPTED PRIVATE KEY-----\nAAAA\n-----END ENCRYPTED PRIVATE KEY-----",
+            "ssl_encrypted",
+        ),
+    ] {
+        let reply = app
+            .submit(
+                "/sites/1/ssl/install",
+                &manager,
+                &[("chain", chain), ("key", key)],
+            )
+            .await;
+        assert_eq!(
+            reply.header("location"),
+            format!("/sites/1/ssl?error={error}")
+        );
+    }
+    // The refusals are in the audit trail.
+    let entries = acpalius_core::db::audit::latest(&app.pool, 10)
+        .await
+        .unwrap();
+    assert_eq!(
+        entries
+            .iter()
+            .filter(|entry| entry.action == "ssl.install" && !entry.success)
+            .count(),
+        2
+    );
+}
