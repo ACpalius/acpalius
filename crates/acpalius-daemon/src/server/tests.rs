@@ -81,7 +81,9 @@ async fn apply_tests_every_file_before_reloading_its_service() {
         found.unwrap_or_default()
     };
     assert!(at("systemd-analyze verify") < at("systemctl daemon-reload"));
-    assert!(at("openresty -t -c ") < at("systemctl reload openresty"));
+    assert!(
+        at("openresty -t -c ") < at("systemctl reload --job-mode=ignore-dependencies openresty")
+    );
     assert!(at("sshd -t -f ") < at("systemctl try-reload-or-restart ssh"));
     assert!(calls[at("openresty -t -c ")].ends_with("nginx.conf.tmp"));
 
@@ -109,7 +111,7 @@ async fn a_rejected_main_config_keeps_the_old_one() {
         !runner
             .calls()
             .iter()
-            .any(|c| c == "systemctl reload openresty")
+            .any(|c| c == "systemctl reload --job-mode=ignore-dependencies openresty")
     );
 }
 

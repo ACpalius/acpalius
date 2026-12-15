@@ -13,7 +13,7 @@ use acpalius_core::validation::SiteUser;
 use crate::atomic::StagedFile;
 use crate::layout::Layout;
 use crate::system::CommandRunner;
-use crate::webserver::{ApplyError, activate, check};
+use crate::webserver::{ApplyError, RELOAD_OPENRESTY, activate, check};
 
 pub const NOTIFY_UNIT: &str = "acpalius-notify@.service";
 /// Privilege separation directory, required even by `sshd -t`.
@@ -191,12 +191,7 @@ impl<R: CommandRunner> ServerConfigurator<R> {
         let path = staged.path().display().to_string();
         check(self.runner.as_ref(), "openresty", &["-t", "-c", &path]).await?;
         let committed = staged.commit()?;
-        activate(
-            self.runner.as_ref(),
-            &["reload", "openresty"],
-            vec![committed],
-        )
-        .await
+        activate(self.runner.as_ref(), RELOAD_OPENRESTY, vec![committed]).await
     }
 
     async fn sshd(&self, users: &[SiteUser]) -> Result<(), ApplyError> {

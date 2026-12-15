@@ -55,6 +55,13 @@ pub(crate) async fn check<R: CommandRunner>(
     })
 }
 
+/// How OpenResty is reloaded. The daemon's unit comes after it, so while a
+/// stop of the daemon is pending systemd would hold a plain reload back until
+/// the daemon has stopped, and the daemon waits for the reload: neither moves
+/// until the command times out and the new configuration is rolled back.
+pub(crate) const RELOAD_OPENRESTY: &[&str] =
+    &["reload", "--job-mode=ignore-dependencies", "openresty"];
+
 /// Tells systemd to pick up committed files; restores them if that fails.
 pub(crate) async fn activate<R: CommandRunner>(
     runner: &R,
@@ -341,12 +348,7 @@ impl<R: CommandRunner> VhostWriter<R> {
         drop(harness);
 
         let committed = staged.commit()?;
-        activate(
-            self.runner.as_ref(),
-            &["reload", "openresty"],
-            vec![committed],
-        )
-        .await
+        activate(self.runner.as_ref(), RELOAD_OPENRESTY, vec![committed]).await
     }
 
     /// Returns the path of the active vhost file.
@@ -391,12 +393,7 @@ impl<R: CommandRunner> VhostWriter<R> {
         drop(harness);
 
         let committed = staged.commit()?;
-        activate(
-            self.runner.as_ref(),
-            &["reload", "openresty"],
-            vec![committed],
-        )
-        .await?;
+        activate(self.runner.as_ref(), RELOAD_OPENRESTY, vec![committed]).await?;
         // Only now does no live vhost name it any more.
         if !config.access.auth_enabled {
             remove_if_exists(&self.layout.password_file(site.id))?;
@@ -461,7 +458,7 @@ impl<R: CommandRunner> VhostWriter<R> {
     async fn test_and_reload(&self) -> Result<(), ApplyError> {
         let conf = self.layout.openresty_conf.display().to_string();
         check(self.runner.as_ref(), "openresty", &["-t", "-c", &conf]).await?;
-        activate(self.runner.as_ref(), &["reload", "openresty"], Vec::new()).await
+        activate(self.runner.as_ref(), RELOAD_OPENRESTY, Vec::new()).await
     }
 }
 

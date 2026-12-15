@@ -161,7 +161,10 @@ async fn apply_tests_the_candidate_before_activating_it() {
     );
     assert_eq!(calls[1], format!("setfacl -m u:www-data:x {log_dir}"));
     assert!(calls[2].starts_with("openresty -t -c "));
-    assert_eq!(calls[3], "systemctl reload openresty");
+    assert_eq!(
+        calls[3],
+        "systemctl reload --job-mode=ignore-dependencies openresty"
+    );
 
     // The tested config includes the candidate and the other vhosts, not the old file.
     let harness = &runner.seen_files()[0].1;
@@ -240,7 +243,10 @@ async fn removing_a_vhost_reloads_openresty() {
     assert!(!target.exists());
     assert_eq!(std::fs::read_dir(&layout.vhost_dir).unwrap().count(), 0);
     let calls = runner.calls();
-    assert_eq!(calls.last().unwrap(), "systemctl reload openresty");
+    assert_eq!(
+        calls.last().unwrap(),
+        "systemctl reload --job-mode=ignore-dependencies openresty"
+    );
     assert!(calls[calls.len() - 2].starts_with("openresty -t -c "));
 }
 
@@ -426,7 +432,10 @@ async fn transfer_block_map_is_tested_before_atomic_activation() {
     );
     let calls = runner.calls();
     assert!(calls[0].starts_with("openresty -t -c "));
-    assert_eq!(calls[1], "systemctl reload openresty");
+    assert_eq!(
+        calls[1],
+        "systemctl reload --job-mode=ignore-dependencies openresty"
+    );
 }
 
 #[tokio::test]
@@ -446,7 +455,7 @@ async fn a_rejected_transfer_block_map_keeps_the_live_map() {
         !runner
             .calls()
             .iter()
-            .any(|call| call == "systemctl reload openresty")
+            .any(|call| call == "systemctl reload --job-mode=ignore-dependencies openresty")
     );
 }
 

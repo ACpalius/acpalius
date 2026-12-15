@@ -77,6 +77,9 @@ systemctl restart systemd-journald
 
 systemctl daemon-reload
 systemctl enable acpalius-daemon acpalius-web
+# A deliberate start: earlier starts in quick succession must not count
+# against the units' start limit.
+systemctl reset-failed acpalius-daemon acpalius-web 2>/dev/null || true
 rm -f /run/acpalius/daemon.sock
 systemctl restart acpalius-daemon
 # The panel needs the database the daemon creates before it opens its socket.

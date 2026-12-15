@@ -97,6 +97,11 @@ sqlite3 -cmd '.timeout 5000' "$DB" "INSERT OR IGNORE INTO sites
   (id, domain, site_user, framework, php_version, memory_limit_mb, cpu_quota_pct, root_dir, status) VALUES
   (1, 'site1.acpalius.test', 'site_1', 'laravel', '$PHP_VERSION', 256, 100, 'public', 'active'),
   (2, 'site2.acpalius.test', 'site_2', 'generic', '$PHP_VERSION', 256, 100, '', 'active');"
+# These two rows are this script's: a root folder changed in the panel since
+# an earlier run would otherwise survive the INSERT above.
+sqlite3 -cmd '.timeout 5000' "$DB" \
+  "UPDATE sites SET root_dir = CASE id WHEN 1 THEN 'public' ELSE '' END, vhost_custom = NULL
+   WHERE id IN (1, 2) AND domain = 'site' || id || '.acpalius.test'"
 rows="$(sqlite3 -cmd '.timeout 5000' "$DB" \
   "SELECT id, domain, framework, php_version FROM sites WHERE id IN (1, 2) ORDER BY id")"
 [ "$rows" = "1|site1.acpalius.test|laravel|$PHP_VERSION

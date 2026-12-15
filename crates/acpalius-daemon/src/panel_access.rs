@@ -13,7 +13,7 @@ use askama::Template;
 use crate::atomic::{StagedFile, remove_if_exists};
 use crate::layout::Layout;
 use crate::system::CommandRunner;
-use crate::webserver::{ApplyError, activate, check};
+use crate::webserver::{ApplyError, RELOAD_OPENRESTY, activate, check};
 
 pub const DEFAULT_PORT: u16 = 8870;
 
@@ -163,7 +163,7 @@ pub async fn apply_vhost<R: CommandRunner>(
     let Some(domain) = domain else {
         if target.is_file() {
             fs::remove_file(&target)?;
-            check(runner, "systemctl", &["reload", "openresty"]).await?;
+            check(runner, "systemctl", RELOAD_OPENRESTY).await?;
         }
         return Ok(());
     };
@@ -185,7 +185,7 @@ pub async fn apply_vhost<R: CommandRunner>(
         committed.rollback()?;
         return Err(error.into());
     }
-    activate(runner, &["reload", "openresty"], vec![committed]).await?;
+    activate(runner, RELOAD_OPENRESTY, vec![committed]).await?;
     Ok(())
 }
 
@@ -275,7 +275,10 @@ mod tests {
         }
         assert_eq!(
             runner.calls(),
-            ["openresty -t", "systemctl reload openresty"]
+            [
+                "openresty -t",
+                "systemctl reload --job-mode=ignore-dependencies openresty"
+            ]
         );
 
         apply_vhost(&runner, &layout, None, 9000, &own)
