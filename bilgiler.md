@@ -249,7 +249,7 @@ Panele kendi bilgisayarınızdan SSH tüneliyle erişilir: `ssh -L 8870:127.0.0.
 
 ## Bilinen eksikler
 
-- Siteler yalnızca HTTP'dir; SSL yalnızca panelin genel adında vardır (Let's Encrypt yok).
+- Site sertifikası (elle, Cloudflare Origin CA, Let's Encrypt) vardır; panelin kendi alan adı için Let's Encrypt, Cloudflare'den alan adı içe aktarma, SRV/CAA düzenleme ve Cloudflare dışı DNS için önerilen kayıtlar henüz yoktur.
 - "Tüm siteleri yeniden üret" komutu henüz yoktur.
 - FrankenPHP henüz desteklenmez.
 - Veritabanı yedeklemesi henüz yoktur.
@@ -303,3 +303,31 @@ Panele kendi bilgisayarınızdan SSH tüneliyle erişilir: `ssh -L 8870:127.0.0.
 * **Uyarı:** Cloudflare proxy'si açıkken ve mod `strict` değilken sekme, Full (strict) seçilmesini önerir.
 * **Yetki:** `IssueLetsEncrypt` isteği oturum sahibinin `user_id`'sini ve site sahipliğini taşır (oturum katmanı site erişimini denetler); gövdedeki `user_id` yok sayılır.
 * **CLAUDE.md notu:** İstisna 3 listesine "Let's Encrypt planı (yöntem, www, joker) ve deneme sunucusu anahtarı" tipli değerleri olarak eklenmelidir; CLAUDE.md depoda olmadığı için burada belirtilir.
+
+## Cloudflare / DNS / SSL özeti (Aşama 6)
+
+**Denetim günlüğü (`audit_log`)**
+
+| Eylem | Kayıt |
+|---|---|
+| Cloudflare token kaydı / silme | `cloudflare.save`, `cloudflare.remove` |
+| DNS kaydı ekle-değiştir / sil / proxy | `dns.save`, `dns.delete`, `dns.proxy` |
+| Cloudflare şifreleme modu | `cloudflare.ssl_mode.full`, `cloudflare.ssl_mode.strict` |
+| Origin CA sertifikası | `cloudflare.origin_cert` |
+| Elle sertifika yükleme / kaldırma / HTTPS yönlendirme | `ssl.install`, `ssl.remove`, `ssl.force_https`, `ssl.allow_http` |
+| Let's Encrypt isteği (kullanıcı) | `ssl.letsencrypt` |
+| Let's Encrypt yenileme (daemon, aktör `system`) | `ssl.renew` (başarılı / başarısız) |
+| Deneme sunucusu anahtarı | `ssl.acme_server` |
+| E-posta değişikliği | `email.change` |
+
+**Yetki:** Cloudflare, DNS ve SSL isteklerinde `user_id` her zaman oturumdan gelir, gövdedeki değer yok sayılır (testli). Site sekmeleri oturum katmanındaki izin listesiyle (`MANAGER_AREAS`) site sahipliğine bağlanır; başka sitenin `ssl`, `dns`, `letsencrypt`, `cf-mode`, `origin` adresleri yöneticiye 403 döner (`tests/roles.rs`). Admin tüm sitelerde SSL yapabilir ama DNS ve Cloudflare işlemlerinde yalnızca kendi token'ını kullanır.
+
+**Gizli değerler:** Cloudflare token'ları, sertifika özel anahtarları ve ACME hesap anahtarları ChaCha20-Poly1305 ile mühürlü saklanır; sayfalara, API yanıtlarına ve loglara girmez (`Debug` yazdırması gizlidir, anahtarın üretildiği geçici klasör iş bitince silinir).
+
+**Arayüz (bu aşamada düzeltilenler):** site sekmeleri sığmayınca alt satıra sarar; işlem sonuçları ve biten görevler sağ üstte kapanabilir bildirim olarak çıkar ve kendiliğinden kaybolur; Siteler listesinde tek satırlık küçük filtre ve tek "Sınırlar" sütunu; dosya yöneticisinde her zaman görünen dizin ağacı, "Yolu kopyala" ve yalnızca metin dosyalarında Düzenle; SSL sekmesinde yöntem seçimi (yalnızca seçilen form açık); site ayarlarında `?` ile açılan açıklama pencereleri; Redis bağlantı bilgileri (soket, URL, Laravel ve WordPress örnekleri); site kullanıcısı/SFTP bilgileri tablo.
+
+**Kurulum notu:** Daemon `/usr/local/sbin/acpalius-daemon` yolundan çalışır; ikilileri elle kopyalamayın, `scripts/install.sh` çalıştırın. Eski bir daemon yeni migration'ları uygulamaz ve panel `no such table` hatası verir.
+
+**CLAUDE.md:** İstisna 3'e "Let's Encrypt planı (yöntem, www, joker), deneme sunucusu anahtarı, DNS kaydı girdisi, Cloudflare şifreleme modu ve Origin sertifika süresi" tipli değerleri eklenmelidir. `CLAUDE.md` depoda tutulmadığı için bu not burada durur.
+
+**Gerçek ortamda denenmesi gerekenler:** Let's Encrypt deneme sunucusu ile HTTP-01 ve DNS-01 (joker dahil), OpenResty'nin challenge konumunu ve 443 bloğunu kabulü, Cloudflare Origin CA ve mod değişikliği, tarayıcıda yeni arayüz.

@@ -419,6 +419,8 @@ async fn the_ssl_tab_of_another_site_is_closed_to_a_manager() {
         "/sites/2/ssl/remove",
         "/sites/2/ssl/force",
         "/sites/2/ssl/letsencrypt",
+        "/sites/2/ssl/cf-mode",
+        "/sites/2/ssl/origin",
     ] {
         let reply = app.submit(uri, &manager, &fields).await;
         assert_eq!(reply.status, StatusCode::FORBIDDEN, "POST {uri}");
