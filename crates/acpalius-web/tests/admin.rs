@@ -1300,3 +1300,67 @@ async fn the_dns_forms_send_typed_records_of_their_own_site_and_account() {
         );
     }
 }
+
+#[tokio::test]
+async fn the_cloudflare_encryption_forms_send_typed_requests() {
+    use acpalius_core::cfssl::{ChosenMode, OriginValidity};
+    use acpalius_core::db::accounts;
+    use acpalius_core::validation::SiteId;
+    let installed = Installed {
+        php83: true,
+        php84: true,
+        php85: false,
+        mariadb: true,
+        postgresql: true,
+        redis: true,
+        varnish: true,
+    };
+    let panel = Panel::on(App::with_installed(installed).await).await;
+    let fields = [
+        ("domain", "mine.example.com"),
+        ("framework", "generic"),
+        ("php_version", "8.3"),
+        ("memory_limit_mb", "256"),
+        ("cpu_quota_pct", "100"),
+    ];
+    panel.submit("/sites", &fields).await;
+    let site_id = SiteId::new(1).unwrap();
+    let user_id = accounts::find_user(&panel.app.pool, "admin")
+        .await
+        .unwrap()
+        .unwrap()
+        .id;
+    panel
+        .submit("/sites/1/ssl/cf-mode", &[("mode", "strict")])
+        .await;
+    panel
+        .submit("/sites/1/ssl/origin", &[("validity", "365")])
+        .await;
+    assert_eq!(
+        panel.asked(),
+        [
+            DaemonRequest::CfSslSet {
+                user_id,
+                site_id,
+                mode: ChosenMode::Strict
+            },
+            DaemonRequest::IssueOriginCertificate {
+                user_id,
+                site_id,
+                validity: OriginValidity::Year1
+            },
+        ]
+    );
+    // Modes that send traffic unencrypted are not on offer.
+    for mode in ["flexible", "off", ""] {
+        let back = panel
+            .submit("/sites/1/ssl/cf-mode", &[("mode", mode)])
+            .await;
+        assert_eq!(back, "/sites/1/ssl?error=invalid");
+    }
+    let back = panel
+        .submit("/sites/1/ssl/origin", &[("validity", "30")])
+        .await;
+    assert_eq!(back, "/sites/1/ssl?error=invalid");
+    assert!(panel.asked().is_empty());
+}

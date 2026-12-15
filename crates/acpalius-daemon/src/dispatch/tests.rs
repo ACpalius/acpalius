@@ -879,3 +879,201 @@ mod dns {
         assert_eq!(asked[5].0, crate::dns::Method::Patch);
     }
 }
+
+mod cfssl {
+    use super::*;
+    use crate::testutil::Script;
+    use acpalius_core::cfssl::{CfSslMode, CfSslState, ChosenMode, OriginValidity};
+    use acpalius_core::db::{accounts, certificates as store, cloudflare};
+    use acpalius_core::validation::Username;
+    use serde_json::{Value, json};
+
+    const BODY: &str = "MIIBszCCAVmgAwIBAgIUQ0lQZ2V0QW55dGhpbmdIZXJlMDEwDQYJKoZIhvcNAQEL";
+
+    fn hex(n: char) -> String {
+        n.to_string().repeat(32)
+    }
+
+    fn ok(result: Value) -> (u16, Value) {
+        (200, json!({ "success": true, "result": result }))
+    }
+
+    fn printed() -> String {
+        format!(
+            "notBefore=Jan  1 00:00:00 2020 GMT\nnotAfter=Jan  1 00:00:00 2099 GMT\nissuer=CN = CloudFlare Origin SSL ECC Certificate Authority\nsha256 Fingerprint={}\n",
+            ["AB"; 32].join(":")
+        )
+    }
+
+    fn openssl() -> MockRunner {
+        MockRunner::answering(&[
+            ("-startdate", &printed()),
+            ("-checkhost", "Hostname example.com does match certificate"),
+            ("-pubkey", "PUB"),
+            ("-pubout", "PUB"),
+        ])
+    }
+
+    async fn ready(
+        replies: Vec<(u16, Value)>,
+    ) -> (
+        tempfile::TempDir,
+        Dispatcher<MockRunner>,
+        SiteId,
+        i64,
+        Arc<Script>,
+    ) {
+        let (dir, dispatcher, site) = dispatcher(openssl(), RuntimeMode::Fpm).await;
+        panel::set_site_status(&dispatcher.pool, site, SiteStatus::Active)
+            .await
+            .unwrap();
+        let script = Arc::new(Script::new(replies));
+        let dispatcher = dispatcher.with_cloudflare(script.clone());
+        let user = accounts::create_user(&dispatcher.pool, &Username::parse("alice").unwrap(), "h")
+            .await
+            .unwrap();
+        let sealed = crate::secrets::seal(&dispatcher.layout.secret_key, "tok-ALICE").unwrap();
+        cloudflare::save(&dispatcher.pool, user, &sealed, "LICE")
+            .await
+            .unwrap();
+        (dir, dispatcher, site, user, script)
+    }
+
+    #[tokio::test]
+    async fn the_mode_and_the_proxy_are_read_from_the_account_of_the_caller() {
+        let proxied = json!({ "id": hex('b'), "type": "A", "name": "example.com", "content": "203.0.113.7", "ttl": 1, "proxied": true });
+        let replies = vec![
+            ok(json!([{ "id": hex('a') }])),
+            ok(json!({ "value": "strict" })),
+            ok(json!([proxied])),
+        ];
+        let (_dir, dispatcher, site, user, script) = ready(replies).await;
+        let reply = dispatcher
+            .handle(DaemonRequest::CfSslGet {
+                user_id: user,
+                site_id: site,
+            })
+            .await;
+        assert_eq!(
+            reply,
+            DaemonResponse::CfSsl {
+                state: CfSslState {
+                    mode: CfSslMode::Strict,
+                    proxied: true
+                }
+            }
+        );
+        assert!(
+            script
+                .asked
+                .lock()
+                .unwrap()
+                .iter()
+                .all(|call| call.3 == "tok-ALICE")
+        );
+    }
+
+    #[tokio::test]
+    async fn only_full_and_strict_can_be_set() {
+        let replies = vec![ok(json!([{ "id": hex('a') }])), ok(json!({}))];
+        let (_dir, dispatcher, site, user, script) = ready(replies).await;
+        let set = DaemonRequest::CfSslSet {
+            user_id: user,
+            site_id: site,
+            mode: ChosenMode::Strict,
+        };
+        assert_eq!(dispatcher.handle(set).await, DaemonResponse::Done);
+        let asked = script.asked.lock().unwrap();
+        assert_eq!(asked[1].0, crate::dns::Method::Patch);
+        assert_eq!(asked[1].1, format!("/zones/{}/settings/ssl", hex('a')));
+        assert_eq!(asked[1].2, Some(json!({ "value": "strict" })));
+        // `off` and `flexible` are not even a value the request can hold.
+        let attempt = serde_json::from_str::<DaemonRequest>(
+            r#"{"op":"cf_ssl_set","user_id":1,"site_id":1,"mode":"flexible"}"#,
+        );
+        assert!(attempt.is_err());
+    }
+
+    fn stage(dispatcher: &Dispatcher<MockRunner>, site: SiteId) -> std::path::PathBuf {
+        dispatcher
+            .layout
+            .ssl_dir
+            .join(format!(".origin-{}", site.file_stem()))
+    }
+
+    #[tokio::test]
+    async fn an_origin_certificate_is_requested_for_the_domain_and_installed() {
+        let issued = format!("-----BEGIN CERTIFICATE-----\n{BODY}\n-----END CERTIFICATE-----\n");
+        let replies = vec![
+            ok(json!([{ "id": hex('a') }])),
+            ok(json!({ "certificate": issued })),
+        ];
+        let (_dir, dispatcher, site, user, script) = ready(replies).await;
+        // What `openssl req` would have written.
+        let dir = stage(&dispatcher, site);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("key.pem"),
+            format!("-----BEGIN PRIVATE KEY-----\n{BODY}\n-----END PRIVATE KEY-----\n"),
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("request.csr"),
+            format!(
+                "-----BEGIN CERTIFICATE REQUEST-----\n{BODY}\n-----END CERTIFICATE REQUEST-----\n"
+            ),
+        )
+        .unwrap();
+        let reply = dispatcher
+            .handle(DaemonRequest::IssueOriginCertificate {
+                user_id: user,
+                site_id: site,
+                validity: OriginValidity::Years15,
+            })
+            .await;
+        assert_eq!(reply, DaemonResponse::Done);
+        let body = {
+            let asked = script.asked.lock().unwrap();
+            assert_eq!(asked[1].1, "/certificates");
+            asked[1].2.clone().unwrap()
+        };
+        assert_eq!(body["hostnames"], json!(["example.com", "*.example.com"]));
+        assert_eq!(body["requested_validity"], 5475);
+        assert!(
+            body["csr"]
+                .as_str()
+                .unwrap()
+                .starts_with("-----BEGIN CERTIFICATE REQUEST")
+        );
+        let info = store::installed(&dispatcher.pool, site)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(info.source, "cloudflare_origin");
+        assert!(
+            !stage(&dispatcher, site).exists(),
+            "the key must not stay in the work folder"
+        );
+        assert!(dispatcher.layout.site_cert_files(site).1.exists());
+    }
+
+    #[tokio::test]
+    async fn no_key_is_made_for_a_domain_outside_the_account() {
+        let (_dir, dispatcher, site, user, _) = ready(vec![ok(json!([])), ok(json!([]))]).await;
+        let reply = dispatcher
+            .handle(DaemonRequest::IssueOriginCertificate {
+                user_id: user,
+                site_id: site,
+                validity: OriginValidity::Year1,
+            })
+            .await;
+        assert!(matches!(reply, DaemonResponse::Error { message, .. } if message == "dns_no_zone"));
+        assert!(!stage(&dispatcher, site).exists());
+        assert!(
+            store::installed(&dispatcher.pool, site)
+                .await
+                .unwrap()
+                .is_none()
+        );
+    }
+}

@@ -279,3 +279,12 @@ Panele kendi bilgisayarınızdan SSH tüneliyle erişilir: `ssh -L 8870:127.0.0.
 - **Eşitleme:** Yerel kopya tutulmaz; sayfa her açıldığında ve "Cloudflare ile eşitle" düğmesinde kayıtlar doğrudan Cloudflare'den okunur, bu yüzden kayma (drift) olamaz. "Bu sunucuyu gösteriyor" rozeti, alan adının A kaydı sunucu IP'siyle aynı mı diye bakar.
 - **Denetim kaydı:** `dns.save`, `dns.delete`, `dns.proxy` (site, tür, ad; kayıt içeriği ve token yok).
 - **Henüz yok:** Hesaptaki bölgelerden site içe aktarma, SRV/CAA düzenleme, Cloudflare dışı DNS sağlayıcılarında önerilen kayıt listesi.
+
+## Cloudflare şifreleme modu ve Origin CA (SSL/TLS sekmesi, Aşama 4)
+
+- **Cloudflare kartı** yalnızca kendi Cloudflare hesabını bağlamış hesapta çalışır (aynı kural: işlemi yapanın kendi token'ı). Sekme açılırken bölgenin şifreleme modu ve alan adının proxy'li olup olmadığı okunur.
+- **Mod:** yalnızca **Full** ve **Full (strict)** seçilebilir (`ChosenMode`); `off` ve `flexible` trafiği sunucuya şifresiz yollar, istek tipinde bile yoktur. Bölge zaten bu zayıf modlardaysa kart uyarı gösterir. `PATCH /zones/{id}/settings/ssl`.
+- **Origin CA sertifikası:** Daemon bu sunucuda yeni bir EC anahtarı ve CSR üretir (`openssl req`, argüman dizisi, anahtar yalnızca 0700 çalışma klasöründe, iş bitince silinir), Cloudflare `POST /certificates` ile alan adı ve `*.alan` için imzalatır (15 yıl, 1 yıl veya 90 gün), dönen sertifika manuel sertifikayla aynı hattan geçer: openssl denetimi, mühürlü saklama, vhost, `openresty -t`, hata olursa geri alma. Kaynak `cloudflare_origin` olarak kaydedilir. Bölge hesapta yoksa anahtar hiç üretilmez.
+- **Önemli:** Origin CA sertifikasına tarayıcılar güvenmez; proxy açıkken **Full (strict)** ile kullanılır. Kart bunu söyler.
+- **Denetim kaydı:** `cloudflare.ssl_mode.full|strict`, `cloudflare.origin_cert`.
+- **Not:** Origin CA uç noktası için token'da "SSL and Certificates: Edit" izni gerekir (hesap kartındaki ipucunda yazıyor); gerçek Cloudflare ile denenmedi.

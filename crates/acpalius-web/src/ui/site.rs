@@ -176,6 +176,7 @@ pub(super) struct SiteTemplate {
     pub phase: &'static str,
     pub cert: Option<super::ssl::CertView>,
     pub dns: Option<super::dns::DnsPage>,
+    pub cf: Option<super::ssl::CfView>,
     usage: Option<Usage>,
     transfer_used_mb: i64,
 }
@@ -219,6 +220,7 @@ impl SiteTemplate {
             phase: "",
             cert: None,
             dns: None,
+            cf: None,
             usage: live_usage(state, site.id).await,
             transfer_used_mb: 0,
             site,

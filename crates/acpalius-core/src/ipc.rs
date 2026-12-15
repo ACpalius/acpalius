@@ -60,6 +60,23 @@ pub enum DaemonRequest {
         user_id: i64,
         site_id: SiteId,
     },
+    /// The encryption mode of the site's zone in the caller's Cloudflare account.
+    CfSslGet {
+        user_id: i64,
+        site_id: SiteId,
+    },
+    CfSslSet {
+        user_id: i64,
+        site_id: SiteId,
+        mode: crate::cfssl::ChosenMode,
+    },
+    /// A new key and a certificate for the server from Cloudflare's Origin CA,
+    /// installed for the site.
+    IssueOriginCertificate {
+        user_id: i64,
+        site_id: SiteId,
+        validity: crate::cfssl::OriginValidity,
+    },
     /// Add a record, or change `record_id`.
     DnsSave {
         user_id: i64,
@@ -259,6 +276,9 @@ pub enum DaemonResponse {
     },
     Dns {
         view: crate::dns::DnsView,
+    },
+    CfSsl {
+        state: crate::cfssl::CfSslState,
     },
     /// The operation succeeded; `body_len` bytes follow.
     Files {

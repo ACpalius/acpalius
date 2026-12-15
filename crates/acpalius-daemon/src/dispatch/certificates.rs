@@ -16,7 +16,8 @@ use crate::system::CommandRunner;
 
 type Outcome = Result<DaemonResponse, (ErrorCode, String)>;
 
-const SOURCE_MANUAL: &str = "manual";
+pub(super) const SOURCE_MANUAL: &str = "manual";
+pub(super) const SOURCE_ORIGIN: &str = "cloudflare_origin";
 
 fn fail(error: impl Into<Failure>) -> (ErrorCode, String) {
     let error = error.into();
@@ -135,6 +136,17 @@ impl<R: CommandRunner> Dispatcher<R> {
         chain: ChainPem,
         key: PrivateKeyPem,
     ) -> Outcome {
+        self.install_with(id, chain, key, SOURCE_MANUAL).await
+    }
+
+    /// Checks, stores and serves a certificate, whoever it came from.
+    pub(super) async fn install_with(
+        &self,
+        id: SiteId,
+        chain: ChainPem,
+        key: PrivateKeyPem,
+        source: &str,
+    ) -> Outcome {
         let _gate = self.gate.lock().await;
         let site = self.serving(id).await?;
         let now = i64::try_from(unix_now()).unwrap_or(i64::MAX);
@@ -165,7 +177,7 @@ impl<R: CommandRunner> Dispatcher<R> {
                 &self.pool,
                 id,
                 &NewCertificate {
-                    source: SOURCE_MANUAL,
+                    source,
                     chain_pem: chain.as_str(),
                     sealed_key: &sealed,
                     issuer: &leaf.issuer,

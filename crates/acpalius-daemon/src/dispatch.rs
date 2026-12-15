@@ -272,6 +272,22 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
             },
             DaemonRequest::ApplyVhost { site_id } => self.apply(Target::Vhost, site_id).await,
             DaemonRequest::ApplyCage { site_id } => self.apply(Target::Cage, site_id).await,
+            DaemonRequest::CfSslGet { user_id, site_id } => {
+                answer(self.cf_ssl_get(user_id, site_id).await)
+            }
+            DaemonRequest::CfSslSet {
+                user_id,
+                site_id,
+                mode,
+            } => answer(self.cf_ssl_set(user_id, site_id, mode).await),
+            DaemonRequest::IssueOriginCertificate {
+                user_id,
+                site_id,
+                validity,
+            } => answer(
+                self.issue_origin_certificate(user_id, site_id, validity)
+                    .await,
+            ),
             DaemonRequest::DnsList { user_id, site_id } => {
                 answer(self.dns_list(user_id, site_id).await)
             }
@@ -494,6 +510,7 @@ fn answer(outcome: Result<DaemonResponse, (ErrorCode, String)>) -> DaemonRespons
 
 mod admin;
 mod certificates;
+mod cfssl;
 mod dns;
 mod heal;
 mod jobs;

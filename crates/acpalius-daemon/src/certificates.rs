@@ -85,6 +85,69 @@ pub fn is_current(layout: &Layout, id: SiteId, chain: &str, key: &str) -> bool {
         && fs::read_to_string(key_path).is_ok_and(|found| found == key)
 }
 
+/// A new key and a request for a certificate for `domain`. The key is read
+/// back and the files are gone before this returns.
+pub async fn new_request<R: CommandRunner>(
+    runner: &R,
+    layout: &Layout,
+    id: SiteId,
+    domain: &DomainName,
+) -> Result<(PrivateKeyPem, String), CertError> {
+    let stage = layout.ssl_dir.join(format!(".origin-{}", id.file_stem()));
+    private_dir(&layout.ssl_dir)?;
+    private_dir(&stage)?;
+    let made = async {
+        let (key_path, csr_path) = (stage.join("key.pem"), stage.join("request.csr"));
+        let (key_arg, csr_arg) = (
+            key_path.display().to_string(),
+            csr_path.display().to_string(),
+        );
+        let subject = format!("/CN={domain}");
+        let output = runner
+            .run(
+                "openssl",
+                &[
+                    "req",
+                    "-new",
+                    "-newkey",
+                    "ec",
+                    "-pkeyopt",
+                    "ec_paramgen_curve:prime256v1",
+                    "-nodes",
+                    "-keyout",
+                    &key_arg,
+                    "-out",
+                    &csr_arg,
+                    "-subj",
+                    &subject,
+                ],
+            )
+            .await?;
+        if !output.success {
+            return Err(CertError::Io(io::Error::other(
+                "openssl could not make a request",
+            )));
+        }
+        let key = PrivateKeyPem::parse(&fs::read_to_string(&key_path)?)?;
+        let csr = fs::read_to_string(&csr_path)?;
+        let csr = csr.trim();
+        let shaped = csr.starts_with("-----BEGIN CERTIFICATE REQUEST-----")
+            && csr.ends_with("-----END CERTIFICATE REQUEST-----")
+            && csr.len() < 4096
+            && csr
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b" +/=-\n\r".contains(&b));
+        if !shaped {
+            return Err(CertProblem::Format.into());
+        }
+        Ok((key, csr.to_owned()))
+    }
+    .await;
+    // The key must not stay behind, whatever the answer was.
+    let _ = fs::remove_dir_all(&stage);
+    made
+}
+
 /// Looks at a certificate and key the way a visitor's browser will: does the
 /// leaf cover `domain`, is it valid now, does the key belong to it.
 pub async fn check<R: CommandRunner>(

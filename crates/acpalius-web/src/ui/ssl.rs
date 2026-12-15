@@ -5,7 +5,10 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use acpalius_core::certificate::{CertProblem, ChainPem, PrivateKeyPem, format_date};
+use acpalius_core::cfssl::{CfSslState, ChosenMode, OriginValidity};
 use acpalius_core::db::certificates;
+use acpalius_core::db::cloudflare;
+use acpalius_core::dns::DnsProblem;
 use acpalius_core::ipc::{DaemonRequest, DaemonResponse, ErrorCode};
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
@@ -26,6 +29,8 @@ use std::time::Duration;
 const INSTALL_FORM_BYTES: usize = 160 * 1024;
 /// OpenResty is tested and reloaded; that can take a moment.
 const CHANGE_WAIT: Duration = Duration::from_secs(60);
+/// Cloudflare is asked three things in a row.
+const CF_WAIT: Duration = Duration::from_secs(40);
 const EXPIRING_DAYS: i64 = 14;
 
 pub(super) fn routes() -> Router<AppState> {
@@ -37,10 +42,22 @@ pub(super) fn routes() -> Router<AppState> {
         )
         .route("/sites/{id}/ssl/remove", post(remove))
         .route("/sites/{id}/ssl/force", post(force))
+        .route("/sites/{id}/ssl/cf-mode", post(cf_mode))
+        .route("/sites/{id}/ssl/origin", post(origin))
+}
+
+/// What the Cloudflare card shows.
+pub(super) struct CfView {
+    /// `ok`, `none` (no account connected) or the code of what went wrong.
+    pub state: &'static str,
+    pub mode: &'static str,
+    pub proxied: bool,
 }
 
 /// What the tab shows of the installed certificate.
 pub(super) struct CertView {
+    /// `manual` or `cloudflare_origin`.
+    pub source: String,
     pub issuer: String,
     pub fingerprint: String,
     pub valid_from: String,
@@ -70,6 +87,7 @@ impl CertView {
             "valid"
         };
         Self {
+            source: found.source,
             issuer: found.issuer,
             fingerprint: found.fingerprint,
             valid_from: format_date(found.not_before),
@@ -92,9 +110,50 @@ async fn tab(
         return not_found();
     };
     let found = certificates::installed(&state.pool, site.id).await?;
+    let cf = cloudflare_view(&state, user.id, site.id).await?;
     let mut page = SiteTemplate::new(&state, user, &headers, site, "ssl", &query.error).await?;
     page.cert = found.map(|found| CertView::of(found, now()));
+    page.cf = Some(cf);
     render(&page)
+}
+
+/// Cloudflare is only asked when the person has connected an account.
+async fn cloudflare_view(
+    state: &AppState,
+    user_id: i64,
+    site_id: acpalius_core::validation::SiteId,
+) -> Result<CfView, crate::error::AppError> {
+    let none = CfView {
+        state: "none",
+        mode: "",
+        proxied: false,
+    };
+    if cloudflare::account(&state.pool, user_id).await?.is_none() {
+        return Ok(none);
+    }
+    let request = DaemonRequest::CfSslGet { user_id, site_id };
+    Ok(
+        match ipc_client::request(&state.daemon_socket, request, CF_WAIT).await {
+            Some(DaemonResponse::CfSsl {
+                state: CfSslState { mode, proxied },
+            }) => CfView {
+                state: "ok",
+                mode: mode.as_str(),
+                proxied,
+            },
+            Some(DaemonResponse::Error {
+                code: ErrorCode::Rejected,
+                message,
+            }) => CfView {
+                state: DnsProblem::from_code(&message).map_or("dns_api", DnsProblem::code),
+                ..none
+            },
+            _ => CfView {
+                state: "daemon",
+                ..none
+            },
+        },
+    )
 }
 
 fn back(id: impl std::fmt::Display) -> String {
@@ -113,9 +172,10 @@ async fn order(
     let failure = match reply {
         Some(DaemonResponse::Done) => None,
         Some(DaemonResponse::Error { code, message }) => Some(match code {
-            ErrorCode::Rejected => {
-                CertProblem::from_code(&message).map_or("refused", CertProblem::code)
-            }
+            ErrorCode::Rejected => CertProblem::from_code(&message)
+                .map(CertProblem::code)
+                .or_else(|| DnsProblem::from_code(&message).map(DnsProblem::code))
+                .unwrap_or("refused"),
             ErrorCode::ConfigRejected => "ssl_config",
             ErrorCode::NotFound => "gone",
             ErrorCode::Refused => "refused",
@@ -187,6 +247,55 @@ async fn remove(
     };
     let change = DaemonRequest::RemoveCertificate { site_id: id };
     order(&state, &request.user, id, "ssl.remove", change).await
+}
+
+#[derive(Deserialize)]
+struct ModeForm {
+    mode: String,
+}
+
+async fn cf_mode(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    request: Protected<ModeForm>,
+) -> Page {
+    let Some(id) = parse_site_id(&id) else {
+        return not_found();
+    };
+    let Some(mode) = ChosenMode::parse(&request.form.mode) else {
+        return redirect(&format!("{}?error=invalid", back(id)));
+    };
+    let action = format!("cloudflare.ssl_mode.{}", mode.as_str());
+    let change = DaemonRequest::CfSslSet {
+        user_id: request.user.id,
+        site_id: id,
+        mode,
+    };
+    order(&state, &request.user, id, &action, change).await
+}
+
+#[derive(Deserialize)]
+struct OriginForm {
+    validity: String,
+}
+
+async fn origin(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    request: Protected<OriginForm>,
+) -> Page {
+    let Some(id) = parse_site_id(&id) else {
+        return not_found();
+    };
+    let Some(validity) = OriginValidity::parse(&request.form.validity) else {
+        return redirect(&format!("{}?error=invalid", back(id)));
+    };
+    let change = DaemonRequest::IssueOriginCertificate {
+        user_id: request.user.id,
+        site_id: id,
+        validity,
+    };
+    order(&state, &request.user, id, "cloudflare.origin_cert", change).await
 }
 
 #[derive(Deserialize)]

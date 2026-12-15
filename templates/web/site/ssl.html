@@ -9,7 +9,7 @@
   <div class="card-body">
     {% if let Some(cert) = cert %}
     <dl class="row mb-0">
-      <dt class="col-sm-3">{{ t.ssl_source_manual }}</dt><dd class="col-sm-9">&nbsp;</dd>
+      <dt class="col-sm-3">{{ t.ssl_source }}</dt><dd class="col-sm-9">{% if cert.source == "cloudflare_origin" %}{{ t.ssl_source_origin }}{% else %}{{ t.ssl_source_manual }}{% endif %}</dd>
       <dt class="col-sm-3">{{ t.ssl_issuer }}</dt><dd class="col-sm-9">{{ cert.issuer }}</dd>
       <dt class="col-sm-3">{{ t.ssl_valid_from }}</dt><dd class="col-sm-9"><code>{{ cert.valid_from }}</code></dd>
       <dt class="col-sm-3">{{ t.ssl_valid_until }}</dt><dd class="col-sm-9"><code>{{ cert.valid_until }}</code>{% if cert.state != "expired" %} &middot; {{ cert.days_left }} {{ t.ssl_days_left }}{% endif %}</dd>
@@ -54,3 +54,49 @@
     <p class="text-secondary mt-3 mb-0">{{ t.ssl_more }}</p>
   </div>
 </div>
+
+{% if let Some(cf) = cf %}
+<div class="card" id="cloudflare">
+  {% call ui::card_header("Cloudflare") %}
+    {% if cf.state == "ok" %}
+      {% if cf.proxied %}{% call ui::badge("ok", t.ssl_cf_proxied) %}{% endcall %}{% else %}{% call ui::badge("off", t.ssl_cf_not_proxied) %}{% endcall %}{% endif %}
+    {% endif %}
+  {% endcall %}
+  <div class="card-body">
+    {% if cf.state == "none" %}
+    <p class="mb-0">{{ t.dns_connect_hint }} <a href="/account#cloudflare">{{ t.cloudflare_account }}</a></p>
+    {% elif cf.state != "ok" %}
+    <p class="mb-0 text-secondary">{{ t.dns_unavailable }}</p>
+    {% else %}
+    <p class="text-secondary">{{ t.ssl_cf_intro }}</p>
+    <form method="post" action="/sites/{{ site.id }}/ssl/cf-mode" class="row g-3 align-items-end">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <div class="col-md-6">
+        {% call ui::field(t.ssl_cf_mode, "cf_mode", t.ssl_cf_mode_hint) %}
+          <select class="form-select" id="cf_mode" name="mode">
+            <option value="full"{% if cf.mode == "full" %} selected{% endif %}>Full</option>
+            <option value="strict"{% if cf.mode == "strict" %} selected{% endif %}>Full (strict)</option>
+          </select>
+        {% endcall %}
+      </div>
+      <div class="col-md-6 acp-actions"><button class="btn btn-lg btn-primary">{{ t.save }}</button></div>
+    </form>
+    {% if cf.mode == "off" || cf.mode == "flexible" %}<p class="text-warning mt-2 mb-0">{{ t.ssl_cf_weak }}</p>{% endif %}
+    <hr>
+    <form method="post" action="/sites/{{ site.id }}/ssl/origin" class="row g-3 align-items-end">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <div class="col-md-6">
+        {% call ui::field(t.ssl_origin_validity, "origin_validity", t.ssl_origin_hint) %}
+          <select class="form-select" id="origin_validity" name="validity">
+            <option value="5475">{{ t.ssl_years15 }}</option>
+            <option value="365">{{ t.ssl_year1 }}</option>
+            <option value="90">{{ t.ssl_days90 }}</option>
+          </select>
+        {% endcall %}
+      </div>
+      <div class="col-md-6 acp-actions"><button class="btn btn-lg btn-white">{{ t.ssl_origin_issue }}</button></div>
+    </form>
+    {% endif %}
+  </div>
+</div>
+{% endif %}

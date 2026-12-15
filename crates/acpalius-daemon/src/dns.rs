@@ -6,6 +6,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::time::Duration;
 
+use acpalius_core::cfssl::{CfSslMode, ChosenMode, OriginValidity};
 use acpalius_core::dns::{
     CfId, DnsProblem, DnsRecord, DnsRecordInput, DnsView, Zone, within, zone_candidates,
 };
@@ -232,6 +233,56 @@ impl Api<'_> {
         )
         .await
         .map(drop)
+    }
+
+    /// The zone's encryption mode.
+    pub async fn ssl_mode(&self, zone: &Zone) -> Result<CfSslMode, DnsProblem> {
+        let body = self
+            .call(
+                Method::Get,
+                format!("/zones/{}/settings/ssl", zone.id),
+                None,
+            )
+            .await?;
+        body["result"]["value"]
+            .as_str()
+            .and_then(CfSslMode::parse)
+            .ok_or(DnsProblem::Api)
+    }
+
+    pub async fn set_ssl_mode(&self, zone: &Zone, mode: ChosenMode) -> Result<(), DnsProblem> {
+        self.call(
+            Method::Patch,
+            format!("/zones/{}/settings/ssl", zone.id),
+            Some(json!({ "value": mode.as_str() })),
+        )
+        .await
+        .map(drop)
+    }
+
+    /// Asks the Origin CA to sign `csr` for `hostnames`; returns the PEM.
+    pub async fn origin_certificate(
+        &self,
+        csr: &str,
+        hostnames: &[String],
+        validity: OriginValidity,
+    ) -> Result<String, DnsProblem> {
+        let body = self
+            .call(
+                Method::Post,
+                "/certificates".to_owned(),
+                Some(json!({
+                    "hostnames": hostnames,
+                    "requested_validity": validity.days(),
+                    "request_type": "origin-ecc",
+                    "csr": csr,
+                })),
+            )
+            .await?;
+        body["result"]["certificate"]
+            .as_str()
+            .map(str::to_owned)
+            .ok_or(DnsProblem::Api)
     }
 
     pub async fn delete(&self, zone: &Zone, id: &CfId) -> Result<(), DnsProblem> {
