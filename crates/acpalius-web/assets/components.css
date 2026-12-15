@@ -425,7 +425,7 @@ body.modal-open { overflow: hidden; }
 /* ---------- Site information strip: dark, compact ---------- */
 .acp-strip {
   display: grid;
-  grid-template-columns: 2fr 1fr 1fr 1.4fr;
+  grid-template-columns: 2fr 1fr 2fr 1fr 1.4fr;
   gap: 1rem;
   margin: 0 0 16px;
   padding: 14px 20px;
@@ -463,6 +463,20 @@ body.modal-open { overflow: hidden; }
 @media (max-width: 991.98px) {
   .acp-strip { grid-template-columns: 1fr 1fr; }
 }
+
+.acp-strip-value { color: var(--cp-white); font-family: var(--cp-font-mono); font-size: var(--fs-sm); }
+
+/* The last task of a site: a bar on the left says how it went. */
+.acp-task { border-left: 3px solid var(--cp-gold); }
+.acp-task[data-state="done"] { border-left-color: var(--cp-success); }
+.acp-task[data-state="failed"] { border-left-color: var(--cp-danger); }
+.acp-task pre { padding: 10px 12px; background: var(--cp-code-bg); border-left: 3px solid var(--ac-brand); color: var(--cp-steel-light); font-family: var(--cp-font-mono); font-size: 13px; }
+
+.btn-link { padding: 0; border: 0; background: none; color: var(--cp-primary-dark); text-decoration: underline; text-transform: none; letter-spacing: 0; font-family: var(--cp-font-body); }
+.btn-link:hover { background: none; color: var(--ac-brand); }
+.mt-1 { margin-top: 0.25rem; }
+.text-reset { color: inherit; }
+.table tbody tr.table-active { background: var(--ac-brand-soft); }
 
 /* Copy on click */
 .acp-copy { padding: 0; border: 0; background: none; text-align: left; cursor: copy; }

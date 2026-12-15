@@ -64,6 +64,7 @@ texts! {
     generate_password: "Generate a strong password", "Güçlü parola üret";
     runtime: "Runtime", "Çalışma ortamı";
     manage: "Manage", "Yönet";
+    root_path: "Root path", "Kök dizin";
     live_usage: "Live cage usage", "Kafesin anlık kullanımı";
     delete_database_warning: "The database, its user and everything in it are deleted.",
         "Veritabanı, kullanıcısı ve içindeki her şey silinir.";
