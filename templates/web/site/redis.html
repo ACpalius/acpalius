@@ -9,7 +9,23 @@
     <div class="acp-card-meta">{{ t.redis_socket }}: {% call ui::copy(redis_socket, t.copied) %}{% endcall %}</div>
     {% endif %}
   {% endcall %}
-  <div class="card-body">
+  {% if site.redis_enabled %}
+  <div class="table-responsive">
+    <table class="table card-table acp-kv">
+      <caption class="acp-kv-caption">{{ t.redis_connect_title }} {% call ui::help("help-redis", t.redis_connect_title, t.close) %}{{ t.redis_connect_hint }}{% endcall %}</caption>
+      <tbody>
+        <tr><th scope="row">{{ t.redis_type }}</th><td>{{ t.redis_type_value }}</td></tr>
+        <tr><th scope="row">{{ t.redis_host }}</th><td>{% call ui::copy(redis_socket, t.copied) %}{% endcall %}</td></tr>
+        <tr><th scope="row">{{ t.port }}</th><td><code>0</code> <span class="text-secondary">({{ t.redis_no_port }})</span></td></tr>
+        <tr><th scope="row">{{ t.password }}</th><td class="text-secondary">{{ t.redis_no_password }}</td></tr>
+        <tr><th scope="row">URL</th><td>{% call ui::copy(redis_url, t.copied) %}{% endcall %}</td></tr>
+        <tr><th scope="row">Laravel (.env)</th><td><code class="acp-block">REDIS_CLIENT=phpredis<br>REDIS_HOST={{ redis_socket }}<br>REDIS_PORT=0<br>REDIS_PASSWORD=null</code></td></tr>
+        <tr><th scope="row">WordPress (wp-config.php)</th><td><code class="acp-block">define('WP_REDIS_SCHEME', 'unix');<br>define('WP_REDIS_PATH', '{{ redis_socket }}');</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+  <div class="card-body{% if site.redis_enabled %} border-top{% endif %}">
     <p class="text-secondary">{{ t.redis_intro }}</p>
     {% if !installed.redis && !site.redis_enabled %}
     <p class="mb-0">{{ t.error_not_installed }}</p>

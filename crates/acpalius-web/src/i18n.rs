@@ -64,6 +64,16 @@ texts! {
     generate_password: "Generate a strong password", "Güçlü parola üret";
     runtime: "Runtime", "Çalışma ortamı";
     manage: "Manage", "Yönet";
+    redis_connect_title: "Connection details", "Bağlantı bilgileri";
+    redis_connect_hint: "Enter these in your CMS or framework to use this Redis as its cache. The connection is a Unix socket only this site can open, so it needs no password and has no network port.", "Bu Redis'i önbellek olarak kullanmak için bu bilgileri CMS'inize ya da framework'ünüze girin. Bağlantı yalnızca bu sitenin açabildiği bir Unix soketidir; parola gerekmez ve ağ portu yoktur.";
+    redis_type: "Connection type", "Bağlantı türü";
+    redis_type_value: "Unix socket", "Unix soketi";
+    redis_host: "Host (socket path)", "Sunucu (soket yolu)";
+    redis_no_port: "no TCP port", "TCP portu yok";
+    redis_no_password: "none needed", "gerekmez";
+    ssl_own_tab: "Own certificate", "Kendi sertifikam";
+    fm_copy_dir: "Copy path", "Yolu kopyala";
+    fm_copy_dir_hint: "Copies the full path of the open folder", "Açık klasörün tam yolunu kopyalar";
     limits_column: "Limits", "Sınırlar";
     limits_title: "Memory, CPU, disk and monthly transfer limits", "Bellek, işlemci, disk ve aylık aktarım sınırları";
     root_path: "Root path", "Kök dizin";

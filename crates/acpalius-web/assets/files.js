@@ -19,7 +19,7 @@
     png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif",
     webp: "image/webp", svg: "image/svg+xml",
   };
-  const { base, csrf } = root.dataset;
+  const { base, csrf, home } = root.dataset;
   const T = {};
   root.querySelectorAll("#fm-text [data-k]").forEach((node) => { T[node.dataset.k] = node.textContent; });
   const text = (key) => T[key] || "";
@@ -49,6 +49,9 @@
   const query = (path) => "?path=" + encodeURIComponent(path);
   const isName = (name) => name !== "" && name !== "." && name !== ".." && !name.includes("/") && !name.includes("\\");
   const extension = (name) => (name.includes(".") ? name.slice(name.lastIndexOf(".") + 1).toLowerCase() : "");
+  // Files a text editor is no use for: archives, media, documents, programs.
+  const NOT_TEXT = /\.(zip|tar|tgz|gz|bz2|xz|zst|7z|rar|pdf|docx?|xlsx?|pptx?|odt|ods|mp3|mp4|m4a|wav|ogg|flac|avi|mkv|mov|webm|ttf|otf|woff2?|eot|exe|dll|so|bin|phar|class|jar|iso|dmg|db|sqlite3?|ico|bmp|tiff?|psd)$/i;
+  const editable = (name) => !NOT_TEXT.test(name);
   const isArchive = (name) => /\.(zip|tar|tar\.gz|tgz)$/i.test(name);
 
   function element(tag, className, content) {
@@ -269,7 +272,8 @@
           new Date(entry.modified * 1000).toLocaleString(document.documentElement.lang)),
       );
       const actions = element("td", "text-end text-nowrap");
-      if (!entry.opens) actions.append(entryButton(text("edit"), () => openFile(entry)));
+      if (!entry.opens && IMAGES[extension(entry.name)]) actions.append(entryButton(text("preview"), () => openFile(entry)));
+      else if (!entry.opens && editable(entry.name)) actions.append(entryButton(text("edit"), () => openFile(entry)));
       const more = entryButton("⋯", (event) => {
         event.stopPropagation();
         if (!selected.has(entry.name)) { selected.clear(); selected.add(entry.name); updateToolbar(); }
@@ -342,6 +346,7 @@
       trail.append(item);
     });
     get("fm-goto-input").value = current;
+    get("fm-copy-dir").dataset.value = home + (current ? "/" + current : "");
   }
 
   // The tree holds the folders seen so far, and is open along the current path.
@@ -458,7 +463,7 @@
     const items = [];
     const add = (label, handler) => items.push([label, handler]);
     if (one && one.opens) add(text("open"), () => open(join(current, one.name)));
-    if (file && !IMAGES[extension(one.name)]) add(text("edit"), () => openFile(one));
+    if (file && !IMAGES[extension(one.name)] && editable(one.name)) add(text("edit"), () => openFile(one));
     if (file && IMAGES[extension(one.name)]) add(text("preview"), () => openFile(one));
     if (file) add(text("download"), () => actions.download());
     if (one) add(text("rename"), () => actions.rename());
@@ -1236,6 +1241,15 @@
     paste,
     "copy-path": async () => {
       const value = "/" + join(current, chosen()[0].name);
+      try {
+        await navigator.clipboard.writeText(value);
+        notify(text("copied") + ": " + value);
+      } catch (_) {
+        notify(value);
+      }
+    },
+    "copy-dir": async () => {
+      const value = get("fm-copy-dir").dataset.value;
       try {
         await navigator.clipboard.writeText(value);
         notify(text("copied") + ": " + value);

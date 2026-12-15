@@ -34,6 +34,14 @@
   </div>
 </div>
 
+{% let pick = self.ssl_pick() %}
+<ul class="nav nav-pills" role="tablist">
+  <li><button class="nav-link{% if pick == "le" %} active{% endif %}" type="button" role="tab" data-ui-toggle="pill" data-ui-target="#ssl-pane-le" aria-controls="ssl-pane-le" aria-selected="{% if pick == "le" %}true{% else %}false{% endif %}">Let's Encrypt</button></li>
+  <li><button class="nav-link{% if pick == "cf" %} active{% endif %}" type="button" role="tab" data-ui-toggle="pill" data-ui-target="#ssl-pane-cf" aria-controls="ssl-pane-cf" aria-selected="{% if pick == "cf" %}true{% else %}false{% endif %}">Cloudflare</button></li>
+  <li><button class="nav-link{% if pick == "own" %} active{% endif %}" type="button" role="tab" data-ui-toggle="pill" data-ui-target="#ssl-pane-own" aria-controls="ssl-pane-own" aria-selected="{% if pick == "own" %}true{% else %}false{% endif %}">{{ t.ssl_own_tab }}</button></li>
+</ul>
+<div class="tab-content">
+<div class="tab-pane{% if pick == "le" %} active show{% endif %}" id="ssl-pane-le" role="tabpanel">
 {% if let Some(le) = le %}
 <div class="card" id="letsencrypt">
   {% call ui::card_header("Let's Encrypt") %}
@@ -73,27 +81,8 @@
   </div>
 </div>
 {% endif %}
-
-<div class="card">
-  {% call ui::card_header(t.ssl_install_title) %}{% endcall %}
-  <div class="card-body">
-    <form method="post" action="/sites/{{ site.id }}/ssl/install" class="row g-3" autocomplete="off">
-      {% call ui::csrf_field(csrf) %}{% endcall %}
-      <div class="col-12">
-        {% call ui::field(t.ssl_chain, "ssl_chain", t.ssl_chain_hint) %}
-          <textarea class="form-control font-monospace" id="ssl_chain" name="chain" rows="8" spellcheck="false" required placeholder="-----BEGIN CERTIFICATE-----"></textarea>
-        {% endcall %}
-      </div>
-      <div class="col-12">
-        {% call ui::field(t.ssl_key, "ssl_key", t.ssl_key_hint) %}
-          <textarea class="form-control font-monospace" id="ssl_key" name="key" rows="6" spellcheck="false" required placeholder="-----BEGIN PRIVATE KEY-----"></textarea>
-        {% endcall %}
-      </div>
-      <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.ssl_install }}</button></div>
-    </form>
-  </div>
 </div>
-
+<div class="tab-pane{% if pick == "cf" %} active show{% endif %}" id="ssl-pane-cf" role="tabpanel">
 {% if let Some(cf) = cf %}
 <div class="card" id="cloudflare">
   {% call ui::card_header("Cloudflare") %}
@@ -139,3 +128,26 @@
   </div>
 </div>
 {% endif %}
+</div>
+<div class="tab-pane{% if pick == "own" %} active show{% endif %}" id="ssl-pane-own" role="tabpanel">
+<div class="card">
+  {% call ui::card_header(t.ssl_install_title) %}{% endcall %}
+  <div class="card-body">
+    <form method="post" action="/sites/{{ site.id }}/ssl/install" class="row g-3" autocomplete="off">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <div class="col-12">
+        {% call ui::field(t.ssl_chain, "ssl_chain", t.ssl_chain_hint) %}
+          <textarea class="form-control font-monospace" id="ssl_chain" name="chain" rows="8" spellcheck="false" required placeholder="-----BEGIN CERTIFICATE-----"></textarea>
+        {% endcall %}
+      </div>
+      <div class="col-12">
+        {% call ui::field(t.ssl_key, "ssl_key", t.ssl_key_hint) %}
+          <textarea class="form-control font-monospace" id="ssl_key" name="key" rows="6" spellcheck="false" required placeholder="-----BEGIN PRIVATE KEY-----"></textarea>
+        {% endcall %}
+      </div>
+      <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.ssl_install }}</button></div>
+    </form>
+  </div>
+</div>
+</div>
+</div>

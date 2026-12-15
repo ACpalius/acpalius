@@ -34,3 +34,7 @@
 
 {# A value that is copied with one click. #}
 {% macro copy(value, copied) %}<button type="button" class="acp-copy" data-copy="{{ value }}" data-copied="{{ copied }}"><code class="text-break">{{ value }}</code></button>{% endmacro %}
+
+{# A small ? that opens the explanation in a dialog; the body is the text. #}
+{% macro help(id, title, close) %}<button type="button" class="acp-help" data-ui-toggle="modal" data-ui-target="#{{ id }}" aria-label="{{ title }}">?</button>
+<div class="modal" id="{{ id }}" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h2 class="modal-title">{{ title }}</h2><button type="button" class="btn-close" data-ui-dismiss="modal" aria-label="{{ close }}"></button></div><div class="modal-body">{{ caller() }}</div></div></div></div>{% endmacro %}

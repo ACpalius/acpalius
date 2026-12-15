@@ -1,5 +1,5 @@
 {% if let Some(token) = csrf %}
-<div class="card" id="files" data-base="/sites/{{ site.id }}/fs" data-csrf="{{ token }}">
+<div class="card" id="files" data-base="/sites/{{ site.id }}/fs" data-csrf="{{ token }}" data-home="/home/{{ site_user }}">
   <div id="fm-text" hidden>
     <span data-k="home">{{ t.fm_home }}</span>
     <span data-k="new-file">{{ t.fm_new_file }}</span>
@@ -110,6 +110,7 @@
 
   <div class="card-header d-flex flex-wrap gap-2 align-items-center">
     <ol class="breadcrumb acp-files-path mb-0 me-auto" id="fm-path" aria-label="{{ t.fm_path }}"></ol>
+    <button type="button" class="btn btn-sm" id="fm-copy-dir" data-do="copy-dir" title="{{ t.fm_copy_dir_hint }}">{{ t.fm_copy_dir }}</button>
     <form id="fm-goto" class="d-flex gap-1">
       <input class="form-control form-control-sm font-monospace" id="fm-goto-input" aria-label="{{ t.fm_path_input }}" autocomplete="off" spellcheck="false" maxlength="4096">
       <button class="btn btn-sm">{{ t.fm_go }}</button>
@@ -153,11 +154,11 @@
     <progress class="progress progress-sm" id="fm-progress-bar" max="100" value="0"></progress>
   </div>
 
-  <div class="row g-0 acp-files">
-    <div class="col-md-3 border-end d-none d-md-block acp-tree-pane">
+  <div class="acp-files">
+    <div class="border-end acp-tree-pane">
       <ul class="acp-tree" id="fm-tree"></ul>
     </div>
-    <div class="col-md-9" id="fm-drop">
+    <div class="acp-files-main" id="fm-drop">
       <div class="table-responsive">
         <table class="table table-vcenter table-hover mb-0 acp-fm-table" id="fm-table">
           <thead>

@@ -109,16 +109,14 @@
       </div>
       <div class="col-sm-6 col-lg-3">
         <div class="acp-field">
-          <label class="form-label" for="resource_disk_limit_gb">{{ t.disk_limit }}</label>
+          <label class="form-label" for="resource_disk_limit_gb">{{ t.disk_limit }} {% call ui::help("help-disk", t.disk_limit, t.close) %}{{ t.disk_limit_hint }}{% endcall %}</label>
           <input class="form-control" type="number" id="resource_disk_limit_gb" name="disk_limit_gb" value="{{ site.limits.disk_limit_gb() }}" min="1" max="1048576" required>
-          <small class="form-hint">{{ t.disk_limit_hint }}</small>
         </div>
       </div>
       <div class="col-sm-6 col-lg-3">
         <div class="acp-field">
-          <label class="form-label" for="resource_monthly_transfer_gb">{{ t.monthly_transfer }}</label>
+          <label class="form-label" for="resource_monthly_transfer_gb">{{ t.monthly_transfer }} {% call ui::help("help-transfer", t.monthly_transfer, t.close) %}{{ t.monthly_transfer_hint }}{% endcall %}</label>
           <input class="form-control" type="number" id="resource_monthly_transfer_gb" name="monthly_transfer_gb" value="{{ site.limits.monthly_transfer_gb() }}" min="1" max="1048576" required>
-          <small class="form-hint">{{ t.monthly_transfer_hint }}</small>
           <small class="form-hint">{{ t.monthly_transfer_usage }} {{ transfer_used_mb }} MiB / {{ site.limits.monthly_transfer_gb() }} GiB</small>
         </div>
       </div>

@@ -86,6 +86,54 @@ a.card:hover, .card.acp-hover:hover { border-top-color: var(--cp-gold); }
 .alert-success { border-left-color: var(--cp-success); }
 .alert-warning { border-left-color: var(--cp-gold); }
 
+/* ---------- Key and value table, and the ? that explains ---------- */
+.acp-kv th { width: 16rem; color: var(--cp-text-secondary); font-weight: 600; white-space: nowrap; }
+.acp-kv td { word-break: break-word; }
+.acp-kv-caption { padding: 12px 24px 0; caption-side: top; color: var(--cp-dark); font-family: var(--cp-font-heading); font-weight: 700; }
+.acp-block { display: block; padding: 8px 10px; background: var(--cp-code-bg); color: var(--cp-steel-light); font-family: var(--cp-font-mono); font-size: 13px; white-space: pre-wrap; word-break: break-all; }
+.acp-help {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-left: 4px;
+  padding: 0;
+  border: 1px solid var(--cp-steel);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--cp-text-secondary);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+.acp-help:hover { border-color: var(--ac-brand); color: var(--ac-brand); }
+
+/* ---------- Toasts: outcomes at the top right ---------- */
+.acp-toasts {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 1080;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(26rem, calc(100vw - 32px));
+  pointer-events: none;
+}
+.acp-toasts > * { pointer-events: auto; }
+.acp-toast {
+  position: relative;
+  margin: 0 !important;
+  padding-right: 40px;
+  box-shadow: 0 0 0 1px var(--cp-border-light);
+  transition: opacity 0.2s, transform 0.2s;
+}
+.acp-toast.leaving { opacity: 0; transform: translateX(16px); }
+.acp-toast-close { position: absolute; top: 6px; right: 8px; }
+.acp-toast.acp-task .card-body { padding: 12px 16px; }
+
 /* ---------- Forms ---------- */
 .form-label {
   display: block;
@@ -331,8 +379,8 @@ select.form-select {
 /* ---------- Tab bars: site tabs, and pills inside a modal ---------- */
 .acp-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 0;
-  overflow-x: auto;
   margin-bottom: 24px;
   background: var(--cp-white);
   border: 1px solid var(--cp-border-light);
@@ -340,7 +388,7 @@ select.form-select {
 }
 
 .acp-tabs a {
-  padding: 13px 16px;
+  padding: 12px 12px;
   border-bottom: 3px solid transparent;
   color: var(--cp-text-secondary);
   font-family: var(--cp-font-heading);
@@ -540,7 +588,12 @@ body.modal-open { overflow: hidden; }
 .cm-s-default .cm-link { color: var(--cp-primary-light); }
 
 /* ---------- File manager ---------- */
-.acp-files { min-height: 22rem; }
+.acp-files { display: grid; grid-template-columns: 15rem minmax(0, 1fr); min-height: 22rem; }
+.acp-files-main { min-width: 0; }
+@media (max-width: 767px) {
+  .acp-files { grid-template-columns: minmax(0, 1fr); }
+  .acp-tree-pane { max-height: 12rem; border-right: 0; border-bottom: 1px solid var(--cp-border-light); }
+}
 .acp-tree-pane { max-height: 40rem; overflow: auto; padding: 12px; }
 .acp-tree, .acp-tree ul { list-style: none; margin: 0; padding: 0; }
 .acp-tree ul { padding-left: 1rem; }

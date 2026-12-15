@@ -1,14 +1,16 @@
 <div class="card">
   {% call ui::card_header(t.site_user_settings) %}{% endcall %}
-  <div class="card-body">
-    <dl class="row mb-0">
-      <dt class="col-sm-3">{{ t.site_user }}</dt><dd class="col-sm-9">{% call ui::copy(site_user, t.copied) %}{% endcall %}</dd>
-      <dt class="col-sm-3">{{ t.host }}</dt><dd class="col-sm-9">{% call ui::copy(ip, t.copied) %}{% endcall %}</dd>
-      <dt class="col-sm-3">{{ t.port }}</dt><dd class="col-sm-9"><code>22</code></dd>
-      <dt class="col-sm-3">{{ t.sftp_command }}</dt><dd class="col-sm-9 mb-0"><code class="text-break">sftp {{ site_user }}@{{ ip }}</code></dd>
-    </dl>
-    <p class="text-secondary mt-3 mb-0">{{ t.sftp_hint }}</p>
+  <div class="table-responsive">
+    <table class="table card-table acp-kv">
+      <tbody>
+        <tr><th scope="row">{{ t.site_user }}</th><td>{% call ui::copy(site_user, t.copied) %}{% endcall %}</td></tr>
+        <tr><th scope="row">{{ t.host }}</th><td>{% call ui::copy(ip, t.copied) %}{% endcall %}</td></tr>
+        <tr><th scope="row">{{ t.port }}</th><td><code>22</code></td></tr>
+        <tr><th scope="row">{{ t.sftp_command }}</th><td><code class="text-break">sftp {{ site_user }}@{{ ip }}</code></td></tr>
+      </tbody>
+    </table>
   </div>
+  <div class="card-body border-top"><p class="text-secondary mb-0">{{ t.sftp_hint }}</p></div>
 </div>
 
 <div class="card">

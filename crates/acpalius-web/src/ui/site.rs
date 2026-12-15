@@ -178,11 +178,21 @@ pub(super) struct SiteTemplate {
     pub dns: Option<super::dns::DnsPage>,
     pub cf: Option<super::ssl::CfView>,
     pub le: Option<super::ssl::LeView>,
+    pub redis_url: String,
     usage: Option<Usage>,
     transfer_used_mb: i64,
 }
 
 impl SiteTemplate {
+    /// The way of getting a certificate the SSL tab opens with: the one in use.
+    pub fn ssl_pick(&self) -> &'static str {
+        match self.cert.as_ref().map(|cert| cert.source.as_str()) {
+            Some("cloudflare_origin") => "cf",
+            Some("manual") => "own",
+            _ => "le",
+        }
+    }
+
     pub async fn new(
         state: &AppState,
         user: CurrentUser,
@@ -215,6 +225,7 @@ impl SiteTemplate {
             engines: Vec::new(),
             shown: None,
             redis_memory_mb: 0,
+            redis_url: format!("unix://{}", site.id.redis_socket(&site.site_user)),
             redis_socket: site.id.redis_socket(&site.site_user),
             access: Access::default(),
             exclusions: String::new(),

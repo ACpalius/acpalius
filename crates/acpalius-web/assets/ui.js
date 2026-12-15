@@ -79,4 +79,58 @@
     document.querySelectorAll(".modal.show").forEach(close);
     document.querySelectorAll("details.app-user[open]").forEach((menu) => menu.removeAttribute("open"));
   });
+  // Outcomes of an action (`.alert[role]`) and a finished background task
+  // appear at the top right, close with the x and go away by themselves.
+  const SHOWN_MS = { alert: 9000, task: 12000 };
+  const closeLabel = () => ((document.documentElement.lang || "").startsWith("tr") ? "Kapat" : "Close");
+
+  const dismissToast = (toast) => {
+    toast.classList.add("leaving");
+    setTimeout(() => toast.remove(), 200);
+  };
+
+  const toast = (element, kind) => {
+    let stack = document.querySelector(".acp-toasts");
+    if (!stack) {
+      stack = document.createElement("div");
+      stack.className = "acp-toasts";
+      stack.setAttribute("aria-live", "polite");
+      document.body.appendChild(stack);
+    }
+    element.classList.add("acp-toast");
+    element.removeAttribute("hx-get");
+    element.removeAttribute("hx-trigger");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "btn-close acp-toast-close";
+    button.setAttribute("aria-label", closeLabel());
+    button.addEventListener("click", () => dismissToast(element));
+    element.prepend(button);
+    stack.appendChild(element);
+    // An error stays a little longer; hovering holds every one.
+    let timer = setTimeout(() => dismissToast(element), SHOWN_MS[kind]);
+    element.addEventListener("mouseenter", () => clearTimeout(timer));
+    element.addEventListener("mouseleave", () => {
+      timer = setTimeout(() => dismissToast(element), 4000);
+    });
+  };
+
+  const collect = () => {
+    document.querySelectorAll(".alert[role]:not([hidden]):not(.acp-toast)").forEach((alert) => {
+      if (!alert.closest(".modal")) toast(alert, "alert");
+    });
+    document.querySelectorAll('.acp-task[data-state="done"]:not(.acp-toast), .acp-task[data-state="failed"]:not(.acp-toast)').forEach((task) => toast(task, "task"));
+  };
+
+  document.addEventListener("DOMContentLoaded", () => {
+    collect();
+    // The result is shown once: a reload does not bring it back.
+    const url = new URL(location.href);
+    if (url.searchParams.has("error") || url.searchParams.has("done")) {
+      url.searchParams.delete("error");
+      url.searchParams.delete("done");
+      history.replaceState(null, "", url.pathname + url.search + url.hash);
+    }
+  });
+  document.addEventListener("htmx:afterSettle", collect);
 })();
