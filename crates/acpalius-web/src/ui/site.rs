@@ -34,11 +34,8 @@ use crate::state::AppState;
 /// A vhost of the largest accepted size, form encoded.
 const VHOST_FORM_BYTES: usize = 4 * vhost::MAX_VHOST_BYTES;
 
-/// Tabs that are only announced, and the phase that fills them.
-const PLANNED: [(&str, &str); 2] = [("cron", "5"), ("logs", "5")];
-
 pub(super) fn routes() -> Router<AppState> {
-    let mut router = Router::new()
+    Router::new()
         .route("/sites/{id}", get(settings_tab))
         .route("/sites/{id}/status", get(status))
         .route("/sites/{id}/usage", get(usage))
@@ -57,16 +54,7 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/sites/{id}/ssh", get(ssh_tab))
         .route("/sites/{id}/ssh-keys", post(add_key))
         .route("/sites/{id}/ssh-keys/{key_id}/delete", post(remove_key))
-        .route("/sites/{id}/files", get(files_tab));
-    for (tab, phase) in PLANNED {
-        router = router.route(
-            &format!("/sites/{{id}}/{tab}"),
-            get(move |user, state, headers, path| {
-                planned_tab(user, state, headers, path, tab, phase)
-            }),
-        );
-    }
-    router
+        .route("/sites/{id}/files", get(files_tab))
 }
 
 /// The PHP card as typed, so a refused change is not lost.
@@ -173,7 +161,8 @@ pub(super) struct SiteTemplate {
     pub redis_socket: String,
     pub access: Access,
     pub exclusions: String,
-    pub phase: &'static str,
+    pub cron: Option<super::cron::CronPage>,
+    pub logs: Option<super::logs::LogView>,
     pub cert: Option<super::ssl::CertView>,
     pub dns: Option<super::dns::DnsPage>,
     pub cf: Option<super::ssl::CfView>,
@@ -231,7 +220,8 @@ impl SiteTemplate {
             redis_socket: site.id.redis_socket(&site.site_user),
             access: Access::default(),
             exclusions: String::new(),
-            phase: "",
+            cron: None,
+            logs: None,
             cert: None,
             dns: None,
             cf: None,
@@ -322,22 +312,6 @@ async fn files_tab(
         return not_found();
     };
     render(&SiteTemplate::new(&state, user, &headers, site, "files", "").await?)
-}
-
-async fn planned_tab(
-    user: CurrentUser,
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Path(id): Path<String>,
-    tab: &'static str,
-    phase: &'static str,
-) -> Page {
-    let Some(site) = find_site(&state, &id).await? else {
-        return not_found();
-    };
-    let mut page = SiteTemplate::new(&state, user, &headers, site, tab, "").await?;
-    page.phase = phase;
-    render(&page)
 }
 
 async fn status(

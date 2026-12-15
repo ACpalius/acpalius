@@ -17,6 +17,7 @@ use tokio::process::{Child, Command};
 
 use crate::ipc_server::{Body, FileReply};
 
+pub mod logs;
 pub mod ops;
 pub mod owner;
 pub mod syntax;

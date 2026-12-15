@@ -1,0 +1,28 @@
+# Managed by ACpalius. Generated from state.db; manual changes are overwritten.
+[Unit]
+Description=ACpalius scheduled task {{ id }} of {{ user }}
+After=network.target
+
+[Service]
+Type=oneshot
+User={{ user }}
+Group={{ user }}
+WorkingDirectory={{ project_dir }}
+ExecStart={{ exec_start }}
+TimeoutStartSec=300
+
+ProtectSystem=strict
+PrivateTmp=true
+NoNewPrivileges=true
+# tmpfs over /home hides all other sites; only this site's directory is visible.
+ProtectHome=tmpfs
+BindPaths={{ site_dir }}
+PrivateDevices=true
+ReadWritePaths={{ site_dir }}/htdocs {{ site_dir }}/tmp {{ site_dir }}/logs
+SystemCallFilter=@system-service
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+MemoryHigh={{ memory_high_mb }}M
+MemoryMax={{ memory_limit_mb }}M
+CPUQuota={{ cpu_quota_pct }}%
+TasksMax=64

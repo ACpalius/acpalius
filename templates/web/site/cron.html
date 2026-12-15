@@ -1,0 +1,108 @@
+{% if let Some(cron) = cron %}
+<div class="card">
+  {% call ui::card_header(t.cron_jobs) %}
+    <div class="acp-card-meta">{{ t.cron_count }}: {{ cron.rows.len() }} / {{ cron.max_jobs }}</div>
+    {% if cron.status_missing %}{% call ui::badge("warn", t.cron_status_missing) %}{% endcall %}{% endif %}
+  {% endcall %}
+  <div class="table-responsive">
+    <table class="table table-vcenter card-table">
+      <thead><tr><th>{{ t.cron_command }}</th><th>{{ t.cron_schedule }}</th><th>{{ t.cron_last_run }}</th><th>{{ t.cron_next_run }}</th><th class="text-end">{{ t.actions }}</th></tr></thead>
+      <tbody>
+        {% for job in cron.rows %}
+        <tr>
+          <td>
+            <code class="text-break">{{ job.command }}</code>
+            <div class="text-secondary small">
+              {% if job.kind == "php_script" %}{{ t.cron_kind_php }}{% elif job.kind == "laravel_schedule" %}{{ t.cron_kind_laravel }}{% else %}{{ t.cron_kind_symfony }}{% endif %}
+              {% if !job.enabled %} &middot; {% call ui::badge("off", t.cron_paused) %}{% endcall %}{% endif %}
+            </div>
+          </td>
+          <td><code>{{ job.schedule }}</code></td>
+          <td>
+            {% if job.state == "running" %}{% call ui::badge("info", t.cron_running) %}{% endcall %}
+            {% elif job.state == "ok" %}{% call ui::badge("ok", t.cron_ok) %}{% endcall %} <code>{{ job.last_run }}</code>
+            {% elif job.state == "failed" %}{% call ui::badge("err", t.cron_failed) %}{% endcall %} <code>{{ job.last_run }}</code>
+            {% else %}<span class="text-secondary">{{ t.cron_never }}</span>{% endif %}
+            {% if job.state == "ok" || job.state == "failed" %}{% if let Some(code) = job.exit_code %}<div class="text-secondary small">{{ t.cron_exit_code }}: <code>{{ code }}</code></div>{% endif %}{% endif %}
+            {% if job.run_requested %}<div class="text-secondary small">{{ t.cron_run_queued }}</div>{% endif %}
+          </td>
+          <td>{% if job.enabled && !job.next_run.is_empty() %}<code>{{ job.next_run }}</code>{% else %}&ndash;{% endif %}</td>
+          <td class="text-end text-nowrap">
+            <form method="post" action="/sites/{{ site.id }}/cron/{{ job.id }}/run" class="d-inline">
+              {% call ui::csrf_field(csrf) %}{% endcall %}
+              <button class="btn btn-sm btn-white">{{ t.cron_run_now }}</button>
+            </form>
+            <form method="post" action="/sites/{{ site.id }}/cron/{{ job.id }}/toggle" class="d-inline">
+              {% call ui::csrf_field(csrf) %}{% endcall %}
+              <input type="hidden" name="enabled" value="{% if job.enabled %}no{% else %}yes{% endif %}">
+              <button class="btn btn-sm btn-white">{% if job.enabled %}{{ t.cron_pause }}{% else %}{{ t.cron_resume }}{% endif %}</button>
+            </form>
+            <form method="post" action="/sites/{{ site.id }}/cron/{{ job.id }}/delete" class="d-inline" onsubmit="return confirm('{{ t.cron_delete_confirm }}')">
+              {% call ui::csrf_field(csrf) %}{% endcall %}
+              <button class="btn btn-sm btn-danger">{{ t.remove }}</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+        {% if cron.rows.is_empty() %}<tr><td colspan="5" class="text-secondary">{{ t.cron_none }}</td></tr>{% endif %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if cron.can_add %}
+<div class="card">
+  {% call ui::card_header(t.cron_new) %}{% endcall %}
+  <div class="card-body">
+    <p class="text-secondary">{{ t.cron_intro }}</p>
+    <form method="post" action="/sites/{{ site.id }}/cron" class="row g-3" autocomplete="off">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <div class="col-md-4">
+        {% call ui::field(t.cron_kind, "cron_kind", "") %}
+          <select class="form-select" id="cron_kind" name="kind">
+            <option value="php_script"{% if cron.form.kind == "php_script" || cron.form.kind.is_empty() %} selected{% endif %}>{{ t.cron_kind_php }}</option>
+            {% if cron.framework.as_str() == "laravel" %}<option value="laravel_schedule"{% if cron.form.kind == "laravel_schedule" %} selected{% endif %}>{{ t.cron_kind_laravel }}</option>{% endif %}
+            {% if cron.framework.as_str() == "symfony" %}<option value="symfony_console"{% if cron.form.kind == "symfony_console" %} selected{% endif %}>{{ t.cron_kind_symfony }}</option>{% endif %}
+          </select>
+        {% endcall %}
+      </div>
+      <div class="col-md-8">
+        {% call ui::field(t.cron_script, "cron_script", t.cron_script_hint) %}
+          <input class="form-control font-monospace" id="cron_script" name="script" maxlength="200" spellcheck="false" placeholder="cron/run.php" value="{{ cron.form.script }}">
+        {% endcall %}
+      </div>
+      {% if cron.framework.as_str() == "symfony" %}
+      <div class="col-md-6">
+        {% call ui::field(t.cron_console, "cron_command", t.cron_console_hint) %}
+          <input class="form-control font-monospace" id="cron_command" name="command" maxlength="80" spellcheck="false" placeholder="app:send-reports" value="{{ cron.form.command }}">
+        {% endcall %}
+      </div>
+      {% endif %}
+      <div class="col-md-6">
+        {% call ui::field(t.cron_args, "cron_args", t.cron_args_hint) %}
+          <input class="form-control font-monospace" id="cron_args" name="args" maxlength="400" spellcheck="false" value="{{ cron.form.args }}">
+        {% endcall %}
+      </div>
+      <div class="col-md-4">
+        {% call ui::field(t.cron_preset, "cron_preset", "") %}
+          <select class="form-select" id="cron_preset" name="preset">
+            {% for preset in cron.presets %}
+            <option value="{{ preset.0 }}"{% if cron.form.preset == preset.0 %} selected{% endif %}>
+              {% if preset.0 == "every_minute" %}{{ t.cron_every_minute }}{% elif preset.0 == "every_5_minutes" %}{{ t.cron_every_5 }}{% elif preset.0 == "hourly" %}{{ t.cron_hourly }}{% elif preset.0 == "daily" %}{{ t.cron_daily }}{% else %}{{ t.cron_weekly }}{% endif %} ({{ preset.1 }})
+            </option>
+            {% endfor %}
+            <option value="custom"{% if cron.form.preset == "custom" %} selected{% endif %}>{{ t.cron_custom }}</option>
+          </select>
+        {% endcall %}
+      </div>
+      <div class="col-md-8">
+        {% call ui::field(t.cron_expression, "cron_schedule", t.cron_expression_hint) %}
+          <input class="form-control font-monospace" id="cron_schedule" name="schedule" maxlength="100" spellcheck="false" placeholder="*/15 * * * *" value="{{ cron.form.schedule }}">
+        {% endcall %}
+      </div>
+      <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.cron_add }}</button></div>
+    </form>
+  </div>
+</div>
+{% endif %}
+{% endif %}

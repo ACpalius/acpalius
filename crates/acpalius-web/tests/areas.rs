@@ -175,7 +175,12 @@ async fn every_site_tab_opens_under_the_same_summary() {
         .get(&format!("/sites/{id}/cron"), Some(&login))
         .await
         .body;
-    assert!(page.contains("Coming soon"));
+    assert!(page.contains("No scheduled tasks yet.") && !page.contains("Coming soon"));
+    let page = app
+        .get(&format!("/sites/{id}/logs"), Some(&login))
+        .await
+        .body;
+    assert!(page.contains("acp-log-form") && !page.contains("Coming soon"));
 }
 
 #[tokio::test]

@@ -1,0 +1,42 @@
+{% if let Some(logs) = logs %}
+<ul class="nav nav-pills" aria-label="{{ t.logs }}">
+  {% for source in logs.sources %}
+  <li><a class="nav-link{% if source.0 == logs.source %} active{% endif %}" href="/sites/{{ site.id }}/logs?source={{ source.0 }}&amp;lines={{ logs.lines }}"{% if source.0 == logs.source %} aria-current="page"{% endif %}>{{ source.1 }}</a></li>
+  {% endfor %}
+</ul>
+<div class="card">
+  {% call ui::card_header(t.logs) %}
+    <div class="acp-card-meta">{{ t.logs_read_only }}</div>
+  {% endcall %}
+  <div class="card-body">
+    <form method="get" action="/sites/{{ site.id }}/logs" class="row g-3 acp-log-form"
+          hx-get="/sites/{{ site.id }}/logs/view" hx-target="#log-view" hx-swap="outerHTML" hx-trigger="submit, change">
+      <input type="hidden" name="source" value="{{ logs.source }}">
+      <div class="col-md-3">
+        {% call ui::field(t.logs_lines, "log_lines", "") %}
+          <select class="form-select" id="log_lines" name="lines">
+            {% for count in logs.line_choices %}<option value="{{ count }}"{% if *count == logs.lines %} selected{% endif %}>{{ count }}</option>{% endfor %}
+          </select>
+        {% endcall %}
+      </div>
+      <div class="col-md-5">
+        {% call ui::field(t.logs_filter, "log_q", t.logs_filter_hint) %}
+          <input class="form-control font-monospace" id="log_q" name="q" maxlength="100" spellcheck="false" value="{{ logs.q }}">
+        {% endcall %}
+      </div>
+      <div class="col-md-2">
+        {% call ui::field(t.logs_auto, "log_auto", "") %}
+          <select class="form-select" id="log_auto" name="auto">
+            {% for seconds in logs.auto_choices %}<option value="{{ seconds }}"{% if *seconds == logs.auto %} selected{% endif %}>{% if *seconds == 0 %}{{ t.logs_auto_off }}{% else %}{{ seconds }} s{% endif %}</option>{% endfor %}
+          </select>
+        {% endcall %}
+      </div>
+      <div class="col-md-2 acp-actions align-self-end">
+        <button class="btn btn-md btn-primary">{{ t.logs_refresh }}</button>
+        <a class="btn btn-md btn-white" href="/sites/{{ site.id }}/logs/download?source={{ logs.source }}&amp;q={{ logs.q|urlencode }}">{{ t.logs_download }}</a>
+      </div>
+    </form>
+  </div>
+  {% include "web/site/logs_view.html" %}
+</div>
+{% endif %}

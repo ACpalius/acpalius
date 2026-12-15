@@ -64,7 +64,7 @@ impl CurrentUser {
 
 /// Parts of a site a site manager may use. Anything not named is refused, so
 /// a new page is closed to them until it is added here.
-const MANAGER_AREAS: [&str; 15] = [
+const MANAGER_AREAS: [&str; 17] = [
     "",
     "status",
     "usage",
@@ -80,8 +80,9 @@ const MANAGER_AREAS: [&str; 15] = [
     "security",
     "ssl",
     "dns",
+    "cron",
+    "logs",
 ];
-const PLANNED_AREAS: [&str; 2] = ["cron", "logs"];
 
 /// What a site manager asks for.
 enum Target {
@@ -105,7 +106,7 @@ fn manager_target(method: &Method, path: &str) -> Target {
             None | Some("") => Target::Denied,
             Some(id) => {
                 let area = parts.next().unwrap_or_default();
-                let open = MANAGER_AREAS.contains(&area) || PLANNED_AREAS.contains(&area);
+                let open = MANAGER_AREAS.contains(&area);
                 // Read as it is sent: an escaped or odd spelling is refused.
                 match id.parse().ok().and_then(|id| SiteId::new(id).ok()) {
                     Some(id) if open => Target::Site(id),

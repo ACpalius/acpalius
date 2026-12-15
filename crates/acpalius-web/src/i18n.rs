@@ -265,10 +265,65 @@ texts! {
     validate_and_save: "Check and save", "Denetle ve kaydet";
     vhost_reset: "Go back to the generated vhost", "Panelin ürettiği vhost'a dön";
     coming_soon: "Coming soon", "Yakında";
-    phase: "Phase", "Faz";
-    soon_security: "Firewall, CrowdSec and web application firewall rules for this site.", "Bu siteye özel güvenlik duvarı, CrowdSec ve web uygulama güvenlik duvarı kuralları.";
-    soon_cron: "Scheduled tasks and queue workers that run as the site's user.", "Site kullanıcısıyla çalışan zamanlanmış görevler ve kuyruk işçileri.";
-    soon_logs: "Access, error and PHP logs of this site.", "Bu sitenin erişim, hata ve PHP günlükleri.";
+    cron_count: "Tasks", "Görev";
+    cron_status_missing: "Run status unavailable", "Çalışma durumu alınamadı";
+    cron_command: "Command", "Komut";
+    cron_schedule: "Schedule", "Zamanlama";
+    cron_last_run: "Last run", "Son çalışma";
+    cron_next_run: "Next run", "Sonraki çalışma";
+    cron_kind_php: "PHP script", "PHP betiği";
+    cron_kind_laravel: "Laravel schedule:run", "Laravel schedule:run";
+    cron_kind_symfony: "Symfony console command", "Symfony konsol komutu";
+    cron_paused: "Paused", "Duraklatıldı";
+    cron_running: "Running", "Çalışıyor";
+    cron_ok: "Succeeded", "Başarılı";
+    cron_failed: "Failed", "Başarısız";
+    cron_never: "Not run yet", "Henüz çalışmadı";
+    cron_exit_code: "Exit code", "Çıkış kodu";
+    cron_run_queued: "Start requested", "Başlatma istendi";
+    cron_run_now: "Run now", "Şimdi çalıştır";
+    cron_pause: "Pause", "Duraklat";
+    cron_resume: "Resume", "Sürdür";
+    cron_delete_confirm: "Remove this scheduled task?", "Bu zamanlanmış görev silinsin mi?";
+    cron_none: "No scheduled tasks yet.", "Henüz zamanlanmış görev yok.";
+    cron_new: "New scheduled task", "Yeni zamanlanmış görev";
+    cron_intro: "Tasks run as this site's own user, in the same cage as its PHP, and stop after 5 minutes. Only the task types below are accepted; there is no free command line.", "Görevler bu sitenin kendi kullanıcısıyla, PHP'siyle aynı kafeste çalışır ve 5 dakikada durdurulur. Yalnızca aşağıdaki görev türleri kabul edilir; serbest komut satırı yoktur.";
+    cron_kind: "Task type", "Görev türü";
+    cron_script: "Script (for a PHP script)", "Betik (PHP betiği için)";
+    cron_script_hint: "A .php file inside the project folder, written relative to it, such as cron/run.php.", "Proje klasörünün içindeki bir .php dosyası, ona göre yazılır; örneğin cron/run.php.";
+    cron_console: "Console command", "Konsol komutu";
+    cron_console_hint: "An app: command or one of the standard ones, such as messenger:consume.", "Bir app: komutu veya messenger:consume gibi standart komutlardan biri.";
+    cron_args: "Arguments", "Argümanlar";
+    cron_args_hint: "Separated by blanks. Letters, digits and . _ : / = @ , + - only; no quotes, variables or shell characters.", "Boşlukla ayrılır. Yalnızca harf, rakam ve . _ : / = @ , + -; tırnak, değişken veya kabuk karakteri yok.";
+    cron_preset: "Schedule", "Zamanlama";
+    cron_every_minute: "Every minute", "Her dakika";
+    cron_every_5: "Every 5 minutes", "Her 5 dakika";
+    cron_hourly: "Hourly", "Saatlik";
+    cron_daily: "Daily", "Günlük";
+    cron_weekly: "Weekly", "Haftalık";
+    cron_custom: "Custom expression", "Özel ifade";
+    cron_expression: "Cron expression (used for Custom)", "Cron ifadesi (Özel için)";
+    cron_expression_hint: "Five fields: minute hour day month weekday. Lists, ranges and steps work; day and weekday cannot both be set. Times are in the server's time zone.", "Beş alan: dakika saat gün ay haftanın günü. Liste, aralık ve adım kullanılabilir; gün ile haftanın günü birlikte verilemez. Saatler sunucunun saat dilimindedir.";
+    cron_add: "Add task", "Görev ekle";
+    error_cron_limit: "A site can have at most 20 scheduled tasks.", "Bir siteye en fazla 20 zamanlanmış görev eklenebilir.";
+    error_cron_inactive: "Tasks can only be added to a site that is set up.", "Görevler yalnızca kurulumu tamamlanmış siteye eklenebilir.";
+    log_access: "OpenResty access", "OpenResty erişim";
+    log_error: "OpenResty error", "OpenResty hata";
+    log_php_fpm: "PHP-FPM", "PHP-FPM";
+    log_php_error: "PHP errors", "PHP hataları";
+    logs_read_only: "Read-only, newest lines last", "Salt okunur, en yeni satırlar sonda";
+    logs_lines: "Lines", "Satır";
+    logs_filter: "Filter", "Süzgeç";
+    logs_filter_hint: "Plain text, case is ignored. Not a pattern.", "Düz metin, büyük/küçük harf önemsiz. Desen değildir.";
+    logs_auto: "Auto refresh", "Otomatik yenile";
+    logs_auto_off: "Off", "Kapalı";
+    logs_refresh: "Refresh", "Yenile";
+    logs_download: "Download .log", "İndir (.log)";
+    logs_filter_refused: "The filter was not used: it must be 1 to 100 characters of text.", "Süzgeç kullanılmadı: 1 ile 100 karakter arasında metin olmalı.";
+    logs_empty: "Nothing to show: the log is empty or no line matches.", "Gösterilecek bir şey yok: günlük boş veya hiçbir satır eşleşmiyor.";
+    logs_missing: "This log has not been written yet.", "Bu günlük henüz yazılmadı.";
+    logs_refused: "This log cannot be read: it is not a regular file.", "Bu günlük okunamıyor: düzenli bir dosya değil.";
+    logs_unavailable: "The log could not be read. The daemon may be unavailable.", "Günlük okunamadı. Daemon yanıt vermiyor olabilir.";
     users: "Users", "Kullanıcılar";
     system_settings: "System settings", "Sistem ayarları";
     on: "on", "açık";
@@ -890,6 +945,8 @@ impl Texts {
             "site_limit" => Some(self.error_site_limit),
             "limit" => Some(self.error_limit),
             "conflict" => Some(self.error_conflict),
+            "cron_inactive" => Some(self.error_cron_inactive),
+            "cron_limit" => Some(self.error_cron_limit),
             "daemon" => Some(self.error_daemon),
             "gone" => Some(self.error_gone),
             "refused" => Some(self.error_refused),

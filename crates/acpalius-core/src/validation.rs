@@ -29,6 +29,10 @@ pub enum ValidationError {
     Label(&'static str),
     #[error("invalid SSH public key: {0}")]
     SshKey(&'static str),
+    #[error("invalid scheduled task: {0}")]
+    Cron(&'static str),
+    #[error("invalid log request: {0}")]
+    Log(&'static str),
 }
 
 /// A lowercase, fully qualified host name such as `app.example.com`.

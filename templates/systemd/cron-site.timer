@@ -1,0 +1,12 @@
+# Managed by ACpalius. Generated from state.db; manual changes are overwritten.
+[Unit]
+Description=ACpalius schedule of task {{ id }} of {{ user }} ({{ expression }})
+
+[Timer]
+OnCalendar={{ on_calendar }}
+AccuracySec=1s
+Persistent=false
+Unit={{ service }}
+
+[Install]
+WantedBy=timers.target

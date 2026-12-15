@@ -80,6 +80,7 @@ text_enum!(
         ApplySite => "apply_site",
         FlushRedis => "flush_redis",
         PurgeVarnish => "purge_varnish",
+        SyncCron => "sync_cron",
     }
 );
 

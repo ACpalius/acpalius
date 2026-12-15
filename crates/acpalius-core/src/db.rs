@@ -7,6 +7,7 @@ pub mod audit;
 pub mod certificates;
 pub mod cloudflare;
 pub mod config;
+pub mod cron;
 pub mod events;
 pub mod firewall;
 pub mod panel;

@@ -28,9 +28,11 @@ use crate::state::AppState;
 pub(crate) const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 mod admin;
+mod cron;
 mod dashboard;
 mod dns;
 mod files;
+mod logs;
 mod protection;
 mod services;
 mod site;
@@ -57,6 +59,8 @@ pub(crate) fn routes() -> Router<AppState> {
         .merge(files::routes())
         .merge(ssl::routes())
         .merge(dns::routes())
+        .merge(cron::routes())
+        .merge(logs::routes())
         .merge(admin::routes())
         .merge(styleguide::routes())
 }

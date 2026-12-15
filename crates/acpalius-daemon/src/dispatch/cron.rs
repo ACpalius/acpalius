@@ -1,0 +1,69 @@
+//! Scheduled tasks: building their timers from `state.db`, starting one on
+//! request, and telling the panel how they last ran.
+
+use acpalius_core::cron::CronJob;
+use acpalius_core::db::cron as store;
+use acpalius_core::db::{self, DbError};
+use acpalius_core::ipc::{DaemonResponse, ErrorCode};
+use acpalius_core::models::SiteStatus;
+use acpalius_core::validation::SiteId;
+
+use super::{Dispatcher, Failure};
+use crate::system::CommandRunner;
+
+/// The tasks of a site as they should run: none while it is suspended.
+async fn wanted(
+    pool: &sqlx::sqlite::SqlitePool,
+    id: SiteId,
+    status: SiteStatus,
+) -> Result<Vec<CronJob>, DbError> {
+    let mut jobs = store::list(pool, id).await?;
+    if status == SiteStatus::Suspended {
+        for job in &mut jobs {
+            job.enabled = false;
+        }
+    }
+    Ok(jobs)
+}
+
+impl<R: CommandRunner> Dispatcher<R> {
+    /// Units for every task of the site, then the tasks the panel asked to
+    /// start now. A site that is not set up has none.
+    pub(super) async fn sync_cron(&self, id: SiteId) -> Result<(), Failure> {
+        let site = db::get_site(&self.pool, id).await?;
+        if !matches!(site.status, SiteStatus::Active | SiteStatus::Suspended) {
+            return Ok(());
+        }
+        let jobs = wanted(&self.pool, id, site.status).await?;
+        self.cron.sync(&site, &jobs).await?;
+        for job in jobs.iter().filter(|job| job.run_requested) {
+            // The request is spent either way; a start that failed is logged.
+            if let Err(error) = self.cron.start(&site, job).await {
+                tracing::warn!(site_id = %id, task = job.id, %error, "could not start the task");
+            }
+            store::clear_run_request(&self.pool, id, job.id).await?;
+        }
+        Ok(())
+    }
+
+    pub(super) async fn cron_is_current(&self, id: SiteId) -> Result<bool, Failure> {
+        let site = db::get_site(&self.pool, id).await?;
+        let jobs = wanted(&self.pool, id, site.status).await?;
+        Ok(self.cron.is_current(&site, &jobs)?)
+    }
+
+    pub(super) async fn cron_status(
+        &self,
+        id: SiteId,
+    ) -> Result<DaemonResponse, (ErrorCode, String)> {
+        let site = db::get_site(&self.pool, id)
+            .await
+            .map_err(|error| Failure::from(error).public())?;
+        let jobs = store::list(&self.pool, id)
+            .await
+            .map_err(|error| Failure::from(error).public())?;
+        Ok(DaemonResponse::Cron {
+            runs: self.cron.status(&site.site_user, &jobs).await,
+        })
+    }
+}

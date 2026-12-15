@@ -43,6 +43,7 @@
 {% elif tab == "files" %}{% include "web/site/files.html" %}
 {% elif tab == "ssl" %}{% include "web/site/ssl.html" %}
 {% elif tab == "dns" %}{% include "web/site/dns.html" %}
-{% else %}{% include "web/site/soon.html" %}
+{% elif tab == "cron" %}{% include "web/site/cron.html" %}
+{% elif tab == "logs" %}{% include "web/site/logs.html" %}
 {% endif %}
 {% endblock %}

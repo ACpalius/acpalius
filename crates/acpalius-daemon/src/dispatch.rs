@@ -87,6 +87,7 @@ pub struct Dispatcher<R> {
     gate: Mutex<()>,
     vhosts: VhostWriter<R>,
     cages: CageProvisioner<R>,
+    cron: crate::cron::CronManager<R>,
     redis: RedisProvisioner<R>,
     varnish: Varnish<R>,
     sampler: std::sync::Mutex<Sampler>,
@@ -107,6 +108,7 @@ impl<R: CommandRunner> Dispatcher<R> {
             gate: Mutex::new(()),
             vhosts: VhostWriter::new(layout.clone(), runner.clone()),
             cages: CageProvisioner::new(layout.clone(), runner.clone()),
+            cron: crate::cron::CronManager::new(layout.clone(), runner.clone()),
             redis: RedisProvisioner::new(layout.clone(), runner.clone()),
             varnish: Varnish::new(layout.clone(), runner.clone()),
             sampler: std::sync::Mutex::new(Sampler::new(layout.root.clone())),
@@ -280,6 +282,7 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
             },
             DaemonRequest::ApplyVhost { site_id } => self.apply(Target::Vhost, site_id).await,
             DaemonRequest::ApplyCage { site_id } => self.apply(Target::Cage, site_id).await,
+            DaemonRequest::CronStatus { site_id } => answer(self.cron_status(site_id).await),
             DaemonRequest::CfSslGet { user_id, site_id } => {
                 answer(self.cf_ssl_get(user_id, site_id).await)
             }
@@ -448,6 +451,13 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
                 .repair_owner(&site.site_user, &site_dir, paths, *recursive)
                 .await;
         }
+        // The web server's logs are root's own; the PHP logs are read below as
+        // the site's user, by the helper.
+        if let FileAction::Log { request } = &action
+            && request.source.is_web_server()
+        {
+            return self.read_web_log(site_id, request).await;
+        }
         let php = format!("/usr/bin/php{}", site.php_version.as_str());
         self.helper
             .run(
@@ -466,6 +476,49 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
 }
 
 impl<R: CommandRunner> Dispatcher<R> {
+    /// The end of OpenResty's access or error log of a site. The folder is
+    /// root's and outside the site; the file is opened without following a
+    /// link and must be a regular file.
+    async fn read_web_log(
+        &self,
+        site_id: SiteId,
+        request: &acpalius_core::logs::LogRequest,
+    ) -> FileReply {
+        let folder = std::path::PathBuf::from(self.layout.web_log_dir(site_id));
+        let request = request.clone();
+        let read =
+            tokio::task::spawn_blocking(move || crate::files::logs::read(&folder, &request)).await;
+        match read {
+            Ok(Ok(text)) => {
+                let bytes = text.into_bytes();
+                FileReply::Done {
+                    len: bytes.len() as u64,
+                    body: Box::new(std::io::Cursor::new(bytes)),
+                }
+            }
+            Ok(Err(error)) => {
+                use crate::files::ops::FileError;
+                let code = match error {
+                    FileError::NotFound => ErrorCode::NotFound,
+                    FileError::Refused(_) => ErrorCode::Refused,
+                    FileError::Exists | FileError::Io(_) => ErrorCode::Internal,
+                };
+                tracing::warn!(%site_id, %error, "web log not read");
+                FileReply::Failed {
+                    code,
+                    message: error.to_string(),
+                }
+            }
+            Err(error) => {
+                tracing::error!(%error, "web log reader stopped");
+                FileReply::Failed {
+                    code: ErrorCode::Internal,
+                    message: "the log could not be read".into(),
+                }
+            }
+        }
+    }
+
     /// The one file operation that runs as root; see `files::owner`.
     async fn repair_owner(
         &self,
@@ -527,6 +580,7 @@ fn answer(outcome: Result<DaemonResponse, (ErrorCode, String)>) -> DaemonRespons
 mod admin;
 mod certificates;
 mod cfssl;
+mod cron;
 mod dns;
 mod heal;
 mod jobs;

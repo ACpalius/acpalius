@@ -88,6 +88,7 @@ impl<R: CommandRunner> Dispatcher<R> {
             JobKind::ApplySite => self.apply_site(payload.site_id).await,
             JobKind::FlushRedis => self.flush_redis(payload.site_id).await,
             JobKind::PurgeVarnish => self.purge_varnish(payload.site_id).await,
+            JobKind::SyncCron => self.sync_cron(payload.site_id).await,
         }
     }
 
@@ -126,6 +127,8 @@ impl<R: CommandRunner> Dispatcher<R> {
         if !site.varnish_enabled {
             self.sync_varnish(None).await?;
         }
+        // The PHP binary of a task follows the site's version.
+        self.sync_cron(id).await?;
         Ok(())
     }
 
@@ -183,6 +186,7 @@ impl<R: CommandRunner> Dispatcher<R> {
         // While the record exists: a failed drop can then be retried.
         self.remove_databases(id).await?;
         self.redis.remove(&site.site_user).await?;
+        self.cron.remove_all(&site.site_user).await?;
         self.cages.remove(id, &site.site_user).await?;
         match std::fs::remove_dir_all(self.layout.web_log_dir(id)) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error.into()),

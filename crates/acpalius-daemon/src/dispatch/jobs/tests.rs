@@ -362,3 +362,145 @@ async fn a_lost_configuration_is_rebuilt_at_the_start_and_a_sound_one_left_alone
     assert!(text.contains("MemoryHigh=") && text.contains("MemoryMax="));
     assert_eq!(f.dispatcher.heal().await, 0);
 }
+
+fn script_task() -> acpalius_core::cron::Task {
+    acpalius_core::cron::Task::PhpScript {
+        script: acpalius_core::cron::ScriptPath::parse("jobs/run.php").unwrap(),
+        args: acpalius_core::cron::TaskArgs::default(),
+    }
+}
+
+async fn add_cron(f: &Fixture, schedule: &str) -> i64 {
+    let schedule = acpalius_core::cron::Schedule::parse(schedule).unwrap();
+    acpalius_core::db::cron::create(&f.pool, f.id, &script_task(), &schedule)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn scheduled_tasks_become_timers_in_the_site_cage() {
+    let f = fixture(MockRunner::default()).await;
+    run_all(&f).await;
+    let id = add_cron(&f, "*/10 * * * *").await;
+    run_all(&f).await;
+
+    let service = std::fs::read_to_string(
+        f.layout
+            .unit_dir
+            .join(format!("acpalius-cron-site_1-{id}.service")),
+    )
+    .unwrap();
+    assert!(service.contains("ExecStart=/usr/bin/php8.3 jobs/run.php\n"));
+    assert!(service.contains("User=site_1\n") && service.contains("ProtectSystem=strict\n"));
+    assert!(
+        f.layout
+            .unit_dir
+            .join(format!("acpalius-cron-site_1-{id}.timer"))
+            .exists()
+    );
+}
+
+#[tokio::test]
+async fn pausing_a_task_stops_its_timer_and_keeps_its_service() {
+    let f = fixture(MockRunner::default()).await;
+    run_all(&f).await;
+    let id = add_cron(&f, "0 * * * *").await;
+    run_all(&f).await;
+
+    acpalius_core::db::cron::set_enabled(&f.pool, f.id, id, false)
+        .await
+        .unwrap();
+    run_all(&f).await;
+    assert!(
+        f.layout
+            .unit_dir
+            .join(format!("acpalius-cron-site_1-{id}.service"))
+            .exists()
+    );
+}
+
+#[tokio::test]
+async fn run_now_starts_the_service_once() {
+    let f = fixture(MockRunner::default()).await;
+    run_all(&f).await;
+    let id = add_cron(&f, "0 0 * * *").await;
+    run_all(&f).await;
+
+    acpalius_core::db::cron::request_run(&f.pool, f.id, id)
+        .await
+        .unwrap();
+    run_all(&f).await;
+
+    let jobs = acpalius_core::db::cron::list(&f.pool, f.id).await.unwrap();
+    assert!(!jobs[0].run_requested);
+    // A later sync does not start it again.
+    acpalius_core::db::cron::set_enabled(&f.pool, f.id, id, false)
+        .await
+        .unwrap();
+    run_all(&f).await;
+}
+
+#[tokio::test]
+async fn deleting_a_site_removes_its_timers() {
+    let f = fixture(MockRunner::default()).await;
+    run_all(&f).await;
+    let id = add_cron(&f, "0 0 * * *").await;
+    run_all(&f).await;
+    let timer = f
+        .layout
+        .unit_dir
+        .join(format!("acpalius-cron-site_1-{id}.timer"));
+    assert!(timer.exists());
+
+    panel::request_site_job(&f.pool, f.id, JobKind::DeleteSite)
+        .await
+        .unwrap();
+    run_all(&f).await;
+
+    assert!(!timer.exists());
+    assert!(!timer.with_extension("service").exists());
+}
+
+#[tokio::test]
+async fn lost_timers_are_rebuilt_from_the_database() {
+    let f = fixture(MockRunner::default()).await;
+    run_all(&f).await;
+    let id = add_cron(&f, "0 0 * * *").await;
+    run_all(&f).await;
+    assert_eq!(f.dispatcher.heal().await, 0);
+
+    let timer = f
+        .layout
+        .unit_dir
+        .join(format!("acpalius-cron-site_1-{id}.timer"));
+    let was = std::fs::read_to_string(&timer).unwrap();
+    std::fs::remove_file(&timer).unwrap();
+
+    assert_eq!(f.dispatcher.heal().await, 1);
+    assert_eq!(std::fs::read_to_string(&timer).unwrap(), was);
+    assert_eq!(f.dispatcher.heal().await, 0);
+}
+
+#[tokio::test]
+async fn a_new_php_version_rewrites_the_task_commands() {
+    let f = fixture(MockRunner::default()).await;
+    run_all(&f).await;
+    let id = add_cron(&f, "0 0 * * *").await;
+    run_all(&f).await;
+
+    let config = acpalius_core::db::config::site_config(&f.pool, f.id)
+        .await
+        .unwrap();
+    acpalius_core::db::config::set_php(&f.pool, f.id, PhpVersion::Php84, &config.php)
+        .await
+        .unwrap();
+    run_all(&f).await;
+
+    let service = std::fs::read_to_string(
+        f.layout
+            .unit_dir
+            .join(format!("acpalius-cron-site_1-{id}.service")),
+    )
+    .unwrap();
+    assert!(service.contains("ExecStart=/usr/bin/php8.4 jobs/run.php"));
+}

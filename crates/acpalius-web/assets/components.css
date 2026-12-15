@@ -771,3 +771,22 @@ body.modal-open { overflow: hidden; }
 
 .acp-keys { --tblr-table-bg: transparent; }
 .acp-keys td { padding-left: 0; }
+
+/* ---------- Site logs: a read-only dark block with the brand line ---------- */
+.acp-log-view { border-top: 1px solid var(--cp-border-light); }
+.acp-log {
+  margin: 0;
+  padding: 14px 16px;
+  max-height: 70vh;
+  overflow: auto;
+  background: var(--cp-code-bg);
+  border-left: 3px solid var(--ac-brand);
+  color: var(--cp-steel-light);
+  font-family: var(--cp-font-mono);
+  font-size: 12.5px;
+  line-height: 1.55;
+  white-space: pre;
+}
+.acp-log:focus-visible { outline: 2px solid var(--ac-brand); outline-offset: -2px; }
+.acp-log-note { margin: 0; padding: 16px; }
+.acp-log-form .acp-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }

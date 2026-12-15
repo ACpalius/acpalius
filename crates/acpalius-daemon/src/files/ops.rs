@@ -1006,6 +1006,16 @@ pub fn perform(
         FileAction::Repair { .. } => Err(FileError::Refused(
             "ownership is repaired by the daemon, not the helper",
         )),
+        FileAction::Log { request } => {
+            if request.source.is_web_server() {
+                return Err(FileError::Refused(
+                    "the web server's logs are read by the daemon",
+                ));
+            }
+            // As the site user, below the site's own `logs` folder.
+            let text = super::logs::read(&jail.root.join("logs"), request)?;
+            Ok(Output::Bytes(text.into_bytes()))
+        }
         FileAction::Compress {
             paths,
             to,

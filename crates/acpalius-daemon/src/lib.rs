@@ -7,6 +7,7 @@ pub mod cache;
 pub mod cage;
 pub mod certificates;
 pub mod control;
+pub mod cron;
 pub mod crowdsec;
 pub mod database;
 pub mod dispatch;

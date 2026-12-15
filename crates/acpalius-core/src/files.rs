@@ -292,6 +292,12 @@ pub enum FileAction {
         #[serde(default)]
         content: bool,
     },
+    /// The end of one of the site's logs as text, filtered and limited by the
+    /// request. Read-only. The daemon reads the web server's logs itself and
+    /// the PHP logs as the site's user; the answer is plain text.
+    Log {
+        request: crate::logs::LogRequest,
+    },
     /// Unpacks a `.zip`, `.tar.gz`, `.tgz` or `.tar` into a directory; the
     /// answer is an [`ExtractReport`]. Files that already exist are skipped
     /// unless `overwrite`.
@@ -381,7 +387,11 @@ impl FileAction {
     pub fn reads_only(&self) -> bool {
         matches!(
             self,
-            Self::List { .. } | Self::Read { .. } | Self::Check { .. } | Self::Search { .. }
+            Self::List { .. }
+                | Self::Read { .. }
+                | Self::Check { .. }
+                | Self::Search { .. }
+                | Self::Log { .. }
         )
     }
 }

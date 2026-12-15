@@ -107,6 +107,11 @@ pub enum DaemonRequest {
         record_id: crate::dns::CfId,
         proxied: bool,
     },
+    /// How the scheduled tasks of a site last ran and when they run next.
+    /// The daemon reads this from systemd.
+    CronStatus {
+        site_id: SiteId,
+    },
     /// Render, test and install the PHP-FPM pool and systemd unit of a site.
     ApplyCage {
         site_id: SiteId,
@@ -290,6 +295,9 @@ pub enum DaemonResponse {
     },
     CfSsl {
         state: crate::cfssl::CfSslState,
+    },
+    Cron {
+        runs: Vec<crate::cron::CronRun>,
     },
     /// The operation succeeded; `body_len` bytes follow.
     Files {

@@ -25,6 +25,7 @@ impl<R: CommandRunner> Dispatcher<R> {
         };
         Ok(redis
             && self.certificate_is_current(id).await?
+            && self.cron_is_current(id).await?
             && self.cages.is_current(&site, &config.php)?
             && self.vhosts.is_current(&site, &config)?)
     }

@@ -1,0 +1,14 @@
+<div id="log-view" class="acp-log-view"{% if logs.auto > 0 %} hx-get="/sites/{{ site_id }}/logs/view?source={{ logs.source }}&amp;lines={{ logs.lines }}&amp;q={{ logs.q|urlencode }}&amp;auto={{ logs.auto }}" hx-trigger="every {{ logs.auto }}s" hx-swap="outerHTML"{% endif %}>
+  {% if logs.filter_refused %}<div class="alert alert-warning d-block">{{ t.logs_filter_refused }}</div>{% endif %}
+  {% if logs.state == "ok" %}
+  <pre class="acp-log" tabindex="0">{{ logs.text }}</pre>
+  {% elif logs.state == "empty" %}
+  <p class="acp-log-note text-secondary">{{ t.logs_empty }}</p>
+  {% elif logs.state == "missing" %}
+  <p class="acp-log-note text-secondary">{{ t.logs_missing }}</p>
+  {% elif logs.state == "refused" %}
+  <p class="acp-log-note text-danger">{{ t.logs_refused }}</p>
+  {% else %}
+  <p class="acp-log-note text-danger">{{ t.logs_unavailable }}</p>
+  {% endif %}
+</div>
