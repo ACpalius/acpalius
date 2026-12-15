@@ -11,13 +11,13 @@ use acpalius_core::admin::{
     Secret, ServiceAction, ServiceRef, Timezone,
 };
 use acpalius_core::db::events::Severity;
-use acpalius_core::db::{DbError, config, firewall as rules, panel};
+use acpalius_core::db::{DbError, config, firewall as rules, panel, services as site_services};
 use acpalius_core::ipc::{DaemonResponse, ErrorCode};
-use acpalius_core::models::{DbEngine, Profile};
+use acpalius_core::models::{DbEngine, Profile, SiteStatus};
 use acpalius_core::php::PhpIni;
 use acpalius_core::service_settings::{
     MARIADB_SETTING, MariadbSettings, OPENRESTY_SETTING, OpenrestySettings, POSTGRESQL_SETTING,
-    PostgresqlSettings,
+    PostgresqlSettings, REDIS_SETTING, RedisSettings,
 };
 use acpalius_core::validation::{DomainName, ValidationError};
 use serde::{Serialize, de::DeserializeOwned};
@@ -314,6 +314,49 @@ impl<R: CommandRunner> Dispatcher<R> {
         optimizer::apply_postgresql(self.runner.as_ref(), layout, profile, &settings).await?;
         tracing::info!("PostgreSQL settings restored from state.db");
         Ok(())
+    }
+
+    /// Redis of every site that has one gets the new config and a restart. If
+    /// one site's Redis does not come back, the sites done so far get the
+    /// old settings again.
+    pub(super) async fn set_redis_settings(&self, settings: RedisSettings) -> Outcome {
+        let _gate = self.gate.lock().await;
+        let fail = internal("Redis settings");
+        let sites: Vec<_> = panel::list_sites(&self.pool)
+            .await
+            .map_err(|e| fail(&e))?
+            .into_iter()
+            .filter(|site| {
+                site.redis_enabled
+                    && matches!(site.status, SiteStatus::Active | SiteStatus::Suspended)
+            })
+            .collect();
+        let previous = self.redis.settings();
+        self.redis.use_settings(settings);
+        for (done, site) in sites.iter().enumerate() {
+            let memory = site_services::redis_memory_mb(&self.pool, site.id)
+                .await
+                .map_err(|e| fail(&e))?;
+            if let Err(error) = self.redis.apply(site, memory).await {
+                self.redis.use_settings(previous);
+                for earlier in &sites[..done] {
+                    let restored =
+                        match site_services::redis_memory_mb(&self.pool, earlier.id).await {
+                            Ok(memory) => self.redis.apply(earlier, memory).await.is_ok(),
+                            Err(_) => false,
+                        };
+                    if !restored {
+                        tracing::error!(site_id = %earlier.id, "Redis settings not put back");
+                    }
+                }
+                return Err(service_failure("Redis settings", error));
+            }
+        }
+        self.store_settings(REDIS_SETTING, &settings)
+            .await
+            .map_err(|e| fail(&e))?;
+        tracing::info!(sites = sites.len(), "Redis settings applied");
+        Ok(DaemonResponse::Done)
     }
 
     pub(super) async fn set_openresty_settings(&self, settings: OpenrestySettings) -> Outcome {

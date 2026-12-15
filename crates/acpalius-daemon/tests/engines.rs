@@ -266,7 +266,7 @@ fn redis_accepts_the_config_and_is_private() {
         cf_zone_id: None,
         status: SiteStatus::Active,
     };
-    let config = cache::render_config(&site, RedisMemory::new(32).unwrap())
+    let config = cache::render_config(&site, RedisMemory::new(32).unwrap(), &Default::default())
         .unwrap()
         .replace(
             &site.id.redis_socket(&site.site_user),

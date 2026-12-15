@@ -428,6 +428,15 @@ texts! {
     postgresql_shared_buffers: "Shared buffers (MB)", "Paylaşımlı arabellek (MB)";
     postgresql_work_mem: "Memory per sort (MB)", "Sıralama başına bellek (MB)";
     postgresql_slow_ms: "Log statements slower than (ms)", "Şu süreden yavaş sorguları kaydet (ms)";
+    redis_settings: "Redis settings", "Redis ayarları";
+    redis_not_installed: "Redis is not installed on this server.", "Bu sunucuda Redis kurulu değil.";
+    redis_scope_note: "These apply to the Redis of every site that has one. Each site keeps its own memory limit.", "Bunlar Redis'i olan her sitenin Redis'ine uygulanır. Bellek sınırını her site kendisi belirler.";
+    redis_policy: "When memory is full", "Bellek dolunca";
+    redis_policy_hint: "volatile-* removes only keys that expire, so queued jobs stay; allkeys-* may remove queued jobs too; noeviction refuses new writes.", "volatile-* yalnızca süresi dolan anahtarları siler, kuyruktaki işler kalır; allkeys-* kuyruktaki işleri de silebilir; noeviction yeni yazmayı reddeder.";
+    redis_idle_timeout: "Close idle clients after (seconds)", "Boşta kalan istemciyi şu süre sonra kapat (sn)";
+    redis_idle_timeout_hint: "0 never closes them.", "0 hiç kapatmaz.";
+    redis_max_clients: "Maximum clients", "En fazla istemci";
+    redis_restart_note: "Saving restarts the Redis of every site that has one; their caches are emptied. The settings are tested by the restart, and the old ones come back if a site's Redis does not start.", "Kaydetmek Redis'i olan her sitenin Redis'ini yeniden başlatır; önbellekleri boşalır. Ayarlar yeniden başlatmayla sınanır, bir sitenin Redis'i açılmazsa eskiler geri gelir.";
     openresty_settings: "OpenResty settings", "OpenResty ayarları";
     openresty_reload_note: "Saved settings are tested first and applied with a reload; open connections are kept.", "Kaydedilen ayarlar önce sınanır ve yeniden yükleme ile uygulanır; açık bağlantılar kesilmez.";
     openresty_body: "Default upload limit (MB)", "Varsayılan yükleme sınırı (MB)";

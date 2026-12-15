@@ -121,6 +121,10 @@ async fn service_settings_live_inside_instance() {
         .get("/admin/instance/settings/postgresql", Some(&login))
         .await;
     assert_eq!(postgresql.status, StatusCode::OK);
+    let redis = app
+        .get("/admin/instance/settings/redis", Some(&login))
+        .await;
+    assert_eq!(redis.status, StatusCode::OK);
     let old = app.get("/admin/php", Some(&login)).await;
     assert_eq!(old.status, StatusCode::NOT_FOUND);
 }

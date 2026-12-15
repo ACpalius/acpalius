@@ -2,9 +2,10 @@
 //! no TCP port and no shared instance.
 
 use std::fs;
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError, RwLock};
 
 use acpalius_core::models::{RedisMemory, Site};
+use acpalius_core::service_settings::RedisSettings;
 use acpalius_core::validation::SiteUser;
 use askama::Template;
 use tokio::sync::Mutex;
@@ -21,6 +22,7 @@ struct ConfigTemplate<'a> {
     user: &'a str,
     socket: &'a str,
     memory_mb: u32,
+    settings: &'a RedisSettings,
 }
 
 #[derive(Template)]
@@ -37,11 +39,16 @@ pub fn unit_name(site_user: &SiteUser) -> String {
     format!("acpalius-redis-{}.service", site_user.as_str())
 }
 
-pub fn render_config(site: &Site, memory: RedisMemory) -> Result<String, ApplyError> {
+pub fn render_config(
+    site: &Site,
+    memory: RedisMemory,
+    settings: &RedisSettings,
+) -> Result<String, ApplyError> {
     Ok(ConfigTemplate {
         user: site.site_user.as_str(),
         socket: &site.id.redis_socket(&site.site_user),
         memory_mb: memory.get(),
+        settings,
     }
     .render()?)
 }
@@ -70,6 +77,8 @@ pub struct RedisProvisioner<R> {
     layout: Arc<Layout>,
     runner: Arc<R>,
     lock: Mutex<()>,
+    /// What every site's config is written with.
+    settings: RwLock<RedisSettings>,
 }
 
 impl<R: CommandRunner> RedisProvisioner<R> {
@@ -78,7 +87,20 @@ impl<R: CommandRunner> RedisProvisioner<R> {
             layout,
             runner,
             lock: Mutex::new(()),
+            settings: RwLock::new(RedisSettings::default()),
         }
+    }
+
+    pub fn settings(&self) -> RedisSettings {
+        *self.settings.read().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// What the next [`apply`](Self::apply) writes; nothing is written now.
+    pub fn use_settings(&self, settings: RedisSettings) {
+        *self
+            .settings
+            .write()
+            .unwrap_or_else(PoisonError::into_inner) = settings;
     }
 
     /// Whether the installed config and unit are what would be written now.
@@ -90,7 +112,7 @@ impl<R: CommandRunner> RedisProvisioner<R> {
             .layout
             .redis_dir
             .join(format!("{}.conf", site.site_user.as_str()));
-        Ok(same(config, render_config(site, memory)?)
+        Ok(same(config, render_config(site, memory, &self.settings())?)
             && same(
                 self.layout.unit_dir.join(unit_name(&site.site_user)),
                 render_unit(&self.layout, site, memory)?,
@@ -100,7 +122,7 @@ impl<R: CommandRunner> RedisProvisioner<R> {
     /// Redis has no config test of its own, so a config it cannot start with
     /// is caught by the restart and rolled back.
     pub async fn apply(&self, site: &Site, memory: RedisMemory) -> Result<(), ApplyError> {
-        let config_text = render_config(site, memory)?;
+        let config_text = render_config(site, memory, &self.settings())?;
         let unit_text = render_unit(&self.layout, site, memory)?;
         let _guard = self.lock.lock().await;
         let user = site.site_user.as_str();

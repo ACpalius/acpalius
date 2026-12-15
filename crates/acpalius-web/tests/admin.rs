@@ -16,7 +16,9 @@ use acpalius_core::db::audit;
 use acpalius_core::db::config;
 use acpalius_core::ipc::{DaemonRequest, DaemonResponse, ErrorCode};
 use acpalius_core::models::Profile;
-use acpalius_core::service_settings::{MariadbSettings, OpenrestySettings, PostgresqlSettings};
+use acpalius_core::service_settings::{
+    MariadbSettings, OpenrestySettings, PostgresqlSettings, RedisPolicy, RedisSettings,
+};
 use acpalius_daemon::ipc_server::{Handler, serve_connection};
 use acpalius_web::installed::Installed;
 use acpalius_web::peer::Proxied;
@@ -287,6 +289,76 @@ async fn postgresql_settings_send_typed_requests_and_refuse_bad_numbers() {
         let to = panel.submit(&format!("{page}/save"), &fields).await;
         assert!(to.ends_with("?error=invalid"), "{to}");
     }
+    assert!(panel.asked().is_empty());
+}
+
+#[tokio::test]
+async fn redis_settings_send_typed_requests_and_refuse_anything_else() {
+    let installed = Installed {
+        redis: true,
+        ..Installed::default()
+    };
+    let panel = Panel::on(App::with_installed(installed).await).await;
+    let page = "/admin/instance/settings/redis";
+    let to = panel
+        .submit(
+            &format!("{page}/save"),
+            &[
+                ("policy", "allkeys-lru"),
+                ("idle_timeout_s", "300"),
+                ("max_clients", "500"),
+            ],
+        )
+        .await;
+    assert_eq!(to, format!("{page}?done=1"));
+    let to = panel.submit(&format!("{page}/reset"), &[]).await;
+    assert_eq!(to, format!("{page}?done=1"));
+    assert_eq!(
+        panel.asked(),
+        vec![
+            DaemonRequest::SetRedisSettings {
+                settings: RedisSettings::new(RedisPolicy::AllkeysLru, 300, Some(500)).unwrap()
+            },
+            DaemonRequest::SetRedisSettings {
+                settings: RedisSettings::default()
+            },
+        ]
+    );
+    for fields in [
+        [
+            ("policy", "allkeys-random"),
+            ("idle_timeout_s", "0"),
+            ("max_clients", ""),
+        ],
+        [
+            ("policy", "noeviction\nmodule-load /x"),
+            ("idle_timeout_s", "0"),
+            ("max_clients", ""),
+        ],
+        [
+            ("policy", "noeviction"),
+            ("idle_timeout_s", "86401"),
+            ("max_clients", ""),
+        ],
+        [
+            ("policy", "noeviction"),
+            ("idle_timeout_s", "0"),
+            ("max_clients", "5"),
+        ],
+    ] {
+        let to = panel.submit(&format!("{page}/save"), &fields).await;
+        assert!(to.ends_with("?error=invalid"), "{to}");
+    }
+    assert!(panel.asked().is_empty());
+}
+
+#[tokio::test]
+async fn redis_settings_are_refused_where_redis_is_not_installed() {
+    let panel = Panel::new().await;
+    let to = panel
+        .submit("/admin/instance/settings/redis/reset", &[])
+        .await;
+    assert_eq!(to, "/admin/instance/settings/redis?error=unsupported");
     assert!(panel.asked().is_empty());
 }
 

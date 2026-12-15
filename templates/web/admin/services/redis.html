@@ -1,0 +1,47 @@
+{% extends "web/admin/services/layout.html" %}
+{% import "web/components/ui.html" as ui %}
+
+{% block service %}
+{% if present %}
+<div class="card">
+  {% call ui::card_header(t.redis_settings) %}{% endcall %}
+  <div class="card-body">
+    <p class="text-secondary">{{ t.redis_scope_note }}</p>
+    <form method="post" action="/admin/instance/settings/redis/save">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <div class="row g-3">
+        <div class="col-sm-6 col-lg-4 acp-field">
+          <label class="form-label" for="redis-policy">{{ t.redis_policy }}</label>
+          <select class="form-select" id="redis-policy" name="policy" aria-describedby="redis-policy-hint">
+            {% for policy in acpalius_core::service_settings::RedisPolicy::ALL %}
+            <option value="{{ policy.as_str() }}"{% if policy == settings.policy() %} selected{% endif %}>{{ policy.as_str() }}</option>
+            {% endfor %}
+          </select>
+          <span class="form-hint" id="redis-policy-hint">{{ t.redis_policy_hint }}</span>
+        </div>
+        <div class="col-sm-6 col-lg-4 acp-field">
+          <label class="form-label" for="redis-timeout">{{ t.redis_idle_timeout }}</label>
+          <input class="form-control" id="redis-timeout" name="idle_timeout_s" inputmode="numeric" pattern="[0-9]*" required value="{{ settings.idle_timeout_s() }}" aria-describedby="redis-timeout-hint">
+          <span class="form-hint" id="redis-timeout-hint">{{ acpalius_core::service_settings::RedisSettings::IDLE_TIMEOUT_S.0 }}–{{ acpalius_core::service_settings::RedisSettings::IDLE_TIMEOUT_S.1 }} · {{ t.redis_idle_timeout_hint }}</span>
+        </div>
+        <div class="col-sm-6 col-lg-4 acp-field">
+          <label class="form-label" for="redis-clients">{{ t.redis_max_clients }}</label>
+          <input class="form-control" id="redis-clients" name="max_clients" inputmode="numeric" pattern="[0-9]*" value="{% if let Some(value) = settings.max_clients() %}{{ value }}{% endif %}">
+          <span class="form-hint">{{ acpalius_core::service_settings::RedisSettings::MAX_CLIENTS.0 }}–{{ acpalius_core::service_settings::RedisSettings::MAX_CLIENTS.1 }}</span>
+        </div>
+      </div>
+      <p class="text-secondary mt-3">{{ t.redis_restart_note }}</p>
+      <div class="acp-actions">
+        <button class="btn btn-primary">{{ t.settings_save }}</button>
+      </div>
+    </form>
+    <form method="post" action="/admin/instance/settings/redis/reset" class="mt-3">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <button class="btn btn-white" data-confirm="{{ t.settings_reset_confirm }}" data-title="{{ t.settings_reset }}">{{ t.settings_reset }}</button>
+    </form>
+  </div>
+</div>
+{% else %}
+<div class="alert alert-warning" role="status">{{ t.redis_not_installed }}</div>
+{% endif %}
+{% endblock %}

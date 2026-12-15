@@ -7,7 +7,7 @@ use acpalius_core::db::{self, DbError, config, panel};
 use acpalius_core::files::FileAction;
 use acpalius_core::ipc::{DaemonRequest, DaemonResponse, ErrorCode};
 use acpalius_core::models::SiteStatus;
-use acpalius_core::service_settings::OPENRESTY_SETTING;
+use acpalius_core::service_settings::{OPENRESTY_SETTING, REDIS_SETTING};
 use acpalius_core::validation::{SiteId, SiteUser};
 use sqlx::sqlite::SqlitePool;
 use tokio::io::AsyncRead;
@@ -200,6 +200,9 @@ impl<R: CommandRunner> Dispatcher<R> {
         // What the administrator set; `state.db` is the source of the file.
         let openresty = self.stored_settings(OPENRESTY_SETTING).await;
         self.server.use_openresty_settings(openresty).await;
+        // The sites' Redis configs are rewritten by `heal` when they differ.
+        self.redis
+            .use_settings(self.stored_settings(REDIS_SETTING).await);
         match self.server.apply(&users).await {
             Ok(()) => {
                 self.restore_panel_vhost().await;
@@ -301,6 +304,9 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
             }
             DaemonRequest::SetPostgresqlSettings { settings } => {
                 answer(self.set_postgresql_settings(settings).await)
+            }
+            DaemonRequest::SetRedisSettings { settings } => {
+                answer(self.set_redis_settings(settings).await)
             }
             DaemonRequest::SetOpenrestySettings { settings } => {
                 answer(self.set_openresty_settings(settings).await)

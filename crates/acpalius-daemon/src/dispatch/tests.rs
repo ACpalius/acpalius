@@ -5,6 +5,7 @@ use acpalius_core::ipc::ErrorCode;
 use acpalius_core::models::{CageLimits, Framework, NewSite, PhpVersion, RuntimeMode};
 use acpalius_core::service_settings::{
     MARIADB_SETTING, MariadbSettings, OPENRESTY_SETTING, OpenrestySettings, PostgresqlSettings,
+    REDIS_SETTING, RedisPolicy, RedisSettings,
 };
 use acpalius_core::validation::{DomainName, SiteId};
 
@@ -282,4 +283,68 @@ async fn postgresql_settings_are_kept_and_survive_a_profile_and_a_lost_file() {
     std::fs::write(&file, "mine").unwrap();
     dispatcher.restore_postgresql_settings().await.unwrap();
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "mine");
+}
+
+async fn with_redis(dispatcher: &Dispatcher<MockRunner>, id: SiteId) {
+    sqlx::query(
+        "UPDATE sites SET redis_enabled = 1, redis_memory_mb = 64, status = 'active' WHERE id = ?",
+    )
+    .bind(id.get())
+    .execute(&dispatcher.pool)
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn redis_settings_reach_the_config_of_every_site_with_redis() {
+    let (_dir, dispatcher, id) = dispatcher(MockRunner::default(), RuntimeMode::Fpm).await;
+    with_redis(&dispatcher, id).await;
+    let settings = RedisSettings::new(RedisPolicy::Noeviction, 120, Some(200)).unwrap();
+    assert_eq!(
+        dispatcher
+            .handle(DaemonRequest::SetRedisSettings { settings })
+            .await,
+        DaemonResponse::Done
+    );
+    let text = std::fs::read_to_string(dispatcher.layout.redis_dir.join("site_1.conf")).unwrap();
+    for line in [
+        "maxmemory-policy noeviction",
+        "timeout 120",
+        "maxclients 200",
+    ] {
+        assert!(text.lines().any(|l| l == line), "{line}\n{text}");
+    }
+    let stored: RedisSettings = dispatcher.stored_settings(REDIS_SETTING).await;
+    assert_eq!(stored, settings);
+}
+
+#[tokio::test]
+async fn redis_settings_a_site_cannot_start_with_are_not_kept() {
+    let (_dir, dispatcher, id) = dispatcher(
+        MockRunner::failing("restart acpalius-redis-site_1"),
+        RuntimeMode::Fpm,
+    )
+    .await;
+    with_redis(&dispatcher, id).await;
+    let settings = RedisSettings::new(RedisPolicy::Noeviction, 120, None).unwrap();
+    let reply = dispatcher
+        .handle(DaemonRequest::SetRedisSettings { settings })
+        .await;
+    assert!(code(reply).is_some());
+    assert_eq!(dispatcher.redis.settings(), RedisSettings::default());
+    let stored: RedisSettings = dispatcher.stored_settings(REDIS_SETTING).await;
+    assert_eq!(stored, RedisSettings::default());
+    assert!(!dispatcher.layout.redis_dir.join("site_1.conf").exists());
+}
+
+#[tokio::test]
+async fn the_stored_redis_settings_are_loaded_with_the_server_configuration() {
+    let (_dir, dispatcher, _) = dispatcher(MockRunner::default(), RuntimeMode::Fpm).await;
+    let settings = RedisSettings::new(RedisPolicy::AllkeysLru, 0, None).unwrap();
+    dispatcher
+        .store(REDIS_SETTING, &serde_json::to_string(&settings).unwrap())
+        .await
+        .unwrap();
+    dispatcher.handle(DaemonRequest::ApplyServerConfig).await;
+    assert_eq!(dispatcher.redis.settings(), settings);
 }

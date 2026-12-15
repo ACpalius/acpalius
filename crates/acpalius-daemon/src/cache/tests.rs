@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use acpalius_core::models::{Framework, RedisMemory};
+use acpalius_core::service_settings::{RedisPolicy, RedisSettings};
 
 use super::*;
 use crate::testutil::{MockRunner, layout, site};
@@ -11,7 +12,12 @@ fn memory() -> RedisMemory {
 
 #[test]
 fn redis_listens_only_on_a_socket_private_to_the_site() {
-    let config = render_config(&site(Framework::Generic), memory()).unwrap();
+    let config = render_config(
+        &site(Framework::Generic),
+        memory(),
+        &RedisSettings::default(),
+    )
+    .unwrap();
     for line in [
         "port 0",
         "unixsocket /run/acpalius-redis/site_1/redis.sock",
@@ -123,4 +129,29 @@ async fn removing_stops_the_service_and_is_safe_to_repeat() {
         .filter(|c| c.as_str() == "systemctl disable --now acpalius-redis-site_1.service")
         .count();
     assert_eq!(disables, 1);
+}
+
+#[test]
+fn the_settings_of_the_administrator_reach_the_config() {
+    let settings = RedisSettings::new(RedisPolicy::Noeviction, 300, Some(500)).unwrap();
+    let config = render_config(&site(Framework::Generic), memory(), &settings).unwrap();
+    for line in [
+        "maxmemory-policy noeviction",
+        "timeout 300",
+        "maxclients 500",
+    ] {
+        assert!(config.lines().any(|l| l == line), "{line}\n{config}");
+    }
+}
+
+#[test]
+fn the_standard_settings_add_no_lines_so_nothing_restarts_on_upgrade() {
+    let config = render_config(
+        &site(Framework::Generic),
+        memory(),
+        &RedisSettings::default(),
+    )
+    .unwrap();
+    assert!(!config.contains("timeout"), "{config}");
+    assert!(!config.contains("maxclients"), "{config}");
 }
