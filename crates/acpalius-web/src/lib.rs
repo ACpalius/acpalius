@@ -30,6 +30,7 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         .merge(ui::routes())
         .nest("/api/v1", api::routes())
+        .route("/assets/fonts/{file}", get(assets::font))
         .route("/assets/{file}", get(assets::serve))
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .layer(middleware::from_fn_with_state(

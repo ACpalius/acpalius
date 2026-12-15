@@ -2,6 +2,7 @@ use std::path::PathBuf;
 
 use acpalius_core::db::{self, panel, services};
 use acpalius_core::dbauth::new_credential;
+use acpalius_core::ipc::{DaemonRequest, DaemonResponse};
 use acpalius_core::models::{
     CageLimits, DatabaseStatus, DbEngine, Framework, JobKind, JobStatus, NewSite, PhpVersion,
     RedisMemory, RuntimeMode, SiteStatus,
@@ -12,6 +13,7 @@ use acpalius_core::validation::{DbName, DomainName, Label, SiteId, SiteUser};
 use sqlx::sqlite::SqlitePool;
 
 use super::*;
+use crate::ipc_server::Handler;
 use crate::layout::Layout;
 use crate::testutil::{MockRunner, layout};
 
@@ -361,6 +363,63 @@ async fn a_lost_configuration_is_rebuilt_at_the_start_and_a_sound_one_left_alone
     let text = std::fs::read_to_string(&unit).unwrap();
     assert!(text.contains("MemoryHigh=") && text.contains("MemoryMax="));
     assert_eq!(f.dispatcher.heal().await, 0);
+}
+
+#[tokio::test]
+async fn rebuild_all_writes_everything_again_even_where_the_files_look_sound() {
+    let f = fixture(MockRunner::default()).await;
+    run_all(&f).await;
+    let key = SshPublicKey::parse(KEY).unwrap();
+    let name = Label::parse("laptop").unwrap();
+    panel::add_ssh_key(&f.pool, f.id, &name, &key)
+        .await
+        .unwrap();
+
+    let vhost = f.layout.vhost_dir.join("site_1.conf");
+    let unit = f.layout.unit_dir.join("acpalius-fpm-site_1.service");
+    // Both are present and `heal` would leave them: only the content differs.
+    std::fs::write(&unit, "# edited by hand\n").unwrap();
+    std::fs::write(&vhost, "# edited by hand\n").unwrap();
+
+    let DaemonResponse::Rebuilt { report } = f.dispatcher.handle(DaemonRequest::RebuildAll).await
+    else {
+        panic!("not a rebuild report");
+    };
+    assert_eq!(report.failures(), 0, "{report:?}");
+    assert_eq!(report.sites.len(), 1);
+    assert_eq!(report.sites[0].site_user, "site_1");
+    assert!(
+        std::fs::read_to_string(&unit)
+            .unwrap()
+            .contains("MemoryMax=")
+    );
+    assert!(
+        std::fs::read_to_string(&vhost)
+            .unwrap()
+            .contains("example.com")
+    );
+    assert_eq!(f.dispatcher.heal().await, 0);
+}
+
+#[tokio::test]
+async fn rebuild_all_goes_on_past_a_site_that_fails_and_says_which() {
+    let f = fixture(MockRunner::failing("openresty -t")).await;
+    run_all(&f).await;
+    // The site is not active when it never got set up; make it so by hand.
+    panel::set_site_status(&f.pool, f.id, SiteStatus::Active)
+        .await
+        .unwrap();
+
+    let DaemonResponse::Rebuilt { report } = f.dispatcher.handle(DaemonRequest::RebuildAll).await
+    else {
+        panic!("not a rebuild report");
+    };
+    assert!(report.failures() >= 1, "{report:?}");
+    let site = report.sites.first().unwrap();
+    assert_eq!(site.domain, "example.com");
+    let message = site.error.as_deref().unwrap_or_default();
+    assert!(message.contains("rejected"), "{message}");
+    assert!(!message.contains(f.layout.vhost_dir.to_str().unwrap_or("/")));
 }
 
 fn script_task() -> acpalius_core::cron::Task {

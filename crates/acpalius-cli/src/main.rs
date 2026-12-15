@@ -1,11 +1,16 @@
 //! `acpalius-cli`: emergency and installation tool, run as root on the server.
 
+mod daemon;
+mod health;
+
 use std::io::{self, BufRead};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::Duration;
 
 use acpalius_core::auth::{AuthError, hash_password};
 use acpalius_core::db::{self, DbError, SqlitePool, accounts};
+use acpalius_core::ipc::{DaemonRequest, DaemonResponse, RebuildReport};
 use acpalius_core::statefile::STATE_DB;
 use acpalius_core::validation::{Username, ValidationError};
 use clap::{Parser, Subcommand};
@@ -16,9 +21,18 @@ struct Cli {
     /// State database
     #[arg(long, global = true, default_value = STATE_DB)]
     db: PathBuf,
+    /// The daemon's socket
+    #[arg(long, global = true, default_value = DEFAULT_SOCKET)]
+    socket: PathBuf,
     #[command(subcommand)]
     command: Command,
 }
+
+const DEFAULT_SOCKET: &str = "/run/acpalius/daemon.sock";
+/// Every site is built one after the other.
+const REBUILD_WAIT: Duration = Duration::from_secs(30 * 60);
+const NOT_CHECKED: &str = "not checked: the daemon does not answer";
+const ASK_WAIT: Duration = Duration::from_secs(10);
 
 #[derive(Subcommand)]
 enum Command {
@@ -32,6 +46,11 @@ enum Command {
     /// Turn an administrator's two-factor login off and log them out
     #[command(name = "reset-2fa")]
     Reset2fa { username: String },
+    /// Write every server and site file again from state.db
+    #[command(name = "rebuild-all")]
+    RebuildAll,
+    /// Report the daemon, state.db, the services and the disk
+    Health,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -44,6 +63,14 @@ enum CliError {
     Db(#[from] DbError),
     #[error(transparent)]
     Io(#[from] io::Error),
+    #[error(transparent)]
+    Daemon(#[from] daemon::DaemonError),
+    #[error("the daemon answered something else than a rebuild report")]
+    NotAReport,
+    #[error("{0} of the things to rebuild failed")]
+    RebuildFailed(usize),
+    #[error("the server is not healthy")]
+    Unhealthy,
     #[error("the passwords do not match")]
     Mismatch,
     #[error("user '{0}' already exists")]
@@ -117,6 +144,93 @@ async fn reset_2fa(pool: &SqlitePool, username: Username) -> Result<(), CliError
     Ok(())
 }
 
+fn show_rebuild(report: &RebuildReport) -> String {
+    let mut text = String::new();
+    match &report.server_error {
+        None => text.push_str("server settings: rebuilt\n"),
+        Some(why) => text.push_str(&format!("server settings: FAILED: {why}\n")),
+    }
+    for site in &report.sites {
+        match &site.error {
+            None => text.push_str(&format!("{} ({}): rebuilt\n", site.domain, site.site_user)),
+            Some(why) => text.push_str(&format!(
+                "{} ({}): FAILED: {why}\n",
+                site.domain, site.site_user
+            )),
+        }
+    }
+    text.push_str(&format!(
+        "{} active site(s), {} failure(s).\n",
+        report.sites.len(),
+        report.failures()
+    ));
+    text
+}
+
+async fn rebuild_all(socket: &Path) -> Result<(), CliError> {
+    println!("Rebuilding everything from state.db; this can take a few minutes.");
+    match daemon::call(socket, DaemonRequest::RebuildAll, REBUILD_WAIT).await? {
+        DaemonResponse::Rebuilt { report } => {
+            print!("{}", show_rebuild(&report));
+            match report.failures() {
+                0 => Ok(()),
+                failures => Err(CliError::RebuildFailed(failures)),
+            }
+        }
+        DaemonResponse::Error { message, .. } => Err(daemon::DaemonError::Protocol(message).into()),
+        _ => Err(CliError::NotAReport),
+    }
+}
+
+/// Reads everything, then reports; one check that fails does not hide the rest.
+async fn health(database: &Path, socket: &Path) -> Vec<health::Check> {
+    let ask = |request| async move {
+        daemon::call(socket, request, ASK_WAIT)
+            .await
+            .map_err(|error| error.to_string())
+    };
+    let version = match ask(DaemonRequest::Ping).await {
+        Ok(DaemonResponse::Pong { version }) => Ok(version),
+        Ok(_) => Err("the daemon answered something unexpected".to_owned()),
+        Err(reason) => Err(reason),
+    };
+    let reachable = version.is_ok();
+    let integrity = match db::open_existing(database).await {
+        Ok(pool) => {
+            let result = db::integrity_check(&pool)
+                .await
+                .map_err(|error| error.to_string());
+            pool.close().await;
+            result
+        }
+        Err(error) => Err(format!("{} cannot be opened: {error}", database.display())),
+    };
+    let services = if reachable {
+        match ask(DaemonRequest::Services).await {
+            Ok(DaemonResponse::Services { services }) => Ok(services),
+            Ok(_) => Err("the daemon answered something unexpected".to_owned()),
+            Err(reason) => Err(reason),
+        }
+    } else {
+        Err(NOT_CHECKED.to_owned())
+    };
+    let disk = if reachable {
+        match ask(DaemonRequest::SystemInfo).await {
+            Ok(DaemonResponse::SystemInfo { info }) => Ok(info),
+            Ok(_) => Err("the daemon answered something unexpected".to_owned()),
+            Err(reason) => Err(reason),
+        }
+    } else {
+        Err(NOT_CHECKED.to_owned())
+    };
+    vec![
+        health::daemon(version),
+        health::database(database, integrity),
+        health::services(services),
+        health::disk(disk),
+    ]
+}
+
 #[tokio::main(flavor = "current_thread")]
 async fn run(cli: Cli) -> Result<(), CliError> {
     match cli.command {
@@ -142,6 +256,16 @@ async fn run(cli: Cli) -> Result<(), CliError> {
             let result = reset_2fa(&pool, username).await;
             pool.close().await;
             result
+        }
+        Command::RebuildAll => rebuild_all(&cli.socket).await,
+        Command::Health => {
+            let checks = health(&cli.db, &cli.socket).await;
+            print!("{}", health::render(&checks));
+            if health::healthy(&checks) {
+                Ok(())
+            } else {
+                Err(CliError::Unhealthy)
+            }
         }
     }
 }

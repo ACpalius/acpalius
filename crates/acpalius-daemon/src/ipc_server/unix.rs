@@ -12,7 +12,7 @@ use tokio::net::UnixListener;
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
-use super::{Handler, serve_connection};
+use super::{Handler, serve_peer};
 
 const MAX_CONNECTIONS: usize = 32;
 const IDLE_TIMEOUT: Duration = Duration::from_secs(30);
@@ -74,10 +74,13 @@ pub async fn serve<H: Handler>(
         match accepted {
             (Ok(permit), Ok((stream, _))) => {
                 let handler = handler.clone();
+                // Who connected, as the kernel knows it. If it cannot say, the
+                // peer is not root.
+                let peer_is_root = stream.peer_cred().is_ok_and(|cred| cred.uid() == 0);
                 connections.spawn(async move {
                     let _permit = permit;
                     if let Err(error) =
-                        serve_connection(stream, handler.as_ref(), IDLE_TIMEOUT).await
+                        serve_peer(stream, handler.as_ref(), IDLE_TIMEOUT, peer_is_root).await
                     {
                         tracing::warn!(%error, "IPC connection failed");
                     }
@@ -138,6 +141,41 @@ mod tests {
         let mut reader = BufReader::new(read);
         let response: Option<DaemonResponse> = read_message(&mut reader).await.unwrap();
         assert!(matches!(response, Some(DaemonResponse::Pong { .. })));
+
+        drop((reader, write));
+        stop.send(()).unwrap();
+        server.await.unwrap();
+    }
+
+    /// The kernel's answer decides, over a real socket: this process is both
+    /// ends, so a rebuild is refused unless the tests run as root.
+    #[tokio::test]
+    async fn a_rebuild_over_the_socket_is_for_root_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("daemon.sock");
+        let gid = fs::metadata(dir.path()).unwrap().gid();
+        let listener = bind(&path, gid).unwrap();
+        let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+        let server = tokio::spawn(serve(listener, Arc::new(Echo), async {
+            let _ = stopped.await;
+        }));
+
+        let stream = UnixStream::connect(&path).await.unwrap();
+        let running_as_root = stream.peer_cred().unwrap().uid() == 0;
+        let (read, mut write) = stream.into_split();
+        write_message(&mut write, &DaemonRequest::RebuildAll)
+            .await
+            .unwrap();
+        let mut reader = BufReader::new(read);
+        let response: Option<DaemonResponse> = read_message(&mut reader).await.unwrap();
+        match response {
+            Some(DaemonResponse::Pong { .. }) => assert!(running_as_root),
+            Some(DaemonResponse::Error { code, .. }) => {
+                assert!(!running_as_root);
+                assert_eq!(code, acpalius_core::ipc::ErrorCode::Refused);
+            }
+            other => panic!("unexpected answer: {other:?}"),
+        }
 
         drop((reader, write));
         stop.send(()).unwrap();

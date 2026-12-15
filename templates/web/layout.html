@@ -8,6 +8,7 @@
   <link rel="icon" href="/assets/favicon.png" type="image/png">
   <link rel="apple-touch-icon" href="/assets/icon.png">
   {% block styles %}{% endblock %}
+  <link rel="stylesheet" href="/assets/fonts.css">
   <link rel="stylesheet" href="/assets/tokens.css">
   <link rel="stylesheet" href="/assets/base.css">
   <link rel="stylesheet" href="/assets/layout.css">
@@ -29,7 +30,7 @@
     </select>
     {# Visitors who have not signed in learn neither the version nor where to read about it. #}
     {% if csrf.is_some() %}
-    <span class="app-footer-extra"><a href="https://github.com/ACpalius/acpalius#readme" rel="noreferrer">Docs</a> | <a href="https://github.com/ACpalius/acpalius" rel="noreferrer">GitHub</a> | MIT License |</span>
+    <span class="app-footer-extra"><a href="https://github.com/ACpalius/acpalius#readme" rel="noreferrer">Docs</a> | <a href="https://github.com/ACpalius/acpalius" rel="noreferrer">GitHub</a> | <a href="https://www.cpalius.com/tr/forums/forum/acpalius" rel="noreferrer">CPalius Forum</a> | MIT License |</span>
     <span>© 2026 ACpalius</span>
     <span>v{{ crate::ui::VERSION }}</span>
     {% else %}

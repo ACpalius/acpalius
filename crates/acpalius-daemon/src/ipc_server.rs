@@ -86,12 +86,34 @@ where
     }
 }
 
-/// Answers requests on one connection until the peer leaves, stays idle for
-/// `idle`, or sends something that is not a valid request.
+/// Requests only root may make. The socket is open to the `acpalius` group,
+/// so the web process could send them; the daemon asks the kernel who is on
+/// the other end (`SO_PEERCRED`) and refuses anybody else.
+fn root_only(request: &DaemonRequest) -> bool {
+    matches!(request, DaemonRequest::RebuildAll)
+}
+
+/// For a stream whose peer is not known: it is treated as not being root.
 pub async fn serve_connection<S, H>(
     stream: S,
     handler: &H,
     idle: Duration,
+) -> Result<(), FrameError>
+where
+    S: AsyncRead + AsyncWrite + Unpin + Send,
+    H: Handler,
+{
+    serve_peer(stream, handler, idle, false).await
+}
+
+/// Answers requests on one connection until the peer leaves, stays idle for
+/// `idle`, or sends something that is not a valid request. `peer_is_root` is
+/// what the kernel said about the connecting process.
+pub async fn serve_peer<S, H>(
+    stream: S,
+    handler: &H,
+    idle: Duration,
+    peer_is_root: bool,
 ) -> Result<(), FrameError>
 where
     S: AsyncRead + AsyncWrite + Unpin + Send,
@@ -112,6 +134,14 @@ where
             })) => {
                 let work = serve_files(&mut reader, &mut write, handler, site_id, action, body_len);
                 return timeout(FILES_TIMEOUT, work).await.unwrap_or(Ok(()));
+            }
+            Ok(Some(request)) if root_only(&request) && !peer_is_root => {
+                tracing::warn!(?request, "refused a request that only root may make");
+                let response = DaemonResponse::Error {
+                    code: ErrorCode::Refused,
+                    message: "only root may do that".into(),
+                };
+                (response, false)
             }
             Ok(Some(request)) => (handler.handle(request).await, false),
             Ok(None) => return Ok(()),

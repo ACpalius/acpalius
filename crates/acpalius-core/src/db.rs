@@ -67,6 +67,14 @@ pub async fn open_existing(path: &Path) -> Result<SqlitePool, DbError> {
         .await?)
 }
 
+/// SQLite's own check of the file: `ok`, or the first problems it found.
+pub async fn integrity_check(pool: &SqlitePool) -> Result<String, DbError> {
+    let lines: Vec<String> = sqlx::query_scalar("PRAGMA integrity_check")
+        .fetch_all(pool)
+        .await?;
+    Ok(lines.into_iter().take(3).collect::<Vec<_>>().join("; "))
+}
+
 /// Opens (creating if needed) the database and applies pending migrations.
 pub async fn connect(path: &Path) -> Result<SqlitePool, DbError> {
     let pool = SqlitePoolOptions::new()

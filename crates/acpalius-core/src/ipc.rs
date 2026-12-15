@@ -35,6 +35,11 @@ pub const MAX_FRAME_BYTES: usize = 64 * 1024;
 pub enum DaemonRequest {
     /// Liveness and version check.
     Ping,
+    /// Write every file the server needs again from `state.db`: server
+    /// settings and the cage, vhost, certificate files, SSH keys, Redis,
+    /// Varnish and cron timers of every active site. Carries no values: it is
+    /// the emergency command `acpalius-cli rebuild-all`.
+    RebuildAll,
     /// Render, test and activate the OpenResty vhost of a site.
     ApplyVhost {
         site_id: SiteId,
@@ -309,6 +314,10 @@ pub enum DaemonResponse {
         site_id: SiteId,
     },
     ServerConfigured,
+    /// What `RebuildAll` did, site by site.
+    Rebuilt {
+        report: RebuildReport,
+    },
     /// A restart or profile change succeeded.
     Done,
     SystemInfo {
@@ -356,6 +365,33 @@ pub enum DaemonResponse {
         code: ErrorCode,
         message: String,
     },
+}
+
+/// The outcome of a full rebuild. An error is a short message that is safe to
+/// show; no path, command or secret is in it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RebuildReport {
+    /// Why the server configuration failed, if it did.
+    pub server_error: Option<String>,
+    pub sites: Vec<SiteRebuild>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SiteRebuild {
+    pub site_user: String,
+    pub domain: String,
+    pub error: Option<String>,
+}
+
+impl RebuildReport {
+    pub fn failures(&self) -> usize {
+        usize::from(self.server_error.is_some())
+            + self
+                .sites
+                .iter()
+                .filter(|site| site.error.is_some())
+                .count()
+    }
 }
 
 #[derive(Debug, thiserror::Error)]

@@ -49,6 +49,10 @@ async fn panel_domain(state: &AppState) -> Option<String> {
 pub async fn guard(State(state): State<AppState>, request: Request, next: Next) -> Response {
     let mut response = check(&state, request, next).await;
     for (name, value) in HEADERS {
+        // A handler that chose how long something may be kept (the fonts) keeps its say.
+        if name == "cache-control" && response.headers().contains_key(name) {
+            continue;
+        }
         response
             .headers_mut()
             .insert(name, HeaderValue::from_static(value));

@@ -196,7 +196,7 @@ impl<R: CommandRunner> Dispatcher<R> {
         Ok(())
     }
 
-    async fn sync_ssh_keys(&self, id: SiteId) -> Result<(), Failure> {
+    pub(super) async fn sync_ssh_keys(&self, id: SiteId) -> Result<(), Failure> {
         let site = db::get_site(&self.pool, id).await?;
         let keys = panel::list_ssh_keys(&self.pool, id).await?;
         ssh_keys::write(&self.layout, &site.site_user, &keys)?;

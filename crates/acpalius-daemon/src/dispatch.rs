@@ -380,6 +380,7 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
                 answer(self.set_force_https(site_id, enabled).await)
             }
             DaemonRequest::ApplyServerConfig => self.apply_server_config().await,
+            DaemonRequest::RebuildAll => self.rebuild_all().await,
             DaemonRequest::SystemInfo => self.measured(|sampler| DaemonResponse::SystemInfo {
                 info: sampler.system(),
             }),
@@ -627,6 +628,7 @@ mod email;
 mod heal;
 mod jobs;
 mod letsencrypt;
+mod rebuild;
 
 #[cfg(test)]
 mod tests;

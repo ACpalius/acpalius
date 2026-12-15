@@ -112,7 +112,7 @@ Diğer klasörler: `migrations/` (SQLx), `templates/` (Askama ile derleme zaman�
 | `{"op":"files","site_id":1,"action":{…},"body_len":0}` | Bir dosya yöneticisi işlemi; yazmada JSON satırını dosya içeriği izler. `action.kind="log"` günlük sonunu düz metin olarak döner (aşağıya bakın) |
 | `{"op":"cron_status","site_id":1}` | Sitenin zamanlanmış görevlerinin son çalışması, çıkış kodu ve sonraki çalışması (`systemctl show`) |
 
-Kuyruğa girmeyen, hemen yanıtlanan istekler: okuma (`system_info`, `metrics`, `processes`, `services`, `firewall_status`, `crowdsec_status`, `php_configuration`) ve Admin Area işlemleri (`control_service`, `signal_process`, `apply_db_profile`, `set_php_custom_ini`, `set_php_extension`, `set_hostname`, `set_timezone`, `manage_firewall`, `set_firewall_policy`, `set_crowdsec_settings`, `ban_address`, `unban`, `set_panel_access`, `dns_list`, `dns_save`, `dns_delete`, `dns_proxy` (DNS, aşağıya bakın), `email_list`, `email_set_routing`, `email_rule_save`, `email_rule_delete`, `email_catch_all`, `email_destination_add`, `email_destination_delete` (Email Routing, Aşama 7.2), `issue_panel_lets_encrypt` (panel sertifikası, Aşama 7.2), `install_certificate`, `remove_certificate`, `set_force_https` (site sertifikası, aşağıya bakın), `set_cloudflare_token` (hesap kimliği + token; her panel hesabı yalnızca kendi token'ını bağlar: `Hesabım → Cloudflare hesabı`, tablo `cloudflare_accounts`; token Cloudflare'e ve `/zones` okumasına doğrulatılır, şifreli saklanır, son 4 karakteri ipucu olarak gösterilir), `set_notification`, `remove_notification`, `test_notification`). Tipli değer taşırlar; PHP INI metni IPC'den geçirilmez: doğrulanmış yönerge adları ve sınırlandırılmış skaler değerler taşınır. Yol veya komut taşınmaz.
+Kuyruğa girmeyen, hemen yanıtlanan istekler: okuma (`system_info`, `metrics`, `processes`, `services`, `firewall_status`, `crowdsec_status`, `php_configuration`) ve Admin Area işlemleri (`control_service`, `signal_process`, `apply_db_profile`, `set_php_custom_ini`, `set_php_extension`, `set_hostname`, `set_timezone`, `manage_firewall`, `set_firewall_policy`, `set_crowdsec_settings`, `ban_address`, `unban`, `set_panel_access`, `dns_list`, `dns_save`, `dns_delete`, `dns_proxy` (DNS, aşağıya bakın), `email_list`, `email_set_routing`, `email_rule_save`, `email_rule_delete`, `email_catch_all`, `email_destination_add`, `email_destination_delete` (Email Routing, Aşama 7.2), `issue_panel_lets_encrypt` (panel sertifikası, Aşama 7.2), `rebuild_all` (yalnızca `acpalius-cli rebuild-all`; değer taşımaz, Aşama 7.3), `install_certificate`, `remove_certificate`, `set_force_https` (site sertifikası, aşağıya bakın), `set_cloudflare_token` (hesap kimliği + token; her panel hesabı yalnızca kendi token'ını bağlar: `Hesabım → Cloudflare hesabı`, tablo `cloudflare_accounts`; token Cloudflare'e ve `/zones` okumasına doğrulatılır, şifreli saklanır, son 4 karakteri ipucu olarak gösterilir), `set_notification`, `remove_notification`, `test_notification`). Tipli değer taşırlar; PHP INI metni IPC'den geçirilmez: doğrulanmış yönerge adları ve sınırlandırılmış skaler değerler taşınır. Yol veya komut taşınmaz.
 
 Dosya işlemlerini daemon kendisi yapmaz: `runuser -u <site_user> -- acpalius-daemon files-helper <site dizini>` ile site kullanıcısı olarak çalışan bir yardımcı süreç yapar; yalnızca kurulumu tamamlanmış sitede. Arşiv: açarken her kayıt yolu denetlenir, bağ/aygıt/FIFO içeren arşiv bütünüyle reddedilir; en çok 50 000 dosya, 2 GiB ya da boş alanın yarısı (hangisi azsa), açılan/sıkıştırılan oranı 100'ü (8 MiB'tan sonra) aşarsa akış durdurulur ve açılanlar geri alınır; var olan dosya "atla" ya da "üzerine yaz" seçilir ve sayı/boyut raporu döner. Sözdizimi denetimi (`check`): gövdedeki metin kodu çalıştırmadan denetlenir; PHP için sitenin `/usr/bin/php<sürüm>` ikilisi `-n -l` ile, boş ortam ve 3 sn sınırla; JSON/TOML/YAML/XML (DTD yok)/INI/.env saf Rust ayrıştırıcılarla. Arama (`search`) bağları izlemez, 50 000 öğe/5 sn/200 sonuçla sınırlıdır. Site klasörü ile `htdocs`, `tmp`, `logs` silinemez, taşınamaz, yeniden adlandırılamaz, izinleri değiştirilemez. chmod yalnızca 0000–0777'dir (setuid/setgid/sticky yok), klasörde özyinelemeli ve "yalnız dosyalar / yalnız klasörler / ikisi" kapsamlıdır; bağlar hiçbir zaman izlenmez. `copy` bağları izlemez ve taşımaz. Tek istisna `repair` (sahipliği onar): root olan daemon yapar (`files/owner.rs`); yalnızca `htdocs`, `tmp`, `logs` altında, sahip her zaman sitenin kendi hesabıdır (ACpalius'un açtığı hesap doğrulanır), yol dizgesi kullanılmaz: her parça `O_NOFOLLOW` ile bir öncekine göre açılır, açık tanıtıcının kendisi düz dosya/klasör, tek adlı ve aynı disk ise `fchown` yapılır; bağ, ikinci sabit bağ, aygıt ve başka bağlama noktası sayılıp atlanır.
 
@@ -251,7 +251,7 @@ Panele kendi bilgisayarınızdan SSH tüneliyle erişilir: `ssh -L 8870:127.0.0.
 ## Bilinen eksikler
 
 - Site sertifikası (elle, Cloudflare Origin CA, Let's Encrypt) vardır; Cloudflare'den alan adı içe aktarma, SRV/CAA düzenleme ve Cloudflare dışı DNS için önerilen kayıtlar henüz yoktur.
-- "Tüm siteleri yeniden üret" komutu henüz yoktur.
+- `acpalius-cli rebuild-all` ve `health` gerçek bir sunucuda denenmedi (Aşama 7.3).
 - FrankenPHP henüz desteklenmez.
 - Veritabanı yedeklemesi henüz yoktur.
 - Varnish belleği sabittir (256 MB); Laravel/Symfony oturum çerezi veren sayfalar önbelleğe girmez.
@@ -381,3 +381,40 @@ Panele kendi bilgisayarınızdan SSH tüneliyle erişilir: `ssh -L 8870:127.0.0.
 **CLAUDE.md notu:** İstisna 3'e "panel Let's Encrypt isteği (yöntem) ve Email Routing kuralı (yerel kısım, eylem), catch-all, hedef adres" tipli değerleri eklenmelidir; CLAUDE.md depoda olmadığı için burada belirtilir.
 
 **Gerçek ortamda denenmesi gerekenler (7.2):** panel alan adı için deneme sunucusuyla HTTP-01 ve DNS-01; OpenResty'nin panelin 80 numaralı bloğundaki challenge konumunu kabulü ve sertifika değişiminde reload; Email Routing'in gerçek bir bölgede açılması, kural/catch-all/hedef adres akışı.
+
+
+## Acil durum CLI, gömülü yazı tipleri ve altbilgi (Aşama 7.3)
+
+### `acpalius-cli rebuild-all`
+
+* Daemon'a değer taşımayan `RebuildAll` isteği gönderir (`/run/acpalius/daemon.sock`; `--socket` ile değişir). Daemon (`dispatch/rebuild.rs`) `heal`'in tersine **dosyalar sağlam görünse de** her şeyi `state.db`'den yeniden yazar: önce sunucu ayarları (`apply_server_config`: sshd ve SFTP eşleştirmesi, panel vhost'u ve sertifikası, güvenlik duvarı, OpenResty/Redis ayarları, Varnish), sonra her **aktif** site için kafes (FPM unit'i), Varnish VCL, sertifika dosyaları, vhost, cron timer'ları, SFTP SSH anahtarları ve Redis. Her yazma, normal yoldaki gibi atomiktir (`.tmp` → fsync → test → rename → reload); `gate` kilidi altında, site site yapılır.
+* Bir site başarısız olursa diğerlerine devam eder; rapor (`RebuildReport`) her sitenin adını ve kısa hata iletisini taşır (yol, komut veya gizli değer yok). Başarısızlık varsa çıkış kodu sıfırdan farklıdır.
+* Askıdaki (`suspended`) ve kurulumu yarım kalmış siteler `heal` gibi atlanır.
+* Testler: `dispatch::jobs::tests` (sağlam görünen ama elle bozulmuş dosyalar yeniden yazılır, ardından `heal` 0 döner; bir site hata verince rapor onu adıyla söyler), `acpalius-cli/tests/daemon.rs` (sahte daemon ile gerçek ikili).
+
+### `acpalius-cli health`
+
+Tek çıktıda dört denetim; hiçbiri diğerini gizlemez:
+
+| Denetim | Nasıl | Başarısız sayılır |
+|---|---|---|
+| daemon | soket `Ping` (10 sn bekler) | yanıt yok |
+| state.db | `PRAGMA integrity_check` (dosya oluşturulmaz) | `ok` dışında bir yanıt ya da dosya açılamıyor |
+| services | `Services` isteği | OpenResty, daemon veya web çalışmıyor; herhangi bir unit `failed` |
+| disk | `SystemInfo` | %92 ve üstü (%85 ve üstü uyarı; watchdog eşikleriyle aynı) |
+
+Çıkış kodu, hiç `FAIL` yoksa 0'dır (uyarı sunucuyu sağlıksız yapmaz). Daemon yanıt vermiyorsa servis ve disk "denenmedi" der, state.db yine denetlenir. Askıdaki bir sitenin durmuş Redis'i hata sayılmaz.
+
+### Gömülü yazı tipleri (sıfır CDN)
+
+* `crates/acpalius-web/assets/fonts/` altında Roboto (400/500/700), Roboto Condensed (400/700) ve JetBrains Mono (400/700) `.woff2` dosyaları (`latin` ve `latin-ext`; ğ ş İ ı ç ö ü ikincisindedir) ile üç `LICENSE-*.txt` bulunur. Kaynak: `@fontsource` 5.3.1 paketleri (SIL OFL 1.1); paket bütünlüğü `sha512` ile doğrulandı. `assets/fonts.css` `@font-face` kurallarını taşır (`font-display: swap`, `unicode-range`).
+* Dosyalar `rust-embed` ile gömülür, `/assets/fonts/{dosya}` altında sunulur (`font/woff2`, `Cache-Control: public, max-age=31536000, immutable`; sayfalar `no-store` kalır). `VENDORED.md` lisans, telif ve her dosyanın SHA-256 özetini kaydeder. `.gitattributes`'a `*.woff2 binary` eklendi (`assets/** eol=lf` ikili dosyayı bozmasın).
+* Testler: `assets.rs` birim testleri (her `@font-face` gömülü gerçek bir woff2'yi gösterir, Türkçe harfler kapsanır, lisanslar gömülüdür), `tests/fonts.rs` (başlıklar, 404, sayfalar başka bir sunucu adı anmaz).
+
+### Altbilgi
+
+"CPalius Forum" bağlantısı `https://www.cpalius.com/tr/forums/forum/acpalius` adresine gider (`templates/web/layout.html`, `rel="noreferrer"`; `tests/fonts.rs` denetler).
+
+**CLAUDE.md notu:** Depoda olmadığı için burada: İstisna 2'ye "günlükler site kullanıcısı olarak okunur" satırı (Aşama 7.1) ve İstisna 3'e panel Let's Encrypt/Email Routing tipli değerleri (Aşama 7.2) hâlâ eklenmelidir. `RebuildAll` yeni bir tipli değer taşımaz; yalnızca root'un `acpalius-cli`'sinden çağrılması amaçlanır (soket `acpalius` grubuna açık olduğundan web de gönderebilirdi, ancak web'de böyle bir yol yoktur).
+
+**Gerçek ortamda denenmesi gerekenler (7.3):** `rebuild-all` ile dolu bir sunucuda tüm unit'lerin yeniden yazılması ve `openresty` reload; `health` çıktısı; yazı tiplerinin gerçek tarayıcıda yüklenmesi (ağ sekmesinde yalnızca kendi adresin görünmeli).

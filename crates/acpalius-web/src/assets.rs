@@ -9,6 +9,27 @@ use rust_embed::Embed;
 #[folder = "assets"]
 struct Assets;
 
+/// Fonts never change under the same name, so browsers keep them.
+pub async fn font(Path(file): Path<String>) -> Response {
+    let name = format!("fonts/{file}");
+    let kind = match file.rsplit_once('.') {
+        Some((_, "woff2")) => "font/woff2",
+        Some((_, "txt")) => "text/plain; charset=utf-8",
+        _ => return StatusCode::NOT_FOUND.into_response(),
+    };
+    match Assets::get(&name) {
+        Some(asset) => (
+            [
+                (header::CONTENT_TYPE, kind),
+                (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
+            ],
+            asset.data,
+        )
+            .into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
 pub async fn serve(Path(file): Path<String>) -> Response {
     let kind = match file.rsplit_once('.') {
         Some((_, "js")) => "text/javascript; charset=utf-8",
@@ -50,6 +71,81 @@ mod tests {
             let file = Assets::get(&name).unwrap_or_else(|| unreachable!("listed"));
             let css = String::from_utf8_lossy(&file.data).into_owned();
             assert!(!names_a_colour(&css), "{name}");
+        }
+    }
+
+    /// The `src` file names and `unicode-range`s of each face of `family`.
+    fn faces(css: &str, family: &str) -> Vec<(String, Vec<(u32, u32)>)> {
+        let mut found = Vec::new();
+        for block in css.split("@font-face").skip(1) {
+            if !block.contains(&format!("font-family: '{family}'")) {
+                continue;
+            }
+            let file = block
+                .split("/assets/fonts/")
+                .nth(1)
+                .and_then(|rest| rest.split('\'').next())
+                .unwrap_or_default()
+                .to_owned();
+            let ranges = block
+                .split("unicode-range:")
+                .nth(1)
+                .and_then(|rest| rest.split(';').next())
+                .unwrap_or_default()
+                .split(',')
+                .filter_map(|part| {
+                    let part = part.trim().trim_start_matches("U+");
+                    let (from, to) = part.split_once('-').unwrap_or((part, part));
+                    Some((
+                        u32::from_str_radix(from, 16).ok()?,
+                        u32::from_str_radix(to, 16).ok()?,
+                    ))
+                })
+                .collect();
+            found.push((file, ranges));
+        }
+        found
+    }
+
+    #[test]
+    fn every_font_face_names_a_file_that_is_embedded() {
+        let css = String::from_utf8_lossy(&Assets::get("fonts.css").unwrap().data).into_owned();
+        let files = css.matches("/assets/fonts/").count();
+        assert_eq!(files, 14, "three families, their weights, two subsets");
+        for family in ["Roboto", "Roboto Condensed", "JetBrains Mono"] {
+            for (file, _) in faces(&css, family) {
+                let asset = Assets::get(&format!("fonts/{file}"))
+                    .unwrap_or_else(|| panic!("{file} is not embedded"));
+                assert_eq!(&asset.data[..4], b"wOF2", "{file} is not a woff2 file");
+            }
+        }
+        // No other host is ever named.
+        assert!(!css.contains("http://") && !css.contains("https://"));
+    }
+
+    #[test]
+    fn the_turkish_letters_are_covered_by_every_family() {
+        let css = String::from_utf8_lossy(&Assets::get("fonts.css").unwrap().data).into_owned();
+        for family in ["Roboto", "Roboto Condensed", "JetBrains Mono"] {
+            let faces = faces(&css, family);
+            for letter in ['ğ', 'Ğ', 'ş', 'Ş', 'ı', 'İ', 'ç', 'ö', 'ü'] {
+                let code = letter as u32;
+                assert!(
+                    faces
+                        .iter()
+                        .any(|(_, ranges)| ranges.iter().any(|(a, b)| (*a..=*b).contains(&code))),
+                    "{family} lacks {letter}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn every_font_has_its_licence_embedded() {
+        for name in ["roboto", "roboto-condensed", "jetbrains-mono"] {
+            let file = Assets::get(&format!("fonts/LICENSE-{name}.txt")).unwrap();
+            let text = String::from_utf8_lossy(&file.data);
+            assert!(text.contains("SIL OPEN FONT LICENSE"), "{name}");
         }
     }
 }

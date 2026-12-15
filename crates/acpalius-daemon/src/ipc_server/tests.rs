@@ -61,3 +61,51 @@ async fn an_idle_peer_is_disconnected() {
         .unwrap();
     assert_eq!(started.elapsed().as_secs(), 30);
 }
+
+async fn exchange_as(input: &[u8], root: bool) -> Vec<DaemonResponse> {
+    let (client, server) = tokio::io::duplex(1024);
+    let task =
+        tokio::spawn(async move { serve_peer(server, &Echo, Duration::from_secs(5), root).await });
+    let (read, mut write) = tokio::io::split(client);
+    write.write_all(input).await.unwrap();
+    write.shutdown().await.unwrap();
+    let mut reader = BufReader::new(read);
+    let mut responses = Vec::new();
+    while let Some(response) = read_message(&mut reader).await.unwrap() {
+        responses.push(response);
+    }
+    task.await.unwrap().unwrap();
+    responses
+}
+
+#[tokio::test]
+async fn a_rebuild_is_refused_for_anybody_but_root_and_the_connection_goes_on() {
+    let mut input = Vec::new();
+    write_message(&mut input, &DaemonRequest::RebuildAll)
+        .await
+        .unwrap();
+    write_message(&mut input, &DaemonRequest::Ping)
+        .await
+        .unwrap();
+
+    // The web process (a member of the group, not root), and a peer whose
+    // credentials are not known (`serve_connection`).
+    for responses in [exchange_as(&input, false).await, exchange(&input).await] {
+        assert_eq!(responses.len(), 2);
+        assert!(matches!(
+            responses[0],
+            DaemonResponse::Error {
+                code: ErrorCode::Refused,
+                ..
+            }
+        ));
+        assert!(matches!(responses[1], DaemonResponse::Pong { .. }));
+    }
+
+    let responses = exchange_as(&input, true).await;
+    assert!(
+        responses
+            .iter()
+            .all(|response| matches!(response, DaemonResponse::Pong { .. }))
+    );
+}
