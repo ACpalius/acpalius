@@ -175,6 +175,7 @@ pub(super) struct SiteTemplate {
     pub exclusions: String,
     pub phase: &'static str,
     pub cert: Option<super::ssl::CertView>,
+    pub dns: Option<super::dns::DnsPage>,
     usage: Option<Usage>,
     transfer_used_mb: i64,
 }
@@ -217,6 +218,7 @@ impl SiteTemplate {
             exclusions: String::new(),
             phase: "",
             cert: None,
+            dns: None,
             usage: live_usage(state, site.id).await,
             transfer_used_mb: 0,
             site,

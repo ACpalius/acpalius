@@ -461,3 +461,26 @@ async fn text_that_is_not_pem_never_reaches_the_daemon() {
         2
     );
 }
+
+#[tokio::test]
+async fn the_dns_tab_of_another_site_is_closed_to_a_manager() {
+    let (app, _admin, manager) = with_manager().await;
+    assert_eq!(
+        app.get("/sites/2/dns", Some(&manager)).await.status,
+        StatusCode::FORBIDDEN
+    );
+    for uri in [
+        "/sites/2/dns/save",
+        "/sites/2/dns/delete",
+        "/sites/2/dns/proxy",
+    ] {
+        let reply = app
+            .submit(uri, &manager, &[("kind", "A"), ("record_id", "x")])
+            .await;
+        assert_eq!(reply.status, StatusCode::FORBIDDEN, "POST {uri}");
+    }
+    // Their own site: the page opens, and says Cloudflare is not reachable
+    // from here rather than showing anything.
+    let own = app.get("/sites/1/dns", Some(&manager)).await;
+    assert_eq!(own.status, StatusCode::OK, "{}", own.body);
+}

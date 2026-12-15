@@ -1,0 +1,105 @@
+{% if let Some(dns) = dns %}
+<div class="card">
+  {% call ui::card_header("DNS") %}
+    {% if dns.state == "ok" %}
+      <div class="acp-card-meta">{{ t.dns_zone }}: <code>{{ dns.zone }}</code></div>
+      {% if dns.points_here %}{% call ui::badge("ok", t.dns_points_here) %}{% endcall %}{% else %}{% call ui::badge("warn", t.dns_not_pointing) %}{% endcall %}{% endif %}
+      <a class="btn btn-md btn-gray ms-auto" href="/sites/{{ site.id }}/dns">{{ t.dns_sync }}</a>
+    {% endif %}
+  {% endcall %}
+  {% if dns.state == "dns_no_token" %}
+  <div class="card-body"><p class="mb-0">{{ t.dns_connect_hint }} <a href="/account#cloudflare">{{ t.cloudflare_account }}</a></p></div>
+  {% elif dns.state != "ok" %}
+  <div class="card-body text-secondary">{{ t.dns_unavailable }}</div>
+  {% else %}
+  <div class="table-responsive">
+    <table class="table table-vcenter card-table">
+      <thead><tr><th>{{ t.dns_type }}</th><th>{{ t.dns_name }}</th><th>{{ t.dns_content }}</th><th>TTL</th><th>{{ t.dns_proxy }}</th><th class="text-end">{{ t.actions }}</th></tr></thead>
+      <tbody>
+        {% for r in dns.rows %}
+        <tr>
+          <td><code>{{ r.kind }}</code></td>
+          <td class="text-break">{{ r.name }}</td>
+          <td class="text-break">{% if !r.priority.is_empty() %}{{ r.priority }} {% endif %}{{ r.content }}</td>
+          <td>{{ r.ttl }}</td>
+          <td>
+            {% if r.can_proxy %}
+            <form method="post" action="/sites/{{ site.id }}/dns/proxy">
+              {% call ui::csrf_field(csrf) %}{% endcall %}
+              <input type="hidden" name="record_id" value="{{ r.id }}">
+              <input type="hidden" name="proxied" value="{% if r.proxied %}no{% else %}yes{% endif %}">
+              <button class="btn btn-sm btn-white" title="{{ t.dns_proxy_hint }}">{% if r.proxied %}{{ t.dns_proxied }}{% else %}{{ t.dns_dns_only }}{% endif %}</button>
+            </form>
+            {% else %}&ndash;{% endif %}
+          </td>
+          <td class="text-end">
+            {% if r.editable %}
+            <a class="btn btn-sm btn-white" href="/sites/{{ site.id }}/dns?edit={{ r.id }}">{{ t.edit }}</a>
+            <form method="post" action="/sites/{{ site.id }}/dns/delete" class="d-inline" onsubmit="return confirm('{{ t.dns_delete_confirm }}')">
+              {% call ui::csrf_field(csrf) %}{% endcall %}
+              <input type="hidden" name="record_id" value="{{ r.id }}">
+              <button class="btn btn-sm btn-danger">{{ t.remove }}</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+        {% if dns.rows.is_empty() %}<tr><td colspan="6" class="text-secondary">{{ t.dns_none }}</td></tr>{% endif %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</div>
+
+{% if dns.state == "ok" %}
+<div class="card">
+  {% call ui::card_header(t.dns_record) %}{% endcall %}
+  <div class="card-body">
+    <form method="post" action="/sites/{{ site.id }}/dns/save" class="row g-3" autocomplete="off">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <input type="hidden" name="id" value="{{ dns.edit.id }}">
+      <div class="col-md-2">
+        {% call ui::field(t.dns_type, "dns_kind", "") %}
+          <select class="form-select" id="dns_kind" name="kind">
+            {% for (kind, chosen) in dns.types %}<option value="{{ kind }}"{% if chosen %} selected{% endif %}>{{ kind }}</option>{% endfor %}
+          </select>
+        {% endcall %}
+      </div>
+      <div class="col-md-3">
+        {% call ui::field(t.dns_name, "dns_name", t.dns_name_hint) %}
+          <input class="form-control" id="dns_name" name="name" value="{{ dns.edit.name }}" placeholder="@" maxlength="253">
+        {% endcall %}
+      </div>
+      <div class="col-md-4">
+        {% call ui::field(t.dns_content, "dns_content", "") %}
+          <input class="form-control" id="dns_content" name="content" value="{{ dns.edit.content }}" maxlength="450" required>
+        {% endcall %}
+      </div>
+      <div class="col-md-1">
+        {% call ui::field("TTL", "dns_ttl", "") %}
+          <input class="form-control" id="dns_ttl" name="ttl" value="{{ dns.edit.ttl }}" maxlength="6">
+        {% endcall %}
+      </div>
+      <div class="col-md-2">
+        {% call ui::field(t.dns_priority, "dns_priority", t.dns_priority_hint) %}
+          <input class="form-control" id="dns_priority" name="priority" value="{{ dns.edit.priority }}" inputmode="numeric" maxlength="5">
+        {% endcall %}
+      </div>
+      <div class="col-12">
+        <label class="form-check form-switch mb-0">
+          <input class="form-check-input" type="checkbox" name="proxied" value="yes"{% if dns.edit.proxied %} checked{% endif %}>
+          <span class="form-check-label">{{ t.dns_proxy_hint }}</span>
+        </label>
+      </div>
+      <div class="col-12 acp-actions">
+        <button class="btn btn-lg btn-primary">{{ t.save }}</button>
+        {% if !dns.edit.id.is_empty() %}<a class="btn btn-lg btn-white" href="/sites/{{ site.id }}/dns">{{ t.cancel }}</a>{% endif %}
+      </div>
+    </form>
+    <p class="text-secondary mt-3 mb-0">{{ t.dns_more }}</p>
+  </div>
+</div>
+{% endif %}
+{% else %}
+<div class="card"><div class="card-body text-secondary">{{ t.dns_unavailable }}</div></div>
+{% endif %}

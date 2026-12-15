@@ -9,6 +9,7 @@ pub mod control;
 pub mod crowdsec;
 pub mod database;
 pub mod dispatch;
+pub mod dns;
 pub mod files;
 pub mod firewall;
 pub mod host;

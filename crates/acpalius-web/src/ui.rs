@@ -29,6 +29,7 @@ pub(crate) const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 mod admin;
 mod dashboard;
+mod dns;
 mod files;
 mod protection;
 mod services;
@@ -55,6 +56,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .merge(services::routes())
         .merge(files::routes())
         .merge(ssl::routes())
+        .merge(dns::routes())
         .merge(admin::routes())
         .merge(styleguide::routes())
 }

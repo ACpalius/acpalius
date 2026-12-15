@@ -4,6 +4,10 @@ use std::io;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
+use crate::dns::{ApiReply, ApiRequest, Method, Sent, Transport};
+use acpalius_core::dns::DnsProblem;
+use serde_json::Value;
+
 use acpalius_core::models::{CageLimits, Framework, PhpVersion, RuntimeMode, Site, SiteStatus};
 use acpalius_core::validation::{DomainName, SiteId, SiteUser};
 
@@ -197,5 +201,41 @@ pub fn config(framework: Framework) -> acpalius_core::db::config::SiteConfig {
         access: Default::default(),
         cache_exclusions: Default::default(),
         tls: None,
+    }
+}
+
+/// Method, path, body and token of one call.
+pub type Asked = (Method, String, Option<Value>, String);
+
+/// Answers from a script and remembers what was asked.
+pub struct Script {
+    replies: Mutex<Vec<(u16, Value)>>,
+    pub asked: Mutex<Vec<Asked>>,
+}
+
+impl Script {
+    pub fn new(replies: Vec<(u16, Value)>) -> Self {
+        let mut replies = replies;
+        replies.reverse();
+        Self {
+            replies: Mutex::new(replies),
+            asked: Mutex::new(Vec::new()),
+        }
+    }
+}
+
+impl Transport for Script {
+    fn send<'a>(&'a self, token: &'a str, request: ApiRequest) -> Sent<'a> {
+        self.asked.lock().unwrap().push((
+            request.method,
+            request.path,
+            request.body,
+            token.to_owned(),
+        ));
+        let next = self.replies.lock().unwrap().pop();
+        Box::pin(async move {
+            next.map(|(status, body)| ApiReply { status, body })
+                .ok_or(DnsProblem::Api)
+        })
     }
 }

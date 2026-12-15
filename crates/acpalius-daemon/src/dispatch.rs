@@ -93,6 +93,7 @@ pub struct Dispatcher<R> {
     runner: Arc<R>,
     server: ServerConfigurator<R>,
     helper: Helper,
+    cloudflare: Arc<dyn crate::dns::Transport>,
 }
 
 impl<R: CommandRunner> Dispatcher<R> {
@@ -111,7 +112,14 @@ impl<R: CommandRunner> Dispatcher<R> {
             runner: runner.clone(),
             server: ServerConfigurator::new(layout, runner),
             helper: Helper::default(),
+            cloudflare: Arc::new(crate::dns::Http),
         }
+    }
+
+    /// Replaces how Cloudflare is reached.
+    pub fn with_cloudflare(mut self, transport: Arc<dyn crate::dns::Transport>) -> Self {
+        self.cloudflare = transport;
+        self
     }
 
     /// Replaces how file operations are started.
@@ -264,6 +272,26 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
             },
             DaemonRequest::ApplyVhost { site_id } => self.apply(Target::Vhost, site_id).await,
             DaemonRequest::ApplyCage { site_id } => self.apply(Target::Cage, site_id).await,
+            DaemonRequest::DnsList { user_id, site_id } => {
+                answer(self.dns_list(user_id, site_id).await)
+            }
+            DaemonRequest::DnsSave {
+                user_id,
+                site_id,
+                record_id,
+                record,
+            } => answer(self.dns_save(user_id, site_id, record_id, record).await),
+            DaemonRequest::DnsDelete {
+                user_id,
+                site_id,
+                record_id,
+            } => answer(self.dns_delete(user_id, site_id, record_id).await),
+            DaemonRequest::DnsProxy {
+                user_id,
+                site_id,
+                record_id,
+                proxied,
+            } => answer(self.dns_proxy(user_id, site_id, record_id, proxied).await),
             DaemonRequest::InstallCertificate {
                 site_id,
                 chain,
@@ -466,6 +494,7 @@ fn answer(outcome: Result<DaemonResponse, (ErrorCode, String)>) -> DaemonRespons
 
 mod admin;
 mod certificates;
+mod dns;
 mod heal;
 mod jobs;
 

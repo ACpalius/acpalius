@@ -55,6 +55,30 @@ pub enum DaemonRequest {
         site_id: SiteId,
         enabled: bool,
     },
+    /// The DNS records of a site's domain in the Cloudflare account of `user_id`.
+    DnsList {
+        user_id: i64,
+        site_id: SiteId,
+    },
+    /// Add a record, or change `record_id`.
+    DnsSave {
+        user_id: i64,
+        site_id: SiteId,
+        record_id: Option<crate::dns::CfId>,
+        record: crate::dns::DnsRecordInput,
+    },
+    DnsDelete {
+        user_id: i64,
+        site_id: SiteId,
+        record_id: crate::dns::CfId,
+    },
+    /// Turn Cloudflare's proxy on or off for one record.
+    DnsProxy {
+        user_id: i64,
+        site_id: SiteId,
+        record_id: crate::dns::CfId,
+        proxied: bool,
+    },
     /// Render, test and install the PHP-FPM pool and systemd unit of a site.
     ApplyCage {
         site_id: SiteId,
@@ -232,6 +256,9 @@ pub enum DaemonResponse {
     },
     Crowdsec {
         status: CrowdsecStatus,
+    },
+    Dns {
+        view: crate::dns::DnsView,
     },
     /// The operation succeeded; `body_len` bytes follow.
     Files {

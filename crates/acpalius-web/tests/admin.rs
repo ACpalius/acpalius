@@ -1172,3 +1172,131 @@ async fn the_ssl_forms_send_one_typed_request_for_their_site() {
     assert!(entries.iter().any(|entry| entry.action == "ssl.install"));
     assert!(entries.iter().all(|entry| !entry.detail.contains("BBBB")));
 }
+
+#[tokio::test]
+async fn the_dns_forms_send_typed_records_of_their_own_site_and_account() {
+    use acpalius_core::db::accounts;
+    use acpalius_core::dns::{CfId, DnsRecordInput, DnsType};
+    use acpalius_core::validation::{DomainName, SiteId};
+    let installed = Installed {
+        php83: true,
+        php84: true,
+        php85: false,
+        mariadb: true,
+        postgresql: true,
+        redis: true,
+        varnish: true,
+    };
+    let panel = Panel::on(App::with_installed(installed).await).await;
+    let fields = [
+        ("domain", "mine.example.com"),
+        ("framework", "generic"),
+        ("php_version", "8.3"),
+        ("memory_limit_mb", "256"),
+        ("cpu_quota_pct", "100"),
+    ];
+    panel.submit("/sites", &fields).await;
+    let site_id = SiteId::new(1).unwrap();
+    let user_id = accounts::find_user(&panel.app.pool, "admin")
+        .await
+        .unwrap()
+        .unwrap()
+        .id;
+    let domain = DomainName::parse("mine.example.com").unwrap();
+
+    // The tab asks for the caller's own account.
+    let page = panel.app.get("/sites/1/dns", Some(&panel.login)).await;
+    assert_eq!(page.status, StatusCode::OK);
+    // The page also asks for the site's usage; only the DNS read matters here.
+    let lists: Vec<_> = panel
+        .asked()
+        .into_iter()
+        .filter(|request| matches!(request, DaemonRequest::DnsList { .. }))
+        .collect();
+    assert_eq!(lists, [DaemonRequest::DnsList { user_id, site_id }]);
+
+    let back = panel
+        .submit(
+            "/sites/1/dns/save",
+            &[
+                ("kind", "A"),
+                ("name", "www"),
+                ("content", "203.0.113.7"),
+                ("ttl", "300"),
+                ("user_id", "99"),
+            ],
+        )
+        .await;
+    assert_eq!(back, "/sites/1/dns");
+    let expected =
+        DnsRecordInput::new(&domain, DnsType::A, "www", "203.0.113.7", 300, false, None).unwrap();
+    assert_eq!(
+        panel.asked(),
+        [DaemonRequest::DnsSave {
+            user_id,
+            site_id,
+            record_id: None,
+            record: expected
+        }]
+    );
+
+    // Names outside the domain, wrong content and odd ids never leave the panel.
+    for fields in [
+        vec![
+            ("kind", "A"),
+            ("name", "victim..example.org"),
+            ("content", "1.2.3.4"),
+        ],
+        vec![("kind", "A"), ("name", "www"), ("content", "not-an-ip")],
+        vec![("kind", "SRV"), ("name", "www"), ("content", "x")],
+        vec![
+            ("kind", "A"),
+            ("name", "www"),
+            ("content", "1.2.3.4"),
+            ("id", "../zones"),
+        ],
+    ] {
+        let back = panel.submit("/sites/1/dns/save", &fields).await;
+        assert_eq!(back, "/sites/1/dns?error=dns_invalid", "{fields:?}");
+    }
+    let back = panel
+        .submit("/sites/1/dns/delete", &[("record_id", "nope")])
+        .await;
+    assert_eq!(back, "/sites/1/dns?error=dns_invalid");
+    assert!(panel.asked().is_empty());
+
+    let record_id = "ab".repeat(16);
+    panel
+        .submit("/sites/1/dns/delete", &[("record_id", &record_id)])
+        .await;
+    panel
+        .submit(
+            "/sites/1/dns/proxy",
+            &[("record_id", &record_id), ("proxied", "yes")],
+        )
+        .await;
+    let id = CfId::parse(&record_id).unwrap();
+    assert_eq!(
+        panel.asked(),
+        [
+            DaemonRequest::DnsDelete {
+                user_id,
+                site_id,
+                record_id: id.clone()
+            },
+            DaemonRequest::DnsProxy {
+                user_id,
+                site_id,
+                record_id: id,
+                proxied: true
+            },
+        ]
+    );
+    let entries = audit::latest(&panel.app.pool, 20).await.unwrap();
+    for action in ["dns.save", "dns.delete", "dns.proxy"] {
+        assert!(
+            entries.iter().any(|entry| entry.action == action),
+            "{action}"
+        );
+    }
+}

@@ -702,6 +702,33 @@ texts! {
     error_ssl_expired: "The certificate has expired.", "Sertifikanın süresi dolmuş.";
     error_ssl_early: "The certificate is not valid yet.", "Sertifika henüz geçerli değil.";
     error_ssl_config: "OpenResty did not accept the configuration with this certificate. Nothing changed.", "OpenResty bu sertifikayla yapılandırmayı kabul etmedi. Hiçbir şey değişmedi.";
+    edit: "Edit", "Düzenle";
+    dns_zone: "Zone", "Bölge";
+    dns_points_here: "Points to this server", "Bu sunucuyu gösteriyor";
+    dns_not_pointing: "Does not point to this server", "Bu sunucuyu göstermiyor";
+    dns_sync: "Sync with Cloudflare", "Cloudflare ile eşitle";
+    dns_connect_hint: "DNS records are managed in your own Cloudflare account. Connect it first:", "DNS kayıtları kendi Cloudflare hesabınızda yönetilir. Önce hesabınızı bağlayın:";
+    dns_unavailable: "The records cannot be shown now.", "Kayıtlar şu an gösterilemiyor.";
+    dns_type: "Type", "Tür";
+    dns_name: "Name", "Ad";
+    dns_name_hint: "@ for the domain itself, or a name such as www.", "Alan adının kendisi için @, ya da www gibi bir ad.";
+    dns_content: "Content", "İçerik";
+    dns_priority: "Priority", "Öncelik";
+    dns_priority_hint: "MX only", "Yalnızca MX";
+    dns_proxy: "Proxy", "Proxy";
+    dns_proxied: "Proxied", "Proxy açık";
+    dns_dns_only: "DNS only", "Yalnızca DNS";
+    dns_proxy_hint: "Send traffic through Cloudflare (A, AAAA and CNAME only).", "Trafiği Cloudflare üzerinden geçir (yalnızca A, AAAA ve CNAME).";
+    dns_delete_confirm: "Delete this record?", "Bu kayıt silinsin mi?";
+    dns_none: "There are no records for this domain.", "Bu alan adı için kayıt yok.";
+    dns_record: "Add or change a record", "Kayıt ekle ya da değiştir";
+    dns_more: "SRV and CAA records are shown but are not edited here yet.", "SRV ve CAA kayıtları gösterilir ama henüz buradan düzenlenmez.";
+    error_dns_no_token: "Connect your own Cloudflare account first.", "Önce kendi Cloudflare hesabınızı bağlayın.";
+    error_dns_no_zone: "This domain is not in your Cloudflare account.", "Bu alan adı Cloudflare hesabınızda yok.";
+    error_dns_invalid: "That record is not valid for this domain.", "Bu kayıt bu alan adı için geçerli değil.";
+    error_dns_foreign: "That record does not belong to this site.", "Bu kayıt bu siteye ait değil.";
+    error_dns_token: "Cloudflare did not accept your token. Connect it again.", "Cloudflare token'ınızı kabul etmedi. Yeniden bağlayın.";
+    error_dns_api: "Cloudflare refused the change or could not be reached.", "Cloudflare değişikliği reddetti ya da ulaşılamadı.";
     error_certificate: "The certificate or key is not usable for this name. Nothing changed.", "Sertifika ya da anahtar bu alan adı için kullanılamıyor. Hiçbir şey değişmedi.";
     error_php_config: "PHP rejected the proposed settings. The previous configuration remains active.", "PHP önerilen ayarları kabul etmedi. Önceki yapılandırma etkin kalmaya devam ediyor.";
     error_service_config: "The service did not accept the settings. The previous settings remain active.", "Servis ayarları kabul etmedi. Önceki ayarlar etkin kalmaya devam ediyor.";
@@ -814,6 +841,12 @@ impl Texts {
             "refused" => Some(self.error_refused),
             "taken" => Some(self.error_taken),
             "certificate" => Some(self.error_certificate),
+            "dns_no_token" => Some(self.error_dns_no_token),
+            "dns_no_zone" => Some(self.error_dns_no_zone),
+            "dns_invalid" => Some(self.error_dns_invalid),
+            "dns_foreign" => Some(self.error_dns_foreign),
+            "dns_token" => Some(self.error_dns_token),
+            "dns_api" => Some(self.error_dns_api),
             "ssl_format" => Some(self.error_ssl_format),
             "ssl_encrypted" => Some(self.error_ssl_encrypted),
             "ssl_key" => Some(self.error_ssl_key),

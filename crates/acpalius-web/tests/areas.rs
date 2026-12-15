@@ -148,6 +148,7 @@ async fn every_site_tab_opens_under_the_same_summary() {
         "/cache",
         "/ssl",
         "/security",
+        "/dns",
         "/ssh",
         "/files",
         "/cron",

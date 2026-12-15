@@ -639,3 +639,243 @@ mod certificates {
         assert!(chain_path.exists());
     }
 }
+
+mod dns {
+    use super::*;
+    use crate::testutil::Script;
+    use acpalius_core::db::{accounts, cloudflare};
+    use acpalius_core::dns::{CfId, DnsRecordInput, DnsType};
+    use acpalius_core::validation::{DomainName, Username};
+    use serde_json::{Value, json};
+
+    fn hex(n: char) -> String {
+        n.to_string().repeat(32)
+    }
+
+    fn ok(result: Value) -> (u16, Value) {
+        (200, json!({ "success": true, "result": result }))
+    }
+
+    fn record_json(n: char, name: &str) -> Value {
+        json!({ "id": hex(n), "type": "A", "name": name, "content": "203.0.113.7", "ttl": 1, "proxied": false })
+    }
+
+    /// A site `example.com`, an account with a sealed token, and a script.
+    async fn ready(
+        replies: Vec<(u16, Value)>,
+        with_token: bool,
+    ) -> (
+        tempfile::TempDir,
+        Dispatcher<MockRunner>,
+        SiteId,
+        i64,
+        Arc<Script>,
+    ) {
+        let (dir, dispatcher, site) = dispatcher(MockRunner::default(), RuntimeMode::Fpm).await;
+        let script = Arc::new(Script::new(replies));
+        let dispatcher = dispatcher.with_cloudflare(script.clone());
+        let user =
+            accounts::create_user(&dispatcher.pool, &Username::parse("alice").unwrap(), "hash")
+                .await
+                .unwrap();
+        if with_token {
+            let sealed = crate::secrets::seal(&dispatcher.layout.secret_key, "tok-ALICE").unwrap();
+            cloudflare::save(&dispatcher.pool, user, &sealed, "LICE")
+                .await
+                .unwrap();
+        }
+        (dir, dispatcher, site, user, script)
+    }
+
+    fn rejected(reply: DaemonResponse) -> Option<String> {
+        match reply {
+            DaemonResponse::Error {
+                code: ErrorCode::Rejected,
+                message,
+            } => Some(message),
+            _ => None,
+        }
+    }
+
+    fn a_record(name: &str) -> DnsRecordInput {
+        let domain = DomainName::parse("example.com").unwrap();
+        DnsRecordInput::new(&domain, DnsType::A, name, "203.0.113.9", 1, false, None).unwrap()
+    }
+
+    #[tokio::test]
+    async fn without_an_account_of_their_own_nothing_is_asked() {
+        let (_dir, dispatcher, site, user, script) = ready(vec![], false).await;
+        let reply = dispatcher
+            .handle(DaemonRequest::DnsList {
+                user_id: user,
+                site_id: site,
+            })
+            .await;
+        assert_eq!(rejected(reply).as_deref(), Some("dns_no_token"));
+        // Nobody else's token is borrowed.
+        let other =
+            accounts::create_user(&dispatcher.pool, &Username::parse("bobby").unwrap(), "h")
+                .await
+                .unwrap();
+        let sealed = crate::secrets::seal(&dispatcher.layout.secret_key, "tok-BOBBY").unwrap();
+        cloudflare::save(&dispatcher.pool, other, &sealed, "OBBY")
+            .await
+            .unwrap();
+        let reply = dispatcher
+            .handle(DaemonRequest::DnsList {
+                user_id: user,
+                site_id: site,
+            })
+            .await;
+        assert_eq!(rejected(reply).as_deref(), Some("dns_no_token"));
+        assert!(script.asked.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn the_records_come_from_the_zone_with_the_callers_token() {
+        let replies = vec![
+            ok(json!([{ "id": hex('a') }])),
+            ok(json!([
+                record_json('b', "www.example.com"),
+                record_json('c', "other.org")
+            ])),
+        ];
+        let (_dir, dispatcher, site, user, script) = ready(replies, true).await;
+        let reply = dispatcher
+            .handle(DaemonRequest::DnsList {
+                user_id: user,
+                site_id: site,
+            })
+            .await;
+        let DaemonResponse::Dns { view } = reply else {
+            panic!("no view");
+        };
+        assert_eq!(view.zone.name, "example.com");
+        assert_eq!(view.records.len(), 1);
+        assert!(
+            script
+                .asked
+                .lock()
+                .unwrap()
+                .iter()
+                .all(|call| call.3 == "tok-ALICE")
+        );
+    }
+
+    #[tokio::test]
+    async fn a_domain_outside_the_account_has_no_zone() {
+        let (_dir, dispatcher, site, user, _) = ready(vec![ok(json!([]))], true).await;
+        let reply = dispatcher
+            .handle(DaemonRequest::DnsList {
+                user_id: user,
+                site_id: site,
+            })
+            .await;
+        assert_eq!(rejected(reply).as_deref(), Some("dns_no_zone"));
+    }
+
+    #[tokio::test]
+    async fn a_record_is_created_in_the_zone() {
+        let replies = vec![ok(json!([{ "id": hex('a') }])), ok(json!({}))];
+        let (_dir, dispatcher, site, user, script) = ready(replies, true).await;
+        let reply = dispatcher
+            .handle(DaemonRequest::DnsSave {
+                user_id: user,
+                site_id: site,
+                record_id: None,
+                record: a_record("www"),
+            })
+            .await;
+        assert_eq!(reply, DaemonResponse::Done);
+        let asked = script.asked.lock().unwrap();
+        assert_eq!(asked[1].1, format!("/zones/{}/dns_records", hex('a')));
+    }
+
+    #[tokio::test]
+    async fn a_record_outside_the_domain_is_never_changed_or_deleted() {
+        let foreign = record_json('b', "mail.example.org");
+        let replies = vec![
+            ok(json!([{ "id": hex('a') }])),
+            ok(foreign.clone()),
+            ok(json!([{ "id": hex('a') }])),
+            ok(foreign.clone()),
+            ok(json!([{ "id": hex('a') }])),
+            ok(foreign),
+        ];
+        let (_dir, dispatcher, site, user, script) = ready(replies, true).await;
+        let id = CfId::parse(&hex('b')).unwrap();
+        for request in [
+            DaemonRequest::DnsSave {
+                user_id: user,
+                site_id: site,
+                record_id: Some(id.clone()),
+                record: a_record("www"),
+            },
+            DaemonRequest::DnsDelete {
+                user_id: user,
+                site_id: site,
+                record_id: id.clone(),
+            },
+            DaemonRequest::DnsProxy {
+                user_id: user,
+                site_id: site,
+                record_id: id.clone(),
+                proxied: true,
+            },
+        ] {
+            let reply = dispatcher.handle(request).await;
+            assert_eq!(rejected(reply).as_deref(), Some("dns_foreign"));
+        }
+        // Only reads went out: no change reached Cloudflare.
+        let asked = script.asked.lock().unwrap();
+        assert!(asked.iter().all(|call| call.0 == crate::dns::Method::Get));
+    }
+
+    #[tokio::test]
+    async fn a_record_that_is_not_the_sites_own_is_refused_before_the_network() {
+        let (_dir, dispatcher, site, user, script) = ready(vec![], true).await;
+        let mut record = a_record("www");
+        record.name = "victim.example.org".into();
+        let reply = dispatcher
+            .handle(DaemonRequest::DnsSave {
+                user_id: user,
+                site_id: site,
+                record_id: None,
+                record,
+            })
+            .await;
+        assert_eq!(rejected(reply).as_deref(), Some("dns_invalid"));
+        assert!(script.asked.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_record_is_deleted_and_the_proxy_switched() {
+        let own = record_json('b', "www.example.com");
+        let replies = vec![
+            ok(json!([{ "id": hex('a') }])),
+            ok(own.clone()),
+            ok(json!({})),
+            ok(json!([{ "id": hex('a') }])),
+            ok(own),
+            ok(json!({})),
+        ];
+        let (_dir, dispatcher, site, user, script) = ready(replies, true).await;
+        let id = CfId::parse(&hex('b')).unwrap();
+        let delete = DaemonRequest::DnsDelete {
+            user_id: user,
+            site_id: site,
+            record_id: id.clone(),
+        };
+        assert_eq!(dispatcher.handle(delete).await, DaemonResponse::Done);
+        let proxy = DaemonRequest::DnsProxy {
+            user_id: user,
+            site_id: site,
+            record_id: id,
+            proxied: true,
+        };
+        assert_eq!(dispatcher.handle(proxy).await, DaemonResponse::Done);
+        let asked = script.asked.lock().unwrap();
+        assert_eq!(asked[2].0, crate::dns::Method::Delete);
+        assert_eq!(asked[5].0, crate::dns::Method::Patch);
+    }
+}
