@@ -79,6 +79,16 @@ echo "ACpalius installation, $(date -u +%FT%TZ); log: $LOG"
 
 export DEBIAN_FRONTEND=noninteractive
 
+# A fresh server runs its own first-boot updates (cloud-init, unattended
+# upgrades) and holds the package lock for minutes. Wait for it instead of
+# failing: every apt-get below, including those of the helper scripts, waits up
+# to 15 minutes for the lock.
+if command -v cloud-init >/dev/null 2>&1; then
+  echo "waiting for the server's first-boot setup to finish ..."
+  timeout 600 cloud-init status --wait >/dev/null 2>&1 || true
+fi
+printf 'DPkg::Lock::Timeout "900";\n' >/etc/apt/apt.conf.d/99acpalius-lock-wait
+
 step "Tools for fetching and building"
 apt-get update -qq
 apt-get install -y -qq --no-install-recommends git curl ca-certificates build-essential pkg-config \

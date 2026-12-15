@@ -46,6 +46,8 @@ done
 export DEBIAN_FRONTEND=noninteractive
 
 step "OpenResty APT repository"
+# Wait for the package lock a fresh server holds during its first-boot updates.
+printf 'DPkg::Lock::Timeout "900";\n' >/etc/apt/apt.conf.d/99acpalius-lock-wait
 apt-get update
 apt-get install -y --no-install-recommends wget curl gnupg ca-certificates lsb-release
 wget -qO - https://openresty.org/package/pubkey.gpg |
