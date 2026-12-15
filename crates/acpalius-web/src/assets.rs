@@ -42,7 +42,7 @@ mod tests {
         assert!(names_a_colour("a { color: #c70e2d; }"));
         assert!(!names_a_colour("#fm-progress { color: var(--primary); }"));
         // The vendored stylesheets are left as they were released.
-        let others = ["tokens.css", "codemirror.css"];
+        let others = ["tokens.css", "codemirror.css", "uPlot.min.css"];
         for name in Assets::iter() {
             if !name.ends_with(".css") || others.contains(&name.as_ref()) {
                 continue;

@@ -2,7 +2,8 @@
 {% import "web/components/ui.html" as ui %}
 
 {% block on_dashboard %} active{% endblock %}
-{% block scripts %}<script src="/assets/dashboard.js" defer></script>{% endblock %}
+{% block styles %}<link rel="stylesheet" href="/assets/uPlot.min.css">{% endblock %}
+{% block scripts %}<script src="/assets/uPlot.iife.min.js" defer></script><script src="/assets/dashboard.js" defer></script>{% endblock %}
 
 {% block content %}
 {% call ui::page_header(t.dashboard) %}
@@ -10,7 +11,7 @@
     + {{ t.add_new }}
   </button>
 {% endcall %}
-<div class="card">
+<div class="card card-brand">
   {% call ui::card_header(t.system_summary) %}{% endcall %}
   <div class="card-body">
     {% if let Some(server) = system %}
@@ -36,7 +37,7 @@
   <h2 class="h3 mb-0">{{ t.monitoring }}</h2>
   <div class="btn-group ms-auto" role="group" aria-label="{{ t.time_range }}" id="ranges">
     {% for range in ranges %}
-    <button type="button" class="btn btn-sm{% if range.as_str() == "1h" %} active{% endif %}" data-range="{{ range.as_str() }}">{{ range.as_str() }}</button>
+    <button type="button" class="btn btn-sm btn-white{% if range.as_str() == "1h" %} active{% endif %}" data-range="{{ range.as_str() }}">{{ range.as_str() }}</button>
     {% endfor %}
   </div>
 </div>
@@ -64,6 +65,7 @@
       <h3 class="card-title">{{ t.chart_disk }}</h3>
       <span class="text-secondary ms-auto">{{ t.disk_used }}: <strong id="disk-used">–</strong></span>
     </div>
+    <div class="acp-meter" role="img" aria-label="{{ t.disk_used }}"><span id="disk-bar" data-level="ok"></span></div>
     <div class="acp-chart" data-chart="disk_io" data-unit=" MB/s"></div>
   </div></div></div>
   <div class="col-lg-6"><div class="card h-100"><div class="card-body">

@@ -6,6 +6,8 @@ integrity was checked against the registry. No Node.js is needed to build or run
 | File | Package | Version | SHA-256 | License |
 |---|---|---|---|---|
 | `htmx.min.js` | `htmx.org` (`dist/htmx.min.js`) | 2.0.11 | `d6fdc75f204e6bdefa99b69bf1e6d4ac69b8a364f77929f45c13476b4000f717` | 0BSD, see `htmx-LICENSE.txt` |
+| `uPlot.iife.min.js` | `uplot` (`dist/uPlot.iife.min.js`) | 1.6.31 | `2d27e8ad3d228164525ce213f9dc716f39b4e3aee0cc773fb3491c96cf4921a2` | MIT, see `uPlot-LICENSE.txt` |
+| `uPlot.min.css` | `uplot` (`dist/uPlot.min.css`) | 1.6.31 | `df630c6a8d6f8eeaff264b50f73ce5b114f646ffd9a0bb74f049b0a00135fa04` | MIT, see `uPlot-LICENSE.txt` |
 | `alpine-csp.min.js` | `@alpinejs/csp` (`dist/cdn.min.js`) | 3.17.6 | `4f1fac7f289fcd8ef4d00f8d0d99a002afe0bcc98c8807bc585b0992bf7fc892` | MIT, below |
 
 `codemirror.js` and `codemirror.css` come from `codemirror` 5.65.21 (MIT, below),

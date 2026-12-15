@@ -540,38 +540,30 @@ body.modal-open { overflow: hidden; }
 #fm-progress progress { width: 100%; }
 
 /* ---------- Dashboard charts and bars ---------- */
-.acp-plot { position: relative; overflow: hidden; }
-.acp-grid { stroke: var(--cp-border-light); stroke-width: 1; }
-.acp-tick { fill: var(--cp-text-muted); font-family: var(--cp-font-mono); font-size: 11px; }
-.acp-line { fill: none; stroke-width: 2; stroke-linejoin: miter; stroke-linecap: butt; }
-.acp-cross { stroke: var(--cp-text-muted); stroke-width: 1; visibility: hidden; }
-.acp-cross.acp-shown { visibility: visible; }
+.btn-group .btn.active { background: var(--cp-dark); border-color: var(--cp-dark); color: var(--cp-white); }
 
-.acp-s1 { stroke: var(--series-1); } .acp-s2 { stroke: var(--series-2); }
-.acp-s3 { stroke: var(--series-3); } .acp-s4 { stroke: var(--series-4); }
-.acp-s5 { stroke: var(--series-5); } .acp-s6 { stroke: var(--series-6); }
-.acp-s7 { stroke: var(--series-7); } .acp-s8 { stroke: var(--series-8); }
+/* A capacity bar, drawn with CSS alone. */
+.acp-meter { height: 8px; margin-bottom: 8px; background: var(--cp-border-light); }
+.acp-meter span { display: block; width: 0; height: 100%; background: var(--cp-success); }
+.acp-meter span[data-level="warn"] { background: var(--cp-warn); }
+.acp-meter span[data-level="danger"] { background: var(--cp-danger); }
+
+/* uPlot: sharp lines, monospace numbers. */
+.uplot, .uplot * { font-family: var(--cp-font-mono); }
+.u-legend { font-size: var(--fs-sm); color: var(--cp-text-secondary); text-align: left; }
+.u-legend .u-series { padding: 2px 8px; }
+.u-legend .u-marker { border-radius: 0; }
+.u-select { background: var(--ac-brand-soft); }
+.u-cursor-x, .u-cursor-y { border-color: var(--cp-steel); }
+
+.acp-plot { position: relative; overflow: hidden; }
+
 .acp-bg1 { background: var(--series-1); } .acp-bg2 { background: var(--series-2); }
 .acp-bg3 { background: var(--series-3); } .acp-bg4 { background: var(--series-4); }
 .acp-bg5 { background: var(--series-5); } .acp-bg6 { background: var(--series-6); }
 .acp-bg7 { background: var(--series-7); } .acp-bg8 { background: var(--series-8); }
 
-.acp-legend { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin-bottom: 0.25rem; }
-.acp-legend-item { display: flex; align-items: center; gap: 0.35rem; font-size: var(--fs-sm); }
-.acp-key { width: 0.75rem; height: 3px; flex: none; }
 
-.acp-tip {
-  position: absolute;
-  top: 0;
-  min-width: 9rem;
-  padding: 6px 10px;
-  background: var(--cp-dark);
-  border-left: 3px solid var(--ac-brand);
-  color: var(--cp-white);
-  font-family: var(--cp-font-mono);
-  font-size: var(--fs-sm);
-  pointer-events: none;
-}
 
 .acp-data { max-height: 12rem; overflow: auto; }
 
