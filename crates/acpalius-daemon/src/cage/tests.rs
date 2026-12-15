@@ -111,6 +111,10 @@ fn frankenphp_is_refused_for_now() {
 }
 
 #[tokio::test]
+#[cfg_attr(
+    not(unix),
+    ignore = "a fake /proc/mounts cannot hold a Windows path with spaces in it"
+)]
 async fn apply_tests_both_files_then_reloads_systemd() {
     let (_dir, layout) = layout();
     with_quotas(&layout);
@@ -160,6 +164,10 @@ async fn apply_tests_both_files_then_reloads_systemd() {
 }
 
 #[tokio::test]
+#[cfg_attr(
+    not(unix),
+    ignore = "a fake /proc/mounts cannot hold a Windows path with spaces in it"
+)]
 async fn unavailable_disk_quotas_refuse_to_start_the_site() {
     let (_dir, layout) = layout();
     with_quotas(&layout);
@@ -293,6 +301,10 @@ fn site_tree(layout: &Layout) -> String {
 }
 
 #[tokio::test]
+#[cfg_attr(
+    not(unix),
+    ignore = "a fake passwd line cannot hold a Windows path: its `:` ends the field"
+)]
 async fn removal_empties_user_directories_as_the_site_user() {
     let (_dir, layout) = layout();
     let root = site_tree(&layout);
@@ -331,6 +343,10 @@ async fn removal_empties_user_directories_as_the_site_user() {
 }
 
 #[tokio::test]
+#[cfg_attr(
+    not(unix),
+    ignore = "a fake passwd line cannot hold a Windows path: its `:` ends the field"
+)]
 async fn removal_stops_when_the_user_directories_cannot_be_emptied() {
     let (_dir, layout) = layout();
     let root = site_tree(&layout);

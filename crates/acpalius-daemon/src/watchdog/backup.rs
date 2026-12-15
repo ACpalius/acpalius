@@ -136,6 +136,10 @@ mod tests {
     use acpalius_core::db;
 
     #[tokio::test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "Windows does not rename a file SQLite still holds open"
+    )]
     async fn a_damaged_database_is_replaced_by_its_backup() {
         let dir = tempfile::tempdir().unwrap();
         let database = dir.path().join("state.db");

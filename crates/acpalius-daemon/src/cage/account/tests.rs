@@ -57,6 +57,10 @@ async fn creates_a_marked_shell_less_account_when_missing() {
 }
 
 #[tokio::test]
+#[cfg_attr(
+    not(unix),
+    ignore = "a fake passwd line cannot hold a Windows path: its `:` ends the field"
+)]
 async fn an_account_that_is_not_ours_is_never_taken_over() {
     let (_dir, layout) = layout();
     for line in [
@@ -75,6 +79,10 @@ async fn an_account_that_is_not_ours_is_never_taken_over() {
 }
 
 #[tokio::test]
+#[cfg_attr(
+    not(unix),
+    ignore = "a fake passwd line cannot hold a Windows path: its `:` ends the field"
+)]
 async fn deleting_a_site_leaves_another_persons_account_and_files_alone() {
     let (_dir, layout) = layout();
     let line = passwd(&layout, "Ali", "/bin/bash");
@@ -113,6 +121,10 @@ async fn deleting_a_site_from_before_the_move_keeps_its_files() {
 }
 
 #[tokio::test]
+#[cfg_attr(
+    not(unix),
+    ignore = "a fake passwd line cannot hold a Windows path: its `:` ends the field"
+)]
 async fn the_chroot_is_root_owned_and_the_contents_belong_to_the_site() {
     let (_dir, layout) = layout();
     let calls = ensured(Framework::Generic, existing(&layout), &layout).await;

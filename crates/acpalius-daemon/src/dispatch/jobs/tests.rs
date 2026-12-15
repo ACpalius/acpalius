@@ -143,6 +143,10 @@ async fn deletion_removes_every_trace_of_the_site() {
 }
 
 #[tokio::test]
+#[cfg_attr(
+    not(unix),
+    ignore = "a fake passwd line cannot hold a Windows path: its `:` ends the field"
+)]
 async fn a_failed_deletion_keeps_the_record_so_it_can_be_retried() {
     let f = fixture_with(|layout| {
         let account = format!(
