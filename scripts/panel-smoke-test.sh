@@ -107,13 +107,13 @@ wait_job() {
 
 step "Create a site through the API"
 domain="$admin.acpalius.test"
-created="$(api -d "{\"domain\":\"$domain\",\"framework\":\"generic\",\"php_version\":\"$PHP_VERSION\",\"memory_limit_mb\":256,\"cpu_quota_pct\":100}" "$PANEL/api/v1/sites")"
+user="p${admin#smoke}"
+created="$(api -d "{\"domain\":\"$domain\",\"site_user\":\"$user\",\"framework\":\"generic\",\"php_version\":\"$PHP_VERSION\",\"memory_limit_mb\":256,\"cpu_quota_pct\":100}" "$PANEL/api/v1/sites")"
 id="$(field site_id <<<"$created")"
-user="site_$id"
 wait_job "$(field job_id <<<"$created")" provision
 expect "site status" "$(api "$PANEL/api/v1/sites/$id" | field status)" active
 echo '<?php echo "panel-ok ", posix_getpwuid(posix_geteuid())["name"];' |
-  runuser -u "$user" -- tee "/srv/sites/$user/current/htdocs/index.php" >/dev/null
+  runuser -u "$user" -- tee "/home/$user/htdocs/$domain/index.php" >/dev/null
 # OpenResty reloads gracefully, so give the new vhost a moment.
 body=""
 for _ in $(seq 1 20); do
@@ -142,8 +142,8 @@ deleted="$(api -X DELETE "$PANEL/api/v1/sites/$id")"
 wait_job "$(field job_id <<<"$deleted")" delete
 expect "site record" "$(api -o /dev/null -w '%{http_code}' "$PANEL/api/v1/sites/$id")" 404
 id -u "$user" >/dev/null 2>&1 && fail "user $user still exists" || pass "user $user is gone"
-for path in "/srv/sites/$user" "/var/log/acpalius/$user" "/etc/acpalius/ssh/keys/$user" \
-  "/etc/acpalius/openresty/sites/$user.conf" "/etc/acpalius/php/$user.conf" \
+for path in "/home/$user" "/etc/acpalius/ssh/keys/$user" \
+  "/etc/acpalius/openresty/sites/site_$id.conf" "/etc/acpalius/php/$user.conf" \
   "/etc/systemd/system/acpalius-fpm-$user.service"; do
   [ ! -e "$path" ] && pass "removed $path" || fail "$path is still there"
 done

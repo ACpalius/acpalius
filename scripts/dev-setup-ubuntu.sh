@@ -67,8 +67,8 @@ fi
 
 step "Packages"
 apt-get update
-apt-get install -y openresty "php${PHP}-fpm" openssh-server openssh-client \
-  acl socat sqlite3 build-essential nftables openssl
+apt-get install -y openresty "php${PHP}-fpm" "php${PHP}-zip" openssh-server openssh-client \
+  acl socat sqlite3 build-essential nftables openssl quota
 engines=()
 [ "$WITH_MARIADB" -eq 0 ] || engines+=(mariadb-server)
 [ "$WITH_POSTGRESQL" -eq 0 ] || engines+=(postgresql)
@@ -118,7 +118,6 @@ install -d -o root -g root -m 0755 /etc/acpalius /etc/acpalius/openresty \
 install -d -o root -g acpalius -m 3770 /var/lib/acpalius
 install -d -o root -g root -m 0750 /var/log/acpalius
 setfacl -m u:www-data:x /var/log/acpalius
-install -d -o root -g root -m 0711 /srv/sites
 
 if [ "$WITH_RUST" -eq 1 ]; then
   step "Rust toolchain"

@@ -82,7 +82,11 @@ request() {
   pass "$body -> $response"
 }
 docroot() {
-  if [ "$1" -eq 1 ]; then echo /srv/sites/site_1/current/public; else echo /srv/sites/site_2/current/htdocs; fi
+  if [ "$1" -eq 1 ]; then
+    echo /home/site_1/htdocs/site1.acpalius.test/public
+  else
+    echo /home/site_2/htdocs/site2.acpalius.test
+  fi
 }
 # Writes stdin to a file as the site user; root never writes into site trees.
 write_as() { runuser -u "$1" -- tee "$2" >/dev/null; }
@@ -90,9 +94,9 @@ write_as() { runuser -u "$1" -- tee "$2" >/dev/null; }
 setup_sites() {
 step "Seed state.db (there is no API for creating sites yet)"
 sqlite3 -cmd '.timeout 5000' "$DB" "INSERT OR IGNORE INTO sites
-  (id, domain, framework, php_version, memory_limit_mb, cpu_quota_pct) VALUES
-  (1, 'site1.acpalius.test', 'laravel', '$PHP_VERSION', 256, 100),
-  (2, 'site2.acpalius.test', 'generic', '$PHP_VERSION', 256, 100);"
+  (id, domain, site_user, framework, php_version, memory_limit_mb, cpu_quota_pct, root_dir, status) VALUES
+  (1, 'site1.acpalius.test', 'site_1', 'laravel', '$PHP_VERSION', 256, 100, 'public', 'active'),
+  (2, 'site2.acpalius.test', 'site_2', 'generic', '$PHP_VERSION', 256, 100, '', 'active');"
 rows="$(sqlite3 -cmd '.timeout 5000' "$DB" \
   "SELECT id, domain, framework, php_version FROM sites WHERE id IN (1, 2) ORDER BY id")"
 [ "$rows" = "1|site1.acpalius.test|laravel|$PHP_VERSION
@@ -128,10 +132,10 @@ PHP
   echo "secret of site_$id" | write_as "site_$id" "$(docroot "$id")/secret.txt"
 done
 echo 'APP_KEY=secret' | write_as site_1 "$(docroot 1)/.env"
-storage=/srv/sites/site_1/shared/storage/app/public
+storage=/home/site_1/htdocs/site1.acpalius.test/storage/app/public
 echo 'static file' | write_as site_1 "$storage/hello.txt"
 echo '<?php echo "executed";' | write_as site_1 "$storage/evil.php"
-runuser -u site_1 -- ln -sfn ../../../shared/storage/app/public "$(docroot 1)/storage"
+runuser -u site_1 -- ln -sfn ../storage/app/public "$(docroot 1)/storage"
 }
 # Called from an `if`, not `||`, which would switch off `set -e` inside.
 if [ "$mode" = setup ]; then
@@ -203,12 +207,12 @@ denied() {
 for id in 1 2; do
   me="site_$id"
   other=$((3 - id))
-  denied "$me lists site_$other's directory" "$me" ls "/srv/sites/site_$other"
+  # The home itself is root's and readable, as the SFTP chroot needs it to be.
+  denied "$me lists site_$other's projects" "$me" ls "/home/site_$other/htdocs"
   denied "$me reads site_$other's file" "$me" cat "$(docroot "$other")/secret.txt"
   denied "$me connects to site_$other's FPM socket" "$me" \
     socat -u OPEN:/dev/null "UNIX-CONNECT:/run/acpalius/site_$other/fpm.sock"
   denied "$me reads site_$other's access log" "$me" cat "/var/log/acpalius/site_$other/access.log"
-  denied "$me lists all sites" "$me" ls /srv/sites
   denied "$me connects to the root daemon" "$me" socat -u OPEN:/dev/null "UNIX-CONNECT:$SOCK"
   denied "$me reads state.db" "$me" cat "$DB"
 done
@@ -238,7 +242,7 @@ options=(-i "$work/key" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout
 
 if listing="$(printf 'cd /..\npwd\nls -1\n' | sftp -q -b - "${options[@]}" site_1@127.0.0.1 2>&1)"; then
   pass "site_1 logs in with its key"
-  grep -q 'releases' <<<"$listing" && ! grep -qw 'etc' <<<"$listing" &&
+  grep -q 'htdocs' <<<"$listing" && ! grep -qw 'etc' <<<"$listing" &&
     pass "the session is confined to the site directory" || fail "unexpected listing: $listing"
 else
   fail "SFTP login failed: $listing"

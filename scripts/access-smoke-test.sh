@@ -117,19 +117,19 @@ step "Two sites"
 declare -a id user domain
 for n in 1 2; do
   domain[n]="s$n.$admin.acpalius.test"
-  location="$(post admin /sites "domain=${domain[n]}" framework=generic "php_version=$PHP_VERSION" \
+  user[n]="s${n}x$stamp"
+  location="$(post admin /sites "domain=${domain[n]}" "site_user=${user[n]}" framework=generic "php_version=$PHP_VERSION" \
     memory_limit_mb=256 cpu_quota_pct=100)"
   id[n]="${location##*/}"
   [[ "${id[n]}" =~ ^[0-9]+$ ]] || die "site ${domain[n]} was not created: $location"
-  user[n]="site_${id[n]}"
   wait_site "${id[n]}" "created ${user[n]}"
 done
 a="${id[1]}" b="${id[2]}" ua="${user[1]}"
 
 step "Default web root"
-[ -f "/srv/sites/$ua/current/htdocs/index.php" ] && pass "current/htdocs/index.php exists" ||
+[ -f "/home/$ua/htdocs/${domain[1]}/index.php" ] && pass "site project index.php exists" ||
   fail "no welcome page"
-expect "owner" "$(stat -c %U "/srv/sites/$ua/current/htdocs/index.php" || true)" "$ua"
+expect "owner" "$(stat -c %U "/home/$ua/htdocs/${domain[1]}/index.php" || true)" "$ua"
 curl -s --max-time 20 -H "Host: ${domain[1]}" http://127.0.0.1/ >"$work/welcome"
 grep -q 'Your site is ready' "$work/welcome" && pass "the welcome page is served" ||
   fail "no welcome page: $(head -c 200 "$work/welcome")"
@@ -137,7 +137,7 @@ grep -q 'Your site is ready' "$work/welcome" && pass "the welcome page is served
 step "Site manager"
 manager="mgr$stamp"
 location="$(post admin /admin/users "username=$manager" "new_password=$password" \
-  "password=$password" role=site_manager "site_$a=on")"
+  "password=$password" role=site_manager max_sites=10 "site_$a=on")"
 expect "account created" "$location" "$PANEL/admin/users?done=1"
 sign_in manager "$manager"
 csrf[manager]="$(token_of manager /account)"
@@ -145,7 +145,7 @@ csrf[manager]="$(token_of manager /account)"
 expect "home goes to the sites" \
   "$(web manager -o /dev/null -w '%{redirect_url}' "$PANEL/")" "$PANEL/sites"
 web manager "$PANEL/sites" >"$work/list"
-expect "own site is listed" "$(grep -c "${domain[1]}" "$work/list" || true)" 1
+expect "own site is listed" "$(grep -c ">${domain[1]}</a>" "$work/list" || true)" 1
 expect "the other is not" "$(grep -c "${domain[2]}" "$work/list" || true)" 0
 expect "no Admin Area button" "$(grep -c 'href="/admin"' "$work/list" || true)" 0
 for path in "/sites/$a" "/sites/$a/security" "/sites/$a/cache" "/sites/$a/files" /account; do
@@ -153,13 +153,11 @@ for path in "/sites/$a" "/sites/$a/security" "/sites/$a/cache" "/sites/$a/files"
 done
 for path in "/sites/$b" "/sites/$b/files" "/sites/$b/fs/list" "/sites/$a/vhost" /admin \
   /admin/instance /admin/instance/processes /admin/users /admin/databases /admin/security \
-  /admin/events /admin/settings /dashboard/metrics; do
+  /admin/events /admin/settings /admin/php /dashboard/metrics; do
   expect "manager $path" "$(code manager "$PANEL$path")" 403
 done
 expect "manager deletes own site" \
   "$(code manager --data-urlencode "_csrf=${csrf[manager]}" "$PANEL/sites/$a/delete")" 403
-expect "manager creates a site" \
-  "$(code manager --data-urlencode "_csrf=${csrf[manager]}" "$PANEL/sites")" 403
 
 step "Dashboard"
 web admin "$PANEL/" >"$work/dashboard"
@@ -218,7 +216,7 @@ expect_status "without a password" 401 1
 expect_status "with the password" 200 1 -u "guest:$secret"
 expect_status "with a wrong password" 401 1 -u guest:wrong-password
 expect_status "the other site is open" 200 2
-htpasswd="/etc/acpalius/openresty/access/$ua.htpasswd"
+htpasswd="/etc/acpalius/openresty/access/site_$a.htpasswd"
 expect "password file" "$(stat -c '%a %U %G' "$htpasswd" || true)" "640 root www-data"
 grep -qF -- "$secret" "$htpasswd" && fail "the password is in clear text" || pass "only a hash is stored"
 runuser -u "$ua" -- cat "$htpasswd" >/dev/null 2>&1 &&
@@ -246,7 +244,7 @@ expect_status "no rules" 200 1
 
 if [ "$varnish" -eq 1 ]; then
   step "Varnish"
-  runuser -u "$ua" -- tee "/srv/sites/$ua/current/htdocs/index.php" >/dev/null <<'PHP'
+  runuser -u "$ua" -- tee "/home/$ua/htdocs/${domain[1]}/index.php" >/dev/null <<'PHP'
 <?php echo hrtime(true);
 PHP
   get() { curl -s --max-time 20 -H "Host: ${domain[1]}" "${@:2}" "http://127.0.0.1$1"; }
@@ -332,7 +330,7 @@ for n in 1 2; do
   done
   expect "${user[n]} page" "$status_code" 404
 done
-for path in "/etc/acpalius/openresty/base/$ua.conf" "/etc/acpalius/openresty/access/$ua.htpasswd"; do
+for path in "/etc/acpalius/openresty/base/site_$a.conf" "/etc/acpalius/openresty/access/site_$a.htpasswd"; do
   [ ! -e "$path" ] && pass "removed $path" || fail "$path is still there"
 done
 

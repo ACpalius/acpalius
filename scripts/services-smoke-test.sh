@@ -105,9 +105,9 @@ step "Two sites"
 declare -a id user domain
 for n in 1 2; do
   domain[n]="s$n.$admin.acpalius.test"
-  created="$(api -d "{\"domain\":\"${domain[n]}\",\"framework\":\"generic\",\"php_version\":\"$PHP_VERSION\",\"memory_limit_mb\":256,\"cpu_quota_pct\":100}" "$PANEL/api/v1/sites")"
+  user[n]="s${n}x${admin#svc}"
+  created="$(api -d "{\"domain\":\"${domain[n]}\",\"site_user\":\"${user[n]}\",\"framework\":\"generic\",\"php_version\":\"$PHP_VERSION\",\"memory_limit_mb\":256,\"cpu_quota_pct\":100}" "$PANEL/api/v1/sites")"
   id[n]="$(field site_id <<<"$created")"
-  user[n]="site_${id[n]}"
   wait_job "$(field job_id <<<"$created")" provision
 done
 
@@ -191,7 +191,7 @@ fi
 
 step "From PHP, as the site"
 config+="];"
-docroot="/srv/sites/${user[1]}/current/htdocs"
+docroot="/home/${user[1]}/htdocs/${domain[1]}"
 # Root never writes into site trees.
 printf '%s\n' "$config" | runuser -u "${user[1]}" -- tee "$docroot/config.php" >/dev/null
 runuser -u "${user[1]}" -- tee "$docroot/index.php" >/dev/null <<'PHP'

@@ -21,6 +21,21 @@ id -u acpalius-web >/dev/null 2>&1 ||
   useradd --system --gid acpalius --no-create-home --home-dir /nonexistent \
     --shell /usr/sbin/nologin acpalius-web
 
+command -v setquota >/dev/null 2>&1 || die "quota tools are missing; run dev-setup-ubuntu.sh"
+command -v quotaon >/dev/null 2>&1 || die "quota tools are missing; run dev-setup-ubuntu.sh"
+
+mount_options="$(findmnt --noheadings --output OPTIONS --target /home 2>/dev/null || true)"
+case ",$mount_options," in
+  *,usrquota,*|*,uquota,*)
+    if ! quotaon -u /home; then
+      echo "warning: user quotas could not be activated for /home; site setup will fail until they are enabled" >&2
+    fi
+    ;;
+  *)
+    echo "warning: /home has no user quotas, so site disk limits are not enforced; mount it with usrquota (ext4) or uquota (XFS)" >&2
+    ;;
+esac
+
 # Both stop first, so nothing holds the database while it is upgraded.
 systemctl stop acpalius-web acpalius-daemon 2>/dev/null || true
 
@@ -35,6 +50,29 @@ if [ -d /var/lib/acpalius ]; then
   find /var/lib/acpalius -maxdepth 1 -type f -name 'state.db-*' \
     -exec chgrp acpalius {} + -exec chmod 0660 {} +
 fi
+
+# The system keeps its own files; everything below is a drop-in of ours.
+drop_in() { # path, content
+  install -d -o root -g root -m 0755 "$(dirname "$1")"
+  printf '# Written by ACpalius scripts/install.sh.\n%s\n' "$2" >"$1"
+  chmod 0644 "$1"
+}
+
+# When memory runs out the kernel takes a site cage, not what keeps the server
+# reachable. PostgreSQL's processes belong to the template units.
+for unit in acpalius-daemon acpalius-web openresty ssh mariadb postgresql postgresql@; do
+  drop_in "/etc/systemd/system/$unit.service.d/oom.conf" $'[Service]\nOOMScoreAdjust=-900'
+done
+drop_in /etc/sysctl.d/99-acpalius.conf \
+  $'kernel.panic = 10\nkernel.panic_on_oops = 1\nvm.swappiness = 10'
+drop_in /etc/systemd/system.conf.d/99-acpalius.conf \
+  $'[Manager]\nRuntimeWatchdogSec=30s\nRebootWatchdogSec=2min'
+drop_in /etc/systemd/journald.conf.d/99-acpalius.conf \
+  $'[Journal]\nSystemMaxUse=500M\nMaxRetentionSec=14day'
+# A container may refuse kernel settings; the files still apply after a boot.
+sysctl -q -p /etc/sysctl.d/99-acpalius.conf || echo "warning: kernel settings apply after a reboot" >&2
+systemctl daemon-reexec
+systemctl restart systemd-journald
 
 systemctl daemon-reload
 systemctl enable acpalius-daemon acpalius-web

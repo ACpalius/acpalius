@@ -116,20 +116,25 @@ step "Two sites"
 declare -a id user domain
 for n in 1 2; do
   domain[n]="s$n.$admin.acpalius.test"
-  location="$(post /sites "domain=${domain[n]}" framework=generic "php_version=$PHP_VERSION" \
+  su="s${n}test"
+  location="$(post /sites "domain=${domain[n]}" "site_user=$su" framework=generic "php_version=$PHP_VERSION" \
     memory_limit_mb=256 cpu_quota_pct=100)"
   id[n]="${location##*/}"
   [[ "${id[n]}" =~ ^[0-9]+$ ]] || die "site ${domain[n]} was not created: $location"
-  user[n]="site_${id[n]}"
+  user[n]="$su"
   wait_site "${id[n]}" "created ${user[n]}"
 done
 a="${id[1]}" ua="${user[1]}" ub="${user[2]}"
-root_a="/srv/sites/$ua"
+# The project folder, as the file manager and the server name it.
+pa="htdocs/${domain[1]}"
+pb="htdocs/${domain[2]}"
+root_a="/home/$ua/$pa"
+root_b="/home/$ub/$pb"
 
 step "Panel pages"
 for path in / /sites "/sites/$a" "/sites/$a/vhost" "/sites/$a/databases" "/sites/$a/cache" \
   "/sites/$a/ssl" "/sites/$a/security" "/sites/$a/ssh" "/sites/$a/files" "/sites/$a/cron" \
-  "/sites/$a/logs" /admin/users /admin/instance /admin/security /admin/events /admin/settings /admin/databases; do
+  "/sites/$a/logs" /admin/users /admin/instance /admin/security /admin/events /admin/settings /admin/databases /admin/php; do
   expect "$path" "$(code "$PANEL$path")" 200
 done
 
@@ -143,36 +148,36 @@ operate() {
   code -H "X-CSRF-Token: $csrf" -H 'Content-Type: application/json' -d "$1" "$PANEL/sites/$a/fs/op"
 }
 printf 'first\n' >"$work/note"
-expect "mkdir" "$(operate '{"kind":"mkdir","path":"current/docs"}')" 204
-expect "upload" "$(upload "$a" current/docs/note.txt "$work/note")" 204
-expect "owner of the upload" "$(stat -c %U "$root_a/current/docs/note.txt")" "$ua"
-web -o "$work/download" "$PANEL/sites/$a/fs/file?path=current/docs/note.txt"
+expect "mkdir" "$(operate "{\"kind\":\"mkdir\",\"path\":\"$pa/docs\"}")" 204
+expect "upload" "$(upload "$a" "$pa/docs/note.txt" "$work/note")" 204
+expect "owner of the upload" "$(stat -c %U "$root_a/docs/note.txt")" "$ua"
+web -o "$work/download" "$PANEL/sites/$a/fs/file?path=$pa/docs/note.txt"
 cmp -s "$work/note" "$work/download" && pass "download matches" || fail "the download differs"
-expect "listing" "$(web "$PANEL/sites/$a/fs/list?path=current/docs" | grep -c note.txt || true)" 1
-expect "chmod" "$(operate '{"kind":"chmod","path":"current/docs/note.txt","mode":384}')" 204
-expect "mode" "$(stat -c %a "$root_a/current/docs/note.txt")" 600
+expect "listing" "$(web "$PANEL/sites/$a/fs/list?path=$pa/docs" | grep -c note.txt || true)" 1
+expect "chmod" "$(operate "{\"kind\":\"chmod\",\"path\":\"$pa/docs/note.txt\",\"mode\":384}")" 204
+expect "mode" "$(stat -c %a "$root_a/docs/note.txt")" 600
 for format in zip tar.gz; do
-  expect "compress $format" "$(operate "{\"kind\":\"compress\",\"paths\":[\"current/docs\"],\"to\":\"current/docs.$format\",\"format\":\"$format\"}")" 204
-  out="current/out-${format%.gz}"
-  expect "folder for $format" "$(operate "{\"kind\":\"mkdir\",\"path\":\"$out\"}")" 204
-  expect "extract $format" "$(operate "{\"kind\":\"extract\",\"path\":\"current/docs.$format\",\"to\":\"$out\"}")" 204
+  expect "compress $format" "$(operate "{\"kind\":\"compress\",\"paths\":[\"$pa/docs\"],\"to\":\"$pa/docs.$format\",\"format\":\"$format\"}")" 204
+  out="out-${format%.gz}"
+  expect "folder for $format" "$(operate "{\"kind\":\"mkdir\",\"path\":\"$pa/$out\"}")" 204
+  expect "extract $format" "$(operate "{\"kind\":\"extract\",\"path\":\"$pa/docs.$format\",\"to\":\"$pa/$out\"}")" 204
   cmp -s "$work/note" "$root_a/$out/docs/note.txt" && pass "$format round trip" ||
     fail "$format round trip"
   expect "owner after $format" "$(stat -c %U "$root_a/$out/docs/note.txt")" "$ua"
 done
-expect "rename" "$(operate '{"kind":"rename","from":"current/docs.zip","to":"current/old.zip"}')" 204
-expect "delete" "$(operate '{"kind":"delete","paths":["current/old.zip","current/docs.tar.gz","current/out-zip","current/out-tar"]}')" 204
-[ ! -e "$root_a/current/old.zip" ] && pass "deleted" || fail "old.zip is still there"
+expect "rename" "$(operate "{\"kind\":\"rename\",\"from\":\"$pa/docs.zip\",\"to\":\"$pa/old.zip\"}")" 204
+expect "delete" "$(operate "{\"kind\":\"delete\",\"paths\":[\"$pa/old.zip\",\"$pa/docs.tar.gz\",\"$pa/out-zip\",\"$pa/out-tar\"]}")" 204
+[ ! -e "$root_a/old.zip" ] && pass "deleted" || fail "old.zip is still there"
 
 step "File manager stays inside the site"
 expect "'..' is refused" "$(code "$PANEL/sites/$a/fs/file?path=../../etc/passwd")" 400
 expect "a change without the token" \
-  "$(code -H 'Content-Type: application/json' -d '{"kind":"mkdir","path":"current/x"}' "$PANEL/sites/$a/fs/op")" 403
-runuser -u "$ua" -- ln -s /etc "$root_a/current/etc-link"
-expect "list through a link to /etc" "$(code "$PANEL/sites/$a/fs/list?path=current/etc-link")" 403
-expect "read through a link to /etc" "$(code "$PANEL/sites/$a/fs/file?path=current/etc-link/hostname")" 403
-runuser -u "$ua" -- ln -s "/srv/sites/$ub" "$root_a/current/other-link"
-expect "list of the other site" "$(code "$PANEL/sites/$a/fs/list?path=current/other-link")" 403
+  "$(code -H 'Content-Type: application/json' -d "{\"kind\":\"mkdir\",\"path\":\"$pa/x\"}" "$PANEL/sites/$a/fs/op")" 403
+runuser -u "$ua" -- ln -s /etc "$root_a/etc-link"
+expect "list through a link to /etc" "$(code "$PANEL/sites/$a/fs/list?path=$pa/etc-link")" 403
+expect "read through a link to /etc" "$(code "$PANEL/sites/$a/fs/file?path=$pa/etc-link/hostname")" 403
+runuser -u "$ua" -- ln -s "/home/$ub" "$root_a/other-link"
+expect "list of the other site" "$(code "$PANEL/sites/$a/fs/list?path=$pa/other-link")" 403
 
 step "PHP settings"
 cat >"$work/index.php" <<'PHP'
@@ -186,7 +191,7 @@ PHP
 curl -s --max-time 20 -H "Host: ${domain[2]}" http://127.0.0.1/ >"$work/welcome"
 grep -q 'Your site is ready' "$work/welcome" && pass "a new site shows the welcome page" ||
   fail "no welcome page: $(head -c 200 "$work/welcome")"
-expect "upload index.php" "$(upload "$a" current/htdocs/index.php "$work/index.php")" 204
+expect "upload index.php" "$(upload "$a" "$pa/index.php" "$work/index.php")" 204
 php_fields=("php_version=$PHP_VERSION" memory_limit_mb=192 max_execution_time=90 max_input_time=60
   max_input_vars=2500 post_max_size_mb=32 upload_max_filesize_mb=16)
 apply "$a" "PHP settings applied" "/sites/$a/php" "${php_fields[@]}" \
@@ -200,15 +205,16 @@ grep -qF 'php_value[open_basedir]' "/etc/acpalius/php/$ua.conf" &&
 
 step "Web root"
 printf '<?php echo "from-public";' >"$work/public.php"
-expect "mkdir public" "$(operate '{"kind":"mkdir","path":"current/public"}')" 204
-expect "upload public/index.php" "$(upload "$a" current/public/index.php "$work/public.php")" 204
+expect "mkdir public" "$(operate "{\"kind\":\"mkdir\",\"path\":\"$pa/public\"}")" 204
+expect "upload public/index.php" "$(upload "$a" "$pa/public/index.php" "$work/public.php")" 204
 apply "$a" "web root set to public" "/sites/$a/domain" web_root=public
 expect_page "served from public" from-public "${domain[1]}" /
-apply "$a" "web root reset" "/sites/$a/domain" web_root=htdocs
-expect_page "served from htdocs" "$ua 192M 90 2500 32M 16M Europe/Istanbul" "${domain[1]}" /
+apply "$a" "web root reset" "/sites/$a/domain" web_root=
+expect_page "served from the project folder" "$ua 192M 90 2500 32M 16M Europe/Istanbul" "${domain[1]}" /
 
 step "Vhost editor"
-vhost="/etc/acpalius/openresty/sites/$ua.conf"
+# What the editor shows: without the lines ACpalius adds to the served file.
+vhost="/etc/acpalius/openresty/base/site_$a.conf"
 # The generated file, left open so more can be added to its server block.
 server_body() {
   head -n "$(($(grep -n '^}' "$vhost" | tail -n 1 | cut -d: -f1) - 1))" "$vhost"
@@ -233,12 +239,12 @@ expect "generated vhost is back" "$(grep -c '/hello' "$vhost" || true)" 0
 
 step "A link cannot serve another site's files"
 printf 'secret of the other site\n' >"$work/secret"
-expect "upload to the other site" "$(upload "${id[2]}" current/htdocs/secret.txt "$work/secret")" 204
+expect "upload to the other site" "$(upload "${id[2]}" "$pb/secret.txt" "$work/secret")" 204
 expect "the other site serves it" \
   "$(curl -s --max-time 20 -H "Host: ${domain[2]}" http://127.0.0.1/secret.txt)" \
   "secret of the other site"
-runuser -u "$ua" -- ln -s "/srv/sites/$ub/current/htdocs" "$root_a/current/htdocs/leak"
-runuser -u "$ua" -- ln -s "/srv/sites/$ub/current/htdocs/secret.txt" "$root_a/current/htdocs/leak.txt"
+runuser -u "$ua" -- ln -s "$root_b" "$root_a/leak"
+runuser -u "$ua" -- ln -s "$root_b/secret.txt" "$root_a/leak.txt"
 for path in /leak/secret.txt /leak/ /leak /leak.txt; do
   for method in GET POST; do
     status="$(curl -s --max-time 20 -X "$method" -o "$work/leaked" -w '%{http_code}' \
@@ -277,7 +283,7 @@ for n in 1 2; do
     sleep 0.5
   done
   expect "${user[n]} page" "$status" 404
-  for path in "/srv/sites/${user[n]}" "/etc/acpalius/openresty/sites/${user[n]}.conf" \
+  for path in "/home/${user[n]}" "/etc/acpalius/openresty/sites/site_${id[n]}.conf" \
     "/etc/acpalius/php/${user[n]}.conf" "/etc/acpalius/redis/${user[n]}.conf"; do
     [ ! -e "$path" ] && pass "removed $path" || fail "$path is still there"
   done
