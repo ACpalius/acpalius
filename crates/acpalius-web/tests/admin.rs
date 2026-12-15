@@ -1016,3 +1016,97 @@ async fn crowdsec_settings_and_bans_are_typed_and_bounded() {
     }
     assert!(panel.asked().is_empty());
 }
+
+#[tokio::test]
+async fn a_cloudflare_token_belongs_to_the_account_that_sends_it() {
+    use acpalius_core::admin::Secret;
+    use acpalius_core::db::accounts;
+    let panel = Panel::new().await;
+    let own = accounts::find_user(&panel.app.pool, "admin")
+        .await
+        .unwrap()
+        .unwrap()
+        .id;
+    let back = panel
+        .submit("/account/cloudflare", &[("token", "  abcdEFGH1234  ")])
+        .await;
+    assert_eq!(back, "/account?done=1");
+    assert_eq!(
+        panel.asked(),
+        [DaemonRequest::SetCloudflareToken {
+            user_id: own,
+            token: Some(Secret::parse("abcdEFGH1234").unwrap())
+        }]
+    );
+    // A body that names another account changes nothing about whose it is.
+    panel
+        .submit(
+            "/account/cloudflare",
+            &[("token", "zzzzYYYY9999"), ("user_id", "99")],
+        )
+        .await;
+    assert!(matches!(
+        panel.asked()[..],
+        [DaemonRequest::SetCloudflareToken { user_id, .. }] if user_id == own
+    ));
+    let back = panel
+        .submit("/account/cloudflare", &[("token", "has space")])
+        .await;
+    assert_eq!(back, "/account?error=invalid");
+    assert!(panel.asked().is_empty());
+    panel
+        .submit("/account/cloudflare", &[("remove", "1")])
+        .await;
+    assert_eq!(
+        panel.asked(),
+        [DaemonRequest::SetCloudflareToken {
+            user_id: own,
+            token: None
+        }]
+    );
+}
+
+#[tokio::test]
+async fn the_old_server_wide_cloudflare_form_is_gone() {
+    let panel = Panel::new().await;
+    let reply = panel
+        .app
+        .submit(
+            "/admin/settings/cloudflare",
+            &panel.login,
+            &[("token", "abcd1234")],
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::NOT_FOUND);
+    assert!(panel.asked().is_empty());
+}
+
+#[tokio::test]
+async fn an_account_page_shows_only_its_own_cloudflare_link() {
+    use acpalius_core::db::{accounts, cloudflare};
+    let panel = Panel::new().await;
+    let other = accounts::create_user(
+        &panel.app.pool,
+        &acpalius_core::validation::Username::parse("someone").unwrap(),
+        "hash",
+    )
+    .await
+    .unwrap();
+    cloudflare::save(&panel.app.pool, other, "sealed", "QQQQ")
+        .await
+        .unwrap();
+    let page = panel.app.get("/account", Some(&panel.login)).await;
+    assert_eq!(page.status, StatusCode::OK);
+    assert!(!page.body.contains("QQQQ"));
+    let own = accounts::find_user(&panel.app.pool, "admin")
+        .await
+        .unwrap()
+        .unwrap()
+        .id;
+    cloudflare::save(&panel.app.pool, own, "sealed", "WXYZ")
+        .await
+        .unwrap();
+    let page = panel.app.get("/account", Some(&panel.login)).await;
+    assert!(page.body.contains("WXYZ") && !page.body.contains("QQQQ"));
+    assert!(!page.body.contains("sealed"));
+}

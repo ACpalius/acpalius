@@ -6,13 +6,15 @@ use std::fmt::Display;
 use std::net::IpAddr;
 
 use acpalius_core::admin::{
-    Banned, CLOUDFLARE_SETTING, Channel, FIREWALL_SETTING, FirewallChange, FirewallStatus,
-    Hostname, NotifyTarget, PANEL_DOMAIN_SETTING, PANEL_PORT_SETTING, PanelAccess, PhpExtension,
-    Secret, ServiceAction, ServiceRef, Timezone,
+    Banned, Channel, FIREWALL_SETTING, FirewallChange, FirewallStatus, Hostname, NotifyTarget,
+    PANEL_DOMAIN_SETTING, PANEL_PORT_SETTING, PanelAccess, PhpExtension, Secret, ServiceAction,
+    ServiceRef, Timezone,
 };
 use acpalius_core::crowdsec_policy::{CROWDSEC_SETTING, CrowdsecSettings, ManualBan};
 use acpalius_core::db::events::Severity;
-use acpalius_core::db::{DbError, config, firewall as rules, panel, services as site_services};
+use acpalius_core::db::{
+    DbError, accounts, cloudflare, config, firewall as rules, panel, services as site_services,
+};
 use acpalius_core::firewall_policy::{FIREWALL_POLICY_SETTING, FirewallPolicy};
 use acpalius_core::ipc::{DaemonResponse, ErrorCode};
 use acpalius_core::models::{DbEngine, Profile, SiteStatus};
@@ -713,21 +715,39 @@ impl<R: CommandRunner> Dispatcher<R> {
         }
     }
 
-    pub(super) async fn set_cloudflare_token(&self, token: Option<Secret>) -> Outcome {
+    pub(super) async fn set_cloudflare_token(
+        &self,
+        user_id: i64,
+        token: Option<Secret>,
+    ) -> Outcome {
         let fail = internal("Cloudflare token");
-        let value = match token {
+        let known = accounts::user_exists(&self.pool, user_id)
+            .await
+            .map_err(|e| fail(&e))?;
+        if !known {
+            return Err(refused(
+                ErrorCode::Rejected,
+                "Cloudflare token",
+                &"unknown account",
+            ));
+        }
+        match token {
             Some(token) => {
                 outbound::verify_cloudflare(&token)
                     .await
                     .map_err(|error| refused(ErrorCode::Rejected, "Cloudflare token", &error))?;
-                secrets::seal(&self.server.layout().secret_key, token.expose())
-                    .map_err(|e| fail(&e))?
+                let sealed = secrets::seal(&self.server.layout().secret_key, token.expose())
+                    .map_err(|e| fail(&e))?;
+                let chars: Vec<char> = token.expose().chars().collect();
+                let hint: String = chars[chars.len().saturating_sub(4)..].iter().collect();
+                cloudflare::save(&self.pool, user_id, &sealed, &hint)
+                    .await
+                    .map_err(|e| fail(&e))?;
             }
-            None => String::new(),
-        };
-        self.store(CLOUDFLARE_SETTING, &value)
-            .await
-            .map_err(|e| fail(&e))?;
+            None => cloudflare::remove(&self.pool, user_id)
+                .await
+                .map_err(|e| fail(&e))?,
+        }
         Ok(DaemonResponse::Done)
     }
 

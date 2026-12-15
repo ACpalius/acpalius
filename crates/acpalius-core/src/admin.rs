@@ -574,7 +574,6 @@ impl NotifyTarget {
 pub type Banned = IpNetwork;
 
 /// Settings rows the daemon writes and the panel only reads.
-pub const CLOUDFLARE_SETTING: &str = "cloudflare_token";
 pub const PANEL_DOMAIN_SETTING: &str = "panel_domain";
 pub const PANEL_PORT_SETTING: &str = "panel_port";
 pub const FIREWALL_SETTING: &str = "firewall_enabled";

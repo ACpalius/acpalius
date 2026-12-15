@@ -138,8 +138,10 @@ pub enum DaemonRequest {
     SetPanelAccess {
         access: PanelAccess,
     },
-    /// Verified with Cloudflare, then stored encrypted. `None` removes it.
+    /// The Cloudflare token of one panel account: verified with Cloudflare,
+    /// then stored encrypted for that account only. `None` removes it.
     SetCloudflareToken {
+        user_id: i64,
         token: Option<Secret>,
     },
     SetNotification {

@@ -12,6 +12,7 @@ use lettre::{AsyncSmtpTransport, AsyncTransport, Message as Mail, Tokio1Executor
 use serde_json::{Value, json};
 
 const TIMEOUT: Duration = Duration::from_secs(10);
+const CLOUDFLARE_ZONES: &str = "https://api.cloudflare.com/client/v4/zones?per_page=1";
 const CLOUDFLARE_VERIFY: &str = "https://api.cloudflare.com/client/v4/user/tokens/verify";
 const SLACK: &str = "https://hooks.slack.com/";
 /// The port where TLS starts with the first byte; elsewhere it is asked for.
@@ -68,10 +69,19 @@ pub async fn verify_cloudflare(token: &Secret) -> Result<(), OutboundError> {
         .await?;
     let status = reply.status();
     let body: Value = reply.json().await.unwrap_or(Value::Null);
-    if status.is_success() && body["result"]["status"] == "active" {
+    if !(status.is_success() && body["result"]["status"] == "active") {
+        return Err(OutboundError::Refused(status.as_u16()));
+    }
+    // An active token that cannot list zones is of no use to the panel.
+    let zones = client()?
+        .get(CLOUDFLARE_ZONES)
+        .bearer_auth(token.expose())
+        .send()
+        .await?;
+    if zones.status().is_success() {
         Ok(())
     } else {
-        Err(OutboundError::Refused(status.as_u16()))
+        Err(OutboundError::Refused(zones.status().as_u16()))
     }
 }
 

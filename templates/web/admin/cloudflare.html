@@ -1,0 +1,26 @@
+<div class="card" id="cloudflare">
+  {% call ui::card_header(t.cloudflare_account) %}
+    {% if cloudflare.is_some() %}{% call ui::badge("ok", t.saved) %}{% endcall %}{% else %}{% call ui::badge("off", t.not_set) %}{% endcall %}{% endif %}
+  {% endcall %}
+  <div class="card-body">
+    {% if let Some(linked) = cloudflare %}
+    <p class="text-secondary">&hellip;{{ linked.hint }} &middot; {{ linked.verified_at }}</p>
+    {% endif %}
+    <form method="post" action="/account/cloudflare" class="row g-2 align-items-end">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <div class="col-sm-8">
+        <label class="form-label" for="cf_token">{{ t.api_token }}</label>
+        <input class="form-control" type="password" id="cf_token" name="token" autocomplete="off" required>
+        <small class="form-hint">{{ t.cloudflare_hint }}</small>
+      </div>
+      <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.verify_and_save }}</button></div>
+    </form>
+    {% if cloudflare.is_some() %}
+    <form method="post" action="/account/cloudflare" class="mt-2">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <input type="hidden" name="remove" value="1">
+      <button class="btn btn-sm btn-danger">{{ t.remove }}</button>
+    </form>
+    {% endif %}
+  </div>
+</div>

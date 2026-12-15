@@ -258,6 +258,17 @@ async fn require_site_quota(
     }
 }
 
+/// Whether an account with this id exists.
+pub async fn user_exists(pool: &SqlitePool, id: i64) -> Result<bool, DbError> {
+    let count = sqlx::query_scalar!(
+        r#"SELECT COUNT(*) AS "n!: i64" FROM users WHERE id = ?"#,
+        id
+    )
+    .fetch_one(pool)
+    .await?;
+    Ok(count > 0)
+}
+
 /// Removes an account and its sessions. The last administrator stays, so the
 /// panel can always be administered.
 pub async fn delete_user(pool: &SqlitePool, id: i64) -> Result<(), DbError> {

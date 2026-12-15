@@ -405,3 +405,52 @@ async fn a_firewall_policy_the_server_rejects_is_not_kept() {
         other => panic!("{other:?}"),
     }
 }
+
+#[tokio::test]
+async fn a_cloudflare_token_is_removed_for_its_own_account_only() {
+    use acpalius_core::db::{accounts, cloudflare};
+    use acpalius_core::validation::Username;
+    let (_dir, dispatcher, _) = dispatcher(MockRunner::default(), RuntimeMode::Fpm).await;
+    let mut ids = Vec::new();
+    for name in ["alice", "bobby"] {
+        let name = Username::parse(name).unwrap();
+        let id = accounts::create_user(&dispatcher.pool, &name, "hash")
+            .await
+            .unwrap();
+        cloudflare::save(&dispatcher.pool, id, "sealed", "abcd")
+            .await
+            .unwrap();
+        ids.push(id);
+    }
+    let answer = dispatcher
+        .handle(DaemonRequest::SetCloudflareToken {
+            user_id: ids[0],
+            token: None,
+        })
+        .await;
+    assert_eq!(answer, DaemonResponse::Done);
+    assert!(
+        cloudflare::account(&dispatcher.pool, ids[0])
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        cloudflare::account(&dispatcher.pool, ids[1])
+            .await
+            .unwrap()
+            .is_some()
+    );
+}
+
+#[tokio::test]
+async fn a_cloudflare_token_for_an_unknown_account_is_refused() {
+    let (_dir, dispatcher, _) = dispatcher(MockRunner::default(), RuntimeMode::Fpm).await;
+    let answer = dispatcher
+        .handle(DaemonRequest::SetCloudflareToken {
+            user_id: 4242,
+            token: None,
+        })
+        .await;
+    assert_eq!(code(answer), Some(ErrorCode::Rejected));
+}

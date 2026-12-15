@@ -5,8 +5,8 @@ use std::fs;
 use std::net::IpAddr;
 
 use acpalius_core::admin::{
-    CLOUDFLARE_SETTING, Certificate, Channel, Credential, EmailAddress, HookUrl, Hostname,
-    NotifyTarget, PANEL_DOMAIN_SETTING, PANEL_PORT_SETTING, PanelAccess, Secret, Timezone,
+    Certificate, Channel, Credential, EmailAddress, HookUrl, Hostname, NotifyTarget,
+    PANEL_DOMAIN_SETTING, PANEL_PORT_SETTING, PanelAccess, Secret, Timezone,
 };
 use acpalius_core::db::config;
 use acpalius_core::ipc::DaemonRequest;
@@ -34,7 +34,6 @@ page!("web/admin/settings.html" SettingsTemplate {
     zones: Vec<String>,
     panel_domain: String,
     panel_port: String,
-    cloudflare: bool,
     channels: Vec<ChannelState>
 });
 
@@ -71,7 +70,6 @@ pub(super) async fn page(
     let panel_port = read(PANEL_PORT_SETTING)
         .await?
         .unwrap_or_else(|| "8870".to_owned());
-    let cloudflare = read(CLOUDFLARE_SETTING).await?.is_some();
     let mut channels = Vec::new();
     for channel in Channel::ALL {
         channels.push(ChannelState {
@@ -94,7 +92,6 @@ pub(super) async fn page(
         zones,
         panel_domain,
         panel_port,
-        cloudflare,
         channels,
     ))
 }
@@ -222,30 +219,6 @@ pub(super) async fn panel(State(state): State<AppState>, request: Protected<Pane
     let detail = format!("port {}, {domain}", access.port);
     let change = DaemonRequest::SetPanelAccess { access };
     order(&state, &request.user, BACK, "panel.access", &detail, change).await
-}
-
-#[derive(Deserialize)]
-pub(super) struct CloudflareForm {
-    #[serde(default)]
-    token: String,
-    #[serde(default)]
-    remove: String,
-}
-
-pub(super) async fn cloudflare(
-    State(state): State<AppState>,
-    request: Protected<CloudflareForm>,
-) -> Page {
-    let (token, action) = if request.form.remove.is_empty() {
-        let Ok(token) = Secret::parse(request.form.token.trim()) else {
-            return redirect("/admin/settings?error=invalid");
-        };
-        (Some(token), "cloudflare.save")
-    } else {
-        (None, "cloudflare.remove")
-    };
-    let change = DaemonRequest::SetCloudflareToken { token };
-    order(&state, &request.user, BACK, action, "", change).await
 }
 
 #[derive(Deserialize)]

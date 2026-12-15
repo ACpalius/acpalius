@@ -649,7 +649,8 @@ texts! {
     saved: "saved", "kayıtlı";
     not_set: "not set", "ayarlı değil";
     api_token: "API token", "API anahtarı (token)";
-    cloudflare_hint: "Checked with Cloudflare before it is stored. Stored encrypted and never shown again.", "Kaydedilmeden önce Cloudflare ile doğrulanır. Şifreli saklanır, bir daha gösterilmez.";
+    cloudflare_hint: "Create a token with Zone: Read, DNS: Edit and SSL and Certificates: Edit for your zones. It is checked with Cloudflare, stored encrypted and never shown again. It is yours alone: no other account can use it.", "Bölgeleriniz için Zone: Read, DNS: Edit ve SSL and Certificates: Edit izinli bir token oluşturun. Cloudflare ile doğrulanır, şifreli saklanır ve bir daha gösterilmez. Yalnızca size aittir: başka hiçbir hesap kullanamaz.";
+    cloudflare_account: "Cloudflare account", "Cloudflare hesabı";
     verify_and_save: "Verify and save", "Doğrula ve kaydet";
     notifications: "Notifications", "Bildirimler";
     notifications_hint: "A message is sent when a task fails, a service stops or the disk fills up.", "Bir iş başarısız olunca, bir servis durunca veya disk dolunca mesaj gönderilir.";

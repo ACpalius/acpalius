@@ -63,30 +63,6 @@
   </div>
 </div>
 
-<div class="card" id="cloudflare">
-  {% call ui::card_header("Cloudflare") %}
-    {% if cloudflare %}{% call ui::badge("ok", t.saved) %}{% endcall %}{% else %}{% call ui::badge("off", t.not_set) %}{% endcall %}{% endif %}
-  {% endcall %}
-  <div class="card-body">
-    <form method="post" action="/admin/settings/cloudflare" class="row g-2 align-items-end">
-      {% call ui::csrf_field(csrf) %}{% endcall %}
-      <div class="col-sm-8">
-        <label class="form-label" for="cf_token">{{ t.api_token }}</label>
-        <input class="form-control" type="password" id="cf_token" name="token" autocomplete="off" required>
-        <small class="form-hint">{{ t.cloudflare_hint }}</small>
-      </div>
-      <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.verify_and_save }}</button></div>
-    </form>
-    {% if cloudflare %}
-    <form method="post" action="/admin/settings/cloudflare" class="mt-2">
-      {% call ui::csrf_field(csrf) %}{% endcall %}
-      <input type="hidden" name="remove" value="1">
-      <button class="btn btn-sm btn-danger">{{ t.remove }}</button>
-    </form>
-    {% endif %}
-  </div>
-</div>
-
 <div class="card" id="notifications">
   {% call ui::card_header(t.notifications) %}{% endcall %}
   <div class="card-body text-secondary py-2">{{ t.notifications_hint }}</div>

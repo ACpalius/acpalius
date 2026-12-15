@@ -3,8 +3,11 @@
 
 use std::collections::HashMap;
 
+use acpalius_core::admin::Secret;
 use acpalius_core::db::accounts::{self, Account};
+use acpalius_core::db::cloudflare::{self, CloudflareAccount};
 use acpalius_core::db::{self as db, DbError, panel};
+use acpalius_core::ipc::DaemonRequest;
 use acpalius_core::models::{Role, SiteCountLimit};
 use acpalius_core::validation::{SiteId, Username};
 use axum::extract::{Path, Query, State};
@@ -23,7 +26,11 @@ page!("web/admin/users.html" UsersTemplate {
     users: Vec<Account>,
     site_names: HashMap<SiteId, String>
 });
-page!("web/account.html" AccountTemplate { two_factor: bool, enrolment: Option<Enrolment> });
+page!("web/account.html" AccountTemplate {
+    two_factor: bool,
+    enrolment: Option<Enrolment>,
+    cloudflare: Option<CloudflareAccount>
+});
 
 /// Back to `page` with why the login of the person was not accepted.
 pub(super) fn denied(page: &str, reason: &Denied) -> Page {
@@ -292,8 +299,40 @@ pub(super) async fn account_page(
     Query(outcome): Query<Outcome>,
 ) -> Page {
     let two_factor = account(&state, &user).await?.totp_secret.is_some();
+    let linked = cloudflare::account(&state.pool, user.id).await?;
     let frame = Frame::new(&state, &headers, user, &outcome).await;
-    render(&AccountTemplate::of(frame, "account", two_factor, None))
+    render(&AccountTemplate::of(
+        frame, "account", two_factor, None, linked,
+    ))
+}
+
+#[derive(Deserialize)]
+pub(super) struct CloudflareForm {
+    #[serde(default)]
+    token: String,
+    #[serde(default)]
+    remove: String,
+}
+
+/// Connects or disconnects the Cloudflare token of the person asking. A token
+/// is only ever stored for the account that sent it; nobody can lend theirs.
+pub(super) async fn cloudflare(
+    State(state): State<AppState>,
+    request: Protected<CloudflareForm>,
+) -> Page {
+    let (token, action) = if request.form.remove.is_empty() {
+        let Ok(token) = Secret::parse(request.form.token.trim()) else {
+            return redirect("/account?error=invalid");
+        };
+        (Some(token), "cloudflare.save")
+    } else {
+        (None, "cloudflare.remove")
+    };
+    let change = DaemonRequest::SetCloudflareToken {
+        user_id: request.user.id,
+        token,
+    };
+    super::order(&state, &request.user, "/account", action, "", change).await
 }
 
 /// The account page with a second factor being set up, for site managers.
@@ -305,8 +344,9 @@ pub(super) async fn account_enrolment(
     two_factor: bool,
     enrolment: Option<Enrolment>,
 ) -> Page {
+    let linked = cloudflare::account(&state.pool, user.id).await?;
     let frame = Frame::new(state, headers, user, outcome).await;
     render(&AccountTemplate::of(
-        frame, "account", two_factor, enrolment,
+        frame, "account", two_factor, enrolment, linked,
     ))
 }

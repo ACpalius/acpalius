@@ -325,8 +325,8 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
             DaemonRequest::BanAddress { ban } => answer(self.ban_address(ban).await),
             DaemonRequest::Unban { address } => answer(self.unban(address).await),
             DaemonRequest::SetPanelAccess { access } => answer(self.set_panel_access(access).await),
-            DaemonRequest::SetCloudflareToken { token } => {
-                answer(self.set_cloudflare_token(token).await)
+            DaemonRequest::SetCloudflareToken { user_id, token } => {
+                answer(self.set_cloudflare_token(user_id, token).await)
             }
             DaemonRequest::SetNotification { target } => {
                 answer(self.set_notification(target).await)

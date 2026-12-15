@@ -169,7 +169,6 @@ async fn a_manager_is_refused_by_address_too() {
         "/admin/settings/hostname",
         "/admin/settings/timezone",
         "/admin/settings/panel",
-        "/admin/settings/cloudflare",
         "/admin/settings/notify",
         "/admin/settings/notify/test",
         "/admin/settings/notify/remove",
@@ -393,4 +392,17 @@ async fn the_dashboard_says_when_the_daemon_is_silent() {
     assert_eq!(reply.status, StatusCode::SERVICE_UNAVAILABLE);
     let script = app.get("/assets/dashboard.js", None).await;
     assert_eq!(script.status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn a_manager_connects_a_cloudflare_account_of_their_own() {
+    let (app, _admin, manager) = with_manager().await;
+    let page = app.get("/account", Some(&manager)).await;
+    assert_eq!(page.status, StatusCode::OK);
+    assert!(page.body.contains("/account/cloudflare"));
+    let reply = app
+        .submit("/account/cloudflare", &manager, &[("token", "has space")])
+        .await;
+    assert_eq!(reply.status, StatusCode::SEE_OTHER);
+    assert_eq!(reply.header("location"), "/account?error=invalid");
 }
