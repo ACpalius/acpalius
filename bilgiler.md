@@ -56,6 +56,7 @@ Lisans MIT'dir. Depo, proje tamamlanana kadar kapalı (private) kalacaktır; `LI
   - **Events:** denetim kaydı (son 10.000) ve iş kuyruğu geçmişi.
   - **Settings:** hostname (`hostnamectl` + `/etc/hosts`), saat dilimi (`timedatectl`), panel portu ve genel adı (kendinden imzalı veya yapıştırılan sertifika; Let's Encrypt henüz yok), Cloudflare token'ı (Cloudflare'e doğrulatılır, şifreli saklanır), Telegram/Discord/Webhook/SMTP bildirimleri.
 - Watchdog (daemon içinde): servisleri 15 saniyede bir denetler, en fazla 3 kez yeniden başlatır ve 15 dakikalık bekleme uygular; diski 60 saniyede bir denetler (%85 uyarı, %92 üstü acil temizlik ve yedeklerin durması); `state.db`'yi saatte bir yedekler ve bozulursa geri yükler; olaylar ve bildirimler panelde görünür.
+- OpenResty her zaman `systemctl reload --job-mode=ignore-dependencies openresty` ile yenilenir: daemon birimi OpenResty'den sonra sıralandığı için, daemon durdurulurken verilen düz bir reload kilitlenir ve zaman aşımında yeni config geri alınır.
 - Site başına disk kotası (Linux kotası) ve aylık HTTP aktarım limiti (aşılınca ay sonuna kadar 509).
 - Cache sekmesi: site başına Varnish (`--with-varnish`), önbellek dışı yollar ve temizleme. Akış: OpenResty (80) → Varnish → OpenResty, yalnızca Unix soketleriyle.
 - Security sekmesi: HTTP Basic Auth kullanıcıları ve IP izin/engel listesi. Parolalar SHA-512 crypt özeti olarak saklanır (salt 16 karakter: `crypt()` fazlasını keser).
@@ -221,6 +222,7 @@ sudo bash scripts/services-smoke-test.sh --yes-this-server-is-disposable
 sudo bash scripts/site-smoke-test.sh --yes-this-server-is-disposable
 sudo bash scripts/access-smoke-test.sh --yes-this-server-is-disposable
 sudo bash scripts/admin-smoke-test.sh --yes-this-server-is-disposable
+sudo bash scripts/watchdog-smoke-test.sh --yes-this-server-is-disposable   # state.db dosyasını bilerek bozar, yedekten döndürür
 # sunucuyu yeniden başlatın
 sudo bash scripts/smoke-test.sh --after-reboot
 ```
@@ -249,5 +251,5 @@ Panele kendi bilgisayarınızdan SSH tüneliyle erişilir: `ssh -L 8870:127.0.0.
 - Redis diske yazmaz: servis yeniden başlayınca önbellek ve kuyruktaki işler silinir.
 - Site disk limiti yalnızca `/home` `usrquota`/`uquota` ile bağlıysa uygulanır; değilse yöneticiye bir kez uyarı gider.
 - PHP loglarında (`/home/<site_user>/logs`) `logrotate` yoktur; web logları günlük döndürülür ve 14 gün tutulur.
-- Watchdog, kullanıcı limitleri, PHP ayarları sayfası, trafik sayacı ve yeni dizin yapısı henüz gerçek bir sunucuda uçtan uca denenmedi.
+- Watchdog, trafik sınırı, log döndürme, yedekten dönüş, PHP servis ayarları ve yeni dizin yapısı WSL `Ubuntu-24.04` üzerinde yedi betikle denendi. Disk kotası (WSL'de yok), yeniden başlatma sonrası denetim ve gerçek bir VPS denenmedi.
 - Uçtan uca testler yalnızca PHP 8.3/8.4 kurulumunu destekler; panelde 8.5 seçilirse ve kurulu değilse kurulum başarısız olur.
