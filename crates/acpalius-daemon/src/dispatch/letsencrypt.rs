@@ -7,20 +7,21 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use acpalius_core::acme::{ACME_STAGING_SETTING, AcmeMethod, AcmePlan, AcmeProblem};
-use acpalius_core::certificate::ChainPem;
+use acpalius_core::certificate::{ChainPem, PrivateKeyPem};
 use acpalius_core::db::acme as store;
 use acpalius_core::db::events::Severity;
 use acpalius_core::db::{self, accounts, audit, cloudflare, config};
 use acpalius_core::dns::{DnsProblem, DnsRecordInput, DnsType, Zone};
 use acpalius_core::ipc::{DaemonResponse, ErrorCode};
-use acpalius_core::models::Site;
-use acpalius_core::validation::SiteId;
+use acpalius_core::models::{Role, Site};
+use acpalius_core::validation::{DomainName, SiteId};
 use data_encoding::BASE64;
 
 use super::certificates::SOURCE_LETSENCRYPT;
 use super::{Dispatcher, unix_now};
 use crate::acme::{self, Client, Order};
 use crate::dns::Api;
+use crate::panel_access;
 use crate::secrets;
 use crate::system::CommandRunner;
 
@@ -64,6 +65,12 @@ fn token_ok(token: &str) -> bool {
         && token
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+}
+
+/// What the certificate is for: a hosted site, or the panel's own name.
+enum Target<'a> {
+    Site(&'a Site),
+    Panel,
 }
 
 struct Dns<'a> {
@@ -159,7 +166,7 @@ impl<R: CommandRunner> Dispatcher<R> {
     }
 
     /// Takes the challenge files and records away; failures are only logged.
-    async fn clean(&self, cleanup: &Cleanup, dns: Option<&Dns<'_>>, site: &Site) {
+    async fn clean(&self, cleanup: &Cleanup, dns: Option<&Dns<'_>>, domain: &DomainName) {
         for path in &cleanup.files {
             if let Err(error) = fs::remove_file(path) {
                 tracing::warn!(%error, "challenge file could not be removed");
@@ -168,8 +175,8 @@ impl<R: CommandRunner> Dispatcher<R> {
         let Some(dns) = dns.filter(|_| !cleanup.txt.is_empty()) else {
             return;
         };
-        let name = format!("_acme-challenge.{}", site.domain);
-        match dns.api.records(&dns.zone, &site.domain).await {
+        let name = format!("_acme-challenge.{domain}");
+        match dns.api.records(&dns.zone, domain).await {
             Ok(view) => {
                 for record in view.records.iter().filter(|record| {
                     record.kind == "TXT"
@@ -188,15 +195,17 @@ impl<R: CommandRunner> Dispatcher<R> {
         }
     }
 
-    pub(super) async fn issue_letsencrypt(
+    /// Proves `domain` to Let's Encrypt and returns the certificate chain with
+    /// the key made for it. Where the file for HTTP-01 is served from, and
+    /// which zone a TXT record goes to, depend on `target`.
+    async fn obtain(
         &self,
         user_id: i64,
-        site_id: SiteId,
+        domain: &DomainName,
+        stem: &str,
         plan: AcmePlan,
-    ) -> Outcome {
-        let site = self.serving(site_id).await?;
-        let plan = AcmePlan::new(plan.method, plan.include_www, plan.wildcard)
-            .ok_or_else(|| refused(AcmeProblem::Method))?;
+        target: Target<'_>,
+    ) -> Result<(ChainPem, PrivateKeyPem), Refusal> {
         let email = accounts::email(&self.pool, user_id)
             .await
             .map_err(|e| internal(&e))?
@@ -227,7 +236,7 @@ impl<R: CommandRunner> Dispatcher<R> {
         });
         let dns = match api {
             Some(api) => {
-                let zone = api.find_zone(&site.domain).await.map_err(dns_refused)?;
+                let zone = api.find_zone(domain).await.map_err(dns_refused)?;
                 Some(Dns { api, zone })
             }
             None => None,
@@ -236,7 +245,10 @@ impl<R: CommandRunner> Dispatcher<R> {
         if plan.method == AcmeMethod::Http {
             // The vhost must have the challenge location before Let's Encrypt asks.
             let _gate = self.gate.lock().await;
-            self.reapply(&site).await.map_err(|e| internal(&e))?;
+            match target {
+                Target::Site(site) => self.reapply(site).await.map_err(|e| internal(&e))?,
+                Target::Panel => self.restore_panel_vhost_checked().await?,
+            }
         }
 
         let stored = store::account(&self.pool, user_id, server)
@@ -283,20 +295,20 @@ impl<R: CommandRunner> Dispatcher<R> {
             .map_err(|e| internal(&e))?;
         }
 
-        let names = plan.names(site.domain.as_str());
+        let names = plan.names(domain.as_str());
         let order = client.order(&names).await.map_err(refused)?;
         let mut cleanup = Cleanup::default();
         let proven = self
             .prove(&mut client, &order, plan.method, dns.as_ref(), &mut cleanup)
             .await;
-        self.clean(&cleanup, dns.as_ref(), &site).await;
+        self.clean(&cleanup, dns.as_ref(), domain).await;
         proven?;
 
-        let (key, csr) = crate::certificates::new_request_for(
+        let (key, csr) = crate::certificates::new_request_staged(
             self.runner.as_ref(),
             &self.layout,
-            site_id,
-            &site.domain,
+            stem,
+            domain,
             &names,
         )
         .await
@@ -305,7 +317,27 @@ impl<R: CommandRunner> Dispatcher<R> {
         let url = client.finalize(&order, &der).await.map_err(refused)?;
         let pem = client.certificate(&url).await.map_err(refused)?;
         let chain = ChainPem::parse(&pem).map_err(|_| refused(AcmeProblem::Server))?;
+        Ok((chain, key))
+    }
 
+    pub(super) async fn issue_letsencrypt(
+        &self,
+        user_id: i64,
+        site_id: SiteId,
+        plan: AcmePlan,
+    ) -> Outcome {
+        let site = self.serving(site_id).await?;
+        let plan = AcmePlan::new(plan.method, plan.include_www, plan.wildcard)
+            .ok_or_else(|| refused(AcmeProblem::Method))?;
+        let (chain, key) = self
+            .obtain(
+                user_id,
+                &site.domain,
+                &site_id.file_stem(),
+                plan,
+                Target::Site(&site),
+            )
+            .await?;
         let installed = self
             .install_with(site_id, chain, key, SOURCE_LETSENCRYPT)
             .await?;
@@ -317,6 +349,131 @@ impl<R: CommandRunner> Dispatcher<R> {
             .await
             .map_err(|e| internal(&e))?;
         Ok(installed)
+    }
+
+    /// A certificate for the panel's own public name, from the account of the
+    /// administrator `user_id`. Only that name is ever ordered: no `www`, no
+    /// wildcard. The vhost keeps the old certificate when OpenResty refuses
+    /// the new one.
+    pub(super) async fn issue_panel_letsencrypt(
+        &self,
+        user_id: i64,
+        method: AcmeMethod,
+    ) -> Outcome {
+        let role = accounts::role_of(&self.pool, user_id)
+            .await
+            .map_err(|e| internal(&e))?;
+        if role != Some(Role::Admin) {
+            return Err(refused(AcmeProblem::NotAdmin));
+        }
+        let domain = self
+            .panel_domain()
+            .await
+            .map_err(|e| internal(&e))?
+            .ok_or_else(|| refused(AcmeProblem::NoPanelName))?;
+        let plan =
+            AcmePlan::new(method, false, false).ok_or_else(|| refused(AcmeProblem::Method))?;
+        let (chain, key) = self
+            .obtain(user_id, &domain, "panel", plan, Target::Panel)
+            .await?;
+        self.install_panel_certificate(user_id, method, &domain, chain, key)
+            .await?;
+        Ok(DaemonResponse::Done)
+    }
+
+    /// Checks, serves and remembers the certificate the panel was issued.
+    async fn install_panel_certificate(
+        &self,
+        user_id: i64,
+        method: AcmeMethod,
+        domain: &DomainName,
+        chain: ChainPem,
+        key: PrivateKeyPem,
+    ) -> Result<(), Refusal> {
+        let _gate = self.gate.lock().await;
+        // The name may have changed while Let's Encrypt was working.
+        if self
+            .panel_domain()
+            .await
+            .map_err(|e| internal(&e))?
+            .as_ref()
+            != Some(domain)
+        {
+            return Err(refused(AcmeProblem::NoPanelName));
+        }
+        let now = i64::try_from(unix_now()).unwrap_or(i64::MAX);
+        let leaf = crate::certificates::check_staged(
+            self.runner.as_ref(),
+            &self.layout,
+            "panel",
+            domain,
+            &chain,
+            &key,
+            now,
+        )
+        .await
+        .map_err(|error| {
+            tracing::warn!(%error, "the panel's certificate was refused");
+            (ErrorCode::Rejected, "ssl_name".to_owned())
+        })?;
+        let port = self.panel_port().await.map_err(|e| internal(&e))?;
+        let own = self.own_addresses().await;
+        panel_access::replace_certificate(
+            self.runner.as_ref(),
+            &self.layout,
+            domain,
+            chain.as_str(),
+            key.expose(),
+            port,
+            &own,
+        )
+        .await
+        .map_err(|error| {
+            tracing::warn!(%error, "OpenResty did not take the panel's new certificate");
+            (ErrorCode::ConfigRejected, "ssl_config".to_owned())
+        })?;
+        let sealed =
+            secrets::seal(&self.layout.secret_key, key.expose()).map_err(|e| internal(&e))?;
+        store::set_panel_renewal(
+            &self.pool,
+            &store::PanelRenewal {
+                user_id,
+                method,
+                domain: domain.to_string(),
+                chain_pem: chain.as_str().to_owned(),
+                key_enc: sealed,
+                not_after: leaf.not_after,
+                last_attempt: now,
+                last_error: String::new(),
+            },
+        )
+        .await
+        .map_err(|e| internal(&e))?;
+        store::note_panel_attempt(&self.pool, now, "")
+            .await
+            .map_err(|e| internal(&e))?;
+        tracing::info!(fingerprint = %leaf.fingerprint, "the panel's certificate was replaced");
+        Ok(())
+    }
+
+    /// Writes the panel's vhost (with the challenge location) again.
+    async fn restore_panel_vhost_checked(&self) -> Result<(), Refusal> {
+        let (Some(domain), port) = (
+            self.panel_domain().await.map_err(|e| internal(&e))?,
+            self.panel_port().await.map_err(|e| internal(&e))?,
+        ) else {
+            return Err(refused(AcmeProblem::NoPanelName));
+        };
+        let own = self.own_addresses().await;
+        panel_access::apply_vhost(
+            self.runner.as_ref(),
+            &self.layout,
+            Some(&domain),
+            port,
+            &own,
+        )
+        .await
+        .map_err(|e| internal(&e))
     }
 
     /// Renews what ends soon, for as long as `shutdown` has not resolved.
@@ -348,7 +505,93 @@ impl<R: CommandRunner> Dispatcher<R> {
         for site_id in &due {
             self.renew_one(*site_id, now).await;
         }
-        due.len()
+        let panel = usize::from(self.renew_panel(now).await);
+        due.len() + panel
+    }
+
+    /// Renews the panel's own certificate when it ends soon; whether one was
+    /// tried.
+    async fn renew_panel(&self, now: i64) -> bool {
+        let renewal = match store::panel_renewal(&self.pool).await {
+            Ok(Some(renewal)) => renewal,
+            Ok(None) => return false,
+            Err(error) => {
+                tracing::error!(%error, "the panel's renewal could not be read");
+                return false;
+            }
+        };
+        let due = renewal.not_after < now + RENEW_DAYS * 86_400
+            && renewal.last_attempt < now - RETRY_HOURS * 3_600;
+        if !due {
+            return false;
+        }
+        let reply = match self
+            .issue_panel_letsencrypt(renewal.user_id, renewal.method)
+            .await
+        {
+            Ok(_) => None,
+            Err((_, code)) => Some(code),
+        };
+        let detail = match &reply {
+            None => format!("{}: renewed", renewal.domain),
+            Some(code) => format!("{}: {code}", renewal.domain),
+        };
+        if let Err(error) = audit::record(
+            &self.pool,
+            "system",
+            "panel.ssl_renew",
+            &detail,
+            reply.is_none(),
+        )
+        .await
+        {
+            tracing::error!(%error, "renewal could not be written to the audit log");
+        }
+        if let Some(code) = &reply {
+            tracing::warn!(code, "the panel's certificate renewal failed");
+            if let Err(error) = store::note_panel_attempt(&self.pool, now, code).await {
+                tracing::error!(%error, "renewal result could not be saved");
+            }
+            if let Err(error) = db::events::record(
+                &self.pool,
+                Severity::Warning,
+                "letsencrypt",
+                &format!(
+                    "The panel's certificate for {} could not be renewed ({code})",
+                    renewal.domain
+                ),
+                true,
+            )
+            .await
+            {
+                tracing::error!(%error, "renewal event could not be saved");
+            }
+        }
+        true
+    }
+
+    /// Writes the panel's certificate files from `state.db` when they are
+    /// missing or different, before its vhost is written again.
+    pub(super) async fn restore_panel_certificate(&self) {
+        let Ok(Some(renewal)) = store::panel_renewal(&self.pool).await else {
+            return;
+        };
+        let Ok(Some(current)) = self.panel_domain().await else {
+            return;
+        };
+        if current.as_str() != renewal.domain {
+            return;
+        }
+        let Ok(key) = secrets::open(&self.layout.secret_key, &renewal.key_enc) else {
+            tracing::error!("the panel's stored key could not be opened");
+            return;
+        };
+        if panel_access::is_current(&self.layout, &renewal.chain_pem, &key) {
+            return;
+        }
+        if let Err(error) = panel_access::write_files(&self.layout, &renewal.chain_pem, &key) {
+            tracing::error!(%error, "the panel's certificate could not be written again");
+        }
     }
 
     async fn renew_one(&self, site_id: SiteId, now: i64) {

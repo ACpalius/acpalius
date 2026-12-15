@@ -25,16 +25,22 @@ pub enum DnsProblem {
     Token,
     #[error("Cloudflare refused or could not be reached")]
     Api,
+    #[error("Email Routing works on the whole zone, so only for a domain that is a zone itself")]
+    NotApex,
+    #[error("the destination address is not verified yet")]
+    Unverified,
 }
 
 impl DnsProblem {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 8] = [
         Self::NotConnected,
         Self::NoZone,
         Self::Invalid,
         Self::Foreign,
         Self::Token,
         Self::Api,
+        Self::NotApex,
+        Self::Unverified,
     ];
 
     pub fn code(self) -> &'static str {
@@ -45,6 +51,8 @@ impl DnsProblem {
             Self::Foreign => "dns_foreign",
             Self::Token => "dns_token",
             Self::Api => "dns_api",
+            Self::NotApex => "email_apex",
+            Self::Unverified => "email_unverified",
         }
     }
 

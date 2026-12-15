@@ -1,0 +1,153 @@
+{% if let Some(email) = email %}
+<div class="card">
+  {% call ui::card_header(t.email_routing) %}
+    {% if email.state == "ok" %}
+      <div class="acp-card-meta">{{ t.dns_zone }}: <code>{{ email.zone }}</code></div>
+      {% if email.enabled %}{% call ui::badge("ok", t.email_on) %}{% endcall %}{% else %}{% call ui::badge("off", t.email_off) %}{% endcall %}{% endif %}
+      <form method="post" action="/sites/{{ site.id }}/email/routing" class="ms-auto">
+        {% call ui::csrf_field(csrf) %}{% endcall %}
+        <input type="hidden" name="enabled" value="{% if email.enabled %}no{% else %}yes{% endif %}">
+        <button class="btn btn-md btn-gray">{% if email.enabled %}{{ t.email_turn_off }}{% else %}{{ t.email_turn_on }}{% endif %}</button>
+      </form>
+    {% endif %}
+  {% endcall %}
+  {% if email.state == "dns_no_token" %}
+  <div class="card-body"><p class="mb-0">{{ t.dns_connect_hint }} <a href="/account#cloudflare">{{ t.cloudflare_account }}</a></p></div>
+  {% elif email.state != "ok" %}
+  <div class="card-body text-secondary">{{ t.email_unavailable }}</div>
+  {% else %}
+  <div class="card-body text-secondary">{{ t.email_hint }}</div>
+  {% endif %}
+</div>
+
+{% if email.state == "ok" %}
+<div class="card">
+  {% call ui::card_header(t.email_rules) %}{% endcall %}
+  <div class="table-responsive">
+    <table class="table table-vcenter card-table">
+      <thead><tr><th>{{ t.email_address }}</th><th>{{ t.email_sends_to }}</th><th>{{ t.email_state }}</th><th class="text-end">{{ t.actions }}</th></tr></thead>
+      <tbody>
+        {% for r in email.rules %}
+        <tr>
+          <td class="text-break"><code>{{ r.address }}</code>{% if r.name != r.address %} <span class="text-secondary">{{ r.name }}</span>{% endif %}</td>
+          <td class="text-break">{% if r.target == "drop" %}{{ t.email_drop }}{% elif r.target.is_empty() %}{{ t.email_other }}{% else %}{{ r.target }}{% endif %}</td>
+          <td>{% if r.enabled %}{% call ui::badge("ok", t.email_on) %}{% endcall %}{% else %}{% call ui::badge("off", t.email_paused) %}{% endcall %}{% endif %}</td>
+          <td class="text-end">
+            {% if r.editable %}<a class="btn btn-sm btn-white" href="/sites/{{ site.id }}/email?edit={{ r.id }}">{{ t.edit }}</a>{% endif %}
+            <form method="post" action="/sites/{{ site.id }}/email/rule/delete" class="d-inline" onsubmit="return confirm('{{ t.email_delete_confirm }}')">
+              {% call ui::csrf_field(csrf) %}{% endcall %}
+              <input type="hidden" name="rule_id" value="{{ r.id }}">
+              <button class="btn btn-sm btn-danger">{{ t.remove }}</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+        {% if email.rules.is_empty() %}<tr><td colspan="4" class="text-secondary">{{ t.email_no_rules }}</td></tr>{% endif %}
+      </tbody>
+    </table>
+  </div>
+  <div class="card-body border-top">
+    <form method="post" action="/sites/{{ site.id }}/email/rule" class="row g-3" autocomplete="off">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <input type="hidden" name="id" value="{{ email.edit.id }}">
+      <div class="col-md-4">
+        {% call ui::field(t.email_address, "email_local", t.email_local_hint) %}
+          <div class="input-group">
+            <input class="form-control" id="email_local" name="local" value="{{ email.edit.local }}" maxlength="64" required autocapitalize="none" spellcheck="false">
+            <span class="input-group-text">@{{ email.domain }}</span>
+          </div>
+        {% endcall %}
+      </div>
+      <div class="col-md-3">
+        {% call ui::field(t.email_rule_name, "email_name", "") %}
+          <input class="form-control" id="email_name" name="name" value="{{ email.edit.name }}" maxlength="64">
+        {% endcall %}
+      </div>
+      <div class="col-md-3">
+        {% call ui::field(t.email_sends_to, "email_to", t.email_to_hint) %}
+          <select class="form-select" id="email_to" name="to">
+            {% for v in email.verified %}<option value="{{ v }}"{% if email.edit.target == v.as_str() %} selected{% endif %}>{{ v }}</option>{% endfor %}
+            <option value="drop"{% if email.edit.target == "drop" %} selected{% endif %}>{{ t.email_drop }}</option>
+          </select>
+        {% endcall %}
+      </div>
+      <div class="col-md-2 d-flex align-items-end">
+        <label class="form-check form-switch mb-2">
+          <input class="form-check-input" type="checkbox" name="enabled" value="yes"{% if email.edit.enabled %} checked{% endif %}>
+          <span class="form-check-label">{{ t.email_on }}</span>
+        </label>
+      </div>
+      <div class="col-12 acp-actions">
+        <button class="btn btn-lg btn-primary">{{ t.save }}</button>
+        {% if !email.edit.id.is_empty() %}<a class="btn btn-lg btn-white" href="/sites/{{ site.id }}/email">{{ t.cancel }}</a>{% endif %}
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  {% call ui::card_header(t.email_catch_all) %}
+    {% if email.has_catch_all && email.catch_all_enabled %}{% call ui::badge("ok", t.email_on) %}{% endcall %}{% else %}{% call ui::badge("off", t.email_off) %}{% endcall %}{% endif %}
+  {% endcall %}
+  <div class="card-body">
+    <p class="text-secondary">{{ t.email_catch_all_hint }}</p>
+    <form method="post" action="/sites/{{ site.id }}/email/catch-all" class="row g-3 align-items-end">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <div class="col-md-5">
+        {% call ui::field(t.email_sends_to, "catch_to", "") %}
+          <select class="form-select" id="catch_to" name="to">
+            {% for v in email.verified %}<option value="{{ v }}"{% if email.catch_all_target == v.as_str() %} selected{% endif %}>{{ v }}</option>{% endfor %}
+            <option value="drop"{% if email.catch_all_target == "drop" %} selected{% endif %}>{{ t.email_drop }}</option>
+          </select>
+        {% endcall %}
+      </div>
+      <div class="col-md-3">
+        <label class="form-check form-switch mb-2">
+          <input class="form-check-input" type="checkbox" name="enabled" value="yes"{% if email.catch_all_enabled %} checked{% endif %}>
+          <span class="form-check-label">{{ t.email_on }}</span>
+        </label>
+      </div>
+      <div class="col-md-4 acp-actions"><button class="btn btn-lg btn-primary">{{ t.save }}</button></div>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  {% call ui::card_header(t.email_destinations) %}{% endcall %}
+  <div class="card-body text-secondary">{{ t.email_destinations_hint }}</div>
+  <div class="table-responsive">
+    <table class="table table-vcenter card-table">
+      <tbody>
+        {% for d in email.destinations %}
+        <tr>
+          <td class="text-break">{{ d.email }}</td>
+          <td>{% if d.verified %}{% call ui::badge("ok", t.email_verified) %}{% endcall %}{% else %}{% call ui::badge("warn", t.email_unverified) %}{% endcall %}{% endif %}</td>
+          <td class="text-end">
+            <form method="post" action="/sites/{{ site.id }}/email/destination/delete" class="d-inline" onsubmit="return confirm('{{ t.email_destination_delete_confirm }}')">
+              {% call ui::csrf_field(csrf) %}{% endcall %}
+              <input type="hidden" name="destination_id" value="{{ d.id }}">
+              <button class="btn btn-sm btn-danger">{{ t.remove }}</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+        {% if email.destinations.is_empty() %}<tr><td class="text-secondary">{{ t.email_no_destinations }}</td></tr>{% endif %}
+      </tbody>
+    </table>
+  </div>
+  <div class="card-body border-top">
+    <form method="post" action="/sites/{{ site.id }}/email/destination" class="row g-3 align-items-end" autocomplete="off">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <div class="col-md-8">
+        {% call ui::field(t.email_destination_new, "email_destination", t.email_destination_hint) %}
+          <input class="form-control" id="email_destination" name="email" type="email" maxlength="254" required autocapitalize="none" spellcheck="false">
+        {% endcall %}
+      </div>
+      <div class="col-md-4 acp-actions"><button class="btn btn-lg btn-primary">{{ t.email_destination_add }}</button></div>
+    </form>
+  </div>
+</div>
+{% endif %}
+{% else %}
+<div class="card"><div class="card-body text-secondary">{{ t.email_unavailable }}</div></div>
+{% endif %}

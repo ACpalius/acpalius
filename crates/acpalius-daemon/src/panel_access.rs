@@ -36,6 +36,7 @@ struct PanelTemplate<'a> {
     certificate: String,
     key: String,
     log_root: &'a str,
+    acme_dir: String,
     own_addresses: &'a [IpAddr],
     port: u16,
 }
@@ -66,6 +67,50 @@ pub(crate) fn write_private(path: &Path, contents: &str) -> io::Result<()> {
     let mut file = options.open(path)?;
     file.write_all(contents.as_bytes())?;
     file.sync_all()
+}
+
+/// The panel's certificate and key as they were, to put back when what
+/// replaced them is refused. Copies are private (`0600`) like the originals.
+struct CertBackup {
+    files: Vec<(PathBuf, Option<PathBuf>)>,
+}
+
+impl CertBackup {
+    fn take(layout: &Layout) -> io::Result<Self> {
+        let (chain, key) = certificate_files(layout);
+        let mut files = Vec::new();
+        for path in [chain, key] {
+            let copy = if path.is_file() {
+                let copy = path.with_extension("pem.bak");
+                write_private(&copy, &fs::read_to_string(&path)?)?;
+                Some(copy)
+            } else {
+                None
+            };
+            files.push((path, copy));
+        }
+        Ok(Self { files })
+    }
+
+    /// What was there comes back; what was not there goes away again.
+    fn restore(self) -> io::Result<()> {
+        for (path, copy) in self.files {
+            match copy {
+                Some(copy) => fs::rename(copy, path)?,
+                None => remove_if_exists(&path)?,
+            }
+        }
+        Ok(())
+    }
+
+    fn discard(self) -> io::Result<()> {
+        for (_, copy) in self.files {
+            if let Some(copy) = copy {
+                remove_if_exists(&copy)?;
+            }
+        }
+        Ok(())
+    }
 }
 
 /// Puts a certificate and key for `domain` in place, checked first.
@@ -167,12 +212,14 @@ pub async fn apply_vhost<R: CommandRunner>(
         }
         return Ok(());
     };
+    fs::create_dir_all(&layout.panel_dir)?;
     let (chain, key) = certificate_files(layout);
     let text = PanelTemplate {
         domain: domain.as_str(),
         certificate: chain.display().to_string(),
         key: key.display().to_string(),
         log_root: &layout.log_root,
+        acme_dir: layout.acme_dir.display().to_string(),
         own_addresses,
         port,
     }
@@ -187,6 +234,55 @@ pub async fn apply_vhost<R: CommandRunner>(
     }
     activate(runner, RELOAD_OPENRESTY, vec![committed]).await?;
     Ok(())
+}
+
+/// Serves a certificate the panel was issued (checked by the caller) from now
+/// on. The old certificate and key come back if OpenResty refuses the new.
+pub async fn replace_certificate<R: CommandRunner>(
+    runner: &R,
+    layout: &Layout,
+    domain: &DomainName,
+    chain: &str,
+    key: &str,
+    port: u16,
+    own_addresses: &[IpAddr],
+) -> Result<(), PanelError> {
+    fs::create_dir_all(&layout.panel_dir)?;
+    let (chain_path, key_path) = certificate_files(layout);
+    let backup = CertBackup::take(layout)?;
+    let applied = async {
+        let (new_chain, new_key) = (
+            chain_path.with_extension("pem.new"),
+            key_path.with_extension("pem.new"),
+        );
+        write_private(&new_chain, chain)?;
+        write_private(&new_key, key)?;
+        fs::rename(&new_chain, &chain_path)?;
+        fs::rename(&new_key, &key_path)?;
+        apply_vhost(runner, layout, Some(domain), port, own_addresses).await
+    }
+    .await;
+    if let Err(error) = applied {
+        backup.restore()?;
+        return Err(error);
+    }
+    backup.discard()?;
+    Ok(())
+}
+
+/// Whether the certificate files are the given text (none: when missing).
+pub fn is_current(layout: &Layout, chain: &str, key: &str) -> bool {
+    let (chain_path, key_path) = certificate_files(layout);
+    fs::read_to_string(chain_path).is_ok_and(|have| have == chain)
+        && fs::read_to_string(key_path).is_ok_and(|have| have == key)
+}
+
+/// Writes the certificate files from stored text, without touching OpenResty.
+pub fn write_files(layout: &Layout, chain: &str, key: &str) -> io::Result<()> {
+    fs::create_dir_all(&layout.panel_dir)?;
+    let (chain_path, key_path) = certificate_files(layout);
+    write_private(&chain_path, chain)?;
+    write_private(&key_path, key)
 }
 
 /// The listen address of the panel as a drop-in; takes effect after restart.
@@ -236,10 +332,20 @@ pub async fn apply<R: CommandRunner>(
         return Err(PanelError::PortTaken);
     }
     fs::create_dir_all(&layout.panel_dir)?;
-    if let Some(domain) = domain {
-        install_certificate(runner, layout, domain, certificate).await?;
+    // A certificate OpenResty will not take must not replace the one in use.
+    let backup = CertBackup::take(layout)?;
+    let applied = async {
+        if let Some(domain) = domain {
+            install_certificate(runner, layout, domain, certificate).await?;
+        }
+        apply_vhost(runner, layout, domain, port, own_addresses).await
     }
-    apply_vhost(runner, layout, domain, port, own_addresses).await?;
+    .await;
+    if let Err(error) = applied {
+        backup.restore()?;
+        return Err(error);
+    }
+    backup.discard()?;
     if moves {
         move_port(runner, layout, port).await?;
     }
@@ -298,6 +404,117 @@ mod tests {
                 .is_err()
         );
         assert!(!vhost(&layout).exists());
+    }
+
+    fn seed_certificate(layout: &Layout, text: &str) {
+        fs::create_dir_all(&layout.panel_dir).unwrap();
+        let (chain, key) = certificate_files(layout);
+        fs::write(chain, format!("chain {text}")).unwrap();
+        fs::write(key, format!("key {text}")).unwrap();
+    }
+
+    fn contents(layout: &Layout) -> (String, String) {
+        let (chain, key) = certificate_files(layout);
+        (
+            fs::read_to_string(chain).unwrap(),
+            fs::read_to_string(key).unwrap(),
+        )
+    }
+
+    #[tokio::test]
+    async fn a_certificate_openresty_refuses_leaves_the_old_one_in_place() {
+        let (_dir, layout) = layout();
+        seed_certificate(&layout, "old");
+        let runner = MockRunner::failing("openresty -t");
+        let result = replace_certificate(
+            &runner,
+            &layout,
+            &domain(),
+            "chain new",
+            "key new",
+            9000,
+            &[],
+        )
+        .await;
+        assert!(result.is_err());
+        assert_eq!(contents(&layout), ("chain old".into(), "key old".into()));
+        // Nothing is left beside them.
+        let names: Vec<_> = fs::read_dir(&layout.panel_dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        assert!(names.iter().all(|name| name.ends_with(".pem")), "{names:?}");
+        assert!(!vhost(&layout).exists());
+    }
+
+    #[tokio::test]
+    async fn a_refused_first_certificate_leaves_none_behind() {
+        let (_dir, layout) = layout();
+        let runner = MockRunner::failing("openresty -t");
+        assert!(
+            replace_certificate(&runner, &layout, &domain(), "c", "k", 9000, &[])
+                .await
+                .is_err()
+        );
+        let (chain, key) = certificate_files(&layout);
+        assert!(!chain.exists() && !key.exists());
+    }
+
+    #[tokio::test]
+    async fn an_accepted_certificate_replaces_the_old_one_and_reloads() {
+        let (_dir, layout) = layout();
+        seed_certificate(&layout, "old");
+        let runner = MockRunner::default();
+        replace_certificate(
+            &runner,
+            &layout,
+            &domain(),
+            "chain new",
+            "key new",
+            9000,
+            &[],
+        )
+        .await
+        .unwrap();
+        assert_eq!(contents(&layout), ("chain new".into(), "key new".into()));
+        assert!(is_current(&layout, "chain new", "key new"));
+        assert!(!is_current(&layout, "chain old", "key new"));
+        assert_eq!(
+            runner.calls(),
+            [
+                "openresty -t",
+                "systemctl reload --job-mode=ignore-dependencies openresty"
+            ]
+        );
+        let text = fs::read_to_string(vhost(&layout)).unwrap();
+        assert!(
+            text.contains("location ^~ /.well-known/acme-challenge/"),
+            "{text}"
+        );
+    }
+
+    #[tokio::test]
+    async fn changing_the_access_puts_the_old_certificate_back_when_the_test_fails() {
+        let (_dir, layout) = layout();
+        seed_certificate(&layout, "old");
+        let provided = Certificate::Provided {
+            chain: "-----BEGIN CERTIFICATE-----\nnew".into(),
+            key: "-----BEGIN PRIVATE KEY-----\nnew".into(),
+        };
+        let runner =
+            MockRunner::answering(&[("-checkhost", "does match")]).and_failing_on("openresty -t");
+        let result = apply(
+            &runner,
+            &layout,
+            9000,
+            9000,
+            Some(&domain()),
+            &provided,
+            &[],
+        )
+        .await;
+        assert!(result.is_err());
+        assert_eq!(contents(&layout), ("chain old".into(), "key old".into()));
     }
 
     #[tokio::test]

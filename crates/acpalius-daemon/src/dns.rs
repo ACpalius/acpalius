@@ -127,7 +127,7 @@ fn payload(record: &DnsRecordInput) -> Value {
 }
 
 impl Api<'_> {
-    async fn call(
+    pub(crate) async fn call(
         &self,
         method: Method,
         path: String,

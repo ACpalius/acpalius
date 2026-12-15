@@ -75,10 +75,21 @@ pub enum AcmeProblem {
     Server,
     #[error("a wildcard needs DNS and a connected Cloudflare account")]
     Method,
+    #[error("the panel has no public name to get a certificate for")]
+    NoPanelName,
+    #[error("only an administrator can get the panel's certificate")]
+    NotAdmin,
 }
 
 impl AcmeProblem {
-    pub const ALL: [Self; 4] = [Self::NoEmail, Self::Challenge, Self::Server, Self::Method];
+    pub const ALL: [Self; 6] = [
+        Self::NoEmail,
+        Self::Challenge,
+        Self::Server,
+        Self::Method,
+        Self::NoPanelName,
+        Self::NotAdmin,
+    ];
 
     pub fn code(self) -> &'static str {
         match self {
@@ -86,6 +97,8 @@ impl AcmeProblem {
             Self::Challenge => "acme_challenge",
             Self::Server => "acme_server",
             Self::Method => "acme_method",
+            Self::NoPanelName => "acme_no_panel",
+            Self::NotAdmin => "acme_not_admin",
         }
     }
 

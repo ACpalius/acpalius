@@ -223,6 +223,7 @@ impl<R: CommandRunner> Dispatcher<R> {
             .use_settings(self.stored_settings(REDIS_SETTING).await);
         match self.server.apply(&users).await {
             Ok(()) => {
+                self.restore_panel_certificate().await;
                 self.restore_panel_vhost().await;
                 self.restore_firewall().await;
                 tracing::info!("applied server configuration");
@@ -304,9 +305,49 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
                 site_id,
                 plan,
             } => answer(self.issue_letsencrypt(user_id, site_id, plan).await),
+            DaemonRequest::IssuePanelLetsEncrypt { user_id, method } => {
+                answer(self.issue_panel_letsencrypt(user_id, method).await)
+            }
             DaemonRequest::SetAcmeStaging { enabled } => {
                 answer(self.set_acme_staging(enabled).await)
             }
+            DaemonRequest::EmailList { user_id, site_id } => {
+                answer(self.email_list(user_id, site_id).await)
+            }
+            DaemonRequest::EmailSetRouting {
+                user_id,
+                site_id,
+                enabled,
+            } => answer(self.email_set_routing(user_id, site_id, enabled).await),
+            DaemonRequest::EmailRuleSave {
+                user_id,
+                site_id,
+                rule_id,
+                rule,
+            } => answer(self.email_rule_save(user_id, site_id, rule_id, rule).await),
+            DaemonRequest::EmailRuleDelete {
+                user_id,
+                site_id,
+                rule_id,
+            } => answer(self.email_rule_delete(user_id, site_id, rule_id).await),
+            DaemonRequest::EmailCatchAll {
+                user_id,
+                site_id,
+                catch_all,
+            } => answer(self.email_catch_all(user_id, site_id, catch_all).await),
+            DaemonRequest::EmailDestinationAdd {
+                user_id,
+                site_id,
+                address,
+            } => answer(self.email_destination_add(user_id, site_id, address).await),
+            DaemonRequest::EmailDestinationDelete {
+                user_id,
+                site_id,
+                destination_id,
+            } => answer(
+                self.email_destination_delete(user_id, site_id, destination_id)
+                    .await,
+            ),
             DaemonRequest::DnsList { user_id, site_id } => {
                 answer(self.dns_list(user_id, site_id).await)
             }
@@ -582,6 +623,7 @@ mod certificates;
 mod cfssl;
 mod cron;
 mod dns;
+mod email;
 mod heal;
 mod jobs;
 mod letsencrypt;

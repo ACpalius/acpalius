@@ -16,19 +16,19 @@ use crate::system::CommandRunner;
 
 type Outcome = Result<DaemonResponse, (ErrorCode, String)>;
 
-fn problem(problem: DnsProblem) -> (ErrorCode, String) {
+pub(super) fn problem(problem: DnsProblem) -> (ErrorCode, String) {
     tracing::warn!(%problem, "DNS request refused");
     (ErrorCode::Rejected, problem.code().to_owned())
 }
 
-fn internal(error: &dyn std::fmt::Display) -> (ErrorCode, String) {
+pub(super) fn internal(error: &dyn std::fmt::Display) -> (ErrorCode, String) {
     tracing::error!(%error, "DNS request failed");
     (ErrorCode::Internal, "internal daemon error".into())
 }
 
 impl<R: CommandRunner> Dispatcher<R> {
     /// The site and the token of the person asking, opened.
-    async fn dns_access(
+    pub(super) async fn dns_access(
         &self,
         user_id: i64,
         site_id: SiteId,

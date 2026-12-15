@@ -6,9 +6,9 @@ use std::fmt::Display;
 use std::net::IpAddr;
 
 use acpalius_core::admin::{
-    Banned, Channel, FIREWALL_SETTING, FirewallChange, FirewallStatus, Hostname, NotifyTarget,
-    PANEL_DOMAIN_SETTING, PANEL_PORT_SETTING, PanelAccess, PhpExtension, Secret, ServiceAction,
-    ServiceRef, Timezone,
+    Banned, Certificate, Channel, FIREWALL_SETTING, FirewallChange, FirewallStatus, Hostname,
+    NotifyTarget, PANEL_DOMAIN_SETTING, PANEL_PORT_SETTING, PanelAccess, PhpExtension, Secret,
+    ServiceAction, ServiceRef, Timezone,
 };
 use acpalius_core::crowdsec_policy::{CROWDSEC_SETTING, CrowdsecSettings, ManualBan};
 use acpalius_core::db::events::Severity;
@@ -111,7 +111,7 @@ impl<R: CommandRunner> Dispatcher<R> {
         config::set_setting(&self.pool, name, value).await
     }
 
-    async fn panel_domain(&self) -> Result<Option<DomainName>, DbError> {
+    pub(super) async fn panel_domain(&self) -> Result<Option<DomainName>, DbError> {
         // Written by this daemon, but the panel can write the file: checked.
         Ok(self
             .setting(PANEL_DOMAIN_SETTING)
@@ -119,7 +119,7 @@ impl<R: CommandRunner> Dispatcher<R> {
             .and_then(|name| DomainName::parse(&name).ok()))
     }
 
-    async fn panel_port(&self) -> Result<u16, DbError> {
+    pub(super) async fn panel_port(&self) -> Result<u16, DbError> {
         Ok(self
             .setting(PANEL_PORT_SETTING)
             .await?
@@ -127,7 +127,7 @@ impl<R: CommandRunner> Dispatcher<R> {
             .unwrap_or(DEFAULT_PORT))
     }
 
-    async fn own_addresses(&self) -> Vec<IpAddr> {
+    pub(super) async fn own_addresses(&self) -> Vec<IpAddr> {
         match self.runner.run("ip", &["-o", "addr", "show"]).await {
             Ok(output) => interface_addresses(&output.stdout),
             Err(error) => {
@@ -676,6 +676,18 @@ impl<R: CommandRunner> Dispatcher<R> {
             PanelError::Apply(_) | PanelError::Io(_) => fail(&error),
         })?;
         let domain = access.domain.as_ref().map_or("", |domain| domain.as_str());
+        // A certificate brought by hand, or a changed name, is no longer one
+        // the daemon renews.
+        let renewed = acpalius_core::db::acme::panel_renewal(&self.pool)
+            .await
+            .map_err(|e| fail(&e))?;
+        if let Some(renewed) = renewed
+            && (!matches!(access.certificate, Certificate::Keep) || renewed.domain != domain)
+        {
+            acpalius_core::db::acme::clear_panel_renewal(&self.pool)
+                .await
+                .map_err(|e| fail(&e))?;
+        }
         self.store(PANEL_DOMAIN_SETTING, domain)
             .await
             .map_err(|e| fail(&e))?;

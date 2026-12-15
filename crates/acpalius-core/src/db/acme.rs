@@ -169,6 +169,95 @@ pub async fn due(
         .collect())
 }
 
+/// The panel's own certificate: how it was asked for and what came of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PanelRenewal {
+    pub user_id: i64,
+    pub method: AcmeMethod,
+    pub domain: String,
+    pub chain_pem: String,
+    /// Sealed by the daemon.
+    pub key_enc: String,
+    pub not_after: i64,
+    pub last_attempt: i64,
+    pub last_error: String,
+}
+
+struct PanelRow {
+    user_id: i64,
+    method: String,
+    domain: String,
+    chain_pem: String,
+    key_enc: String,
+    not_after: i64,
+    last_attempt: i64,
+    last_error: String,
+}
+
+pub async fn panel_renewal(pool: &SqlitePool) -> Result<Option<PanelRenewal>, DbError> {
+    let row = sqlx::query_as!(
+        PanelRow,
+        "SELECT user_id, method, domain, chain_pem, key_enc, not_after, last_attempt, last_error
+         FROM panel_acme WHERE id = 1"
+    )
+    .fetch_optional(pool)
+    .await?;
+    Ok(row.and_then(|row| {
+        Some(PanelRenewal {
+            user_id: row.user_id,
+            method: AcmeMethod::parse(&row.method)?,
+            domain: row.domain,
+            chain_pem: row.chain_pem,
+            key_enc: row.key_enc,
+            not_after: row.not_after,
+            last_attempt: row.last_attempt,
+            last_error: row.last_error,
+        })
+    }))
+}
+
+/// Keeps the certificate just obtained and how it was asked for.
+pub async fn set_panel_renewal(pool: &SqlitePool, renewal: &PanelRenewal) -> Result<(), DbError> {
+    let method = renewal.method.as_str();
+    sqlx::query!(
+        "INSERT INTO panel_acme (id, user_id, method, domain, chain_pem, key_enc, not_after)
+         VALUES (1, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET
+             user_id = excluded.user_id, method = excluded.method,
+             domain = excluded.domain, chain_pem = excluded.chain_pem,
+             key_enc = excluded.key_enc, not_after = excluded.not_after,
+             last_error = ''",
+        renewal.user_id,
+        method,
+        renewal.domain,
+        renewal.chain_pem,
+        renewal.key_enc,
+        renewal.not_after
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+pub async fn clear_panel_renewal(pool: &SqlitePool) -> Result<(), DbError> {
+    sqlx::query!("DELETE FROM panel_acme WHERE id = 1")
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+/// What came of the last try; an empty `error` means it worked.
+pub async fn note_panel_attempt(pool: &SqlitePool, at: i64, error: &str) -> Result<(), DbError> {
+    sqlx::query!(
+        "UPDATE panel_acme SET last_attempt = ?, last_error = ? WHERE id = 1",
+        at,
+        error
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -285,5 +374,38 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(renewal_of(&pool, site).await.unwrap(), None);
+    }
+
+    #[tokio::test]
+    async fn the_panel_certificate_is_kept_once_and_notes_its_attempts() {
+        let (_dir, pool, _, user) = open().await;
+        assert_eq!(panel_renewal(&pool).await.unwrap(), None);
+        let made = PanelRenewal {
+            user_id: user,
+            method: AcmeMethod::Dns,
+            domain: "panel.example.com".into(),
+            chain_pem: "chain".into(),
+            key_enc: "sealed".into(),
+            not_after: 5000,
+            last_attempt: 0,
+            last_error: String::new(),
+        };
+        set_panel_renewal(&pool, &made).await.unwrap();
+        note_panel_attempt(&pool, 100, "boom").await.unwrap();
+        let found = panel_renewal(&pool).await.unwrap().unwrap();
+        assert_eq!(
+            (found.last_attempt, found.last_error.as_str()),
+            (100, "boom")
+        );
+        // A new certificate replaces the row and starts clean.
+        let newer = PanelRenewal {
+            not_after: 9000,
+            ..made
+        };
+        set_panel_renewal(&pool, &newer).await.unwrap();
+        let found = panel_renewal(&pool).await.unwrap().unwrap();
+        assert_eq!((found.not_after, found.last_error.as_str()), (9000, ""));
+        clear_panel_renewal(&pool).await.unwrap();
+        assert_eq!(panel_renewal(&pool).await.unwrap(), None);
     }
 }

@@ -117,7 +117,7 @@ async fn a_manager_sees_their_site_and_nothing_of_the_server() {
     assert!(!own.body.contains("/sites/1/vhost"));
     assert!(!own.body.contains("action=\"/sites/1/delete\""));
     assert!(!own.body.contains("action=\"/sites/1/limits\""));
-    for tab in ["databases", "cache", "security", "ssh", "files"] {
+    for tab in ["databases", "cache", "security", "ssh", "files", "email"] {
         let page = app.get(&format!("/sites/1/{tab}"), Some(&manager)).await;
         assert_eq!(page.status, StatusCode::OK, "{tab}");
     }
@@ -130,6 +130,7 @@ async fn a_manager_is_refused_by_address_too() {
         "/sites/2",
         "/sites/2/databases",
         "/sites/2/files",
+        "/sites/2/email",
         "/sites/2/fs/list",
         "/sites/1/vhost",
         "/sites/%31",
@@ -168,6 +169,7 @@ async fn a_manager_is_refused_by_address_too() {
         "/admin/settings",
         "/admin/settings/hostname",
         "/admin/settings/acme",
+        "/admin/settings/panel/letsencrypt",
         "/admin/settings/timezone",
         "/admin/settings/panel",
         "/admin/settings/notify",

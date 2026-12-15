@@ -158,6 +158,10 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/admin/settings/timezone", post(settings::timezone))
         .route("/admin/settings/panel", post(settings::panel))
         .route("/admin/settings/acme", post(settings::acme))
+        .route(
+            "/admin/settings/panel/letsencrypt",
+            post(settings::panel_letsencrypt),
+        )
         .route("/admin/settings/notify", post(settings::notify))
         .route("/admin/settings/notify/test", post(settings::test))
         .route("/admin/settings/notify/remove", post(settings::remove))

@@ -165,6 +165,14 @@ async fn replace_sites(
     Ok(())
 }
 
+/// The role of an account; `None` when there is no such account.
+pub async fn role_of(pool: &SqlitePool, id: i64) -> Result<Option<Role>, DbError> {
+    let found = sqlx::query_scalar!("SELECT role FROM users WHERE id = ?", id)
+        .fetch_optional(pool)
+        .await?;
+    Ok(found.and_then(|role| Role::parse(&role).ok()))
+}
+
 /// Where the person can be reached; `None` while none was given.
 pub async fn email(pool: &SqlitePool, id: i64) -> Result<Option<String>, DbError> {
     let found = sqlx::query_scalar!("SELECT email FROM users WHERE id = ?", id)

@@ -78,6 +78,30 @@
       <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.save }}</button></div>
     </form>
   </div>
+  <div class="card-body border-top" id="panel-letsencrypt">
+    <h4 class="card-title">{{ t.panel_le_title }}</h4>
+    <p class="text-secondary">{{ t.panel_le_hint }}</p>
+    {% if panel_le.active %}
+    <p>{% call ui::badge("ok", t.panel_le_active) %}{% endcall %} <span class="text-secondary">{{ t.panel_le_ends }}: {{ panel_le.expires }}</span></p>
+    {% if !panel_le.failure.is_empty() %}<p class="text-danger">{{ t.panel_le_failed }} <code>{{ panel_le.failure }}</code></p>{% endif %}
+    {% endif %}
+    {% if panel_domain.is_empty() %}
+    <p class="text-secondary">{{ t.panel_le_need_name }}</p>
+    {% else %}
+    <form method="post" action="/admin/settings/panel/letsencrypt" class="row g-3 align-items-end">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <div class="col-md-8">
+        <label class="form-label" for="panel_le_method">{{ t.le_proof }}</label>
+        <select class="form-select" id="panel_le_method" name="method">
+          <option value="http"{% if panel_le.method == "http" %} selected{% endif %}>{{ t.panel_le_http }}</option>
+          <option value="dns"{% if panel_le.method == "dns" %} selected{% endif %}{% if !panel_le.cloudflare %} disabled{% endif %}>{{ t.panel_le_dns }}</option>
+        </select>
+        {% if !panel_le.cloudflare %}<small class="form-hint d-block">{{ t.panel_le_need_cloudflare }}</small>{% endif %}
+      </div>
+      <div class="col-md-4 acp-actions"><button class="btn btn-lg btn-primary">{{ t.panel_le_get }}</button></div>
+    </form>
+    {% endif %}
+  </div>
 </div>
 
 <div class="card" id="notifications">

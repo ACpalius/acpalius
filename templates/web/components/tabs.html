@@ -5,6 +5,7 @@
   <a href="/sites/{{ site.id }}/cache"{% if tab == "cache" %} class="active" aria-current="page"{% endif %}>{{ t.cache }}</a>
   <a href="/sites/{{ site.id }}/ssl"{% if tab == "ssl" %} class="active" aria-current="page"{% endif %}>SSL/TLS</a>
   <a href="/sites/{{ site.id }}/dns"{% if tab == "dns" %} class="active" aria-current="page"{% endif %}>DNS</a>
+  <a href="/sites/{{ site.id }}/email"{% if tab == "email" %} class="active" aria-current="page"{% endif %}>{{ t.email_routing_tab }}</a>
   <a href="/sites/{{ site.id }}/security"{% if tab == "security" %} class="active" aria-current="page"{% endif %}>{{ t.security }}</a>
   <a href="/sites/{{ site.id }}/ssh"{% if tab == "ssh" %} class="active" aria-current="page"{% endif %}>SSH/FTP</a>
   <a href="/sites/{{ site.id }}/files"{% if tab == "files" %} class="active" aria-current="page"{% endif %}>{{ t.file_manager }}</a>

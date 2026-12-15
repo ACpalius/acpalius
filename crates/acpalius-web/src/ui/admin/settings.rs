@@ -3,13 +3,15 @@
 
 use std::fs;
 
-use acpalius_core::acme::ACME_STAGING_SETTING;
+use acpalius_core::acme::{ACME_STAGING_SETTING, AcmeMethod, AcmeProblem};
 use acpalius_core::admin::{
     Certificate, Channel, Credential, EmailAddress, HookUrl, Hostname, NotifyTarget,
     PANEL_DOMAIN_SETTING, PANEL_PORT_SETTING, PanelAccess, Secret, Timezone,
 };
-use acpalius_core::db::config;
-use acpalius_core::ipc::DaemonRequest;
+use acpalius_core::certificate::format_date;
+use acpalius_core::db::{acme as acme_store, cloudflare, config};
+use acpalius_core::dns::DnsProblem;
+use acpalius_core::ipc::{DaemonRequest, DaemonResponse, ErrorCode};
 use acpalius_core::validation::DomainName;
 use axum::extract::{Query, State};
 use axum::http::HeaderMap;
@@ -18,10 +20,26 @@ use serde::Deserialize;
 use super::{Frame, Outcome, order, page};
 use crate::audit;
 use crate::auth::session::{CurrentUser, Protected};
+use crate::ipc_client;
 use crate::state::AppState;
 use crate::ui::{Page, redirect, render};
 
 const BACK: &str = "/admin/settings";
+/// Let's Encrypt may take a few minutes; the daemon gives up before this.
+const LE_WAIT: std::time::Duration = std::time::Duration::from_secs(240);
+
+/// The panel's Let's Encrypt certificate, as the Panel Access card shows it.
+struct PanelLe {
+    /// Whether the panel's certificate is one the server renews.
+    active: bool,
+    /// `http` or `dns`.
+    method: &'static str,
+    expires: String,
+    /// The code of why the last renewal failed; empty if it did not.
+    failure: String,
+    /// Whether the person looking has their own Cloudflare token.
+    cloudflare: bool,
+}
 
 struct ChannelState {
     channel: Channel,
@@ -35,7 +53,8 @@ page!("web/admin/settings.html" SettingsTemplate {
     panel_domain: String,
     panel_port: String,
     channels: Vec<ChannelState>,
-    acme_staging: bool
+    acme_staging: bool,
+    panel_le: PanelLe
 });
 
 /// The zones the server knows, from the table that ships with them.
@@ -82,6 +101,20 @@ pub(super) async fn page(
         });
     }
     let acme_staging = read(ACME_STAGING_SETTING).await?.is_some_and(|v| v == "1");
+    let renewal = acme_store::panel_renewal(&state.pool).await?;
+    let panel_le = PanelLe {
+        active: renewal.as_ref().is_some_and(|r| r.domain == panel_domain),
+        method: renewal.as_ref().map_or("http", |r| r.method.as_str()),
+        expires: renewal
+            .as_ref()
+            .map(|r| format_date(r.not_after))
+            .unwrap_or_default(),
+        failure: renewal
+            .as_ref()
+            .map(|r| r.last_error.clone())
+            .unwrap_or_default(),
+        cloudflare: cloudflare::account(&state.pool, user.id).await?.is_some(),
+    };
     let frame = Frame::new(&state, &headers, user, &outcome).await;
     let zones = zones(
         frame
@@ -99,6 +132,7 @@ pub(super) async fn page(
         panel_port,
         channels,
         acme_staging,
+        panel_le,
     ))
 }
 
@@ -122,6 +156,58 @@ pub(super) async fn acme(State(state): State<AppState>, request: Protected<AcmeF
         change,
     )
     .await
+}
+
+/// The code the page shows for a refused certificate request. Only codes the
+/// daemon is known to use pass; nothing else of its message reaches a page.
+fn certificate_failure(code: ErrorCode, message: &str) -> &'static str {
+    match code {
+        ErrorCode::Rejected => AcmeProblem::from_code(message)
+            .map(AcmeProblem::code)
+            .or_else(|| DnsProblem::from_code(message).map(DnsProblem::code))
+            .unwrap_or("refused"),
+        ErrorCode::ConfigRejected => "ssl_config",
+        ErrorCode::Refused => "refused",
+        _ => "daemon",
+    }
+}
+
+#[derive(Deserialize)]
+pub(super) struct PanelLeForm {
+    #[serde(default)]
+    method: String,
+}
+
+/// A Let's Encrypt certificate for the panel's own name. The administrator's
+/// own Cloudflare token is the only one a DNS challenge may use.
+pub(super) async fn panel_letsencrypt(
+    State(state): State<AppState>,
+    request: Protected<PanelLeForm>,
+) -> Page {
+    let Some(method) = AcmeMethod::parse(&request.form.method) else {
+        return redirect("/admin/settings?error=invalid");
+    };
+    let ask = DaemonRequest::IssuePanelLetsEncrypt {
+        user_id: request.user.id,
+        method,
+    };
+    let failure = match ipc_client::request(&state.daemon_socket, ask, LE_WAIT).await {
+        Some(DaemonResponse::Done) => None,
+        Some(DaemonResponse::Error { code, message }) => Some(certificate_failure(code, &message)),
+        _ => Some("daemon"),
+    };
+    audit::record(
+        &state,
+        request.user.username.as_str(),
+        "panel.letsencrypt",
+        method.as_str(),
+        failure.is_none(),
+    )
+    .await;
+    match failure {
+        None => redirect("/admin/settings?done=1#panel"),
+        Some(code) => redirect(&format!("/admin/settings?error={code}#panel")),
+    }
 }
 
 #[derive(Deserialize)]
@@ -335,4 +421,34 @@ pub(super) async fn remove(State(state): State<AppState>, request: Protected<Cha
     let change = DaemonRequest::RemoveNotification { channel };
     let detail = channel.as_str();
     order(&state, &request.user, BACK, "notify.remove", detail, change).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_refusal_shows_a_known_code_and_nothing_of_the_daemons_words() {
+        assert_eq!(
+            certificate_failure(ErrorCode::Rejected, "acme_challenge"),
+            "acme_challenge"
+        );
+        assert_eq!(
+            certificate_failure(ErrorCode::Rejected, "dns_no_token"),
+            "dns_no_token"
+        );
+        assert_eq!(
+            certificate_failure(ErrorCode::Rejected, "acme_not_admin"),
+            "acme_not_admin"
+        );
+        assert_eq!(
+            certificate_failure(ErrorCode::Rejected, "token cf-SECRET-123 refused"),
+            "refused"
+        );
+        assert_eq!(
+            certificate_failure(ErrorCode::ConfigRejected, "anything"),
+            "ssl_config"
+        );
+        assert_eq!(certificate_failure(ErrorCode::Internal, "x"), "daemon");
+    }
 }

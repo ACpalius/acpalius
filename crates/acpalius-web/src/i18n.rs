@@ -803,6 +803,51 @@ texts! {
     error_acme_no_email: "Add your e-mail address to your account first.", "Önce hesabınıza e-posta adresinizi ekleyin.";
     error_acme_challenge: "Let's Encrypt could not prove that this domain points to this server. Check its DNS and try again.", "Let's Encrypt bu alan adının bu sunucuya yöneldiğini doğrulayamadı. DNS kayıtlarını denetleyip yeniden deneyin.";
     error_acme_server: "Let's Encrypt could not be reached or refused the request. Try again later.", "Let's Encrypt'e ulaşılamadı ya da istek reddedildi. Daha sonra yeniden deneyin.";
+    panel_le_title: "Let's Encrypt certificate for the panel", "Panel için Let's Encrypt sertifikası";
+    panel_le_hint: "A free certificate that browsers trust, for the public name above. It is renewed by the server 30 days before it ends. Save the name first (with the self-signed option), then ask here.", "Yukarıdaki genel ad için tarayıcıların güvendiği ücretsiz bir sertifika. Bitmesine 30 gün kala sunucu kendiliğinden yeniler. Önce adı kaydedin (kendinden imzalı seçeneğiyle), sonra buradan isteyin.";
+    panel_le_http: "HTTP-01: a file on port 80", "HTTP-01: 80. portta bir dosya";
+    panel_le_dns: "DNS-01: a record in your own Cloudflare account", "DNS-01: kendi Cloudflare hesabınızda bir kayıt";
+    panel_le_get: "Get the certificate", "Sertifikayı al";
+    panel_le_active: "Let's Encrypt, renewed automatically", "Let's Encrypt, kendiliğinden yenilenir";
+    panel_le_ends: "Ends", "Bitiş";
+    panel_le_failed: "The last renewal failed:", "Son yenileme başarısız oldu:";
+    panel_le_need_name: "Save a public name for the panel first.", "Önce panel için bir genel ad kaydedin.";
+    panel_le_need_cloudflare: "DNS-01 needs your own Cloudflare token (Account → Cloudflare).", "DNS-01 için kendi Cloudflare token'ınız gerekir (Hesabım → Cloudflare).";
+    error_acme_no_panel: "The panel has no public name yet. Save one first.", "Panelin henüz bir genel adı yok. Önce bir ad kaydedin.";
+    error_acme_not_admin: "Only an administrator can get the panel's certificate.", "Panelin sertifikasını yalnızca yönetici alabilir.";
+    email_routing_tab: "Email", "E-posta";
+    email_routing: "Email Routing", "E-posta yönlendirme";
+    email_hint: "Cloudflare Email Routing forwards mail sent to addresses of this domain to your own mailbox. It works in your own Cloudflare account and only for this domain.", "Cloudflare E-posta Yönlendirme, bu alan adının adreslerine gelen postayı kendi posta kutunuza iletir. Kendi Cloudflare hesabınızda ve yalnızca bu alan adı için çalışır.";
+    email_unavailable: "Email Routing cannot be shown now.", "E-posta yönlendirme şu an gösterilemiyor.";
+    email_on: "On", "Açık";
+    email_off: "Off", "Kapalı";
+    email_paused: "Paused", "Duraklatıldı";
+    email_turn_on: "Turn on", "Aç";
+    email_turn_off: "Turn off", "Kapat";
+    email_rules: "Addresses", "Adresler";
+    email_address: "Address", "Adres";
+    email_state: "State", "Durum";
+    email_sends_to: "Send to", "İlet";
+    email_drop: "Throw away", "At";
+    email_other: "Set up elsewhere", "Başka yerde ayarlı";
+    email_no_rules: "There are no addresses yet.", "Henüz adres yok.";
+    email_local_hint: "The part before the @. Only addresses of this domain.", "@ işaretinden önceki bölüm. Yalnızca bu alan adının adresleri.";
+    email_rule_name: "Name (optional)", "Ad (isteğe bağlı)";
+    email_to_hint: "Only verified destinations can be chosen.", "Yalnızca doğrulanmış hedefler seçilebilir.";
+    email_delete_confirm: "Remove this address?", "Bu adres kaldırılsın mı?";
+    email_catch_all: "Catch-all", "Tümünü yakala";
+    email_catch_all_hint: "What happens to mail sent to any address of this domain that has no rule.", "Bu alan adında kuralı olmayan adreslere gelen postaya ne yapılacağı.";
+    email_destinations: "Destination addresses", "Hedef adresler";
+    email_destinations_hint: "These belong to your Cloudflare account, not to this domain: removing one stops forwarding to it for every domain of the account.", "Bunlar bu alan adına değil Cloudflare hesabınıza aittir: birini kaldırmak, hesaptaki tüm alan adlarında ona iletmeyi durdurur.";
+    email_destination_new: "New destination address", "Yeni hedef adres";
+    email_destination_hint: "Cloudflare sends a message to it; it can be used after the link in it is opened.", "Cloudflare ona bir ileti gönderir; içindeki bağlantı açılınca kullanılabilir.";
+    email_destination_add: "Add", "Ekle";
+    email_verified: "Verified", "Doğrulandı";
+    email_unverified: "Waiting for verification", "Doğrulama bekliyor";
+    email_no_destinations: "There are no destination addresses.", "Hedef adres yok.";
+    email_destination_delete_confirm: "Remove this destination address from the Cloudflare account?", "Bu hedef adres Cloudflare hesabından kaldırılsın mı?";
+    error_email_apex: "Email Routing works on a whole Cloudflare zone, so it is offered only for a domain that is a zone of its own, not for a subdomain.", "E-posta yönlendirme tüm Cloudflare bölgesi üzerinde çalışır; bu yüzden yalnızca kendi başına bir bölge olan alan adı için sunulur, alt alan adı için değil.";
+    error_email_unverified: "That destination address has not been verified yet. Open the link in the message Cloudflare sent to it.", "Bu hedef adres henüz doğrulanmadı. Cloudflare'in ona gönderdiği iletideki bağlantıyı açın.";
     error_acme_method: "A wildcard needs the DNS method and your connected Cloudflare account.", "Joker sertifika DNS yöntemini ve bağlı Cloudflare hesabınızı gerektirir.";
     error_ssl_format: "That is not a PEM certificate chain and private key.", "Bu, PEM biçiminde bir sertifika zinciri ve özel anahtar değil.";
     error_ssl_encrypted: "The private key is protected by a passphrase. Remove the passphrase first.", "Özel anahtar parolayla korunuyor. Önce parolayı kaldırın.";
@@ -958,6 +1003,8 @@ impl Texts {
             "dns_foreign" => Some(self.error_dns_foreign),
             "dns_token" => Some(self.error_dns_token),
             "dns_api" => Some(self.error_dns_api),
+            "email_apex" => Some(self.error_email_apex),
+            "email_unverified" => Some(self.error_email_unverified),
             "ssl_format" => Some(self.error_ssl_format),
             "ssl_encrypted" => Some(self.error_ssl_encrypted),
             "ssl_key" => Some(self.error_ssl_key),
@@ -969,6 +1016,8 @@ impl Texts {
             "acme_challenge" => Some(self.error_acme_challenge),
             "acme_server" => Some(self.error_acme_server),
             "acme_method" => Some(self.error_acme_method),
+            "acme_no_panel" => Some(self.error_acme_no_panel),
+            "acme_not_admin" => Some(self.error_acme_not_admin),
             "php_config" => Some(self.error_php_config),
             "service_config" => Some(self.error_service_config),
             "rejected" => Some(self.error_rejected),

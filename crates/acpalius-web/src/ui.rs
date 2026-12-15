@@ -31,6 +31,7 @@ mod admin;
 mod cron;
 mod dashboard;
 mod dns;
+mod email;
 mod files;
 mod logs;
 mod protection;
@@ -59,6 +60,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .merge(files::routes())
         .merge(ssl::routes())
         .merge(dns::routes())
+        .merge(email::routes())
         .merge(cron::routes())
         .merge(logs::routes())
         .merge(admin::routes())

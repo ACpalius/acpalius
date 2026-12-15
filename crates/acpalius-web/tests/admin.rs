@@ -1437,6 +1437,53 @@ async fn the_letsencrypt_form_sends_the_plan_of_the_person_asking() {
 }
 
 #[tokio::test]
+async fn the_panels_certificate_is_asked_for_by_the_administrator_with_their_own_account() {
+    use acpalius_core::acme::AcmeMethod;
+    use acpalius_core::db::{accounts, audit};
+    let panel = Panel::new().await;
+    let admin = accounts::find_user(&panel.app.pool, "admin")
+        .await
+        .unwrap()
+        .unwrap()
+        .id;
+    // A user id in the form is not listened to.
+    panel
+        .submit(
+            "/admin/settings/panel/letsencrypt",
+            &[("method", "dns"), ("user_id", "99")],
+        )
+        .await;
+    panel
+        .submit("/admin/settings/panel/letsencrypt", &[("method", "http")])
+        .await;
+    let back = panel
+        .submit("/admin/settings/panel/letsencrypt", &[("method", "ftp")])
+        .await;
+    assert_eq!(back, "/admin/settings?error=invalid");
+    assert_eq!(
+        panel.asked(),
+        [
+            DaemonRequest::IssuePanelLetsEncrypt {
+                user_id: admin,
+                method: AcmeMethod::Dns,
+            },
+            DaemonRequest::IssuePanelLetsEncrypt {
+                user_id: admin,
+                method: AcmeMethod::Http,
+            },
+        ]
+    );
+    let entries = audit::latest(&panel.app.pool, 10).await.unwrap();
+    assert_eq!(
+        entries
+            .iter()
+            .filter(|entry| entry.action == "panel.letsencrypt" && entry.success)
+            .count(),
+        2
+    );
+}
+
+#[tokio::test]
 async fn the_test_servers_are_switched_by_the_administrator() {
     let panel = Panel::new().await;
     panel

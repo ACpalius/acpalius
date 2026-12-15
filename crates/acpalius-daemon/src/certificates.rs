@@ -104,7 +104,19 @@ pub async fn new_request_for<R: CommandRunner>(
     domain: &DomainName,
     names: &[String],
 ) -> Result<(PrivateKeyPem, String), CertError> {
-    let stage = layout.ssl_dir.join(format!(".origin-{}", id.file_stem()));
+    new_request_staged(runner, layout, &id.file_stem(), domain, names).await
+}
+
+/// The same, with the working folder named by `stem` (a site's file stem, or
+/// `panel` for the panel's own certificate).
+pub async fn new_request_staged<R: CommandRunner>(
+    runner: &R,
+    layout: &Layout,
+    stem: &str,
+    domain: &DomainName,
+    names: &[String],
+) -> Result<(PrivateKeyPem, String), CertError> {
+    let stage = layout.ssl_dir.join(format!(".origin-{stem}"));
     private_dir(&layout.ssl_dir)?;
     private_dir(&stage)?;
     let made = async {
@@ -177,7 +189,20 @@ pub async fn check<R: CommandRunner>(
     key: &PrivateKeyPem,
     now: i64,
 ) -> Result<Leaf, CertError> {
-    let stage = layout.ssl_dir.join(format!(".check-{}", id.file_stem()));
+    check_staged(runner, layout, &id.file_stem(), domain, chain, key, now).await
+}
+
+/// The same, with the working folder named by `stem`.
+pub async fn check_staged<R: CommandRunner>(
+    runner: &R,
+    layout: &Layout,
+    stem: &str,
+    domain: &DomainName,
+    chain: &ChainPem,
+    key: &PrivateKeyPem,
+    now: i64,
+) -> Result<Leaf, CertError> {
+    let stage = layout.ssl_dir.join(format!(".check-{stem}"));
     private_dir(&layout.ssl_dir)?;
     private_dir(&stage)?;
     let result = examine(runner, &stage, domain, chain, key, now).await;

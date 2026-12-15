@@ -1146,8 +1146,22 @@ mod letsencrypt {
         Arc<Ca>,
         Arc<Script>,
     ) {
-        let (dir, dispatcher, site) =
-            dispatcher(openssl("Jan  1 00:00:00 2099 GMT"), RuntimeMode::Fpm).await;
+        ready_with(openssl("Jan  1 00:00:00 2099 GMT"), email, replies).await
+    }
+
+    async fn ready_with(
+        runner: MockRunner,
+        email: Option<&str>,
+        replies: Vec<(u16, Value)>,
+    ) -> (
+        tempfile::TempDir,
+        Dispatcher<MockRunner>,
+        SiteId,
+        i64,
+        Arc<Ca>,
+        Arc<Script>,
+    ) {
+        let (dir, dispatcher, site) = dispatcher(runner, RuntimeMode::Fpm).await;
         panel::set_site_status(&dispatcher.pool, site, SiteStatus::Active)
             .await
             .unwrap();
@@ -1513,6 +1527,711 @@ mod letsencrypt {
                 .await
                 .unwrap()
                 .is_none()
+        );
+    }
+    // ---- the panel's own certificate ----
+
+    const PANEL: &str = "panel.example.com";
+
+    fn panel_request_files(dispatcher: &Dispatcher<MockRunner>) {
+        let dir = dispatcher.layout.ssl_dir.join(".origin-panel");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("key.pem"),
+            format!("-----BEGIN PRIVATE KEY-----\n{BODY}\n-----END PRIVATE KEY-----\n"),
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("request.csr"),
+            format!(
+                "-----BEGIN CERTIFICATE REQUEST-----\n{BODY}\n-----END CERTIFICATE REQUEST-----\n"
+            ),
+        )
+        .unwrap();
+    }
+
+    async fn named_panel(dispatcher: &Dispatcher<MockRunner>) {
+        config::set_setting(&dispatcher.pool, "panel_domain", PANEL)
+            .await
+            .unwrap();
+        panel_request_files(dispatcher);
+    }
+
+    fn panel_issue(user: i64, method: AcmeMethod) -> DaemonRequest {
+        DaemonRequest::IssuePanelLetsEncrypt {
+            user_id: user,
+            method,
+        }
+    }
+
+    fn panel_files(
+        dispatcher: &Dispatcher<MockRunner>,
+    ) -> (std::path::PathBuf, std::path::PathBuf) {
+        (
+            dispatcher.layout.panel_dir.join("fullchain.pem"),
+            dispatcher.layout.panel_dir.join("privkey.pem"),
+        )
+    }
+
+    #[tokio::test]
+    async fn the_panel_gets_a_certificate_for_its_own_name_only() {
+        let (_dir, dispatcher, _site, user, ca, _) = ready(Some("alice@example.org"), vec![]).await;
+        named_panel(&dispatcher).await;
+        let reply = dispatcher.handle(panel_issue(user, AcmeMethod::Http)).await;
+        assert_eq!(reply, DaemonResponse::Done);
+        // The challenge was served on port 80 of the panel's vhost.
+        let vhost =
+            std::fs::read_to_string(dispatcher.layout.panel_dir.join("panel.conf")).unwrap();
+        assert!(vhost.contains("/.well-known/acme-challenge/"), "{vhost}");
+        assert!(vhost.contains("server_name panel.example.com;"));
+        // Only the panel's name is ordered: no www, no wildcard.
+        let calls = dispatcher.runner.calls();
+        assert!(
+            calls
+                .iter()
+                .any(|call| call.contains("subjectAltName=DNS:panel.example.com")
+                    && !call.contains(",DNS:")),
+            "{calls:?}"
+        );
+        // It is served, tested before the reload, and remembered for renewal.
+        let (chain, key) = panel_files(&dispatcher);
+        assert_eq!(std::fs::read_to_string(chain).unwrap(), ca.chain);
+        assert!(
+            std::fs::read_to_string(key)
+                .unwrap()
+                .contains("PRIVATE KEY")
+        );
+        let tested = calls
+            .iter()
+            .rposition(|call| call == "openresty -t")
+            .unwrap();
+        let reloaded = calls
+            .iter()
+            .rposition(|call| call.contains("reload") && call.ends_with("openresty"))
+            .unwrap();
+        assert!(tested < reloaded);
+        let kept = store::panel_renewal(&dispatcher.pool)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!((kept.user_id, kept.method), (user, AcmeMethod::Http));
+        assert_eq!(kept.domain, PANEL);
+        assert!(kept.not_after > now() + 30 * 86_400);
+        // The key is sealed in state.db, never kept as text.
+        assert!(!kept.key_enc.contains("PRIVATE KEY"));
+        // Nothing is left of the working folders.
+        assert!(!dispatcher.layout.ssl_dir.join(".origin-panel").exists());
+        assert!(!dispatcher.layout.ssl_dir.join(".check-panel").exists());
+    }
+
+    #[tokio::test]
+    async fn only_an_administrator_can_ask_and_nothing_is_ordered_without_a_panel_name() {
+        let (_dir, dispatcher, _site, user, ca, _) = ready(Some("alice@example.org"), vec![]).await;
+        // No public name yet.
+        let reply = dispatcher.handle(panel_issue(user, AcmeMethod::Http)).await;
+        assert!(
+            matches!(reply, DaemonResponse::Error { message, .. } if message == "acme_no_panel")
+        );
+        named_panel(&dispatcher).await;
+        // A site manager is refused, whatever the request says.
+        sqlx::query("UPDATE users SET role = 'site_manager' WHERE id = ?")
+            .bind(user)
+            .execute(&dispatcher.pool)
+            .await
+            .unwrap();
+        let reply = dispatcher.handle(panel_issue(user, AcmeMethod::Http)).await;
+        assert!(
+            matches!(reply, DaemonResponse::Error { message, .. } if message == "acme_not_admin")
+        );
+        let reply = dispatcher
+            .handle(panel_issue(user + 99, AcmeMethod::Http))
+            .await;
+        assert!(
+            matches!(reply, DaemonResponse::Error { message, .. } if message == "acme_not_admin")
+        );
+        assert!(ca.urls().is_empty());
+        assert!(
+            store::panel_renewal(&dispatcher.pool)
+                .await
+                .unwrap()
+                .is_none()
+        );
+    }
+
+    #[tokio::test]
+    async fn the_panel_dns_challenge_uses_the_token_of_the_administrator_who_asked() {
+        let replies = vec![
+            (
+                200,
+                json!({ "success": true, "result": [{ "id": "b".repeat(32) }] }),
+            ),
+            (200, json!({ "success": true, "result": {} })),
+            (200, json!({ "success": true, "result": [] })),
+        ];
+        let (_dir, dispatcher, _site, user, _ca, script) =
+            ready(Some("alice@example.org"), replies).await;
+        named_panel(&dispatcher).await;
+        let reply = dispatcher.handle(panel_issue(user, AcmeMethod::Dns)).await;
+        assert_eq!(reply, DaemonResponse::Done);
+        let asked = script.asked.lock().unwrap();
+        assert!(asked.iter().all(|call| call.3 == "tok-ALICE"));
+        let create = asked.iter().find(|call| call.2.is_some()).unwrap();
+        let body = create.2.clone().unwrap();
+        assert!(
+            body["name"]
+                .as_str()
+                .unwrap()
+                .starts_with("_acme-challenge.")
+        );
+        assert_eq!(body["type"], "TXT");
+    }
+
+    #[tokio::test]
+    async fn the_panel_dns_challenge_needs_a_connected_account() {
+        let (_dir, dispatcher, _site, user, ca, _) = ready(Some("a@example.org"), vec![]).await;
+        named_panel(&dispatcher).await;
+        cloudflare::remove(&dispatcher.pool, user).await.unwrap();
+        let reply = dispatcher.handle(panel_issue(user, AcmeMethod::Dns)).await;
+        assert!(
+            matches!(reply, DaemonResponse::Error { message, .. } if message == "dns_no_token")
+        );
+        assert!(ca.urls().is_empty());
+        assert!(!panel_files(&dispatcher).0.exists());
+    }
+
+    #[tokio::test]
+    async fn a_certificate_openresty_refuses_keeps_the_one_the_panel_has() {
+        let runner = openssl("Jan  1 00:00:00 2099 GMT");
+        let replies = vec![
+            (
+                200,
+                json!({ "success": true, "result": [{ "id": "b".repeat(32) }] }),
+            ),
+            (200, json!({ "success": true, "result": {} })),
+            (200, json!({ "success": true, "result": [] })),
+        ];
+        let (_dir, dispatcher, _site, user, _ca, _) = ready_with(
+            runner.and_failing_on("openresty -t"),
+            Some("a@example.org"),
+            replies,
+        )
+        .await;
+        named_panel(&dispatcher).await;
+        std::fs::create_dir_all(&dispatcher.layout.panel_dir).unwrap();
+        let (chain, key) = panel_files(&dispatcher);
+        std::fs::write(&chain, "old chain").unwrap();
+        std::fs::write(&key, "old key").unwrap();
+        let reply = dispatcher.handle(panel_issue(user, AcmeMethod::Dns)).await;
+        assert!(
+            matches!(reply, DaemonResponse::Error { ref message, .. } if message == "ssl_config"),
+            "{reply:?}"
+        );
+        assert_eq!(std::fs::read_to_string(chain).unwrap(), "old chain");
+        assert_eq!(std::fs::read_to_string(key).unwrap(), "old key");
+        // And nothing is renewed on the strength of a certificate not in use.
+        assert!(
+            store::panel_renewal(&dispatcher.pool)
+                .await
+                .unwrap()
+                .is_none()
+        );
+    }
+
+    async fn with_panel_certificate_ending(
+        dispatcher: &Dispatcher<MockRunner>,
+        user: i64,
+        not_after: i64,
+    ) {
+        named_panel(dispatcher).await;
+        let sealed = crate::secrets::seal(&dispatcher.layout.secret_key, "stored key").unwrap();
+        store::set_panel_renewal(
+            &dispatcher.pool,
+            &store::PanelRenewal {
+                user_id: user,
+                method: AcmeMethod::Http,
+                domain: PANEL.into(),
+                chain_pem: "stored chain".into(),
+                key_enc: sealed,
+                not_after,
+                last_attempt: 0,
+                last_error: String::new(),
+            },
+        )
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn the_panel_certificate_is_renewed_thirty_days_before_it_ends() {
+        let (_dir, dispatcher, _site, user, _ca, _) = ready(Some("a@example.org"), vec![]).await;
+        with_panel_certificate_ending(&dispatcher, user, now() + 5 * 86_400).await;
+        assert_eq!(dispatcher.renew_due().await, 1);
+        let kept = store::panel_renewal(&dispatcher.pool)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(
+            kept.not_after > now() + 30 * 86_400,
+            "a new certificate is served"
+        );
+        assert!(kept.last_attempt > 0 && kept.last_error.is_empty());
+        let log = audit::latest(&dispatcher.pool, 10).await.unwrap();
+        assert!(
+            log.iter()
+                .any(|row| row.action == "panel.ssl_renew" && row.success && row.actor == "system")
+        );
+        assert_eq!(dispatcher.renew_due().await, 0);
+    }
+
+    #[tokio::test]
+    async fn a_panel_certificate_far_from_its_end_is_left_alone() {
+        let (_dir, dispatcher, _site, user, _ca, _) = ready(Some("a@example.org"), vec![]).await;
+        with_panel_certificate_ending(&dispatcher, user, now() + 60 * 86_400).await;
+        assert_eq!(dispatcher.renew_due().await, 0);
+    }
+
+    #[tokio::test]
+    async fn a_failed_panel_renewal_is_written_down_and_not_repeated_within_hours() {
+        let (_dir, dispatcher, _site, user, _ca, _) = ready(None, vec![]).await;
+        with_panel_certificate_ending(&dispatcher, user, now() + 5 * 86_400).await;
+        assert_eq!(dispatcher.renew_due().await, 1);
+        let kept = store::panel_renewal(&dispatcher.pool)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(kept.last_error, "acme_no_email");
+        let log = audit::latest(&dispatcher.pool, 10).await.unwrap();
+        assert!(
+            log.iter()
+                .any(|row| row.action == "panel.ssl_renew" && !row.success)
+        );
+        assert_eq!(dispatcher.renew_due().await, 0);
+    }
+
+    #[tokio::test]
+    async fn a_certificate_brought_by_hand_stops_the_renewal() {
+        let (_dir, dispatcher, _site, user, _ca, _) = ready(Some("a@example.org"), vec![]).await;
+        with_panel_certificate_ending(&dispatcher, user, now() + 5 * 86_400).await;
+        let reply = dispatcher
+            .handle(DaemonRequest::SetPanelAccess {
+                access: acpalius_core::admin::PanelAccess {
+                    port: 8870,
+                    domain: Some(acpalius_core::validation::DomainName::parse(PANEL).unwrap()),
+                    certificate: acpalius_core::admin::Certificate::Provided {
+                        chain: "-----BEGIN CERTIFICATE-----\nbrought".into(),
+                        key: "-----BEGIN PRIVATE KEY-----\nbrought".into(),
+                    },
+                },
+            })
+            .await;
+        assert_eq!(reply, DaemonResponse::Done, "{reply:?}");
+        assert!(
+            store::panel_renewal(&dispatcher.pool)
+                .await
+                .unwrap()
+                .is_none()
+        );
+    }
+
+    #[tokio::test]
+    async fn the_panel_files_are_written_again_from_the_stored_certificate() {
+        let (_dir, dispatcher, _site, user, _ca, _) = ready(Some("a@example.org"), vec![]).await;
+        with_panel_certificate_ending(&dispatcher, user, now() + 60 * 86_400).await;
+        dispatcher.restore_panel_certificate().await;
+        let (chain, key) = panel_files(&dispatcher);
+        assert_eq!(std::fs::read_to_string(chain).unwrap(), "stored chain");
+        assert_eq!(std::fs::read_to_string(key).unwrap(), "stored key");
+    }
+}
+
+mod email {
+    use super::*;
+    use crate::dns::Method;
+    use crate::testutil::Script;
+    use acpalius_core::admin::EmailAddress;
+    use acpalius_core::db::{accounts, cloudflare};
+    use acpalius_core::dns::CfId;
+    use acpalius_core::email::{Action, CatchAllInput, EmailRuleInput};
+    use acpalius_core::validation::Username;
+    use serde_json::{Value, json};
+
+    fn hex(n: char) -> String {
+        n.to_string().repeat(32)
+    }
+
+    fn ok(result: Value) -> (u16, Value) {
+        (200, json!({ "success": true, "result": result }))
+    }
+
+    fn rule_json(n: char, address: &str) -> Value {
+        json!({
+            "id": hex(n), "name": "r", "enabled": true,
+            "matchers": [{ "type": "literal", "field": "to", "value": address }],
+            "actions": [{ "type": "forward", "value": ["me@example.org"] }],
+        })
+    }
+
+    fn zone_reply() -> (u16, Value) {
+        ok(json!([{ "id": hex('a') }]))
+    }
+
+    fn account_reply() -> (u16, Value) {
+        ok(json!({ "id": hex('a'), "account": { "id": hex('9') } }))
+    }
+
+    fn addresses_reply() -> (u16, Value) {
+        ok(json!([
+            { "id": hex('1'), "email": "me@example.org", "verified": "2024-01-01T00:00:00Z" },
+            { "id": hex('2'), "email": "new@example.org", "verified": null },
+        ]))
+    }
+
+    async fn ready(
+        replies: Vec<(u16, Value)>,
+        with_token: bool,
+    ) -> (
+        tempfile::TempDir,
+        Dispatcher<MockRunner>,
+        SiteId,
+        i64,
+        Arc<Script>,
+    ) {
+        let (dir, dispatcher, site) = dispatcher(MockRunner::default(), RuntimeMode::Fpm).await;
+        let script = Arc::new(Script::new(replies));
+        let dispatcher = dispatcher.with_cloudflare(script.clone());
+        let user =
+            accounts::create_user(&dispatcher.pool, &Username::parse("alice").unwrap(), "hash")
+                .await
+                .unwrap();
+        if with_token {
+            let sealed = crate::secrets::seal(&dispatcher.layout.secret_key, "tok-ALICE").unwrap();
+            cloudflare::save(&dispatcher.pool, user, &sealed, "LICE")
+                .await
+                .unwrap();
+        }
+        (dir, dispatcher, site, user, script)
+    }
+
+    fn rejected(reply: DaemonResponse) -> Option<String> {
+        match reply {
+            DaemonResponse::Error {
+                code: ErrorCode::Rejected,
+                message,
+            } => Some(message),
+            _ => None,
+        }
+    }
+
+    fn forward(to: &str) -> Action {
+        Action::Forward(EmailAddress::parse(to).unwrap())
+    }
+
+    fn rule(local: &str, to: &str) -> EmailRuleInput {
+        EmailRuleInput::new("", local, forward(to), true).unwrap()
+    }
+
+    fn mutating(script: &Script) -> usize {
+        script
+            .asked
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|call| call.0 != Method::Get)
+            .count()
+    }
+
+    #[tokio::test]
+    async fn nobody_else_token_is_borrowed_and_nothing_is_asked_without_one() {
+        let (_dir, dispatcher, site, user, script) = ready(vec![], false).await;
+        let other =
+            accounts::create_user(&dispatcher.pool, &Username::parse("bobby").unwrap(), "h")
+                .await
+                .unwrap();
+        let sealed = crate::secrets::seal(&dispatcher.layout.secret_key, "tok-BOBBY").unwrap();
+        cloudflare::save(&dispatcher.pool, other, &sealed, "OBBY")
+            .await
+            .unwrap();
+        let reply = dispatcher
+            .handle(DaemonRequest::EmailList {
+                user_id: user,
+                site_id: site,
+            })
+            .await;
+        assert_eq!(rejected(reply).as_deref(), Some("dns_no_token"));
+        assert!(script.asked.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn the_view_lists_only_rules_of_the_site_read_with_the_callers_token() {
+        let mut everything = rule_json('d', "x@example.com");
+        everything["matchers"] = json!([{ "type": "all" }]);
+        let replies = vec![
+            zone_reply(),
+            ok(json!({ "enabled": true, "status": "ready" })),
+            ok(json!([
+                rule_json('b', "info@example.com"),
+                rule_json('c', "info@evil.org"),
+                everything,
+            ])),
+            ok(json!({ "enabled": true, "actions": [{ "type": "drop" }] })),
+            account_reply(),
+            addresses_reply(),
+        ];
+        let (_dir, dispatcher, site, user, script) = ready(replies, true).await;
+        let reply = dispatcher
+            .handle(DaemonRequest::EmailList {
+                user_id: user,
+                site_id: site,
+            })
+            .await;
+        let DaemonResponse::Email { view } = reply else {
+            panic!("no view: {reply:?}");
+        };
+        assert_eq!(view.zone.name, "example.com");
+        assert!(view.enabled);
+        assert_eq!(view.rules.len(), 1);
+        assert_eq!(view.rules[0].local, "info");
+        assert!(view.catch_all.is_some());
+        assert_eq!(view.destinations.len(), 2);
+        assert!(
+            script
+                .asked
+                .lock()
+                .unwrap()
+                .iter()
+                .all(|call| call.3 == "tok-ALICE")
+        );
+        assert_eq!(mutating(&script), 0);
+    }
+
+    #[tokio::test]
+    async fn a_site_below_a_zone_cannot_change_the_zones_email() {
+        let (_dir, dispatcher, _site, user, script) =
+            ready(vec![ok(json!([])), zone_reply()], true).await;
+        let sub = db::insert_site(
+            &dispatcher.pool,
+            &NewSite {
+                domain: DomainName::parse("shop.example.com").unwrap(),
+                site_user: SiteUser::parse("site_2").unwrap(),
+                framework: Framework::Generic,
+                php_version: PhpVersion::Php84,
+                runtime_mode: RuntimeMode::Fpm,
+                limits: CageLimits::new(256, 50).unwrap(),
+                redis_enabled: false,
+                varnish_enabled: false,
+            },
+        )
+        .await
+        .unwrap();
+        let reply = dispatcher
+            .handle(DaemonRequest::EmailCatchAll {
+                user_id: user,
+                site_id: sub,
+                catch_all: CatchAllInput {
+                    action: Action::Drop,
+                    enabled: true,
+                },
+            })
+            .await;
+        assert_eq!(rejected(reply).as_deref(), Some("email_apex"));
+        assert_eq!(mutating(&script), 0);
+    }
+
+    #[tokio::test]
+    async fn a_rule_of_another_domain_cannot_be_changed_or_deleted() {
+        let foreign = || rule_json('b', "info@evil.org");
+        let replies = vec![
+            // save
+            zone_reply(),
+            account_reply(),
+            addresses_reply(),
+            ok(foreign()),
+            // delete
+            zone_reply(),
+            ok(foreign()),
+        ];
+        let (_dir, dispatcher, site, user, script) = ready(replies, true).await;
+        let id = CfId::parse(&hex('b')).unwrap();
+        let reply = dispatcher
+            .handle(DaemonRequest::EmailRuleSave {
+                user_id: user,
+                site_id: site,
+                rule_id: Some(id.clone()),
+                rule: rule("info", "me@example.org"),
+            })
+            .await;
+        assert_eq!(rejected(reply).as_deref(), Some("dns_foreign"));
+        let reply = dispatcher
+            .handle(DaemonRequest::EmailRuleDelete {
+                user_id: user,
+                site_id: site,
+                rule_id: id,
+            })
+            .await;
+        assert_eq!(rejected(reply).as_deref(), Some("dns_foreign"));
+        assert_eq!(mutating(&script), 0);
+    }
+
+    #[tokio::test]
+    async fn the_catch_all_cannot_be_deleted_as_if_it_were_a_rule() {
+        let mut everything = rule_json('c', "x@example.com");
+        everything["matchers"] = json!([{ "type": "all" }]);
+        let (_dir, dispatcher, site, user, script) =
+            ready(vec![zone_reply(), ok(everything)], true).await;
+        let reply = dispatcher
+            .handle(DaemonRequest::EmailRuleDelete {
+                user_id: user,
+                site_id: site,
+                rule_id: CfId::parse(&hex('c')).unwrap(),
+            })
+            .await;
+        assert_eq!(rejected(reply).as_deref(), Some("dns_foreign"));
+        assert_eq!(mutating(&script), 0);
+    }
+
+    #[tokio::test]
+    async fn a_rule_is_created_for_an_address_of_the_site_only() {
+        let replies = vec![
+            zone_reply(),
+            account_reply(),
+            addresses_reply(),
+            ok(json!({})),
+        ];
+        let (_dir, dispatcher, site, user, script) = ready(replies, true).await;
+        let reply = dispatcher
+            .handle(DaemonRequest::EmailRuleSave {
+                user_id: user,
+                site_id: site,
+                rule_id: None,
+                rule: rule("sales", "me@example.org"),
+            })
+            .await;
+        assert_eq!(reply, DaemonResponse::Done);
+        let asked = script.asked.lock().unwrap();
+        let post = asked.iter().find(|call| call.0 == Method::Post).unwrap();
+        assert_eq!(post.1, format!("/zones/{}/email/routing/rules", hex('a')));
+        assert_eq!(
+            post.2.as_ref().unwrap()["matchers"][0]["value"],
+            "sales@example.com"
+        );
+    }
+
+    #[tokio::test]
+    async fn an_unverified_or_unknown_destination_is_refused_before_anything_is_written() {
+        let replies = vec![
+            zone_reply(),
+            account_reply(),
+            addresses_reply(),
+            zone_reply(),
+            account_reply(),
+            addresses_reply(),
+        ];
+        let (_dir, dispatcher, site, user, script) = ready(replies, true).await;
+        for (to, expected) in [
+            ("new@example.org", "email_unverified"),
+            ("stranger@example.org", "dns_invalid"),
+        ] {
+            let reply = dispatcher
+                .handle(DaemonRequest::EmailCatchAll {
+                    user_id: user,
+                    site_id: site,
+                    catch_all: CatchAllInput {
+                        action: forward(to),
+                        enabled: true,
+                    },
+                })
+                .await;
+            assert_eq!(rejected(reply).as_deref(), Some(expected), "{to}");
+        }
+        assert_eq!(mutating(&script), 0);
+    }
+
+    #[tokio::test]
+    async fn a_destination_the_account_does_not_hold_cannot_be_deleted() {
+        let replies = vec![zone_reply(), account_reply(), addresses_reply()];
+        let (_dir, dispatcher, site, user, script) = ready(replies, true).await;
+        let reply = dispatcher
+            .handle(DaemonRequest::EmailDestinationDelete {
+                user_id: user,
+                site_id: site,
+                destination_id: CfId::parse(&hex('7')).unwrap(),
+            })
+            .await;
+        assert_eq!(rejected(reply).as_deref(), Some("dns_foreign"));
+        assert_eq!(mutating(&script), 0);
+    }
+
+    #[tokio::test]
+    async fn routing_and_destinations_are_changed_in_the_callers_account() {
+        let replies = vec![
+            zone_reply(),
+            ok(json!({})),
+            zone_reply(),
+            account_reply(),
+            ok(json!({})),
+            zone_reply(),
+            account_reply(),
+            addresses_reply(),
+            ok(json!({})),
+        ];
+        let (_dir, dispatcher, site, user, script) = ready(replies, true).await;
+        assert_eq!(
+            dispatcher
+                .handle(DaemonRequest::EmailSetRouting {
+                    user_id: user,
+                    site_id: site,
+                    enabled: true,
+                })
+                .await,
+            DaemonResponse::Done
+        );
+        assert_eq!(
+            dispatcher
+                .handle(DaemonRequest::EmailDestinationAdd {
+                    user_id: user,
+                    site_id: site,
+                    address: EmailAddress::parse("new@example.org").unwrap(),
+                })
+                .await,
+            DaemonResponse::Done
+        );
+        assert_eq!(
+            dispatcher
+                .handle(DaemonRequest::EmailDestinationDelete {
+                    user_id: user,
+                    site_id: site,
+                    destination_id: CfId::parse(&hex('2')).unwrap(),
+                })
+                .await,
+            DaemonResponse::Done
+        );
+        let asked = script.asked.lock().unwrap();
+        assert!(asked.iter().all(|call| call.3 == "tok-ALICE"));
+        let writes: Vec<_> = asked
+            .iter()
+            .filter(|call| call.0 != Method::Get)
+            .map(|call| (call.0, call.1.clone()))
+            .collect();
+        assert_eq!(
+            writes,
+            [
+                (
+                    Method::Post,
+                    format!("/zones/{}/email/routing/enable", hex('a'))
+                ),
+                (
+                    Method::Post,
+                    format!("/accounts/{}/email/routing/addresses", hex('9'))
+                ),
+                (
+                    Method::Delete,
+                    format!(
+                        "/accounts/{}/email/routing/addresses/{}",
+                        hex('9'),
+                        hex('2')
+                    )
+                ),
+            ]
         );
     }
 }

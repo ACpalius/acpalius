@@ -64,7 +64,7 @@ impl CurrentUser {
 
 /// Parts of a site a site manager may use. Anything not named is refused, so
 /// a new page is closed to them until it is added here.
-const MANAGER_AREAS: [&str; 17] = [
+const MANAGER_AREAS: [&str; 18] = [
     "",
     "status",
     "usage",
@@ -80,6 +80,7 @@ const MANAGER_AREAS: [&str; 17] = [
     "security",
     "ssl",
     "dns",
+    "email",
     "cron",
     "logs",
 ];
