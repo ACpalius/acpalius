@@ -1,0 +1,38 @@
+name: Bug report · Hata bildirimi
+description: Something does not work as expected · Beklendiği gibi çalışmayan bir şey
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For security problems do **not** use this form, see SECURITY.md. · Güvenlik sorunları için bu formu **kullanmayın**, SECURITY.md dosyasına bakın.
+  - type: input
+    id: version
+    attributes:
+      label: ACpalius version · Sürüm
+      description: Output of `acpalius-cli --version` or the release tag.
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Server (OS, architecture, RAM) · Sunucu
+      placeholder: Ubuntu 24.04, amd64, 2 GB
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect? · Ne oldu, ne bekliyordunuz?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce · Yeniden üretme adımları
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs · Günlükler
+      description: "`acpalius-cli health`, `journalctl -u acpalius-daemon -u acpalius-web -e`, `/var/log/acpalius-install.log`. Remove secrets. · Gizli bilgileri silin."
+      render: shell

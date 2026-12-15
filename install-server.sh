@@ -9,8 +9,8 @@
 #
 # Options:
 #   --php 8.3|8.4        PHP version for new sites (default 8.3)
-#   --all                also install PostgreSQL, Varnish and CrowdSec
-#   --with-postgresql  --with-varnish  --with-crowdsec
+#   --minimal            only MariaDB and Redis (default: everything below)
+#   --without-postgresql  --without-varnish  --without-crowdsec
 #   --without-mariadb  --without-redis
 #   --admin NAME         first administrator (default: admin)
 #   --branch NAME        branch to install (default: main)
@@ -29,9 +29,9 @@ main() {
 PHP=8.3
 MARIADB=1
 REDIS=1
-POSTGRESQL=0
-VARNISH=0
-CROWDSEC=0
+POSTGRESQL=1
+VARNISH=1
+CROWDSEC=1
 ADMIN=admin
 BRANCH=main
 REPO=https://github.com/ACpalius/acpalius.git
@@ -41,16 +41,17 @@ LOG=/var/log/acpalius-install.log
 while [ $# -gt 0 ]; do
   case "$1" in
     --php) PHP="${2:-}"; shift 2 ;;
-    --all) POSTGRESQL=1; VARNISH=1; CROWDSEC=1; shift ;;
-    --with-postgresql) POSTGRESQL=1; shift ;;
-    --with-varnish) VARNISH=1; shift ;;
-    --with-crowdsec) CROWDSEC=1; shift ;;
+    --all) shift ;;
+    --minimal) POSTGRESQL=0; VARNISH=0; CROWDSEC=0; shift ;;
+    --without-postgresql) POSTGRESQL=0; shift ;;
+    --without-varnish) VARNISH=0; shift ;;
+    --without-crowdsec) CROWDSEC=0; shift ;;
     --without-mariadb) MARIADB=0; shift ;;
     --without-redis) REDIS=0; shift ;;
     --admin) ADMIN="${2:-}"; shift 2 ;;
     --branch) BRANCH="${2:-}"; shift 2 ;;
     --repo) REPO="${2:-}"; shift 2 ;;
-    -h | --help) sed -n '2,24p' "$0"; exit 0 ;;
+    -h | --help) sed -n '2,25p' "$0"; exit 0 ;;
     *) echo "unknown option: $1 (see --help)" >&2; exit 2 ;;
   esac
 done
@@ -147,36 +148,99 @@ db=/var/lib/acpalius/state.db
 users=0
 [ ! -f "$db" ] || users="$(sqlite3 "$db" 'SELECT COUNT(*) FROM users' 2>/dev/null || echo 0)"
 cred=/root/acpalius-admin.txt
+
+# How the person reaches this server by SSH, and where the panel is.
+ip="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "src") {print $(i + 1); exit}}')"
+ip="${ip:-<server-ip>}"
+ssh_port="$(sshd -T 2>/dev/null | awk '$1 == "port" {print $2; exit}')"
+ssh_port="${ssh_port:-22}"
+port_flag=""
+[ "$ssh_port" = 22 ] || port_flag="-p $ssh_port "
+tunnel="ssh ${port_flag}-L 8870:127.0.0.1:8870 root@$ip"
+panel_url="http://127.0.0.1:8870"
+
+password=""
 if [ "$users" -gt 0 ]; then
   echo "an administrator exists already; nothing created"
 else
   password="$(openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | head -c 20)"
   printf '%s\n' "$password" | acpalius-cli create-admin "$ADMIN" --password-stdin
-  umask 077
-  printf 'ACpalius panel\nuser: %s\npassword: %s\n' "$ADMIN" "$password" >"$cred"
-  chmod 600 "$cred"
 fi
 
-ip="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "src") {print $(i + 1); exit}}')"
-ip="${ip:-<server-ip>}"
+# Everything the person needs, in a file only root reads. A re-run keeps the
+# password that is already there and refreshes the address lines.
+umask 077
+if [ -n "$password" ]; then
+  printf 'user: %s\npassword: %s\n' "$ADMIN" "$password" >"$cred.new"
+elif [ -f "$cred" ]; then
+  grep -E '^(user|password):' "$cred" >"$cred.new" || : >"$cred.new"
+else
+  : >"$cred.new"
+fi
+{
+  printf 'url: %s\n' "$panel_url"
+  printf 'ssh tunnel (run on your computer): %s\n' "$tunnel"
+  printf 'forum: https://www.cpalius.com/tr/forums/forum/acpalius\n'
+} >>"$cred.new"
+mv "$cred.new" "$cred"
+chmod 600 "$cred"
+
+# Shown to root at every SSH login: where the panel is, never the password.
+cat >/etc/profile.d/acpalius-welcome.sh <<WELCOME
+# Written by the ACpalius installer.
+if [ "\$(id -u)" -eq 0 ] && [ -t 1 ] && [ -f $cred ]; then
+  printf '\n  ACpalius panel: $panel_url  (through an SSH tunnel)\n'
+  printf '  Tunnel:         $tunnel\n'
+  printf '  Sign-in details: sudo cat $cred\n'
+  printf '  Health check:    acpalius-cli health\n\n'
+fi
+WELCOME
+chmod 644 /etc/profile.d/acpalius-welcome.sh
+
 step "Health check"
 systemctl is-active acpalius-daemon acpalius-web openresty || die "a service is not running; see: journalctl -u acpalius-daemon -u acpalius-web"
 curl -fsS -o /dev/null http://127.0.0.1:8870/login && echo "panel answers on 127.0.0.1:8870"
+acpalius-cli health || echo "acpalius-cli health reported a problem (see above)"
 
+shown_user="$ADMIN"
+shown_password="(unchanged: see $cred)"
+if [ -n "$password" ]; then
+  shown_password="$password"
+else
+  shown_user="$(sed -n 's/^user: //p' "$cred" | head -n1)"
+  shown_user="${shown_user:-$ADMIN}"
+fi
 cat <<DONE
 
- ACpalius is installed.
+===================================================================
+ ACpalius is installed and ready.
+===================================================================
 
- The panel listens on 127.0.0.1:8870 only. Open it with an SSH tunnel from your computer:
+ 1. On YOUR computer, open an SSH tunnel to this server:
 
-     ssh -L 8870:127.0.0.1:8870 root@$ip
-     then browse to  http://127.0.0.1:8870
+        $tunnel
 
- Sign in:  $ADMIN
-$( [ "$users" -gt 0 ] || printf ' Password: see %s (shown once; delete the file after saving it)\n' "$cred" )
+ 2. Then open this address in your browser:
 
- To use a domain with HTTPS for the panel: Admin Area > Settings > Panel access.
- Upgrade later by running this same command again.
+        $panel_url
+
+ 3. Sign in:
+
+        user:      $shown_user
+        password:  $shown_password
+
+ These details are also saved in $cred (readable by root only) and
+ summarised at each root SSH login. Save the password, then delete that
+ line from the file if you like. Two-factor login is off until you turn it
+ on in the panel under Security.
+
+ The panel listens on 127.0.0.1 only, so nothing is exposed until you choose:
+ Admin Area > Settings > Panel access gives it a domain with HTTPS.
+
+ Health check any time:   acpalius-cli health
+ Rebuild every config:    acpalius-cli rebuild-all
+ Upgrade:                 run the install command again
+ Help and forum:          https://www.cpalius.com/tr/forums/forum/acpalius
 DONE
 
 }

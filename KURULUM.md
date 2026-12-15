@@ -1,5 +1,7 @@
 # ACpalius Kurulum Rehberi
 
+[English](INSTALL.md) · **Türkçe**
+
 ACpalius tek komutla kurulur. Sunucuda elle bir şey hazırlamanız gerekmez.
 
 ## Gerekenler
@@ -20,59 +22,63 @@ Sunucuya SSH ile bağlanın ve çalıştırın:
 curl -fsSL https://raw.githubusercontent.com/ACpalius/acpalius/main/install-server.sh | sudo bash
 ```
 
-Betik sırasıyla şunları yapar: gerekli paketleri kurar (OpenResty, PHP, MariaDB, Redis, nftables...), Rust'ı `/opt` altına alır, kaynağı `/opt/acpalius-src` içine çekip derler, servisleri kurup başlatır, ilk yöneticiyi oluşturur ve sağlık denetimi yapar. İlk derleme 5–15 dakika sürer. Tüm çıktı `/var/log/acpalius-install.log` dosyasına da yazılır.
+Betik sırasıyla şunları yapar: gerekli paketleri kurar (OpenResty, PHP, MariaDB, PostgreSQL, Redis, Varnish, CrowdSec, nftables), Rust'ı `/opt` altına alır, kaynağı `/opt/acpalius-src` içine çekip derler, servisleri kurup başlatır, ilk yöneticiyi oluşturur ve sağlık denetimi yapar. İlk derleme 5–15 dakika sürer. Tüm çıktı `/var/log/acpalius-install.log` dosyasına da yazılır.
 
-### Depo hâlâ private ise
+### Kurulumun sonunda ne görürsünüz
 
-Depo özel olduğu sürece `raw.githubusercontent.com` adresi herkese açık değildir. GitHub'da `repo` okuma yetkili bir token ile:
+Betik aynı SSH oturumunda ihtiyacınız olan her şeyi yazar:
 
-```bash
-export GITHUB_TOKEN=ghp_xxxxxxxx
-curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" \
-  -H "Accept: application/vnd.github.raw" \
-  https://api.github.com/repos/ACpalius/acpalius/contents/install-server.sh?ref=main \
-  -o install-server.sh
-sudo -E bash install-server.sh
+```text
+ 1. Kendi bilgisayarınızda sunucuya bir SSH tüneli açın:
+        ssh -L 8870:127.0.0.1:8870 root@203.0.113.10
+ 2. Sonra tarayıcıda şu adresi açın:
+        http://127.0.0.1:8870
+ 3. Giriş yapın:
+        kullanıcı:  admin
+        parola:     (rastgele üretilmiş 20 karakter)
 ```
 
-Token kaynak deposunun adresine yazılmaz; yalnızca çekme sırasında kullanılır.
+- Aynı bilgiler `/root/acpalius-admin.txt` dosyasındadır (izin `0600`, yalnızca root).
+- Her root SSH girişinde kısa bir hatırlatma panel adresini, tünel komutunu ve giriş bilgilerinin nerede olduğunu gösterir (parolayı asla göstermez).
+- SSH portunuz 22 değilse tünel komutu `-p <port>` ile gelir.
+- Panel yalnızca `127.0.0.1:8870` üzerinde dinler; siz seçene kadar dışarıya hiçbir şey açılmaz. HTTPS'li alan adı için: *Admin Area → Settings → Panel Access* (Let's Encrypt yerleşiktir).
 
 ### Seçenekler
 
 ```bash
-sudo ./install-server.sh --all                  # PostgreSQL + Varnish + CrowdSec de kurulur
+sudo ./install-server.sh --minimal              # yalnızca MariaDB ve Redis (PostgreSQL, Varnish, CrowdSec yok)
 sudo ./install-server.sh --php 8.4              # yeni siteler için varsayılan PHP 8.4
 sudo ./install-server.sh --admin ali            # ilk yöneticinin adı (varsayılan: admin)
-sudo ./install-server.sh --with-postgresql --with-crowdsec
+sudo ./install-server.sh --without-postgresql --without-varnish
 sudo ./install-server.sh --without-redis --without-mariadb
-sudo ./install-server.sh --branch panel-watchdog-quotas   # başka bir dal
+sudo ./install-server.sh --branch main          # başka bir dal ya da etiket
 sudo ./install-server.sh --help
 ```
 
 Uzaktan tek komutla seçenek vermek için:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ACpalius/acpalius/main/install-server.sh | sudo bash -s -- --all --admin ali
+curl -fsSL https://raw.githubusercontent.com/ACpalius/acpalius/main/install-server.sh | sudo bash -s -- --minimal --admin ali
+```
+
+İsteğe bağlı bir bileşenin paket kaynağına ulaşılamazsa `--minimal` (veya ilgili `--without-…`) ile yeniden çalıştırın, bileşeni sonra ekleyin.
+
+### Belirli bir sürümü kurma
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ACpalius/acpalius/v1.0.0/install-server.sh | sudo bash -s -- --branch v1.0.0
 ```
 
 ## Kurulumdan sonra
 
-Betiğin sonunda yönetici adı ve **rastgele üretilmiş parola** ekrana yazılır. Aynı bilgi `/root/acpalius-admin.txt` dosyasındadır (izin `0600`). Girişten sonra parolayı değiştirip dosyayı silin.
-
-Panel güvenlik için yalnızca **`127.0.0.1:8870`** üzerinde dinler, dışarıya açılmaz. Kendi bilgisayarınızdan bir SSH tüneliyle açın:
-
 ```bash
-ssh -L 8870:127.0.0.1:8870 root@SUNUCU_IP
+acpalius-cli health                  # daemon, state.db bütünlüğü, servisler, disk
+acpalius-cli rebuild-all             # tüm ayarları state.db'den yeniden üretir
+acpalius-cli create-admin AD         # yeni yönetici (parola sorar)
+acpalius-cli reset-2fa KULLANICI     # kilitlenen kullanıcının iki adımlı girişini kapatır
 ```
 
-Sonra tarayıcıda `http://127.0.0.1:8870` adresine gidin. Panele alan adıyla (HTTPS) erişmek için: Admin Area → Settings → Panel Access.
-
-Giriş parolasını unuttuysanız ya da 2FA kilitlendiyse sunucuda:
-
-```bash
-sudo acpalius-cli create-admin YENI_AD       # parola sorar
-sudo acpalius-cli reset-2fa KULLANICI
-```
+Parolayı kaydedin, isterseniz `/root/acpalius-admin.txt` içinden silin. İki adımlı giriş, panelde *Security* altından açana kadar kapalıdır.
 
 ## Güncelleme
 
@@ -101,3 +107,11 @@ Site disk limitleri için `/home` bölümünün `usrquota` ile bağlı olması g
 ## Kaldırma
 
 Üretim sunucusunda önerilmez; test sunucusunu sıfırlamak için en temizi sunucuyu yeniden kurmaktır.
+
+## Sorun giderme
+
+- Kurulum günlüğü: `/var/log/acpalius-install.log`.
+- Servis günlükleri: `journalctl -u acpalius-daemon -e` ve `journalctl -u acpalius-web -e`.
+- "systemd is not running": ACpalius gerçek bir sunucu veya systemd'li bir sanal makine ister (düz konteyner olmaz). WSL'de `/etc/wsl.conf` içine `systemd=true` yazın.
+- Giriş yapamıyorsanız: root olarak `acpalius-cli health` ile panelin çalışıp çalışmadığına bakın, gerekirse `acpalius-cli create-admin AD` ile yeni yönetici açın.
+- Forum ve yardım: <https://www.cpalius.com/tr/forums/forum/acpalius>
