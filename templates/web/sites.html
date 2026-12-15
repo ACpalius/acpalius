@@ -56,14 +56,17 @@
     </div>
   </div>
   <div class="table-responsive">
-    <table class="table table-vcenter card-table" data-site-table>
+    <table class="table table-vcenter table-hover card-table" data-site-table>
       <thead>
         <tr>
           <th>{{ t.domain }}</th>
           <th>{{ t.assigned_user }}</th>
           <th>{{ t.site_user }}</th>
           <th>{{ t.runtime }}</th>
-          <th>{{ t.resources }}</th>
+          <th class="text-end">RAM (MB)</th>
+          <th class="text-end">CPU (%)</th>
+          <th class="text-end">{{ t.disk_limit }}</th>
+          <th class="text-end">{{ t.monthly_transfer }}</th>
           <th>{{ t.process_state }}</th>
           <th class="text-end">{{ t.actions }}</th>
         </tr>
@@ -85,12 +88,15 @@
           </td>
           <td><code>{{ row.site.site_user.as_str() }}</code></td>
           <td>{{ t.framework_name(row.site.framework) }}, PHP {{ row.site.php_version.as_str() }}</td>
-          <td class="text-nowrap">{{ row.site.limits.memory_limit_mb() }} MB · {{ row.site.limits.cpu_quota_pct() }}% · {{ row.site.limits.disk_limit_gb() }} GiB · {{ row.site.limits.monthly_transfer_gb() }} GiB/mo</td>
+          <td class="text-end text-nowrap">{{ row.site.limits.memory_limit_mb() }}</td>
+          <td class="text-end text-nowrap">{{ row.site.limits.cpu_quota_pct() }}</td>
+          <td class="text-end text-nowrap">{{ row.site.limits.disk_limit_gb() }}</td>
+          <td class="text-end text-nowrap">{{ row.site.limits.monthly_transfer_gb() }}</td>
           <td>{% if row.site.status.as_str() == "active" %}{% call ui::badge("ok", t.site_status(row.site.status)) %}{% endcall %}{% elif row.site.status.as_str() == "failed" %}{% call ui::badge("err", t.site_status(row.site.status)) %}{% endcall %}{% else %}{% call ui::badge("warn", t.site_status(row.site.status)) %}{% endcall %}{% endif %}</td>
           <td class="text-end"><a class="btn btn-sm btn-white" href="/sites/{{ row.site.id }}">{{ t.manage }}</a></td>
         </tr>
         {% endfor %}
-        <tr data-site-no-results{% if !sites.is_empty() %} hidden{% endif %}><td colspan="7" class="text-center text-secondary py-4">{% if sites.is_empty() %}{% if admin %}{{ t.no_sites }}{% else %}{{ t.no_assigned_sites }}{% endif %}{% else %}{{ t.no_filter_results }}{% endif %}</td></tr>
+        <tr data-site-no-results{% if !sites.is_empty() %} hidden{% endif %}><td colspan="10" class="text-center text-secondary py-4">{% if sites.is_empty() %}{% if admin %}{{ t.no_sites }}{% else %}{{ t.no_assigned_sites }}{% endif %}{% else %}{{ t.no_filter_results }}{% endif %}</td></tr>
       </tbody>
     </table>
   </div>
@@ -116,13 +122,13 @@
   </div>
 </section>
 
-<div class="modal modal-blur fade" id="modal-new-site" tabindex="-1" aria-labelledby="modal-new-site-title" aria-hidden="true">
+<div class="modal" id="modal-new-site" tabindex="-1" aria-labelledby="modal-new-site-title" aria-hidden="true">
   <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
     <div class="modal-content">
       <form method="post" action="/sites">
         {% call ui::csrf_field(csrf) %}{% endcall %}
         <div class="modal-header">
-          <h2 class="modal-title fs-3" id="modal-new-site-title">{{ t.new_site }}</h2>
+          <h2 class="modal-title" id="modal-new-site-title">{{ t.new_site }}</h2>
           <button type="button" class="btn-close" data-ui-dismiss="modal" aria-label="{{ t.close }}"></button>
         </div>
         <div class="modal-body">
