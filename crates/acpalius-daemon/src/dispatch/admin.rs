@@ -10,6 +10,7 @@ use acpalius_core::admin::{
     Hostname, NotifyTarget, PANEL_DOMAIN_SETTING, PANEL_PORT_SETTING, PanelAccess, PhpExtension,
     Secret, ServiceAction, ServiceRef, Timezone,
 };
+use acpalius_core::crowdsec_policy::{CROWDSEC_SETTING, CrowdsecSettings, ManualBan};
 use acpalius_core::db::events::Severity;
 use acpalius_core::db::{DbError, config, firewall as rules, panel, services as site_services};
 use acpalius_core::firewall_policy::{FIREWALL_POLICY_SETTING, FirewallPolicy};
@@ -585,10 +586,57 @@ impl<R: CommandRunner> Dispatcher<R> {
     }
 
     pub(super) async fn crowdsec_status(&self) -> Outcome {
-        let status = crowdsec::status(self.runner.as_ref(), self.server.layout())
+        let mut status = crowdsec::status(self.runner.as_ref(), self.server.layout())
             .await
             .map_err(|e| internal("CrowdSec status")(&e))?;
+        status.settings = self.stored_settings(CROWDSEC_SETTING).await;
         Ok(DaemonResponse::Crowdsec { status })
+    }
+
+    pub(super) async fn set_crowdsec_settings(&self, settings: CrowdsecSettings) -> Outcome {
+        let _gate = self.gate.lock().await;
+        let fail = internal("CrowdSec settings");
+        let (runner, layout) = (self.runner.as_ref(), self.server.layout());
+        if !crowdsec::installed(layout) {
+            return Err((ErrorCode::Unsupported, "CrowdSec is not installed".into()));
+        }
+        crowdsec::apply(runner, layout, &settings)
+            .await
+            .map_err(|e| fail(&e))?;
+        // Recorded only now that CrowdSec took it.
+        self.store_settings(CROWDSEC_SETTING, &settings)
+            .await
+            .map_err(|e| fail(&e))?;
+        tracing::info!(
+            ban_hours = settings.ban_hours(),
+            collections = settings.collections().len(),
+            whitelist = settings.whitelist().len(),
+            "CrowdSec settings changed"
+        );
+        Ok(DaemonResponse::Done)
+    }
+
+    pub(super) async fn ban_address(&self, ban: ManualBan) -> Outcome {
+        if !crowdsec::installed(self.server.layout()) {
+            return Err((ErrorCode::Unsupported, "CrowdSec is not installed".into()));
+        }
+        let settings: CrowdsecSettings = self.stored_settings(CROWDSEC_SETTING).await;
+        // A whitelisted network is never banned, by hand or otherwise.
+        if settings
+            .whitelist()
+            .iter()
+            .any(|net| net.overlaps(ban.source()))
+        {
+            return Err((
+                ErrorCode::Conflict,
+                "that address is on the whitelist".into(),
+            ));
+        }
+        crowdsec::ban(self.runner.as_ref(), &ban)
+            .await
+            .map_err(|e| internal("ban")(&e))?;
+        tracing::info!(address = %ban.source(), hours = ban.hours(), "address banned");
+        Ok(DaemonResponse::Done)
     }
 
     pub(super) async fn unban(&self, address: Banned) -> Outcome {

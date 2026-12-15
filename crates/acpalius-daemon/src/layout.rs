@@ -42,6 +42,8 @@ pub struct Layout {
     /// Listen address of the panel, as a drop-in of its unit.
     pub web_dropin: PathBuf,
     pub nft_conf: PathBuf,
+    /// `/etc/crowdsec`: the panel writes its profile, log sources and whitelist here.
+    pub crowdsec_dir: PathBuf,
     /// The key that encrypts tokens in `state.db`.
     pub secret_key: PathBuf,
     /// Where the hourly copy of `state.db` goes; only root may look.
@@ -79,6 +81,7 @@ impl Default for Layout {
             panel_dir: "/etc/acpalius/openresty/panel".into(),
             web_dropin: "/etc/systemd/system/acpalius-web.service.d/listen.conf".into(),
             nft_conf: "/etc/acpalius/nftables.conf".into(),
+            crowdsec_dir: "/etc/crowdsec".into(),
             secret_key: "/etc/acpalius/secret.key".into(),
             backup_dir: "/var/lib/acpalius-backup".into(),
             root: "/".into(),

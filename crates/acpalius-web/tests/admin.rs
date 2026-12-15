@@ -947,3 +947,72 @@ async fn firewall_input_that_does_not_fit_never_reaches_the_daemon() {
     }
     assert!(panel.asked().is_empty());
 }
+
+#[tokio::test]
+async fn crowdsec_settings_and_bans_are_typed_and_bounded() {
+    use acpalius_core::crowdsec_policy::{Collection, CrowdsecSettings};
+
+    let panel = Panel::new().await;
+    panel
+        .submit(
+            "/admin/security/crowdsec/settings",
+            &[
+                ("ban_hours", "12"),
+                ("watch_ssh", "on"),
+                ("col_sshd", "on"),
+                ("col_http_cve", "on"),
+                ("whitelist", "203.0.113.0/24\n198.51.100.7"),
+            ],
+        )
+        .await;
+    panel
+        .submit(
+            "/admin/security/crowdsec/ban",
+            &[("address", "192.0.2.9"), ("hours", "48")],
+        )
+        .await;
+    let asked = panel.asked();
+    assert_eq!(asked.len(), 2);
+    match &asked[0] {
+        DaemonRequest::SetCrowdsecSettings { settings } => {
+            assert_eq!(settings.ban_hours(), 12);
+            assert!(settings.watch_ssh() && !settings.watch_web());
+            assert_eq!(
+                settings.collections(),
+                [Collection::Sshd, Collection::HttpCve]
+            );
+            assert_eq!(settings.whitelist().len(), 2);
+            assert_ne!(*settings, CrowdsecSettings::default());
+        }
+        other => panic!("{other:?}"),
+    }
+    match &asked[1] {
+        DaemonRequest::BanAddress { ban } => assert_eq!(ban.hours(), 48),
+        other => panic!("{other:?}"),
+    }
+
+    for (uri, fields) in [
+        ("settings", vec![("ban_hours", "0")]),
+        ("settings", vec![("ban_hours", "99999")]),
+        (
+            "settings",
+            vec![("ban_hours", "4"), ("whitelist", "0.0.0.0/0")],
+        ),
+        (
+            "settings",
+            vec![("ban_hours", "4"), ("whitelist", "1.2.3.4; reboot")],
+        ),
+        ("ban", vec![("address", "127.0.0.1"), ("hours", "1")]),
+        ("ban", vec![("address", "192.0.2.9"), ("hours", "0")]),
+        ("ban", vec![("address", "not an ip"), ("hours", "1")]),
+    ] {
+        let to = panel
+            .submit(&format!("/admin/security/crowdsec/{uri}"), &fields)
+            .await;
+        assert!(
+            to.starts_with("/admin/security?error=invalid"),
+            "{uri} {fields:?}: {to}"
+        );
+    }
+    assert!(panel.asked().is_empty());
+}

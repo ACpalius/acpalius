@@ -2,6 +2,7 @@
 
 pub mod admin;
 pub mod auth;
+pub mod crowdsec_policy;
 pub mod db;
 pub mod dbauth;
 pub mod files;

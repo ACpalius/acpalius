@@ -22,6 +22,7 @@ use crate::state::AppState;
 mod backups;
 mod databases;
 mod events;
+mod guard;
 mod instance;
 mod mariadb;
 mod openresty;
@@ -143,6 +144,8 @@ pub(super) fn routes() -> Router<AppState> {
             "/admin/security/firewall/rule/delete",
             post(wall::delete_rule),
         )
+        .route("/admin/security/crowdsec/settings", post(guard::save))
+        .route("/admin/security/crowdsec/ban", post(guard::ban))
         .route("/admin/security/unban", post(security::unban))
         .route("/admin/events", get(events::page))
         .route("/admin/events/read", post(events::mark_read))

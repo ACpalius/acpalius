@@ -1,7 +1,13 @@
 //! CrowdSec, when the server has it: its bans and lifting one, through `cscli`.
 
+use std::fs;
+use std::path::{Path, PathBuf};
+
 use acpalius_core::admin::{Banned, CrowdsecStatus, Decision, MAX_DECISIONS};
+use acpalius_core::crowdsec_policy::{CrowdsecSettings, ManualBan};
 use serde_json::Value;
+
+use crate::atomic::{Committed, StagedFile};
 
 use crate::layout::Layout;
 use crate::system::CommandRunner;
@@ -62,7 +68,198 @@ pub async fn status<R: CommandRunner>(
         installed: true,
         running,
         decisions: found,
+        settings: CrowdsecSettings::default(),
     })
+}
+
+pub fn installed(layout: &Layout) -> bool {
+    layout.root.join("usr/bin/cscli").is_file()
+}
+
+/// Loopback is always on the whitelist: the panel and the sites talk over it.
+const ALWAYS_SAFE: [&str; 2] = ["127.0.0.0/8", "::1/128"];
+
+fn profiles(settings: &CrowdsecSettings) -> String {
+    let hours = settings.ban_hours();
+    let mut text = String::from("# Written by ACpalius; changes are overwritten.\n");
+    for (name, scope) in [("ip", "Ip"), ("range", "Range")] {
+        text.push_str(&format!(
+            "---\nname: acpalius_{name}_remediation\nfilters:\n - Alert.Remediation == true && Alert.GetScope() == \"{scope}\"\ndecisions:\n - type: ban\n   duration: {hours}h\non_success: break\n"
+        ));
+    }
+    text
+}
+
+/// `None` when CrowdSec has nothing to read.
+fn acquisition(settings: &CrowdsecSettings, layout: &Layout) -> Option<String> {
+    let mut parts = Vec::new();
+    if settings.watch_ssh() {
+        parts.push(
+            "source: journalctl\njournalctl_filter:\n - \"_SYSTEMD_UNIT=ssh.service\"\n - \"_SYSTEMD_UNIT=sshd.service\"\nlabels:\n  type: syslog\n"
+                .to_owned(),
+        );
+    }
+    if settings.watch_web() {
+        let root = &layout.log_root;
+        parts.push(format!(
+            "filenames:\n - {root}/site_*/access.log\n - {root}/site_*/error.log\nlabels:\n  type: nginx\n"
+        ));
+    }
+    if parts.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "# Written by ACpalius; changes are overwritten.\n{}",
+        parts.join("---\n")
+    ))
+}
+
+fn whitelist(settings: &CrowdsecSettings) -> String {
+    let mut text = String::from(
+        "name: acpalius/whitelist\ndescription: \"Networks the administrator never wants banned\"\nwhitelist:\n  reason: \"ACpalius whitelist\"\n  cidr:\n",
+    );
+    for network in ALWAYS_SAFE {
+        text.push_str(&format!("    - \"{network}\"\n"));
+    }
+    for network in settings.whitelist() {
+        text.push_str(&format!("    - \"{network}\"\n"));
+    }
+    text
+}
+
+fn sibling(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(suffix);
+    PathBuf::from(name)
+}
+
+/// What to undo when a later step fails.
+enum Undo {
+    Replaced(Committed),
+    Moved { from: PathBuf, to: PathBuf },
+}
+
+impl Undo {
+    fn revert(self) {
+        let result = match self {
+            Self::Replaced(committed) => committed.rollback(),
+            Self::Moved { from, to } => fs::rename(to, from),
+        };
+        if let Err(error) = result {
+            tracing::error!(%error, "a CrowdSec file could not be put back");
+        }
+    }
+}
+
+/// Writes the profile, log sources and whitelist, installs the collections,
+/// tests the result with `crowdsec -t` and reloads. A failure puts every file
+/// back as it was.
+pub async fn apply<R: CommandRunner>(
+    runner: &R,
+    layout: &Layout,
+    settings: &CrowdsecSettings,
+) -> Result<(), ApplyError> {
+    let dir = &layout.crowdsec_dir;
+    let acquis = dir.join("acquis.d/acpalius.yaml");
+    let files = [
+        (dir.join("profiles.yaml"), Some(profiles(settings))),
+        (acquis, acquisition(settings, layout)),
+        (
+            dir.join("parsers/s02-enrich/acpalius-whitelist.yaml"),
+            Some(whitelist(settings)),
+        ),
+    ];
+    // Hub packages first: a failure here has touched no file yet.
+    for collection in &settings.collections().to_vec() {
+        check(
+            runner,
+            "cscli",
+            &["collections", "install", collection.hub_name()],
+        )
+        .await?;
+    }
+    for collection in acpalius_core::crowdsec_policy::Collection::ALL {
+        if !settings.collections().contains(&collection) {
+            // Another collection may still need it; then it stays.
+            let removed = runner
+                .run("cscli", &["collections", "remove", collection.hub_name()])
+                .await;
+            if !matches!(removed, Ok(ref output) if output.success) {
+                tracing::debug!(collection = collection.as_str(), "collection not removed");
+            }
+        }
+    }
+    let mut undo = Vec::new();
+    let result = write_all(runner, &files, &mut undo).await;
+    if let Err(error) = result {
+        for step in undo.into_iter().rev() {
+            step.revert();
+        }
+        return Err(error);
+    }
+    Ok(())
+}
+
+async fn write_all<R: CommandRunner>(
+    runner: &R,
+    files: &[(PathBuf, Option<String>)],
+    undo: &mut Vec<Undo>,
+) -> Result<(), ApplyError> {
+    for (target, text) in files {
+        if let Some(parent) = target.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        match text {
+            Some(text) => {
+                let staged = StagedFile::write(target.clone(), sibling(target, ".tmp"), text)?;
+                undo.push(Undo::Replaced(staged.commit()?));
+            }
+            None if target.try_exists()? => {
+                let to = sibling(target, ".bak");
+                fs::rename(target, &to)?;
+                undo.push(Undo::Moved {
+                    from: target.clone(),
+                    to,
+                });
+            }
+            None => {}
+        }
+    }
+    check(runner, "crowdsec", &["-t"]).await?;
+    // Only acts when CrowdSec runs; a stopped one reads the files at start.
+    check(runner, "systemctl", &["try-reload-or-restart", "crowdsec"]).await
+}
+
+pub async fn ban<R: CommandRunner>(runner: &R, ban: &ManualBan) -> Result<(), ApplyError> {
+    let value = ban.source().to_string();
+    let flag = if value.ends_with("/32") || value.ends_with("/128") {
+        "--ip"
+    } else {
+        "--range"
+    };
+    let value = value
+        .strip_suffix("/32")
+        .or_else(|| value.strip_suffix("/128"))
+        .unwrap_or(&value)
+        .to_owned();
+    let duration = format!("{}h", ban.hours());
+    check(
+        runner,
+        "cscli",
+        &[
+            "decisions",
+            "add",
+            flag,
+            &value,
+            "--duration",
+            &duration,
+            "--type",
+            "ban",
+            "--reason",
+            "ACpalius manual ban",
+        ],
+    )
+    .await
 }
 
 pub async fn unban<R: CommandRunner>(runner: &R, address: &Banned) -> Result<(), ApplyError> {
@@ -89,6 +286,110 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].value, "203.0.113.5");
         assert_eq!(found[0].kind, "ban");
+    }
+
+    use acpalius_core::crowdsec_policy::Collection;
+    use acpalius_core::firewall_policy::Source;
+
+    fn settings(web: bool, ssh: bool, whitelist: &[&str]) -> CrowdsecSettings {
+        CrowdsecSettings::new(
+            6,
+            ssh,
+            web,
+            vec![Collection::Sshd],
+            whitelist
+                .iter()
+                .map(|s| Source::parse(s).unwrap())
+                .collect(),
+        )
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn the_files_are_written_tested_and_loaded() {
+        let (_dir, layout) = crate::testutil::layout();
+        let runner = MockRunner::default();
+        apply(&runner, &layout, &settings(true, true, &["203.0.113.0/24"]))
+            .await
+            .unwrap();
+        let read = |name: &str| fs::read_to_string(layout.crowdsec_dir.join(name)).unwrap();
+        let profiles = read("profiles.yaml");
+        assert!(profiles.contains("duration: 6h"), "{profiles}");
+        assert!(profiles.contains("GetScope() == \"Range\""));
+        let acquis = read("acquis.d/acpalius.yaml");
+        assert!(acquis.contains("journalctl"), "{acquis}");
+        assert!(acquis.contains("/site_*/access.log"), "{acquis}");
+        let list = read("parsers/s02-enrich/acpalius-whitelist.yaml");
+        assert!(list.contains("\"127.0.0.0/8\""));
+        assert!(list.contains("\"203.0.113.0/24\""), "{list}");
+        let calls = runner.calls();
+        assert_eq!(calls[0], "cscli collections install crowdsecurity/sshd");
+        assert!(calls.contains(&"cscli collections remove crowdsecurity/nginx".to_owned()));
+        let test = calls.iter().position(|c| c == "crowdsec -t").unwrap();
+        assert_eq!(calls[test + 1], "systemctl try-reload-or-restart crowdsec");
+    }
+
+    #[tokio::test]
+    async fn a_rejected_test_puts_everything_back() {
+        let (_dir, layout) = crate::testutil::layout();
+        apply(&MockRunner::default(), &layout, &settings(true, true, &[]))
+            .await
+            .unwrap();
+        let before = fs::read_to_string(layout.crowdsec_dir.join("profiles.yaml")).unwrap();
+        let broken = CrowdsecSettings::new(48, false, false, vec![], vec![]).unwrap();
+        let runner = MockRunner::failing("crowdsec -t");
+        assert!(apply(&runner, &layout, &broken).await.is_err());
+        let after = fs::read_to_string(layout.crowdsec_dir.join("profiles.yaml")).unwrap();
+        assert_eq!(before, after);
+        assert!(layout.crowdsec_dir.join("acquis.d/acpalius.yaml").exists());
+        assert!(!runner.calls().iter().any(|c| c.contains("reload")));
+    }
+
+    #[tokio::test]
+    async fn nothing_to_read_removes_the_log_sources() {
+        let (_dir, layout) = crate::testutil::layout();
+        apply(&MockRunner::default(), &layout, &settings(true, true, &[]))
+            .await
+            .unwrap();
+        apply(
+            &MockRunner::default(),
+            &layout,
+            &settings(false, false, &[]),
+        )
+        .await
+        .unwrap();
+        assert!(!layout.crowdsec_dir.join("acquis.d/acpalius.yaml").exists());
+    }
+
+    #[tokio::test]
+    async fn a_failed_install_touches_no_file() {
+        let (_dir, layout) = crate::testutil::layout();
+        let runner = MockRunner::failing("collections install");
+        assert!(
+            apply(&runner, &layout, &settings(true, true, &[]))
+                .await
+                .is_err()
+        );
+        assert!(!layout.crowdsec_dir.join("profiles.yaml").exists());
+    }
+
+    #[tokio::test]
+    async fn a_manual_ban_names_its_duration_and_kind() {
+        let runner = MockRunner::default();
+        for (address, hours) in [("203.0.113.5", 24), ("198.51.100.0/24", 1)] {
+            ban(
+                &runner,
+                &ManualBan::new(Source::parse(address).unwrap(), hours).unwrap(),
+            )
+            .await
+            .unwrap();
+        }
+        let calls = runner.calls();
+        assert!(calls[0].starts_with("cscli decisions add --ip 203.0.113.5 --duration 24h"));
+        assert!(
+            calls[1].contains("--range 198.51.100.0/24 --duration 1h"),
+            "{calls:?}"
+        );
     }
 
     #[tokio::test]

@@ -143,6 +143,7 @@ pub fn layout() -> (tempfile::TempDir, Layout) {
         panel_dir: root.join("panel"),
         web_dropin: root.join("acpalius-web.service.d/listen.conf"),
         nft_conf: root.join("nftables.conf"),
+        crowdsec_dir: root.join("crowdsec"),
         secret_key: root.join("secret.key"),
         backup_dir: root.join("backup"),
         root: root.join("fs"),

@@ -319,6 +319,10 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
                 answer(self.set_firewall_policy(policy).await)
             }
             DaemonRequest::CrowdsecStatus => answer(self.crowdsec_status().await),
+            DaemonRequest::SetCrowdsecSettings { settings } => {
+                answer(self.set_crowdsec_settings(settings).await)
+            }
+            DaemonRequest::BanAddress { ban } => answer(self.ban_address(ban).await),
             DaemonRequest::Unban { address } => answer(self.unban(address).await),
             DaemonRequest::SetPanelAccess { access } => answer(self.set_panel_access(access).await),
             DaemonRequest::SetCloudflareToken { token } => {

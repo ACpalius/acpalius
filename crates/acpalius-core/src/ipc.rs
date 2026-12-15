@@ -121,6 +121,15 @@ pub enum DaemonRequest {
         policy: crate::firewall_policy::FirewallPolicy,
     },
     CrowdsecStatus,
+    /// How long bans last, the logs CrowdSec reads, its collections and the
+    /// networks it never bans.
+    SetCrowdsecSettings {
+        settings: crate::crowdsec_policy::CrowdsecSettings,
+    },
+    /// Ban an address or network by hand.
+    BanAddress {
+        ban: crate::crowdsec_policy::ManualBan,
+    },
     /// Lift the CrowdSec ban of an address or network.
     Unban {
         address: Banned,

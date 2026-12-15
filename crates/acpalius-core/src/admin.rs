@@ -350,6 +350,8 @@ pub struct CrowdsecStatus {
     pub installed: bool,
     pub running: bool,
     pub decisions: Vec<Decision>,
+    #[serde(default)]
+    pub settings: crate::crowdsec_policy::CrowdsecSettings,
 }
 
 /// Where the certificate of the panel's own name comes from.

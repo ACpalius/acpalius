@@ -241,6 +241,55 @@
     </table>
   </div>
   {% endif %}
+  {% if guard.installed %}
+  <div class="card-body border-top">
+    <h3 class="h4">{{ t.cs_ban_title }}</h3>
+    <form method="post" action="/admin/security/crowdsec/ban" class="row g-3">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <div class="col-sm-6 acp-field">
+        <label class="form-label" for="cs-ban-address">{{ t.cs_ban_address }}</label>
+        <input class="form-control" id="cs-ban-address" name="address" required maxlength="45">
+      </div>
+      <div class="col-sm-3 acp-field">
+        <label class="form-label" for="cs-ban-hours">{{ t.cs_ban_hours }}</label>
+        <input class="form-control" id="cs-ban-hours" name="hours" inputmode="numeric" pattern="[0-9]*" required value="24">
+        <span class="form-hint">1–{{ acpalius_core::crowdsec_policy::MAX_MANUAL_HOURS }}</span>
+      </div>
+      <div class="col-sm-3 acp-field d-flex align-items-end"><button class="btn btn-danger">{{ t.cs_ban_button }}</button></div>
+    </form>
+  </div>
+  <div class="card-body border-top">
+    <h3 class="h4">{{ t.cs_settings_title }}</h3>
+    <p class="text-secondary">{{ t.cs_settings_hint }}</p>
+    <form method="post" action="/admin/security/crowdsec/settings">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <div class="row g-3">
+        <div class="col-sm-4 acp-field">
+          <label class="form-label" for="cs-hours">{{ t.cs_ban_hours }}</label>
+          <input class="form-control" id="cs-hours" name="ban_hours" inputmode="numeric" pattern="[0-9]*" required value="{{ guard.settings.ban_hours() }}">
+          <span class="form-hint">1–{{ acpalius_core::crowdsec_policy::MAX_BAN_HOURS }}</span>
+        </div>
+        <div class="col-sm-8">
+          <label class="form-check"><input class="form-check-input" type="checkbox" name="watch_ssh" value="on"{% if guard.settings.watch_ssh() %} checked{% endif %}><span class="form-check-label">{{ t.cs_watch_ssh }}</span></label>
+          <label class="form-check"><input class="form-check-input" type="checkbox" name="watch_web" value="on"{% if guard.settings.watch_web() %} checked{% endif %}><span class="form-check-label">{{ t.cs_watch_web }}</span></label>
+        </div>
+        <div class="col-12">
+          <div class="form-label">{{ t.cs_collections }}</div>
+          {% for col in acpalius_core::crowdsec_policy::Collection::ALL %}
+          <label class="form-check"><input class="form-check-input" type="checkbox" name="col_{{ col.as_str() }}" value="on"{% if guard.settings.collections().contains(col) %} checked{% endif %}><span class="form-check-label">{% if col.as_str() == "linux" %}{{ t.cs_col_linux }}{% elif col.as_str() == "sshd" %}{{ t.cs_col_sshd }}{% elif col.as_str() == "nginx" %}{{ t.cs_col_nginx }}{% elif col.as_str() == "base_http" %}{{ t.cs_col_base_http }}{% elif col.as_str() == "http_cve" %}{{ t.cs_col_http_cve }}{% else %}{{ t.cs_col_good_actors }}{% endif %}</span></label>
+          {% endfor %}
+        </div>
+        <div class="col-12 acp-field">
+          <label class="form-label" for="cs-whitelist">{{ t.cs_whitelist }}</label>
+          <textarea class="form-control" id="cs-whitelist" name="whitelist" rows="4" maxlength="4000">{% for net in guard.settings.whitelist() %}{{ net }}
+{% endfor %}</textarea>
+          <span class="form-hint">{{ t.cs_whitelist_hint }}</span>
+        </div>
+      </div>
+      <div class="acp-actions mt-3"><button class="btn btn-primary">{{ t.cs_save }}</button></div>
+    </form>
+  </div>
+  {% endif %}
   {% else %}
   <div class="card-body text-secondary">{{ t.daemon_silent }}</div>
   {% endif %}

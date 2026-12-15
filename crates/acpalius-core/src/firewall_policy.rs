@@ -201,6 +201,22 @@ impl Source {
         Ok(Self { addr, prefix })
     }
 
+    /// Whether the two networks share an address.
+    pub fn overlaps(self, other: Self) -> bool {
+        let (wide, narrow) = if self.prefix <= other.prefix {
+            (self, other)
+        } else {
+            (other, self)
+        };
+        if wide.is_v6() != narrow.is_v6() {
+            return false;
+        }
+        // Both are already masked, so masking `narrow` to the wide prefix
+        // gives the wide network again exactly when it lies inside.
+        Self::parse(&format!("{}/{}", narrow.addr, wide.prefix))
+            .is_ok_and(|inside| inside.addr == wide.addr)
+    }
+
     pub fn addr(self) -> IpAddr {
         self.addr
     }
@@ -483,6 +499,17 @@ impl From<FirewallPolicy> for RawPolicy {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn networks_overlap_when_one_holds_the_other() {
+        let s = |t: &str| Source::parse(t).unwrap();
+        assert!(s("10.0.0.0/8").overlaps(s("10.1.2.3")));
+        assert!(s("10.1.2.3").overlaps(s("10.0.0.0/8")));
+        assert!(s("10.1.2.3").overlaps(s("10.1.2.3")));
+        assert!(!s("10.0.0.0/16").overlaps(s("10.1.0.0/16")));
+        assert!(!s("10.0.0.0/8").overlaps(s("2001:db8::1")));
+        assert!(s("2001:db8::/32").overlaps(s("2001:db8:1::5")));
+    }
 
     fn allow(ports: &str) -> Rule {
         Rule {
