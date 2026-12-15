@@ -44,6 +44,9 @@ fn the_redis_unit_is_caged_as_the_site_user() {
     ] {
         assert!(unit.lines().any(|l| l == line), "{line}\n{unit}");
     }
+    // Redis reads nothing of the site: no home directory is shown to it.
+    assert!(unit.lines().any(|l| l == "ProtectHome=true"), "{unit}");
+    assert!(!unit.contains("BindPaths"), "{unit}");
 }
 
 #[tokio::test]

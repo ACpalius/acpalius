@@ -28,7 +28,6 @@ struct ConfigTemplate<'a> {
 struct UnitTemplate<'a> {
     user: &'a str,
     config_file: &'a str,
-    site_dir: &'a str,
     memory_high_mb: u32,
     memory_max_mb: u32,
     cpu_quota_pct: u32,
@@ -60,7 +59,6 @@ pub fn render_unit(
     Ok(UnitTemplate {
         user: site.site_user.as_str(),
         config_file: &config.display().to_string(),
-        site_dir: &layout.site_dir(&site.site_user),
         memory_high_mb: crate::cage::memory_high(memory_max_mb),
         memory_max_mb,
         cpu_quota_pct: site.limits.cpu_quota_pct(),
