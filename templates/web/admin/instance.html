@@ -25,7 +25,7 @@
             {% call ui::csrf_field(csrf) %}{% endcall %}
             <input type="hidden" name="service" value="{{ row.code }}">
             {% for action in crate::ui::admin_actions() %}
-            <button class="btn btn-sm btn-white" name="action" value="{{ action.as_str() }}"{% if !row.detail.actions.contains(*action) %} disabled{% endif %}{% if action.as_str() == "stop" || action.as_str() == "restart" %} data-confirm="{{ t.stop_service_warning }}" data-title="{{ t.action_name(action) }}: {{ row.name }}"{% endif %}>{{ t.action_name(action) }}</button>
+            <button class="btn btn-sm {% if action.as_str() == "stop" %}btn-danger{% else %}btn-white{% endif %}" name="action" value="{{ action.as_str() }}"{% if !row.detail.actions.contains(*action) %} disabled{% endif %}{% if action.as_str() == "stop" || action.as_str() == "restart" %} data-confirm="{{ t.stop_service_warning }}" data-title="{{ t.action_name(action) }}: {{ row.name }}"{% endif %}>{{ t.action_name(action) }}</button>
             {% endfor %}
           </form>
         </td>

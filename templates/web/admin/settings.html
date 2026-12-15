@@ -81,7 +81,7 @@
     <form method="post" action="/admin/settings/cloudflare" class="mt-2">
       {% call ui::csrf_field(csrf) %}{% endcall %}
       <input type="hidden" name="remove" value="1">
-      <button class="btn btn-sm btn-white">{{ t.remove }}</button>
+      <button class="btn btn-sm btn-danger">{{ t.remove }}</button>
     </form>
     {% endif %}
   </div>
@@ -105,7 +105,7 @@
         <form method="post" action="/admin/settings/notify/remove">
           {% call ui::csrf_field(csrf) %}{% endcall %}
           <input type="hidden" name="channel" value="{{ entry.channel.as_str() }}">
-          <button class="btn btn-sm btn-white">{{ t.remove }}</button>
+          <button class="btn btn-sm btn-danger">{{ t.remove }}</button>
         </form>
         {% endif %}
       </div>

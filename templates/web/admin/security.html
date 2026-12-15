@@ -40,7 +40,7 @@
               <input type="hidden" name="change" value="close">
               <input type="hidden" name="port" value="{{ rule.port }}">
               <input type="hidden" name="protocol" value="{{ rule.protocol.as_str() }}">
-              <button class="btn btn-sm btn-white">{{ t.close_port }}</button>
+              <button class="btn btn-sm btn-danger">{{ t.close_port }}</button>
             </form>
           </td>
         </tr>
@@ -165,7 +165,7 @@
             <form method="post" action="/admin/security/firewall/rule/delete">
               {% call ui::csrf_field(csrf) %}{% endcall %}
               <input type="hidden" name="index" value="{{ loop.index0 }}">
-              <button class="btn btn-sm btn-white">{{ t.fw_delete_rule }}</button>
+              <button class="btn btn-sm btn-danger">{{ t.fw_delete_rule }}</button>
             </form>
           </td>
         </tr>
