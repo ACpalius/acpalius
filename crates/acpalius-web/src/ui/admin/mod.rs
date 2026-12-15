@@ -23,6 +23,8 @@ mod backups;
 mod databases;
 mod events;
 mod instance;
+mod mariadb;
+mod openresty;
 mod php;
 mod security;
 mod settings;
@@ -60,6 +62,21 @@ pub(super) fn routes() -> Router<AppState> {
         .route(
             "/admin/instance/settings/php/extension",
             post(php::set_extension),
+        )
+        .route(mariadb::PAGE, get(mariadb::page))
+        .route("/admin/instance/settings/mariadb/save", post(mariadb::save))
+        .route(
+            "/admin/instance/settings/mariadb/reset",
+            post(mariadb::reset),
+        )
+        .route(openresty::PAGE, get(openresty::page))
+        .route(
+            "/admin/instance/settings/openresty/save",
+            post(openresty::save),
+        )
+        .route(
+            "/admin/instance/settings/openresty/reset",
+            post(openresty::reset),
         )
         .route("/admin/databases", get(databases::page))
         .route("/admin/databases/service", post(databases::control))
@@ -218,6 +235,22 @@ async fn ask(state: &AppState, request: DaemonRequest) -> Option<DaemonResponse>
     ipc_client::request(&state.daemon_socket, request, LOOK_WAIT).await
 }
 
+/// What the daemon last applied, kept in `state.db`. Defaults when nothing
+/// valid is stored.
+async fn stored_settings<T: serde::de::DeserializeOwned + Default>(
+    state: &AppState,
+    name: &str,
+) -> T {
+    match acpalius_core::db::config::setting(&state.pool, name).await {
+        Ok(Some(value)) => serde_json::from_str(&value).unwrap_or_default(),
+        Ok(None) => T::default(),
+        Err(error) => {
+            tracing::warn!(%error, setting = name, "cannot read stored settings");
+            T::default()
+        }
+    }
+}
+
 async fn system_info(state: &AppState) -> Option<SystemInfo> {
     match ask(state, DaemonRequest::SystemInfo).await? {
         DaemonResponse::SystemInfo { info } => Some(info),
@@ -233,6 +266,7 @@ fn error_code(code: ErrorCode) -> &'static str {
         ErrorCode::Conflict => "taken",
         ErrorCode::ConfigRejected => "certificate",
         ErrorCode::PhpConfigRejected => "php_config",
+        ErrorCode::ServiceConfigRejected => "service_config",
         ErrorCode::Rejected => "rejected",
         ErrorCode::Unsupported => "unsupported",
         ErrorCode::BadRequest => "invalid",

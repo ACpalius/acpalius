@@ -16,6 +16,7 @@ use crate::ui::{Page, redirect, render};
 pub(super) const PAGE: &str = "/admin/instance/settings/php";
 
 page!("web/admin/services/php.html" PhpTemplate {
+    service: &'static str,
     versions: Vec<PhpVersion>,
     selected_version: PhpVersion,
     configuration: Option<PhpConfiguration>,
@@ -96,6 +97,7 @@ pub(super) async fn page(
     render(&PhpTemplate::of(
         frame,
         "instance",
+        "php",
         versions,
         selected_version,
         configuration,

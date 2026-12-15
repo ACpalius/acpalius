@@ -103,6 +103,20 @@ async fn service_settings_live_inside_instance() {
     ] {
         assert!(php.body.contains(part), "{part}");
     }
+    // One entry per service; OpenResty is always there, MariaDB when installed.
+    assert!(
+        php.body
+            .contains("href=\"/admin/instance/settings/openresty\"")
+    );
+    let openresty = app
+        .get("/admin/instance/settings/openresty", Some(&login))
+        .await;
+    assert_eq!(openresty.status, StatusCode::OK);
+    assert!(openresty.body.contains("name=\"client_max_body_mb\""));
+    let mariadb = app
+        .get("/admin/instance/settings/mariadb", Some(&login))
+        .await;
+    assert_eq!(mariadb.status, StatusCode::OK);
     let old = app.get("/admin/php", Some(&login)).await;
     assert_eq!(old.status, StatusCode::NOT_FOUND);
 }

@@ -6,6 +6,7 @@ use std::path::PathBuf;
 
 use acpalius_core::models::{DbEngine, Profile};
 use acpalius_core::profile::{DbTuning, Hardware, tune};
+use acpalius_core::service_settings::MariadbSettings;
 use askama::Template;
 
 use crate::atomic::StagedFile;
@@ -20,6 +21,7 @@ use crate::webserver::{ApplyError, check};
 struct MariadbTemplate<'a> {
     profile: &'a str,
     tuning: DbTuning,
+    settings: &'a MariadbSettings,
 }
 
 #[derive(Template)]
@@ -29,10 +31,31 @@ struct PostgresqlTemplate<'a> {
     tuning: DbTuning,
 }
 
-pub fn render(profile: Profile, engine: DbEngine, tuning: DbTuning) -> Result<String, ApplyError> {
+/// What the profile computed, with the numbers the administrator set on top.
+fn with_overrides(tuning: DbTuning, settings: &MariadbSettings) -> DbTuning {
+    DbTuning {
+        max_connections: settings.max_connections().unwrap_or(tuning.max_connections),
+        innodb_buffer_pool_mb: settings
+            .innodb_buffer_pool_mb()
+            .map_or(tuning.innodb_buffer_pool_mb, u64::from),
+        ..tuning
+    }
+}
+
+pub fn render(
+    profile: Profile,
+    engine: DbEngine,
+    tuning: DbTuning,
+    settings: &MariadbSettings,
+) -> Result<String, ApplyError> {
     let profile = profile.as_str();
     Ok(match engine {
-        DbEngine::Mariadb => MariadbTemplate { profile, tuning }.render()?,
+        DbEngine::Mariadb => MariadbTemplate {
+            profile,
+            tuning: with_overrides(tuning, settings),
+            settings,
+        }
+        .render()?,
         DbEngine::Postgresql => PostgresqlTemplate { profile, tuning }.render()?,
     })
 }
@@ -65,6 +88,27 @@ pub async fn apply<R: CommandRunner>(
     runner: &R,
     layout: &Layout,
     profile: Profile,
+    settings: &MariadbSettings,
+) -> Result<(), ApplyError> {
+    apply_engines(runner, layout, profile, settings, true).await
+}
+
+/// Writes MariaDB's file alone: the profile with the administrator's settings.
+pub async fn apply_mariadb<R: CommandRunner>(
+    runner: &R,
+    layout: &Layout,
+    profile: Profile,
+    settings: &MariadbSettings,
+) -> Result<(), ApplyError> {
+    apply_engines(runner, layout, profile, settings, false).await
+}
+
+async fn apply_engines<R: CommandRunner>(
+    runner: &R,
+    layout: &Layout,
+    profile: Profile,
+    settings: &MariadbSettings,
+    postgresql: bool,
 ) -> Result<(), ApplyError> {
     let info = system::info(&layout.root);
     if info.ram_mb == 0 {
@@ -79,7 +123,7 @@ pub async fn apply<R: CommandRunner>(
     let tuning = tune(profile, hardware, mariadb && !versions.is_empty());
 
     if mariadb {
-        let text = render(profile, DbEngine::Mariadb, tuning)?;
+        let text = render(profile, DbEngine::Mariadb, tuning, settings)?;
         if let Some(parent) = layout.mariadb_conf.parent() {
             fs::create_dir_all(parent)?;
         }
@@ -89,8 +133,8 @@ pub async fn apply<R: CommandRunner>(
         check(runner, "mariadbd", &[&defaults, "--help", "--verbose"]).await?;
         activate(runner, file, "mariadb").await?;
     }
-    for version in versions {
-        let text = render(profile, DbEngine::Postgresql, tuning)?;
+    for version in versions.into_iter().filter(|_| postgresql) {
+        let text = render(profile, DbEngine::Postgresql, tuning, settings)?;
         let etc = layout.postgresql_etc.join(format!("{version}/main"));
         let drop_ins = etc.join("conf.d");
         fs::create_dir_all(&drop_ins)?;

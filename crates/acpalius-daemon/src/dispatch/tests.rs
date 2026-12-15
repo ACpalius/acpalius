@@ -3,6 +3,9 @@ use crate::testutil::{MockRunner, layout};
 use acpalius_core::db;
 use acpalius_core::ipc::ErrorCode;
 use acpalius_core::models::{CageLimits, Framework, NewSite, PhpVersion, RuntimeMode};
+use acpalius_core::service_settings::{
+    MARIADB_SETTING, MariadbSettings, OPENRESTY_SETTING, OpenrestySettings,
+};
 use acpalius_core::validation::{DomainName, SiteId};
 
 async fn dispatcher(
@@ -86,4 +89,137 @@ async fn failures_map_to_error_codes() {
         .handle(DaemonRequest::ApplyCage { site_id: id })
         .await;
     assert_eq!(code(unsupported), Some(ErrorCode::Unsupported));
+}
+
+#[tokio::test]
+async fn openresty_settings_are_written_and_kept_in_state_db() {
+    let (_dir, dispatcher, _) = dispatcher(MockRunner::default(), RuntimeMode::Fpm).await;
+    let settings = OpenrestySettings::new(128, true, 30, 2048).unwrap();
+    let reply = dispatcher
+        .handle(DaemonRequest::SetOpenrestySettings { settings })
+        .await;
+    assert_eq!(reply, DaemonResponse::Done);
+
+    let text = std::fs::read_to_string(&dispatcher.layout.openresty_conf).unwrap();
+    for line in [
+        "client_max_body_size 128m;",
+        "keepalive_timeout 30;",
+        "worker_connections 2048;",
+        "gzip on;",
+    ] {
+        assert!(text.contains(line), "{line} missing in {text}");
+    }
+    let stored: OpenrestySettings = dispatcher.stored_settings(OPENRESTY_SETTING).await;
+    assert_eq!(stored, settings);
+}
+
+#[tokio::test]
+async fn openresty_settings_the_server_rejects_are_not_kept() {
+    let (_dir, dispatcher, _) =
+        dispatcher(MockRunner::failing("openresty -t"), RuntimeMode::Fpm).await;
+    let settings = OpenrestySettings::new(128, true, 30, 2048).unwrap();
+    let reply = dispatcher
+        .handle(DaemonRequest::SetOpenrestySettings { settings })
+        .await;
+    assert_eq!(code(reply), Some(ErrorCode::ServiceConfigRejected));
+    let text = std::fs::read_to_string(&dispatcher.layout.openresty_conf).unwrap_or_default();
+    assert!(!text.contains("128m"), "{text}");
+    let stored: OpenrestySettings = dispatcher.stored_settings(OPENRESTY_SETTING).await;
+    assert_eq!(stored, OpenrestySettings::default());
+}
+
+#[tokio::test]
+async fn the_next_server_configuration_uses_the_stored_openresty_settings() {
+    let (_dir, dispatcher, _) = dispatcher(MockRunner::default(), RuntimeMode::Fpm).await;
+    let settings = OpenrestySettings::new(256, false, 10, 4096).unwrap();
+    dispatcher
+        .store(
+            OPENRESTY_SETTING,
+            &serde_json::to_string(&settings).unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        dispatcher.handle(DaemonRequest::ApplyServerConfig).await,
+        DaemonResponse::ServerConfigured
+    );
+    let text = std::fs::read_to_string(&dispatcher.layout.openresty_conf).unwrap();
+    assert!(text.contains("client_max_body_size 256m;"), "{text}");
+}
+
+#[tokio::test]
+async fn mariadb_settings_need_mariadb() {
+    let (_dir, dispatcher, _) = dispatcher(MockRunner::default(), RuntimeMode::Fpm).await;
+    let reply = dispatcher
+        .handle(DaemonRequest::SetMariadbSettings {
+            settings: MariadbSettings::default(),
+        })
+        .await;
+    assert_eq!(code(reply), Some(ErrorCode::Unsupported));
+}
+
+#[tokio::test]
+async fn mariadb_settings_survive_a_change_of_profile() {
+    let (_dir, dispatcher, _) = dispatcher(MockRunner::default(), RuntimeMode::Fpm).await;
+    let root = &dispatcher.layout.root;
+    for (file, text) in [
+        ("proc/meminfo", "MemTotal: 8388608 kB\n"),
+        ("usr/sbin/mariadbd", ""),
+    ] {
+        let path = root.join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    let settings = MariadbSettings::new(Some(321), None, None, false, 2).unwrap();
+    assert_eq!(
+        dispatcher
+            .handle(DaemonRequest::SetMariadbSettings { settings })
+            .await,
+        DaemonResponse::Done
+    );
+    assert_eq!(
+        dispatcher
+            .handle(DaemonRequest::ApplyDbProfile {
+                profile: acpalius_core::models::Profile::HighTraffic
+            })
+            .await,
+        DaemonResponse::Done
+    );
+    let text = std::fs::read_to_string(&dispatcher.layout.mariadb_conf).unwrap();
+    assert!(text.contains("max_connections = 321"), "{text}");
+    assert!(text.contains("Profile high_traffic"), "{text}");
+}
+
+#[tokio::test]
+async fn a_lost_mariadb_file_is_written_again_from_state_db() {
+    let (_dir, dispatcher, _) = dispatcher(MockRunner::default(), RuntimeMode::Fpm).await;
+    let root = &dispatcher.layout.root;
+    for (file, text) in [
+        ("proc/meminfo", "MemTotal: 8388608 kB\n"),
+        ("usr/sbin/mariadbd", ""),
+    ] {
+        let path = root.join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    // Nothing stored: nothing to restore.
+    dispatcher.restore_mariadb_settings().await.unwrap();
+    assert!(!dispatcher.layout.mariadb_conf.exists());
+
+    let settings = MariadbSettings::new(Some(250), None, None, false, 2).unwrap();
+    dispatcher
+        .store(MARIADB_SETTING, &serde_json::to_string(&settings).unwrap())
+        .await
+        .unwrap();
+    dispatcher.restore_mariadb_settings().await.unwrap();
+    let text = std::fs::read_to_string(&dispatcher.layout.mariadb_conf).unwrap();
+    assert!(text.contains("max_connections = 250"), "{text}");
+
+    // A file that is there is left alone: no restart on every start.
+    std::fs::write(&dispatcher.layout.mariadb_conf, "mine").unwrap();
+    dispatcher.restore_mariadb_settings().await.unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&dispatcher.layout.mariadb_conf).unwrap(),
+        "mine"
+    );
 }

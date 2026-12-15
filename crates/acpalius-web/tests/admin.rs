@@ -16,7 +16,9 @@ use acpalius_core::db::audit;
 use acpalius_core::db::config;
 use acpalius_core::ipc::{DaemonRequest, DaemonResponse, ErrorCode};
 use acpalius_core::models::Profile;
+use acpalius_core::service_settings::{MariadbSettings, OpenrestySettings};
 use acpalius_daemon::ipc_server::{Handler, serve_connection};
+use acpalius_web::installed::Installed;
 use acpalius_web::peer::Proxied;
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
@@ -63,7 +65,10 @@ struct Panel {
 
 impl Panel {
     async fn new() -> Self {
-        let app = App::new().await;
+        Self::on(App::new().await).await
+    }
+
+    async fn on(app: App) -> Self {
         let login = app.login().await;
         let listener = UnixListener::bind(&app.socket).unwrap();
         let daemon = Arc::new(Recorder::default());
@@ -119,6 +124,126 @@ async fn a_saved_php_setting_comes_back_to_its_version_as_done() {
         assert_eq!(to, back, "{form}");
     }
     assert_eq!(panel.asked().len(), 3);
+}
+
+#[tokio::test]
+async fn service_settings_send_typed_requests_and_come_back_as_done() {
+    let installed = Installed {
+        mariadb: true,
+        ..Installed::default()
+    };
+    let panel = Panel::on(App::with_installed(installed).await).await;
+
+    let to = panel
+        .submit(
+            "/admin/instance/settings/mariadb/save",
+            &[
+                ("max_connections", "300"),
+                ("innodb_buffer_pool_mb", ""),
+                ("max_allowed_packet_mb", "64"),
+                ("slow_query_log", "on"),
+                ("long_query_time_s", "3"),
+            ],
+        )
+        .await;
+    assert_eq!(to, "/admin/instance/settings/mariadb?done=1");
+    let to = panel
+        .submit(
+            "/admin/instance/settings/openresty/save",
+            &[
+                ("client_max_body_mb", "128"),
+                ("keepalive_timeout_s", "30"),
+                ("worker_connections", "2048"),
+                ("gzip", "on"),
+            ],
+        )
+        .await;
+    assert_eq!(to, "/admin/instance/settings/openresty?done=1");
+    let to = panel
+        .submit("/admin/instance/settings/mariadb/reset", &[])
+        .await;
+    assert_eq!(to, "/admin/instance/settings/mariadb?done=1");
+    let to = panel
+        .submit("/admin/instance/settings/openresty/reset", &[])
+        .await;
+    assert_eq!(to, "/admin/instance/settings/openresty?done=1");
+
+    assert_eq!(
+        panel.asked(),
+        vec![
+            DaemonRequest::SetMariadbSettings {
+                settings: MariadbSettings::new(Some(300), None, Some(64), true, 3).unwrap()
+            },
+            DaemonRequest::SetOpenrestySettings {
+                settings: OpenrestySettings::new(128, true, 30, 2048).unwrap()
+            },
+            DaemonRequest::SetMariadbSettings {
+                settings: MariadbSettings::default()
+            },
+            DaemonRequest::SetOpenrestySettings {
+                settings: OpenrestySettings::default()
+            },
+        ]
+    );
+}
+
+#[tokio::test]
+async fn service_settings_outside_their_range_never_reach_the_daemon() {
+    let installed = Installed {
+        mariadb: true,
+        ..Installed::default()
+    };
+    let panel = Panel::on(App::with_installed(installed).await).await;
+    for (uri, fields) in [
+        (
+            "/admin/instance/settings/mariadb/save",
+            vec![
+                ("max_connections", "9"),
+                ("innodb_buffer_pool_mb", ""),
+                ("max_allowed_packet_mb", ""),
+                ("long_query_time_s", "2"),
+            ],
+        ),
+        (
+            "/admin/instance/settings/mariadb/save",
+            vec![
+                ("max_connections", "abc"),
+                ("innodb_buffer_pool_mb", ""),
+                ("max_allowed_packet_mb", ""),
+                ("long_query_time_s", "2"),
+            ],
+        ),
+        (
+            "/admin/instance/settings/openresty/save",
+            vec![
+                ("client_max_body_mb", "0"),
+                ("keepalive_timeout_s", "65"),
+                ("worker_connections", "1024"),
+            ],
+        ),
+        (
+            "/admin/instance/settings/openresty/save",
+            vec![
+                ("client_max_body_mb", "64; include /etc/passwd"),
+                ("keepalive_timeout_s", "65"),
+                ("worker_connections", "1024"),
+            ],
+        ),
+    ] {
+        let to = panel.submit(uri, &fields).await;
+        assert!(to.ends_with("?error=invalid"), "{uri}: {to}");
+    }
+    assert!(panel.asked().is_empty());
+}
+
+#[tokio::test]
+async fn mariadb_settings_are_refused_where_mariadb_is_not_installed() {
+    let panel = Panel::new().await;
+    let to = panel
+        .submit("/admin/instance/settings/mariadb/reset", &[])
+        .await;
+    assert_eq!(to, "/admin/instance/settings/mariadb?error=unsupported");
+    assert!(panel.asked().is_empty());
 }
 
 #[tokio::test]

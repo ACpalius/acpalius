@@ -413,6 +413,26 @@ texts! {
     instance_overview: "Overview", "Genel bakış";
     service_settings: "Service settings", "Servis ayarları";
     service: "Service", "Servis";
+    mariadb_settings: "MariaDB settings", "MariaDB ayarları";
+    mariadb_not_installed: "MariaDB is not installed on this server.", "Bu sunucuda MariaDB kurulu değil.";
+    settings_profile_hint: "Leave a number empty to keep the value of the performance profile (Databases).", "Bir sayıyı boş bırakırsanız performans profilindeki değer (Veritabanları) kullanılır.";
+    mariadb_restart_note: "Saving restarts MariaDB; connections drop for a few seconds. The settings are tested first, and the old ones come back if MariaDB does not start.", "Kaydetmek MariaDB'yi yeniden başlatır; bağlantılar birkaç saniye kesilir. Ayarlar önce sınanır, MariaDB açılmazsa eskiler geri gelir.";
+    mariadb_connections: "Maximum connections", "En fazla bağlantı";
+    mariadb_buffer_pool: "InnoDB buffer pool (MB)", "InnoDB arabellek havuzu (MB)";
+    mariadb_packet: "Maximum packet size (MB)", "En büyük paket boyutu (MB)";
+    mariadb_slow_log: "Log slow queries", "Yavaş sorguları kaydet";
+    mariadb_slow_seconds: "Slow query threshold (seconds)", "Yavaş sorgu eşiği (saniye)";
+    openresty_settings: "OpenResty settings", "OpenResty ayarları";
+    openresty_reload_note: "Saved settings are tested first and applied with a reload; open connections are kept.", "Kaydedilen ayarlar önce sınanır ve yeniden yükleme ile uygulanır; açık bağlantılar kesilmez.";
+    openresty_body: "Default upload limit (MB)", "Varsayılan yükleme sınırı (MB)";
+    openresty_body_hint: "Each site sets its own limit from its PHP settings; this one applies where none is set.", "Her site kendi sınırını PHP ayarlarından alır; bu değer sınır tanımlanmayan yerlerde geçerlidir.";
+    openresty_gzip: "Compress text responses (gzip)", "Metin yanıtlarını sıkıştır (gzip)";
+    openresty_keepalive: "Keep-alive timeout (seconds)", "Keep-alive zaman aşımı (saniye)";
+    openresty_keepalive_hint: "0 closes every connection after its response.", "0 her yanıttan sonra bağlantıyı kapatır.";
+    openresty_workers: "Connections per worker", "İşçi başına bağlantı";
+    settings_save: "Save settings", "Ayarları kaydet";
+    settings_reset: "Back to defaults", "Varsayılanlara dön";
+    settings_reset_confirm: "Go back to the default settings?", "Varsayılan ayarlara dönülsün mü?";
     actions: "Actions", "İşlemler";
     start: "Start", "Başlat";
     stop: "Stop", "Durdur";
@@ -477,6 +497,7 @@ texts! {
     error_taken: "The port, name or rule is already in use.", "Port, ad ya da kural zaten kullanımda.";
     error_certificate: "The certificate or key is not usable for this name. Nothing changed.", "Sertifika ya da anahtar bu alan adı için kullanılamıyor. Hiçbir şey değişmedi.";
     error_php_config: "PHP rejected the proposed settings. The previous configuration remains active.", "PHP önerilen ayarları kabul etmedi. Önceki yapılandırma etkin kalmaya devam ediyor.";
+    error_service_config: "The service did not accept the settings. The previous settings remain active.", "Servis ayarları kabul etmedi. Önceki ayarlar etkin kalmaya devam ediyor.";
     error_rejected: "The other service did not accept it. Check the value and the connection.", "Karşı servis kabul etmedi. Değeri ve bağlantıyı kontrol edin.";
     error_unsupported: "This server does not support that.", "Sunucu bunu desteklemiyor.";
 }
@@ -587,6 +608,7 @@ impl Texts {
             "taken" => Some(self.error_taken),
             "certificate" => Some(self.error_certificate),
             "php_config" => Some(self.error_php_config),
+            "service_config" => Some(self.error_service_config),
             "rejected" => Some(self.error_rejected),
             "unsupported" => Some(self.error_unsupported),
             "short_password" => Some(self.error_short_password),

@@ -199,6 +199,56 @@ expect "reset" "$(post "$base/reset" "version=$PHP_VERSION")" "$done_url"
 [ ! -e "$override" ] && pass "override removed" || fail "$override is still there"
 within 20 "the default is back" page_is "60 1"
 
+step "Service Settings: OpenResty"
+base=/admin/instance/settings/openresty
+conf=/etc/openresty/nginx.conf
+expect "saving comes back as done" \
+  "$(post "$base/save" client_max_body_mb=100 keepalive_timeout_s=20 worker_connections=512 gzip=on)" \
+  "$PANEL$base?done=1"
+loaded="$(openresty -T 2>/dev/null || true)"
+for line in "client_max_body_size 100m;" "keepalive_timeout 20;" "worker_connections 512;" "gzip on;"; do
+  case "$loaded" in
+  *"$line"*) pass "OpenResty loads: $line" ;;
+  *) fail "OpenResty does not load: $line" ;;
+  esac
+done
+within 10 "the site still answers" status_is 200
+location="$(post "$base/save" client_max_body_mb=0 keepalive_timeout_s=20 worker_connections=512)"
+case "$location" in
+*error=invalid*) pass "a body limit of 0 is refused" ;;
+*) fail "a body limit of 0 was not refused: $location" ;;
+esac
+grep -q 'client_max_body_size 100m;' "$conf" && pass "the refused value left the file alone" ||
+  fail "$conf changed"
+expect "reset" "$(post "$base/reset")" "$PANEL$base?done=1"
+grep -q 'client_max_body_size 64m;' "$conf" && pass "defaults are back" || fail "defaults are not back"
+within 10 "the site still answers" status_is 200
+
+if [ -x /usr/sbin/mariadbd ]; then
+  step "Service Settings: MariaDB"
+  base=/admin/instance/settings/mariadb
+  cnf=/etc/mysql/mariadb.conf.d/99-acpalius.cnf
+  expect "saving comes back as done" \
+    "$(post "$base/save" max_connections=222 innodb_buffer_pool_mb= max_allowed_packet_mb=32 slow_query_log=on long_query_time_s=3)" \
+    "$PANEL$base?done=1"
+  asked() { mariadb -N -e "SELECT $1" 2>/dev/null; }
+  within 60 "MariaDB runs with 222 connections" test "$(asked @@max_connections)" = 222
+  expect "slow query log" "$(asked @@slow_query_log)" 1
+  expect "long query time" "$(asked @@long_query_time)" "3.000000"
+  expect "max allowed packet" "$(asked @@max_allowed_packet)" 33554432
+  location="$(post "$base/save" max_connections=5 innodb_buffer_pool_mb= max_allowed_packet_mb= long_query_time_s=2)"
+  case "$location" in
+  *error=invalid*) pass "too few connections are refused" ;;
+  *) fail "5 connections were not refused: $location" ;;
+  esac
+  expect "the refused value did not change MariaDB" "$(asked @@max_connections)" 222
+  expect "reset" "$(post "$base/reset")" "$PANEL$base?done=1"
+  within 60 "the profile's value is back" test "$(asked @@max_connections)" != 222
+  expect "slow query log is off again" "$(asked @@slow_query_log)" 0
+else
+  step "Service Settings: MariaDB (skipped: mariadb is not installed)"
+fi
+
 if [ "$redis" -eq 1 ]; then
   step "Redis sees no home directory"
   post "/sites/$id/cache" enabled=yes memory_mb=32 back=settings >/dev/null

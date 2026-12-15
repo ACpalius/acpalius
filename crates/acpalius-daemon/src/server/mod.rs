@@ -8,6 +8,7 @@ use std::sync::Arc;
 use askama::Template;
 use tokio::sync::Mutex;
 
+use acpalius_core::service_settings::OpenrestySettings;
 use acpalius_core::validation::SiteUser;
 
 use crate::atomic::StagedFile;
@@ -27,6 +28,7 @@ struct OpenRestyTemplate<'a> {
     vhost_dir: &'a str,
     panel_dir: &'a str,
     site_limits_map: &'a str,
+    settings: &'a OpenrestySettings,
 }
 
 #[derive(Template)]
@@ -41,13 +43,17 @@ struct SshdTemplate<'a> {
 #[template(path = "systemd/acpalius-notify@.service", escape = "none")]
 struct NotifyTemplate;
 
-pub fn render_openresty(layout: &Layout) -> Result<String, ApplyError> {
+pub fn render_openresty(
+    layout: &Layout,
+    settings: &OpenrestySettings,
+) -> Result<String, ApplyError> {
     Ok(OpenRestyTemplate {
         web_user: &layout.web_user,
         log_root: &layout.log_root,
         vhost_dir: &layout.vhost_dir.display().to_string(),
         panel_dir: &layout.panel_dir.display().to_string(),
         site_limits_map: &layout.site_limits_map.display().to_string(),
+        settings,
     }
     .render()?)
 }
@@ -80,7 +86,8 @@ fn staged_path(path: &std::path::Path) -> PathBuf {
 pub struct ServerConfigurator<R> {
     layout: Arc<Layout>,
     runner: Arc<R>,
-    lock: Mutex<()>,
+    /// Serializes the changes and holds the OpenResty settings in force.
+    lock: Mutex<OpenrestySettings>,
 }
 
 impl<R: CommandRunner> ServerConfigurator<R> {
@@ -88,7 +95,7 @@ impl<R: CommandRunner> ServerConfigurator<R> {
         Self {
             layout,
             runner,
-            lock: Mutex::new(()),
+            lock: Mutex::new(OpenrestySettings::default()),
         }
     }
 
@@ -99,11 +106,28 @@ impl<R: CommandRunner> ServerConfigurator<R> {
     /// Each file is tested and swapped in on its own; a failure stops there
     /// and leaves that service on its previous configuration.
     pub async fn apply(&self, users: &[SiteUser]) -> Result<(), ApplyError> {
-        let _guard = self.lock.lock().await;
+        let guard = self.lock.lock().await;
         self.directories().await?;
         self.notify_unit().await?;
-        self.openresty().await?;
+        self.openresty(&guard).await?;
         self.sshd(users).await
+    }
+
+    /// What the next [`apply`](Self::apply) writes, without writing it.
+    pub async fn use_openresty_settings(&self, settings: OpenrestySettings) {
+        *self.lock.lock().await = settings;
+    }
+
+    /// Writes the main configuration with `settings`; they are kept only if
+    /// OpenResty accepted them.
+    pub async fn set_openresty_settings(
+        &self,
+        settings: OpenrestySettings,
+    ) -> Result<(), ApplyError> {
+        let mut guard = self.lock.lock().await;
+        self.openresty(&settings).await?;
+        *guard = settings;
+        Ok(())
     }
 
     pub async fn apply_site_users(&self, users: &[SiteUser]) -> Result<(), ApplyError> {
@@ -184,8 +208,8 @@ impl<R: CommandRunner> ServerConfigurator<R> {
         activate(self.runner.as_ref(), &["daemon-reload"], vec![committed]).await
     }
 
-    async fn openresty(&self) -> Result<(), ApplyError> {
-        let text = render_openresty(&self.layout)?;
+    async fn openresty(&self, settings: &OpenrestySettings) -> Result<(), ApplyError> {
+        let text = render_openresty(&self.layout, settings)?;
         let target = self.layout.openresty_conf.clone();
         let staged = StagedFile::write(target.clone(), staged_path(&target), &text)?;
         let path = staged.path().display().to_string();

@@ -2,6 +2,7 @@ use std::fs;
 
 use super::*;
 use crate::testutil::{MockRunner, layout};
+use acpalius_core::service_settings::MariadbSettings;
 
 /// A server with 8 GB and both engines.
 fn server() -> (tempfile::TempDir, Layout) {
@@ -22,7 +23,14 @@ fn server() -> (tempfile::TempDir, Layout) {
 async fn both_engines_are_tested_then_restarted_with_half_the_server() {
     let (_dir, layout) = server();
     let runner = MockRunner::default();
-    apply(&runner, &layout, Profile::Balanced).await.unwrap();
+    apply(
+        &runner,
+        &layout,
+        Profile::Balanced,
+        &MariadbSettings::default(),
+    )
+    .await
+    .unwrap();
 
     let mariadb = fs::read_to_string(&layout.mariadb_conf).unwrap();
     assert!(
@@ -45,7 +53,16 @@ async fn both_engines_are_tested_then_restarted_with_half_the_server() {
 async fn a_rejected_file_is_never_put_in_place() {
     let (_dir, layout) = server();
     let runner = MockRunner::failing("mariadbd --defaults-file");
-    assert!(apply(&runner, &layout, Profile::LowRam).await.is_err());
+    assert!(
+        apply(
+            &runner,
+            &layout,
+            Profile::LowRam,
+            &MariadbSettings::default()
+        )
+        .await
+        .is_err()
+    );
     assert!(!layout.mariadb_conf.exists());
     assert!(!runner.calls().iter().any(|call| call.contains("restart")));
 }
@@ -56,6 +73,76 @@ async fn an_engine_that_does_not_come_back_gets_its_old_settings() {
     fs::create_dir_all(layout.mariadb_conf.parent().unwrap()).unwrap();
     fs::write(&layout.mariadb_conf, "old").unwrap();
     let runner = MockRunner::failing("restart mariadb");
-    assert!(apply(&runner, &layout, Profile::HighTraffic).await.is_err());
+    assert!(
+        apply(
+            &runner,
+            &layout,
+            Profile::HighTraffic,
+            &MariadbSettings::default()
+        )
+        .await
+        .is_err()
+    );
     assert_eq!(fs::read_to_string(&layout.mariadb_conf).unwrap(), "old");
+}
+
+#[tokio::test]
+async fn the_administrators_numbers_replace_the_profile_in_the_same_file() {
+    let (_dir, layout) = server();
+    let runner = MockRunner::default();
+    let settings = MariadbSettings::new(Some(400), Some(512), Some(64), true, 3).unwrap();
+    apply_mariadb(&runner, &layout, Profile::Balanced, &settings)
+        .await
+        .unwrap();
+
+    let text = fs::read_to_string(&layout.mariadb_conf).unwrap();
+    for line in [
+        "max_connections = 400",
+        "innodb_buffer_pool_size = 512M",
+        "max_allowed_packet = 64M",
+        "slow_query_log = 1",
+        "long_query_time = 3",
+    ] {
+        assert!(text.contains(line), "{line} missing in {text}");
+    }
+    // Only the engine that was asked for is touched.
+    let calls = runner.calls();
+    assert!(calls.iter().any(|call| call.contains("restart mariadb")));
+    assert!(!calls.iter().any(|call| call.contains("postgres")));
+}
+
+#[tokio::test]
+async fn settings_left_empty_keep_the_profile_and_write_no_extra_lines() {
+    let (_dir, layout) = server();
+    let runner = MockRunner::default();
+    apply_mariadb(
+        &runner,
+        &layout,
+        Profile::Balanced,
+        &MariadbSettings::default(),
+    )
+    .await
+    .unwrap();
+
+    let text = fs::read_to_string(&layout.mariadb_conf).unwrap();
+    assert!(text.contains("max_connections = 150"), "{text}");
+    assert!(text.contains("innodb_buffer_pool_size = 1228M"), "{text}");
+    assert!(!text.contains("max_allowed_packet"), "{text}");
+    assert!(!text.contains("slow_query_log"), "{text}");
+}
+
+#[tokio::test]
+async fn settings_the_engine_rejects_leave_the_old_file_alone() {
+    let (_dir, layout) = server();
+    fs::create_dir_all(layout.mariadb_conf.parent().unwrap()).unwrap();
+    fs::write(&layout.mariadb_conf, "old").unwrap();
+    let runner = MockRunner::failing("mariadbd --defaults-file");
+    let settings = MariadbSettings::new(Some(400), None, None, false, 2).unwrap();
+    assert!(
+        apply_mariadb(&runner, &layout, Profile::Balanced, &settings)
+            .await
+            .is_err()
+    );
+    assert_eq!(fs::read_to_string(&layout.mariadb_conf).unwrap(), "old");
+    assert!(!runner.calls().iter().any(|call| call.contains("restart")));
 }

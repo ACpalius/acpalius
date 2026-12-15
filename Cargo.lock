@@ -48,6 +48,7 @@ dependencies = [
  "regex",
  "reqwest",
  "rustix",
+ "serde",
  "serde_json",
  "sqlx",
  "tar",

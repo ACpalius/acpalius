@@ -22,6 +22,7 @@ use crate::files::FileAction;
 use crate::metrics::{MetricRange, Metrics, Process, SiteUsage, SystemInfo};
 use crate::models::Profile;
 use crate::php::PhpIni;
+use crate::service_settings::{MariadbSettings, OpenrestySettings};
 use crate::validation::SiteId;
 
 /// Upper bound of one frame, newline included.
@@ -86,6 +87,14 @@ pub enum DaemonRequest {
         extension: PhpExtension,
         enabled: bool,
     },
+    /// Write MariaDB's file again with these settings on top of the profile.
+    SetMariadbSettings {
+        settings: MariadbSettings,
+    },
+    /// Write OpenResty's main configuration again with these settings.
+    SetOpenrestySettings {
+        settings: OpenrestySettings,
+    },
     SetHostname {
         hostname: Hostname,
     },
@@ -134,6 +143,8 @@ pub enum ErrorCode {
     Unsupported,
     ConfigRejected,
     PhpConfigRejected,
+    /// MariaDB or OpenResty did not accept the settings.
+    ServiceConfigRejected,
     /// The name or port is already taken.
     Conflict,
     /// Another service did not accept what was sent to it.

@@ -7,6 +7,7 @@ use acpalius_core::db::{self, DbError, config, panel};
 use acpalius_core::files::FileAction;
 use acpalius_core::ipc::{DaemonRequest, DaemonResponse, ErrorCode};
 use acpalius_core::models::SiteStatus;
+use acpalius_core::service_settings::OPENRESTY_SETTING;
 use acpalius_core::validation::{SiteId, SiteUser};
 use sqlx::sqlite::SqlitePool;
 use tokio::io::AsyncRead;
@@ -196,6 +197,9 @@ impl<R: CommandRunner> Dispatcher<R> {
                 return DaemonResponse::Error { code, message };
             }
         };
+        // What the administrator set; `state.db` is the source of the file.
+        let openresty = self.stored_settings(OPENRESTY_SETTING).await;
+        self.server.use_openresty_settings(openresty).await;
         match self.server.apply(&users).await {
             Ok(()) => {
                 self.restore_panel_vhost().await;
@@ -292,6 +296,12 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
                 extension,
                 enabled,
             } => answer(self.set_php_extension(version, extension, enabled).await),
+            DaemonRequest::SetMariadbSettings { settings } => {
+                answer(self.set_mariadb_settings(settings).await)
+            }
+            DaemonRequest::SetOpenrestySettings { settings } => {
+                answer(self.set_openresty_settings(settings).await)
+            }
             DaemonRequest::SetHostname { hostname } => answer(self.set_hostname(hostname).await),
             DaemonRequest::SetTimezone { timezone } => answer(self.set_timezone(timezone).await),
             DaemonRequest::FirewallStatus => answer(self.firewall_status().await),

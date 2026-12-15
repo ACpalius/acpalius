@@ -99,6 +99,9 @@ mod daemon {
         if let Err(error) = dispatcher.restore_php_config().await {
             tracing::error!(%error, "PHP configuration restore failed");
         }
+        if let Err(error) = dispatcher.restore_mariadb_settings().await {
+            tracing::error!(%error, "MariaDB settings restore failed");
+        }
         dispatcher.heal().await;
         tokio::join!(
             serve(listener, dispatcher.clone(), shutdown(stopped.clone())),

@@ -13,9 +13,13 @@ use acpalius_core::admin::{
 use acpalius_core::db::events::Severity;
 use acpalius_core::db::{DbError, config, firewall as rules, panel};
 use acpalius_core::ipc::{DaemonResponse, ErrorCode};
-use acpalius_core::models::Profile;
+use acpalius_core::models::{DbEngine, Profile};
 use acpalius_core::php::PhpIni;
-use acpalius_core::validation::DomainName;
+use acpalius_core::service_settings::{
+    MARIADB_SETTING, MariadbSettings, OPENRESTY_SETTING, OpenrestySettings,
+};
+use acpalius_core::validation::{DomainName, ValidationError};
+use serde::{Serialize, de::DeserializeOwned};
 
 use super::Dispatcher;
 use crate::control::{self, ControlError};
@@ -23,7 +27,8 @@ use crate::outbound::Notice;
 use crate::panel_access::{self, DEFAULT_PORT, PanelError};
 use crate::php_config::{self, PhpConfigError};
 use crate::system::CommandRunner;
-use crate::{crowdsec, firewall, host, optimizer, outbound, secrets, watchdog};
+use crate::webserver::ApplyError;
+use crate::{crowdsec, firewall, host, optimizer, outbound, secrets, services, watchdog};
 
 /// What a request came to: the answer, or why it was refused.
 type Outcome = Result<DaemonResponse, (ErrorCode, String)>;
@@ -54,6 +59,23 @@ fn php_failure(what: &str, error: PhpConfigError) -> (ErrorCode, String) {
     }
 }
 
+/// A service that did not take the administrator's settings.
+fn service_failure(what: &str, error: ApplyError) -> (ErrorCode, String) {
+    tracing::warn!(%error, "{what} failed");
+    match error {
+        ApplyError::Unsupported(_) => (ErrorCode::Unsupported, error.to_string()),
+        ApplyError::Rejected { tool, .. } => (
+            ErrorCode::ServiceConfigRejected,
+            format!("{tool} rejected the new settings"),
+        ),
+        ApplyError::Activation(_) => (
+            ErrorCode::ServiceConfigRejected,
+            "the service did not start with the new settings; the old ones are back".into(),
+        ),
+        _ => (ErrorCode::Internal, "internal daemon error".into()),
+    }
+}
+
 fn controlled(what: &str, error: ControlError) -> (ErrorCode, String) {
     match error {
         ControlError::Unknown | ControlError::Gone => refused(ErrorCode::NotFound, what, &error),
@@ -76,11 +98,11 @@ fn interface_addresses(printed: &str) -> Vec<IpAddr> {
 }
 
 impl<R: CommandRunner> Dispatcher<R> {
-    async fn setting(&self, name: &str) -> Result<Option<String>, DbError> {
+    pub(super) async fn setting(&self, name: &str) -> Result<Option<String>, DbError> {
         config::setting(&self.pool, name).await
     }
 
-    async fn store(&self, name: &str, value: &str) -> Result<(), DbError> {
+    pub(super) async fn store(&self, name: &str, value: &str) -> Result<(), DbError> {
         config::set_setting(&self.pool, name, value).await
     }
 
@@ -159,15 +181,108 @@ impl<R: CommandRunner> Dispatcher<R> {
         Ok(DaemonResponse::Done)
     }
 
+    /// What was stored under `name`, or the defaults when it is missing or
+    /// no longer valid (the panel can write the file, so it is checked).
+    pub(super) async fn stored_settings<T: DeserializeOwned + Default>(&self, name: &str) -> T {
+        match self.setting(name).await {
+            Ok(Some(value)) => serde_json::from_str(&value).unwrap_or_else(|error| {
+                tracing::warn!(%error, setting = name, "stored settings are invalid; using defaults");
+                T::default()
+            }),
+            Ok(None) => T::default(),
+            Err(error) => {
+                tracing::warn!(%error, setting = name, "cannot read stored settings; using defaults");
+                T::default()
+            }
+        }
+    }
+
+    async fn store_settings<T: Serialize>(&self, name: &str, settings: &T) -> Result<(), DbError> {
+        let value = serde_json::to_string(settings)
+            .map_err(|_| DbError::Corrupt(ValidationError::Unsupported("settings")))?;
+        self.store(name, &value).await
+    }
+
+    pub(super) async fn set_mariadb_settings(&self, settings: MariadbSettings) -> Outcome {
+        let _gate = self.gate.lock().await;
+        if services::engine_units(self.server.layout(), DbEngine::Mariadb).is_empty() {
+            return Err((ErrorCode::Unsupported, "MariaDB is not installed".into()));
+        }
+        // Nothing chosen yet: the same default the Databases page suggests.
+        let profile = self
+            .setting("performance_profile")
+            .await
+            .map_err(|e| internal("MariaDB settings")(&e))?
+            .and_then(|name| Profile::parse(&name).ok())
+            .unwrap_or(Profile::Balanced);
+        optimizer::apply_mariadb(
+            self.runner.as_ref(),
+            self.server.layout(),
+            profile,
+            &settings,
+        )
+        .await
+        .map_err(|error| service_failure("MariaDB settings", error))?;
+        self.store_settings(MARIADB_SETTING, &settings)
+            .await
+            .map_err(|e| internal("MariaDB settings")(&e))?;
+        tracing::info!("MariaDB settings applied");
+        Ok(DaemonResponse::Done)
+    }
+
+    /// Writes MariaDB's file again from `state.db` when it is gone. A file
+    /// that exists is left alone, so MariaDB is not restarted on every start.
+    pub async fn restore_mariadb_settings(&self) -> Result<(), ApplyError> {
+        let _gate = self.gate.lock().await;
+        let layout = self.server.layout();
+        let stored = self.setting(MARIADB_SETTING).await.ok().flatten();
+        if stored.is_none()
+            || layout.mariadb_conf.exists()
+            || services::engine_units(layout, DbEngine::Mariadb).is_empty()
+        {
+            return Ok(());
+        }
+        let settings: MariadbSettings = self.stored_settings(MARIADB_SETTING).await;
+        let profile = self
+            .setting("performance_profile")
+            .await
+            .ok()
+            .flatten()
+            .and_then(|name| Profile::parse(&name).ok())
+            .unwrap_or(Profile::Balanced);
+        optimizer::apply_mariadb(self.runner.as_ref(), layout, profile, &settings).await?;
+        tracing::info!("MariaDB settings restored from state.db");
+        Ok(())
+    }
+
+    pub(super) async fn set_openresty_settings(&self, settings: OpenrestySettings) -> Outcome {
+        let _gate = self.gate.lock().await;
+        self.server
+            .set_openresty_settings(settings)
+            .await
+            .map_err(|error| service_failure("OpenResty settings", error))?;
+        self.store_settings(OPENRESTY_SETTING, &settings)
+            .await
+            .map_err(|e| internal("OpenResty settings")(&e))?;
+        tracing::info!("OpenResty settings applied");
+        Ok(DaemonResponse::Done)
+    }
+
     pub(super) async fn apply_profile(&self, profile: Profile) -> Outcome {
         let _gate = self.gate.lock().await;
-        optimizer::apply(self.runner.as_ref(), self.server.layout(), profile)
-            .await
-            .map_err(|error| {
-                let failure = super::Failure::from(error);
-                tracing::error!(error = %failure, "profile failed");
-                failure.public()
-            })?;
+        let mariadb: MariadbSettings = self.stored_settings(MARIADB_SETTING).await;
+        optimizer::apply(
+            self.runner.as_ref(),
+            self.server.layout(),
+            profile,
+            &mariadb,
+        )
+        .await
+        .map_err(|error| {
+            let failure = super::Failure::from(error);
+            tracing::error!(error = %failure, "profile failed");
+            failure.public()
+        })?;
         self.store("performance_profile", profile.as_str())
             .await
             .map_err(|e| internal("profile")(&e))?;

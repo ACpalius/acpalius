@@ -10,6 +10,7 @@ pub mod metrics;
 pub mod models;
 pub mod php;
 pub mod profile;
+pub mod service_settings;
 pub mod ssh;
 pub mod statefile;
 pub mod validation;

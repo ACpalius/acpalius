@@ -5,7 +5,9 @@
 {% include "web/admin/instance_tabs.html" %}
 {# One entry per service that has settings here. #}
 <nav class="nav nav-pills mb-3" aria-label="{{ t.service_settings }}">
-  <a class="nav-link active" aria-current="page" href="/admin/instance/settings/php">PHP</a>
+  <a class="nav-link{% if service == "php" %} active{% endif %}"{% if service == "php" %} aria-current="page"{% endif %} href="/admin/instance/settings/php">PHP</a>
+  {% if installed.mariadb %}<a class="nav-link{% if service == "mariadb" %} active{% endif %}"{% if service == "mariadb" %} aria-current="page"{% endif %} href="/admin/instance/settings/mariadb">MariaDB</a>{% endif %}
+  <a class="nav-link{% if service == "openresty" %} active{% endif %}"{% if service == "openresty" %} aria-current="page"{% endif %} href="/admin/instance/settings/openresty">OpenResty</a>
 </nav>
 {% block service %}{% endblock %}
 {% endblock %}

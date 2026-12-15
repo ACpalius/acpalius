@@ -1,0 +1,54 @@
+{% extends "web/admin/services/layout.html" %}
+{% import "web/components/ui.html" as ui %}
+
+{% block service %}
+{% if present %}
+<div class="card">
+  {% call ui::card_header(t.mariadb_settings) %}{% endcall %}
+  <div class="card-body">
+    <p class="text-secondary">{{ t.settings_profile_hint }}</p>
+    <form method="post" action="/admin/instance/settings/mariadb/save">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <div class="row g-3">
+        <div class="col-sm-6 col-lg-3 acp-field">
+          <label class="form-label" for="mariadb-connections">{{ t.mariadb_connections }}</label>
+          <input class="form-control" id="mariadb-connections" name="max_connections" inputmode="numeric" pattern="[0-9]*" value="{% if let Some(value) = settings.max_connections() %}{{ value }}{% endif %}">
+          <span class="form-hint">{{ acpalius_core::service_settings::MariadbSettings::CONNECTIONS.0 }}–{{ acpalius_core::service_settings::MariadbSettings::CONNECTIONS.1 }}</span>
+        </div>
+        <div class="col-sm-6 col-lg-3 acp-field">
+          <label class="form-label" for="mariadb-pool">{{ t.mariadb_buffer_pool }}</label>
+          <input class="form-control" id="mariadb-pool" name="innodb_buffer_pool_mb" inputmode="numeric" pattern="[0-9]*" value="{% if let Some(value) = settings.innodb_buffer_pool_mb() %}{{ value }}{% endif %}">
+          <span class="form-hint">{{ acpalius_core::service_settings::MariadbSettings::BUFFER_POOL_MB.0 }}–{{ acpalius_core::service_settings::MariadbSettings::BUFFER_POOL_MB.1 }}</span>
+        </div>
+        <div class="col-sm-6 col-lg-3 acp-field">
+          <label class="form-label" for="mariadb-packet">{{ t.mariadb_packet }}</label>
+          <input class="form-control" id="mariadb-packet" name="max_allowed_packet_mb" inputmode="numeric" pattern="[0-9]*" value="{% if let Some(value) = settings.max_allowed_packet_mb() %}{{ value }}{% endif %}">
+          <span class="form-hint">{{ acpalius_core::service_settings::MariadbSettings::PACKET_MB.0 }}–{{ acpalius_core::service_settings::MariadbSettings::PACKET_MB.1 }}</span>
+        </div>
+        <div class="col-sm-6 col-lg-3 acp-field">
+          <label class="form-label" for="mariadb-slow-seconds">{{ t.mariadb_slow_seconds }}</label>
+          <input class="form-control" id="mariadb-slow-seconds" name="long_query_time_s" inputmode="numeric" pattern="[0-9]*" required value="{{ settings.long_query_time_s() }}">
+          <span class="form-hint">{{ acpalius_core::service_settings::MariadbSettings::LONG_QUERY_S.0 }}–{{ acpalius_core::service_settings::MariadbSettings::LONG_QUERY_S.1 }}</span>
+        </div>
+        <div class="col-12">
+          <label class="form-check">
+            <input class="form-check-input" type="checkbox" name="slow_query_log" value="on"{% if settings.slow_query_log() %} checked{% endif %}>
+            <span class="form-check-label">{{ t.mariadb_slow_log }}</span>
+          </label>
+        </div>
+      </div>
+      <p class="text-secondary mt-3">{{ t.mariadb_restart_note }}</p>
+      <div class="acp-actions">
+        <button class="btn btn-primary">{{ t.settings_save }}</button>
+      </div>
+    </form>
+    <form method="post" action="/admin/instance/settings/mariadb/reset" class="mt-3">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <button class="btn btn-white" data-confirm="{{ t.settings_reset_confirm }}" data-title="{{ t.settings_reset }}">{{ t.settings_reset }}</button>
+    </form>
+  </div>
+</div>
+{% else %}
+<div class="alert alert-warning" role="status">{{ t.mariadb_not_installed }}</div>
+{% endif %}
+{% endblock %}

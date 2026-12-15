@@ -21,12 +21,15 @@ fn has_line(text: &str, line: &str) {
 
 #[test]
 fn openresty_config_loads_the_vhosts_and_drops_unknown_hosts() {
-    let text = render_openresty(&Layout::default()).unwrap();
+    let text = render_openresty(&Layout::default(), &OpenrestySettings::default()).unwrap();
     for line in [
         "user www-data;",
         "worker_processes auto;",
         "include mime.types;",
         "server_tokens off;",
+        "client_max_body_size 64m;",
+        "keepalive_timeout 65;",
+        "worker_connections 1024;",
         "log_format acpalius_quota '$time_iso8601 $request_length $bytes_sent';",
         "map $host $acpalius_over_quota {",
         "include /etc/acpalius/openresty/site-limits.map;",

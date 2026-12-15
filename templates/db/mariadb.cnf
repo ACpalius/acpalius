@@ -4,3 +4,7 @@ max_connections = {{ tuning.max_connections }}
 innodb_buffer_pool_size = {{ tuning.innodb_buffer_pool_mb }}M
 innodb_log_file_size = {{ tuning.innodb_log_file_mb }}M
 innodb_io_capacity = {{ tuning.innodb_io_capacity }}
+{% if let Some(packet) = settings.max_allowed_packet_mb() %}max_allowed_packet = {{ packet }}M
+{% endif %}{% if settings.slow_query_log() %}slow_query_log = 1
+long_query_time = {{ settings.long_query_time_s() }}
+{% endif %}
