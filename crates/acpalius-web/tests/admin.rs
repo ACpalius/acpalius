@@ -787,3 +787,163 @@ async fn php_fine_settings_that_do_not_fit_never_reach_the_daemon() {
     assert!(to.ends_with("?error=invalid"), "{to}");
     assert!(panel.asked().is_empty());
 }
+
+#[tokio::test]
+async fn the_firewall_level_and_rules_send_typed_policies_and_keep_each_other() {
+    use acpalius_core::admin::Protocol;
+    use acpalius_core::firewall_policy::{
+        Action, FIREWALL_POLICY_SETTING, FirewallPolicy, PortSpan, Preset, Rule, Source,
+    };
+    let panel = Panel::new().await;
+    let to = panel
+        .submit(
+            "/admin/security/firewall/policy",
+            &[("mode", "preset"), ("preset", "maximum")],
+        )
+        .await;
+    assert_eq!(to, "/admin/security?done=1");
+
+    // A rule is added to what is stored; the level keeps its switches.
+    let kept = FirewallPolicy::preset(Preset::Medium, Vec::new());
+    config::set_setting(
+        &panel.app.pool,
+        FIREWALL_POLICY_SETTING,
+        &serde_json::to_string(&kept).unwrap(),
+    )
+    .await
+    .unwrap();
+    panel
+        .submit(
+            "/admin/security/firewall/rule",
+            &[
+                ("action", "deny"),
+                ("protocol", "tcp"),
+                ("ports", "22"),
+                ("source", "203.0.113.9"),
+                ("note", "scanner"),
+            ],
+        )
+        .await;
+    let rule = Rule {
+        action: Action::Deny,
+        protocol: Protocol::Tcp,
+        ports: Some(PortSpan::parse("22").unwrap()),
+        source: Some(Source::parse("203.0.113.9").unwrap()),
+        rate_per_minute: None,
+        note: "scanner".into(),
+    };
+    let with_rule = kept.with_rules(vec![rule.clone()]).unwrap();
+    assert_eq!(with_rule.current_preset(), Some(Preset::Medium));
+
+    // A rule is deleted by its place in the stored table.
+    config::set_setting(
+        &panel.app.pool,
+        FIREWALL_POLICY_SETTING,
+        &serde_json::to_string(&with_rule).unwrap(),
+    )
+    .await
+    .unwrap();
+    panel
+        .submit("/admin/security/firewall/rule/delete", &[("index", "0")])
+        .await;
+    panel
+        .submit(
+            "/admin/security/firewall/policy",
+            &[
+                ("mode", "custom"),
+                ("icmp", "limit"),
+                ("icmp_rate_per_s", "20"),
+                ("syn_protection", "on"),
+                ("syn_rate_per_s", "5000"),
+                ("ssh_per_minute", "12"),
+            ],
+        )
+        .await;
+
+    let asked = panel.asked();
+    assert_eq!(asked.len(), 4);
+    assert_eq!(
+        asked[0],
+        DaemonRequest::SetFirewallPolicy {
+            policy: FirewallPolicy::preset(Preset::Maximum, Vec::new())
+        }
+    );
+    assert_eq!(
+        asked[1],
+        DaemonRequest::SetFirewallPolicy {
+            policy: with_rule.clone()
+        }
+    );
+    assert_eq!(
+        asked[2],
+        DaemonRequest::SetFirewallPolicy {
+            policy: kept.clone()
+        }
+    );
+    match &asked[3] {
+        DaemonRequest::SetFirewallPolicy { policy } => {
+            assert_eq!(policy.current_preset(), None);
+            assert_eq!(policy.switches().syn_rate_per_s, 5000);
+            assert!(!policy.switches().log_drops);
+            // The stand-in stores nothing, so the table is still the stored one.
+            assert_eq!(policy.rules(), [rule].as_slice());
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn firewall_input_that_does_not_fit_never_reaches_the_daemon() {
+    let panel = Panel::new().await;
+    for (uri, fields) in [
+        ("policy", vec![("mode", "preset"), ("preset", "paranoid")]),
+        ("policy", vec![("mode", "other")]),
+        (
+            "policy",
+            vec![
+                ("mode", "custom"),
+                ("icmp", "allow"),
+                ("icmp_rate_per_s", "10"),
+                ("syn_rate_per_s", "50"),
+                ("ssh_per_minute", "20"),
+            ],
+        ),
+        (
+            "policy",
+            vec![
+                ("mode", "custom"),
+                ("icmp", "flush ruleset"),
+                ("icmp_rate_per_s", "10"),
+                ("syn_rate_per_s", "2000"),
+                ("ssh_per_minute", "20"),
+            ],
+        ),
+        // A deny needs a source; an allow needs ports.
+        ("rule", vec![("action", "deny"), ("ports", "22")]),
+        ("rule", vec![("action", "allow"), ("source", "10.0.0.1")]),
+        ("rule", vec![("action", "deny"), ("source", "0.0.0.0/0")]),
+        (
+            "rule",
+            vec![("action", "deny"), ("source", "1.2.3.4; flush ruleset")],
+        ),
+        ("rule", vec![("action", "allow"), ("ports", "80,443")]),
+        (
+            "rule",
+            vec![
+                ("action", "allow"),
+                ("ports", "8080"),
+                ("rate_per_minute", "0"),
+            ],
+        ),
+        ("rule/delete", vec![("index", "7")]),
+    ] {
+        let to = panel
+            .submit(&format!("/admin/security/firewall/{uri}"), &fields)
+            .await;
+        assert!(
+            to.starts_with("/admin/security?error=invalid"),
+            "{uri} {fields:?}: {to}"
+        );
+    }
+    assert!(panel.asked().is_empty());
+}

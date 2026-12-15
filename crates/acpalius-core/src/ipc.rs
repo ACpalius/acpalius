@@ -115,6 +115,11 @@ pub enum DaemonRequest {
     ManageFirewall {
         change: FirewallChange,
     },
+    /// The firewall's presets, switches and rules. Kept when the firewall is
+    /// off and loaded with it when it is turned on.
+    SetFirewallPolicy {
+        policy: crate::firewall_policy::FirewallPolicy,
+    },
     CrowdsecStatus,
     /// Lift the CrowdSec ban of an address or network.
     Unban {

@@ -32,6 +32,7 @@ mod security;
 mod settings;
 mod tweaks;
 mod users;
+mod wall;
 
 /// Longest the panel waits for something that only reads.
 const LOOK_WAIT: Duration = Duration::from_secs(10);
@@ -136,6 +137,12 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/admin/users/{id}/access", post(users::change_access))
         .route("/admin/security", get(security::page))
         .route("/admin/security/firewall", post(security::firewall))
+        .route("/admin/security/firewall/policy", post(wall::policy))
+        .route("/admin/security/firewall/rule", post(wall::add_rule))
+        .route(
+            "/admin/security/firewall/rule/delete",
+            post(wall::delete_rule),
+        )
         .route("/admin/security/unban", post(security::unban))
         .route("/admin/events", get(events::page))
         .route("/admin/events/read", post(events::mark_read))

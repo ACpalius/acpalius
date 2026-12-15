@@ -5,6 +5,7 @@ pub mod auth;
 pub mod db;
 pub mod dbauth;
 pub mod files;
+pub mod firewall_policy;
 pub mod ipc;
 pub mod metrics;
 pub mod models;

@@ -329,6 +329,9 @@ pub struct FirewallStatus {
     /// Always open while the firewall is on: SSH and the web.
     pub fixed: Vec<PortRule>,
     pub rules: Vec<PortRule>,
+    /// The presets, switches and rule table.
+    #[serde(default)]
+    pub policy: crate::firewall_policy::FirewallPolicy,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

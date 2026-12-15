@@ -12,6 +12,7 @@ use acpalius_core::admin::{
 };
 use acpalius_core::db::events::Severity;
 use acpalius_core::db::{DbError, config, firewall as rules, panel, services as site_services};
+use acpalius_core::firewall_policy::{FIREWALL_POLICY_SETTING, FirewallPolicy};
 use acpalius_core::ipc::{DaemonResponse, ErrorCode};
 use acpalius_core::models::{DbEngine, Profile, SiteStatus};
 use acpalius_core::php::PhpIni;
@@ -478,6 +479,46 @@ impl<R: CommandRunner> Dispatcher<R> {
         Ok(self.setting(FIREWALL_SETTING).await?.as_deref() == Some("1"))
     }
 
+    /// The stored configuration; the basic preset when there is none, or when
+    /// the stored text is not valid any more.
+    async fn firewall_policy(&self) -> FirewallPolicy {
+        match self.setting(FIREWALL_POLICY_SETTING).await {
+            Ok(Some(text)) if !text.is_empty() => {
+                serde_json::from_str(&text).unwrap_or_else(|error| {
+                    tracing::error!(%error, "the stored firewall policy is not valid");
+                    FirewallPolicy::default()
+                })
+            }
+            Ok(_) => FirewallPolicy::default(),
+            Err(error) => {
+                tracing::error!(%error, "cannot read the firewall policy");
+                FirewallPolicy::default()
+            }
+        }
+    }
+
+    pub(super) async fn set_firewall_policy(&self, policy: FirewallPolicy) -> Outcome {
+        let _gate = self.gate.lock().await;
+        let fail = internal("firewall policy");
+        let (runner, layout) = (self.runner.as_ref(), self.server.layout());
+        if !firewall::available(layout) {
+            return Err((ErrorCode::Unsupported, "nftables is not installed".into()));
+        }
+        if self.firewall_on().await.map_err(|e| fail(&e))? {
+            let open = rules::rules(&self.pool).await.map_err(|e| fail(&e))?;
+            firewall::enable(runner, layout, &open, &policy)
+                .await
+                .map_err(|e| fail(&e))?;
+        }
+        // Recorded only now that the server took it.
+        let text = serde_json::to_string(&policy).map_err(|e| fail(&e))?;
+        self.store(FIREWALL_POLICY_SETTING, &text)
+            .await
+            .map_err(|e| fail(&e))?;
+        tracing::info!(preset = ?policy.current_preset(), rules = policy.rules().len(), "firewall policy changed");
+        Ok(DaemonResponse::Done)
+    }
+
     pub(super) async fn firewall_status(&self) -> Outcome {
         let fail = internal("firewall status");
         Ok(DaemonResponse::Firewall {
@@ -486,6 +527,7 @@ impl<R: CommandRunner> Dispatcher<R> {
                 enabled: self.firewall_on().await.map_err(|e| fail(&e))?,
                 fixed: firewall::fixed(self.runner.as_ref()).await,
                 rules: rules::rules(&self.pool).await.map_err(|e| fail(&e))?,
+                policy: self.firewall_policy().await,
             },
         })
     }
@@ -525,7 +567,8 @@ impl<R: CommandRunner> Dispatcher<R> {
             }
         }
         if on || change == FirewallChange::Enable {
-            firewall::enable(runner, layout, &open)
+            let policy = self.firewall_policy().await;
+            firewall::enable(runner, layout, &open, &policy)
                 .await
                 .map_err(|e| fail(&e))?;
         }
@@ -614,8 +657,9 @@ impl<R: CommandRunner> Dispatcher<R> {
         else {
             return;
         };
+        let policy = self.firewall_policy().await;
         if let Err(error) =
-            firewall::enable(self.runner.as_ref(), self.server.layout(), &open).await
+            firewall::enable(self.runner.as_ref(), self.server.layout(), &open, &policy).await
         {
             tracing::error!(%error, "the firewall could not be restored");
         }

@@ -71,6 +71,143 @@
   {% endif %}
 </div>
 
+{% if let Some(wall) = firewall %}{% if wall.available %}
+{% let policy = wall.policy %}
+{% let sw = policy.switches() %}
+<div class="card" id="firewall-policy">
+  {% call ui::card_header(t.fw_policy_title) %}
+    {% if let Some(current) = policy.current_preset() %}{% call ui::badge("brand", t.fw_preset_current) %}{% endcall %}{% else %}{% call ui::badge("info", t.fw_preset_custom) %}{% endcall %}{% endif %}
+  {% endcall %}
+  <div class="card-body">
+    <p class="text-secondary">{{ t.fw_policy_hint }}</p>
+    <div class="row g-3">
+      {% for preset in acpalius_core::firewall_policy::Preset::ALL %}
+      <div class="col-md-4">
+        <form method="post" action="/admin/security/firewall/policy" class="acp-field h-100 border rounded p-3 d-flex flex-column">
+          {% call ui::csrf_field(csrf) %}{% endcall %}
+          <input type="hidden" name="mode" value="preset">
+          <input type="hidden" name="preset" value="{{ preset.as_str() }}">
+          <h3 class="h4">
+            {% if preset.as_str() == "basic" %}{{ t.fw_preset_basic }}{% elif preset.as_str() == "medium" %}{{ t.fw_preset_medium }}{% else %}{{ t.fw_preset_maximum }}{% endif %}
+          </h3>
+          <p class="text-secondary flex-grow-1">
+            {% if preset.as_str() == "basic" %}{{ t.fw_preset_basic_hint }}{% elif preset.as_str() == "medium" %}{{ t.fw_preset_medium_hint }}{% else %}{{ t.fw_preset_maximum_hint }}{% endif %}
+          </p>
+          {% if policy.current_preset() == Some(*preset) %}
+          <button class="btn btn-white" disabled>{{ t.fw_preset_current }}</button>
+          {% else %}
+          <button class="btn btn-primary">{{ t.fw_preset_apply }}</button>
+          {% endif %}
+        </form>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="card-body border-top">
+    <h3 class="h4">{{ t.fw_custom_title }}</h3>
+    <form method="post" action="/admin/security/firewall/policy">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <input type="hidden" name="mode" value="custom">
+      <div class="row g-3">
+        <div class="col-sm-6 col-lg-3 acp-field">
+          <label class="form-label" for="fw-icmp">{{ t.fw_ping }}</label>
+          <select class="form-select" id="fw-icmp" name="icmp">
+            <option value="allow"{% if sw.icmp.as_str() == "allow" %} selected{% endif %}>{{ t.fw_ping_allow }}</option>
+            <option value="limit"{% if sw.icmp.as_str() == "limit" %} selected{% endif %}>{{ t.fw_ping_limit }}</option>
+            <option value="block"{% if sw.icmp.as_str() == "block" %} selected{% endif %}>{{ t.fw_ping_block }}</option>
+          </select>
+        </div>
+        <div class="col-sm-6 col-lg-3 acp-field">
+          <label class="form-label" for="fw-icmp-rate">{{ t.fw_ping_rate }}</label>
+          <input class="form-control" id="fw-icmp-rate" name="icmp_rate_per_s" inputmode="numeric" pattern="[0-9]*" required value="{{ sw.icmp_rate_per_s }}">
+          <span class="form-hint">{{ acpalius_core::firewall_policy::FirewallPolicy::ICMP_RATE.0 }}–{{ acpalius_core::firewall_policy::FirewallPolicy::ICMP_RATE.1 }}</span>
+        </div>
+        <div class="col-sm-6 col-lg-3 acp-field">
+          <label class="form-label" for="fw-syn-rate">{{ t.fw_syn_rate }}</label>
+          <input class="form-control" id="fw-syn-rate" name="syn_rate_per_s" inputmode="numeric" pattern="[0-9]*" required value="{{ sw.syn_rate_per_s }}">
+          <span class="form-hint">{{ acpalius_core::firewall_policy::FirewallPolicy::SYN_RATE.0 }}–{{ acpalius_core::firewall_policy::FirewallPolicy::SYN_RATE.1 }}</span>
+        </div>
+        <div class="col-sm-6 col-lg-3 acp-field">
+          <label class="form-label" for="fw-ssh-rate">{{ t.fw_ssh_rate }}</label>
+          <input class="form-control" id="fw-ssh-rate" name="ssh_per_minute" inputmode="numeric" pattern="[0-9]*" required value="{{ sw.ssh_per_minute }}">
+          <span class="form-hint">{{ acpalius_core::firewall_policy::FirewallPolicy::SSH_PER_MINUTE.0 }}–{{ acpalius_core::firewall_policy::FirewallPolicy::SSH_PER_MINUTE.1 }}</span>
+        </div>
+        <div class="col-12">
+          <label class="form-check"><input class="form-check-input" type="checkbox" name="syn_protection" value="on"{% if sw.syn_protection %} checked{% endif %}><span class="form-check-label">{{ t.fw_syn }}</span></label>
+          <label class="form-check"><input class="form-check-input" type="checkbox" name="ssh_limit" value="on"{% if sw.ssh_limit %} checked{% endif %}><span class="form-check-label">{{ t.fw_ssh_limit }}</span></label>
+          <label class="form-check"><input class="form-check-input" type="checkbox" name="log_drops" value="on"{% if sw.log_drops %} checked{% endif %}><span class="form-check-label">{{ t.fw_log }}</span></label>
+        </div>
+      </div>
+      <div class="acp-actions mt-3"><button class="btn btn-primary">{{ t.fw_save }}</button></div>
+    </form>
+  </div>
+</div>
+
+<div class="card" id="firewall-rules">
+  {% call ui::card_header(t.fw_rules_title) %}{% endcall %}
+  <div class="card-body text-secondary py-2">{{ t.fw_rules_hint }}</div>
+  {% if policy.rules().is_empty() %}
+  <div class="card-body text-secondary">{{ t.fw_no_rules }}</div>
+  {% else %}
+  <div class="table-responsive">
+    <table class="table table-vcenter card-table">
+      <thead><tr><th>{{ t.fw_action }}</th><th>{{ t.protocol }}</th><th>{{ t.fw_ports }}</th><th>{{ t.fw_source }}</th><th>{{ t.fw_rate }}</th><th>{{ t.fw_note }}</th><th class="text-end">{{ t.actions }}</th></tr></thead>
+      <tbody>
+        {% for rule in policy.rules() %}
+        <tr>
+          <td>{% if rule.action.as_str() == "allow" %}{% call ui::badge("ok", t.fw_allow) %}{% endcall %}{% else %}{% call ui::badge("err", t.fw_deny) %}{% endcall %}{% endif %}</td>
+          <td>{% if rule.ports.is_some() %}{{ rule.protocol.as_str() }}{% else %}{{ t.fw_any }}{% endif %}</td>
+          <td>{% if let Some(ports) = rule.ports %}{{ ports }}{% else %}{{ t.fw_any }}{% endif %}</td>
+          <td>{% if let Some(source) = rule.source %}{{ source }}{% else %}{{ t.fw_any }}{% endif %}</td>
+          <td>{% if let Some(rate) = rule.rate_per_minute %}{{ rate }}{% endif %}</td>
+          <td class="text-secondary">{{ rule.note }}</td>
+          <td class="text-end">
+            <form method="post" action="/admin/security/firewall/rule/delete">
+              {% call ui::csrf_field(csrf) %}{% endcall %}
+              <input type="hidden" name="index" value="{{ loop.index0 }}">
+              <button class="btn btn-sm btn-white">{{ t.fw_delete_rule }}</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+  <div class="card-body border-top">
+    <form method="post" action="/admin/security/firewall/rule" class="row g-2 align-items-end">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <div class="col-sm-6 col-lg-2">
+        <label class="form-label" for="fw-action">{{ t.fw_action }}</label>
+        <select class="form-select" id="fw-action" name="action"><option value="allow">{{ t.fw_allow }}</option><option value="deny">{{ t.fw_deny }}</option></select>
+      </div>
+      <div class="col-sm-6 col-lg-2">
+        <label class="form-label" for="fw-protocol">{{ t.protocol }}</label>
+        <select class="form-select" id="fw-protocol" name="protocol"><option value="tcp">TCP</option><option value="udp">UDP</option></select>
+      </div>
+      <div class="col-sm-6 col-lg-2">
+        <label class="form-label" for="fw-ports">{{ t.fw_ports }}</label>
+        <input class="form-control" id="fw-ports" name="ports" maxlength="11" placeholder="8000-8100">
+      </div>
+      <div class="col-sm-6 col-lg-3">
+        <label class="form-label" for="fw-source">{{ t.fw_source }}</label>
+        <input class="form-control" id="fw-source" name="source" maxlength="45" placeholder="203.0.113.0/24">
+      </div>
+      <div class="col-sm-6 col-lg-1">
+        <label class="form-label" for="fw-rate">{{ t.fw_rate }}</label>
+        <input class="form-control" id="fw-rate" name="rate_per_minute" inputmode="numeric" pattern="[0-9]*" maxlength="6">
+      </div>
+      <div class="col-sm-6 col-lg-2">
+        <label class="form-label" for="fw-note">{{ t.fw_note }}</label>
+        <input class="form-control" id="fw-note" name="note" maxlength="40">
+      </div>
+      <div class="col-12"><span class="form-hint">{{ t.fw_ports_hint }} · {{ t.fw_source_hint }}</span></div>
+      <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.fw_add_rule }}</button></div>
+    </form>
+  </div>
+</div>
+{% endif %}{% endif %}
+
 <div class="card" id="crowdsec">
   {% call ui::card_header("CrowdSec") %}
     {% if let Some(guard) = crowdsec %}{% if guard.installed %}

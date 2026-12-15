@@ -352,3 +352,56 @@ async fn the_stored_redis_settings_are_loaded_with_the_server_configuration() {
     dispatcher.handle(DaemonRequest::ApplyServerConfig).await;
     assert_eq!(dispatcher.redis.settings(), settings);
 }
+
+async fn with_nft(dispatcher: &Dispatcher<MockRunner>) {
+    let path = dispatcher.layout.root.join("usr/sbin/nft");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, "").unwrap();
+}
+
+#[tokio::test]
+async fn a_firewall_policy_is_kept_while_the_firewall_is_off_and_loaded_with_it() {
+    use acpalius_core::admin::FirewallChange;
+    use acpalius_core::firewall_policy::{FirewallPolicy, Preset};
+    let (_dir, dispatcher, _) = dispatcher(MockRunner::default(), RuntimeMode::Fpm).await;
+    with_nft(&dispatcher).await;
+    let policy = FirewallPolicy::preset(Preset::Maximum, Vec::new());
+    let reply = dispatcher
+        .handle(DaemonRequest::SetFirewallPolicy {
+            policy: policy.clone(),
+        })
+        .await;
+    assert_eq!(reply, DaemonResponse::Done);
+    // Off: nothing was loaded, but the choice is remembered.
+    assert!(!dispatcher.layout.nft_conf.exists());
+    match dispatcher.handle(DaemonRequest::FirewallStatus).await {
+        DaemonResponse::Firewall { status } => assert_eq!(status.policy, policy),
+        other => panic!("{other:?}"),
+    }
+    let reply = dispatcher
+        .handle(DaemonRequest::ManageFirewall {
+            change: FirewallChange::Enable,
+        })
+        .await;
+    assert_eq!(reply, DaemonResponse::Done);
+    let text = std::fs::read_to_string(&dispatcher.layout.nft_conf).unwrap();
+    assert!(text.contains("icmp type echo-request drop"), "{text}");
+}
+
+#[tokio::test]
+async fn a_firewall_policy_the_server_rejects_is_not_kept() {
+    use acpalius_core::firewall_policy::{FirewallPolicy, Preset};
+    let (_dir, dispatcher, _) = dispatcher(MockRunner::failing("nft -c"), RuntimeMode::Fpm).await;
+    with_nft(&dispatcher).await;
+    dispatcher.store("firewall_enabled", "1").await.unwrap();
+    let reply = dispatcher
+        .handle(DaemonRequest::SetFirewallPolicy {
+            policy: FirewallPolicy::preset(Preset::Medium, Vec::new()),
+        })
+        .await;
+    assert!(code(reply).is_some());
+    match dispatcher.handle(DaemonRequest::FirewallStatus).await {
+        DaemonResponse::Firewall { status } => assert_eq!(status.policy, FirewallPolicy::default()),
+        other => panic!("{other:?}"),
+    }
+}

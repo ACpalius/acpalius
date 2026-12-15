@@ -315,6 +315,9 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
             DaemonRequest::SetTimezone { timezone } => answer(self.set_timezone(timezone).await),
             DaemonRequest::FirewallStatus => answer(self.firewall_status().await),
             DaemonRequest::ManageFirewall { change } => answer(self.manage_firewall(change).await),
+            DaemonRequest::SetFirewallPolicy { policy } => {
+                answer(self.set_firewall_policy(policy).await)
+            }
             DaemonRequest::CrowdsecStatus => answer(self.crowdsec_status().await),
             DaemonRequest::Unban { address } => answer(self.unban(address).await),
             DaemonRequest::SetPanelAccess { access } => answer(self.set_panel_access(access).await),
