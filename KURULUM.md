@@ -29,19 +29,20 @@ Betik sırasıyla şunları yapar: gerekli paketleri kurar (OpenResty, PHP, Mari
 Betik aynı SSH oturumunda ihtiyacınız olan her şeyi yazar:
 
 ```text
- 1. Kendi bilgisayarınızda sunucuya bir SSH tüneli açın:
-        ssh -L 8870:127.0.0.1:8870 root@203.0.113.10
- 2. Sonra tarayıcıda şu adresi açın:
-        http://127.0.0.1:8870
- 3. Giriş yapın:
+ Tarayıcınızda şu adresi açın:
+        http://203.0.113.10:8870
+
+ Giriş yapın:
         kullanıcı:  admin
         parola:     (rastgele üretilmiş 20 karakter)
 ```
 
+- Adresi tarayıcıya yapıştırıp giriş yapın. SSH tüneli gerekmez.
 - Aynı bilgiler `/root/acpalius-admin.txt` dosyasındadır (izin `0600`, yalnızca root).
-- Her root SSH girişinde kısa bir hatırlatma panel adresini, tünel komutunu ve giriş bilgilerinin nerede olduğunu gösterir (parolayı asla göstermez).
-- SSH portunuz 22 değilse tünel komutu `-p <port>` ile gelir.
-- Panel yalnızca `127.0.0.1:8870` üzerinde dinler; siz seçene kadar dışarıya hiçbir şey açılmaz. HTTPS'li alan adı için: *Admin Area → Settings → Panel Access* (Let's Encrypt yerleşiktir).
+- Her root SSH girişinde kısa bir hatırlatma panel adresini ve giriş bilgilerinin nerede olduğunu gösterir (parolayı asla göstermez).
+- İlk girişten sonra parolayı panelde değiştirin. İki adımlı giriş *Security* altından açılabilir.
+- **Panele alan adı verilene kadar 8870 portunda düz HTTP konuşur.** Kısa süre içinde verin: *Admin Area → Settings → Panel Access* (Let's Encrypt yerleşiktir). Panel HTTPS'in arkasına geçer ve 8870 portu kapanır. Yerleşik güvenlik duvarı, panelin alan adı yokken 8870 portunu açık tutar; açmak sizi dışarıda bırakmaz.
+- Sağlayıcınızın ağ güvenlik duvarı varsa TCP 8870 (ve siteler için 80 ile 443) portlarına izin verin.
 
 ### Seçenekler
 
@@ -66,7 +67,7 @@ curl -fsSL https://raw.githubusercontent.com/ACpalius/acpalius/main/install-serv
 ### Belirli bir sürümü kurma
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ACpalius/acpalius/main/install-server.sh | sudo bash -s -- --branch v1.0.0
+curl -fsSL https://raw.githubusercontent.com/ACpalius/acpalius/main/install-server.sh | sudo bash -s -- --branch v1.0.1
 ```
 
 ## Kurulumdan sonra
@@ -113,5 +114,6 @@ Site disk limitleri için `/home` bölümünün `usrquota` ile bağlı olması g
 - Kurulum günlüğü: `/var/log/acpalius-install.log`.
 - Servis günlükleri: `journalctl -u acpalius-daemon -e` ve `journalctl -u acpalius-web -e`.
 - "systemd is not running": ACpalius gerçek bir sunucu veya systemd'li bir sanal makine ister (düz konteyner olmaz). WSL'de `/etc/wsl.conf` içine `systemd=true` yazın.
+- Panel açılmıyorsa: sağlayıcınızın güvenlik duvarında TCP 8870'e izin verin; sunucuda `acpalius-cli health` ve `ss -ltnp | grep 8870` çıktısına bakın.
 - Giriş yapamıyorsanız: root olarak `acpalius-cli health` ile panelin çalışıp çalışmadığına bakın, gerekirse `acpalius-cli create-admin AD` ile yeni yönetici açın.
 - Forum ve yardım: <https://www.cpalius.com/tr/forums/forum/acpalius>

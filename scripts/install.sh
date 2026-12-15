@@ -93,4 +93,4 @@ systemctl restart acpalius-web
 
 echo "ACpalius is installed."
 echo "First account:  sudo acpalius-cli create-admin <name>"
-echo "Open the panel: ssh -L 8870:127.0.0.1:8870 <user>@<server>, then http://127.0.0.1:8870"
+echo "Open the panel: http://<server-ip>:8870"

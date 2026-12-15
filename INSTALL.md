@@ -29,19 +29,20 @@ The script, in order: installs the packages (OpenResty, PHP, MariaDB, PostgreSQL
 The installer finishes with the details you need, in the same SSH session:
 
 ```text
- 1. On YOUR computer, open an SSH tunnel to this server:
-        ssh -L 8870:127.0.0.1:8870 root@203.0.113.10
- 2. Then open this address in your browser:
-        http://127.0.0.1:8870
- 3. Sign in:
+ Open this address in your browser:
+        http://203.0.113.10:8870
+
+ Sign in:
         user:      admin
         password:  (a random 20 character password)
 ```
 
+- Paste the address into your browser and sign in. No SSH tunnel is needed.
 - The same details are saved in `/root/acpalius-admin.txt` (mode `0600`, root only).
-- At every root SSH login a short reminder shows the panel address, the tunnel command and where the sign-in details are (never the password).
-- If your SSH port is not 22, the tunnel command already contains `-p <port>`.
-- The panel listens on `127.0.0.1:8870` only, so nothing is exposed until you choose. To give it a domain with HTTPS: *Admin Area → Settings → Panel Access* (Let's Encrypt is built in).
+- At every root SSH login a short reminder shows the panel address and where the sign-in details are (never the password).
+- Change the password in the panel after the first sign-in. Two-factor login can be turned on under *Security*.
+- **Until the panel has a domain it speaks plain HTTP on port 8870.** Give it one soon: *Admin Area → Settings → Panel Access* (Let's Encrypt is built in). The panel then moves behind HTTPS and closes port 8870. The built-in firewall keeps port 8870 open while the panel has no domain, so turning it on cannot lock you out.
+- If your provider has a network firewall, allow TCP 8870 (and 80 and 443 for sites).
 
 ### Options
 
@@ -66,7 +67,7 @@ If a package source for an optional component is unreachable, run it again with 
 ### Install a specific release
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ACpalius/acpalius/main/install-server.sh | sudo bash -s -- --branch v1.0.0
+curl -fsSL https://raw.githubusercontent.com/ACpalius/acpalius/main/install-server.sh | sudo bash -s -- --branch v1.0.1
 ```
 
 ## After installation
@@ -99,5 +100,6 @@ Not recommended on a production server. To reset a test server, reinstall the op
 - The installer log is `/var/log/acpalius-install.log`.
 - `journalctl -u acpalius-daemon -e` and `journalctl -u acpalius-web -e` show the services' logs.
 - "systemd is not running": ACpalius needs a real server or VM with systemd (not a plain container). On WSL, enable `systemd=true` in `/etc/wsl.conf`.
+- Panel does not open: allow TCP 8870 in your provider's firewall; check `acpalius-cli health` and `ss -ltnp | grep 8870` on the server.
 - Cannot sign in: run `acpalius-cli create-admin NAME` as root, or `acpalius-cli health` to see whether the panel runs.
 - Forum and help: <https://www.cpalius.com/tr/forums/forum/acpalius>

@@ -159,15 +159,19 @@ users=0
 [ ! -f "$db" ] || users="$(sqlite3 "$db" 'SELECT COUNT(*) FROM users' 2>/dev/null || echo 0)"
 cred=/root/acpalius-admin.txt
 
-# How the person reaches this server by SSH, and where the panel is.
+# Where the panel is. It listens on every address until it is given a domain.
 ip="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "src") {print $(i + 1); exit}}')"
 ip="${ip:-<server-ip>}"
-ssh_port="$(sshd -T 2>/dev/null | awk '$1 == "port" {print $2; exit}')"
-ssh_port="${ssh_port:-22}"
-port_flag=""
-[ "$ssh_port" = 22 ] || port_flag="-p $ssh_port "
-tunnel="ssh ${port_flag}-L 8870:127.0.0.1:8870 root@$ip"
-panel_url="http://127.0.0.1:8870"
+panel_url="http://$ip:8870"
+private_note=""
+case "$ip" in
+  10.* | 192.168.* | 172.1[6-9].* | 172.2[0-9].* | 172.3[0-1].*)
+    private_note="This looks like a private address; use the server's public IP instead." ;;
+esac
+# A firewall that is already on must let the panel through.
+if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q '^Status: active'; then
+  ufw allow 8870/tcp >/dev/null
+fi
 
 password=""
 if [ "$users" -gt 0 ]; then
@@ -189,7 +193,6 @@ else
 fi
 {
   printf 'url: %s\n' "$panel_url"
-  printf 'ssh tunnel (run on your computer): %s\n' "$tunnel"
   printf 'forum: https://www.cpalius.com/tr/forums/forum/acpalius\n'
 } >>"$cred.new"
 mv "$cred.new" "$cred"
@@ -199,8 +202,7 @@ chmod 600 "$cred"
 cat >/etc/profile.d/acpalius-welcome.sh <<WELCOME
 # Written by the ACpalius installer.
 if [ "\$(id -u)" -eq 0 ] && [ -t 1 ] && [ -f $cred ]; then
-  printf '\n  ACpalius panel: $panel_url  (through an SSH tunnel)\n'
-  printf '  Tunnel:         $tunnel\n'
+  printf '\n  ACpalius panel: $panel_url\n'
   printf '  Sign-in details: sudo cat $cred\n'
   printf '  Health check:    acpalius-cli health\n\n'
 fi
@@ -226,26 +228,22 @@ cat <<DONE
  ACpalius is installed and ready.
 ===================================================================
 
- 1. On YOUR computer, open an SSH tunnel to this server:
-
-        $tunnel
-
- 2. Then open this address in your browser:
+ Open this address in your browser:
 
         $panel_url
-
- 3. Sign in:
+$( [ -z "$private_note" ] || printf '\n        (%s)\n' "$private_note" )
+ Sign in:
 
         user:      $shown_user
         password:  $shown_password
 
- These details are also saved in $cred (readable by root only) and
- summarised at each root SSH login. Save the password, then delete that
- line from the file if you like. Two-factor login is off until you turn it
- on in the panel under Security.
+ These details are also saved in $cred (readable by root only).
+ Change the password in the panel after your first sign-in.
 
- The panel listens on 127.0.0.1 only, so nothing is exposed until you choose:
- Admin Area > Settings > Panel access gives it a domain with HTTPS.
+ The panel speaks plain HTTP on port 8870 until you give it a domain.
+ Do that soon: Admin Area > Settings > Panel access (Let's Encrypt is
+ built in). The panel then moves behind HTTPS and closes port 8870.
+ Two-factor login can be turned on under Security.
 
  Health check any time:   acpalius-cli health
  Rebuild every config:    acpalius-cli rebuild-all

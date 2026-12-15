@@ -27,7 +27,7 @@
 curl -fsSL https://raw.githubusercontent.com/ACpalius/acpalius/main/install-server.sh | sudo bash
 ```
 
-Kurulum bitince aynı SSH oturumunda ihtiyacınız olan her şey ekrana yazılır: SSH tüneli komutu, panel adresi ve üretilen yönetici adı ile parolası. Bilgiler ayrıca `/root/acpalius-admin.txt` dosyasına yazılır ve her root girişinde özetlenir. Ayrıntılar: [KURULUM.md](KURULUM.md).
+Kurulum bitince aynı SSH oturumunda panel adresi (`http://SUNUCU-IP:8870`) ile üretilen yönetici adı ve parolası ekrana yazılır. Adresi tarayıcıda açıp giriş yapın. Bilgiler ayrıca `/root/acpalius-admin.txt` dosyasındadır. Panele kısa süre içinde HTTPS'li bir alan adı verin (*Admin Area → Settings → Panel Access*, Let's Encrypt yerleşiktir). Ayrıntılar: [KURULUM.md](KURULUM.md).
 
 ## Neden ACpalius
 
@@ -67,7 +67,7 @@ Paylaşımlı PHP panelleri genellikle her şeyi tek havuzda, tek kullanıcıyla
               /var/lib/acpalius/state.db  (SQLite WAL, tek doğruluk kaynağı)
 ```
 
-Panel yalnızca `127.0.0.1` üzerinde dinler. Ona bir SSH tüneliyle ulaşırsınız ya da *Admin Area → Settings → Panel Access* bölümünden HTTPS'li bir alan adı verirsiniz. Daemon, sokette kimin olduğunu çekirdeğe sorar (`SO_PEERCRED`): web süreci hiçbir zaman tam yeniden üretim isteyemez.
+Panel, alan adı verilene kadar 8870 portunda dinler; böylece yeni bir sunucuya hemen girilebilir (düz HTTP: kısa süre içinde *Admin Area → Settings → Panel Access* bölümünden alan adı ve HTTPS verin). Alan adı verilince OpenResty ve TLS'nin arkasına geçer, yalnızca loopback'te dinler ve 8870 portunu kapatır. Sunucuda barındırılan siteler ona hiçbir zaman erişemez. Daemon, sokette kimin olduğunu çekirdeğe sorar (`SO_PEERCRED`): web süreci hiçbir zaman tam yeniden üretim isteyemez.
 
 ## Gereksinimler
 

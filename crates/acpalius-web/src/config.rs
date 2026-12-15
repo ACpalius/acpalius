@@ -1,27 +1,21 @@
-//! Start-up checks. Until TLS arrives the panel is reachable only from the
-//! server itself, typically through an SSH tunnel.
+//! Start-up checks. Until the panel is given a domain it listens on every
+//! address, so a new server can be signed in to at `http://IP:8870`. With a
+//! domain, the daemon moves it to loopback behind OpenResty and TLS.
 
 use std::net::SocketAddr;
 
-pub const DEFAULT_LISTEN: &str = "127.0.0.1:8870";
+pub const DEFAULT_LISTEN: &str = "0.0.0.0:8870";
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum ConfigError {
     #[error("listen address must be IP:PORT")]
     Address,
-    #[error("the panel has no TLS yet and only listens on loopback addresses")]
-    NotLoopback,
     #[error("acpalius-web must not run as root")]
     Root,
 }
 
 pub fn parse_listen(value: &str) -> Result<SocketAddr, ConfigError> {
-    let address: SocketAddr = value.parse().map_err(|_| ConfigError::Address)?;
-    if address.ip().is_loopback() {
-        Ok(address)
-    } else {
-        Err(ConfigError::NotLoopback)
-    }
+    value.parse().map_err(|_| ConfigError::Address)
 }
 
 /// Whether `/proc/self/status` shows any of the process's user ids as root.
@@ -37,19 +31,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_loopback_addresses_are_accepted() {
-        for ok in ["127.0.0.1:8870", "[::1]:8870", "127.0.0.2:1"] {
-            assert!(parse_listen(ok).is_ok(), "{ok}");
-        }
-        for bad in [
+    fn loopback_and_public_addresses_are_both_accepted() {
+        for ok in [
+            "127.0.0.1:8870",
+            "[::1]:8870",
             "0.0.0.0:8870",
             "[::]:8870",
             "192.168.1.5:8870",
-            "203.0.113.9:80",
         ] {
-            assert_eq!(parse_listen(bad), Err(ConfigError::NotLoopback), "{bad}");
+            assert!(parse_listen(ok).is_ok(), "{ok}");
         }
-        assert_eq!(parse_listen("localhost"), Err(ConfigError::Address));
+        assert_eq!(DEFAULT_LISTEN, "0.0.0.0:8870");
+    }
+
+    #[test]
+    fn a_bad_address_is_refused() {
+        for bad in ["localhost", "8870", "0.0.0.0", "1.2.3.4:99999"] {
+            assert_eq!(parse_listen(bad), Err(ConfigError::Address), "{bad}");
+        }
     }
 
     #[test]

@@ -389,6 +389,38 @@ async fn a_firewall_policy_is_kept_while_the_firewall_is_off_and_loaded_with_it(
 }
 
 #[tokio::test]
+async fn the_firewall_keeps_the_panel_port_open_until_the_panel_has_a_domain() {
+    use acpalius_core::admin::FirewallChange;
+    let (_dir, dispatcher, _) = dispatcher(MockRunner::default(), RuntimeMode::Fpm).await;
+    with_nft(&dispatcher).await;
+    let enable = DaemonRequest::ManageFirewall {
+        change: FirewallChange::Enable,
+    };
+    assert_eq!(dispatcher.handle(enable).await, DaemonResponse::Done);
+    let text = std::fs::read_to_string(&dispatcher.layout.nft_conf).unwrap();
+    assert!(text.contains("8870"), "{text}");
+    // It is shown as fixed: nobody can close the port they sign in through.
+    match dispatcher.handle(DaemonRequest::FirewallStatus).await {
+        DaemonResponse::Firewall { status } => {
+            assert!(status.fixed.iter().any(|rule| rule.port == 8870));
+        }
+        other => panic!("{other:?}"),
+    }
+
+    // With a domain the panel listens on loopback: no reason to keep it open.
+    dispatcher
+        .store(
+            acpalius_core::admin::PANEL_DOMAIN_SETTING,
+            "panel.example.com",
+        )
+        .await
+        .unwrap();
+    dispatcher.restore_firewall().await;
+    let text = std::fs::read_to_string(&dispatcher.layout.nft_conf).unwrap();
+    assert!(!text.contains("8870"), "{text}");
+}
+
+#[tokio::test]
 async fn a_firewall_policy_the_server_rejects_is_not_kept() {
     use acpalius_core::firewall_policy::{FirewallPolicy, Preset};
     let (_dir, dispatcher, _) = dispatcher(MockRunner::failing("nft -c"), RuntimeMode::Fpm).await;

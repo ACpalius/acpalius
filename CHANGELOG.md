@@ -2,6 +2,14 @@
 
 All notable changes. English first, Türkçe below each entry.
 
+## [1.0.1] - 2026-12-16
+
+### Changed · Değişenler
+
+- **The panel is reachable at `http://SERVER-IP:8870` right after installation**, with the generated administrator; no SSH tunnel needed. With a domain it still moves behind HTTPS on loopback. / **Panel kurulumdan hemen sonra `http://SUNUCU-IP:8870` adresinde açılır**, üretilen yöneticiyle; SSH tüneli gerekmez. Alan adı verilince yine HTTPS'in arkasında, loopback'te çalışır.
+- The firewall keeps the panel port open while the panel has no domain. / Güvenlik duvarı, panelin alan adı yokken panel portunu açık tutar.
+- The installer waits for the package lock a fresh server holds at first boot. / Kurulum, yeni sunucunun ilk açılışta tuttuğu paket kilidini bekler.
+
 ## [1.0.0] - 2026-12-15
 
 The first release. İlk sürüm.
@@ -18,4 +26,4 @@ The first release. İlk sürüm.
 - **Accounts:** Admin and Site Manager roles, Argon2id, optional TOTP, API keys, audit log. / Admin ve Site Manager rolleri, Argon2id, isteğe bağlı TOTP, API anahtarları, denetim kaydı.
 - **CLI:** `acpalius-cli health`, `rebuild-all`, `create-admin`, `reset-2fa`; the daemon accepts a rebuild only from root (`SO_PEERCRED`). / `health`, `rebuild-all`, `create-admin`, `reset-2fa`; daemon yeniden üretimi yalnızca root'tan kabul eder (`SO_PEERCRED`).
 - **Interface:** English and Turkish, embedded fonts (Roboto, Roboto Condensed, JetBrains Mono) and assets, no CDN. / İngilizce ve Türkçe, gömülü yazı tipleri ve dosyalar, CDN yok.
-- **One-command installer** for Ubuntu 24.04 that prints the tunnel command, panel address and generated sign-in details over SSH. / Tünel komutunu, panel adresini ve üretilen giriş bilgilerini SSH üzerinden yazan Ubuntu 24.04 için **tek komutlu kurulum**.
+- **One-command installer** for Ubuntu 24.04 that prints the panel address (`http://IP:8870`) and the generated sign-in details over SSH. / Panel adresini (`http://IP:8870`) ve üretilen giriş bilgilerini SSH üzerinden yazan Ubuntu 24.04 için **tek komutlu kurulum**.

@@ -24,7 +24,7 @@ Lisans MIT'dir. Depo, proje tamamlanana kadar kapalı (private) kalacaktır; `LI
 - Panelden ve API'den site oluşturma, listeleme, silme; SFTP SSH anahtarı ekleme ve silme.
 - Binary içine gömülü saf CSS + HTMX + Alpine arayüzü (CSS framework yok); Türkçe ve İngilizce. Sunucuda Node.js gerekmez.
 - `acpalius-cli create-admin` ve `reset-2fa`.
-- SSL gelene kadar panel yalnızca `127.0.0.1` üzerinde dinler.
+- Panel, alan adı verilene kadar `0.0.0.0:8870` üzerinde dinler (kurulumdan sonra `http://IP:8870` ile girilir); alan adı verilince `127.0.0.1` üzerinde OpenResty/TLS'nin arkasına geçer.
 
 **Faz 3 kapsamı**
 
@@ -191,8 +191,8 @@ Veritabanı ve Redis:
 - Rol denetimi oturumu okuyan yerde yapılır (`CurrentUser`), tek tek sayfalarda değil; son yönetici silinemez ve rolü düşürülemez.
 - Basic Auth ve IP kuralları Varnish açıkken öndeki sunucu bloğunda uygulanır; Varnish TCP'de dinlemez (yönetim kanalı yalnızca loopback'te ve gizli anahtarlıdır), böylece bir site diğerinin kurallarını atlayamaz.
 - Vhost doğrulayıcısı `..` içeren her argümanı reddeder.
-- Panel yalnızca loopback dinler, root olarak çalışmayı reddeder ve doğrudan isteklerde yalnızca `localhost`/`127.0.0.1`/`::1` Host başlığını kabul eder (DNS rebinding). Genel ad ayarlanırsa OpenResty TLS ile aktarır: sunucunun kendi adresleri reddedilir, yalnızca kayıtlı ad kabul edilir, çerezler `Secure` olur.
-- Barındırılan sitelerin kodu da loopback'e erişebildiği için, bağlantıyı açan soketin sahibi bir site hesabıysa (açıklaması `ACpalius site`) istek reddedilir (`/proc/net/tcp`).
+- Panel, alan adı yokken tüm adreslerde (`0.0.0.0:8870`, düz HTTP), alan adı varken yalnızca loopback'te dinler; root olarak çalışmayı reddeder ve doğrudan isteklerde yalnızca `localhost` ve IP adresi biçimindeki Host başlıklarını kabul eder (DNS rebinding: başka bir ad reddedilir). Dinleme adresi `acpalius-web.service.d/listen.conf` ile belirlenir (alan adı yok: `0.0.0.0`, var: `127.0.0.1`); güvenlik duvarı alan adı yokken panel portunu sabit açık tutar. `acpalius-web.service`'te artık `IPAddressDeny` yoktur. Genel ad ayarlanırsa OpenResty TLS ile aktarır: sunucunun kendi adresleri reddedilir, yalnızca kayıtlı ad kabul edilir, çerezler `Secure` olur.
+- Barındırılan sitelerin kodu loopback'e ve sunucunun kendi adresine erişebildiği için, bağlantıyı açan soketin sahibi bir site hesabıysa (açıklaması `ACpalius site`) istek reddedilir (`/proc/net/tcp`). Sunucunun kendi adresi olmayan istemciler (ağdan gelenler) bu aramaya sokulmaz; sunucuya ait olup tabloda bulunamayan bağlantı reddedilir.
 - Formlar CSRF belirteci taşır; oturum ve API anahtarlarının yalnızca SHA-256 özeti saklanır; TOTP kodu bir kez kullanılır.
 - 2FA isteğe bağlıdır. Açmak parola, kapatmak parola ve kod ister; açıldığında diğer oturumlar kapanır. Kayıp telefon için sunucuda `acpalius-cli reset-2fa` 2FA'yı kapatır.
 - `state.db` dizini sticky'dir: panel kullanıcısı veritabanını değiştirip root daemon'u bir symlink'e yönlendiremez.
@@ -246,7 +246,7 @@ sudo acpalius-cli create-admin yonetici
 
 Veritabanı, Redis veya Varnish isteniyorsa `dev-setup-ubuntu.sh` komutuna ilgili `--with-…` bayrakları eklenir. Motor sonradan eklenecekse aynı komut bayrakla yeniden çalıştırılır, ardından `install.sh`.
 
-Panele kendi bilgisayarınızdan SSH tüneliyle erişilir: `ssh -L 8870:127.0.0.1:8870 kullanici@sunucu`, ardından `http://127.0.0.1:8870`.
+Kurulum sonunda panel `http://SUNUCU-IP:8870` adresindedir; giriş bilgileri ekrana ve `/root/acpalius-admin.txt` dosyasına yazılır. Alan adı verilene kadar trafik şifresizdir: kısa sürede Admin Area → Settings → Panel Access'ten alan adı ve Let's Encrypt verilmelidir (sonra panel loopback'e döner). İsteyen SSH tüneli de kullanabilir.
 
 ## Bilinen eksikler
 

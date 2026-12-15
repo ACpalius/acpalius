@@ -97,3 +97,40 @@ fn the_kernel_table_names_our_own_user() {
     let tcp6 = std::fs::read_to_string("/proc/net/tcp6").unwrap();
     assert_eq!(owner_uid(&[&tcp, &tcp6], client, server), Some(me));
 }
+
+#[test]
+fn a_listener_on_every_address_is_matched_by_its_port() {
+    // The site dialled the server's own address; the table shows that address,
+    // while the listener only knows it is on 0.0.0.0.
+    let own = "0100007F:22A6";
+    let tcp = format!("{HEADER}{}", row(CLIENT, own, 1001, 15));
+    let found = owner_uid(
+        &[&tcp, HEADER],
+        address("127.0.0.1:40000"),
+        address("0.0.0.0:8870"),
+    );
+    assert_eq!(found, Some(1001));
+    // Another port is somebody else's connection.
+    let other = owner_uid(
+        &[&tcp, HEADER],
+        address("127.0.0.1:40000"),
+        address("0.0.0.0:9999"),
+    );
+    assert_eq!(other, None);
+}
+
+#[test]
+fn only_this_servers_own_addresses_count_as_local() {
+    assert!(is_local_address("127.0.0.1".parse().unwrap()));
+    assert!(is_local_address("::1".parse().unwrap()));
+    // Documentation addresses are nobody's.
+    assert!(!is_local_address("203.0.113.9".parse().unwrap()));
+    assert!(!is_local_address("198.51.100.1".parse().unwrap()));
+}
+
+#[test]
+fn a_client_from_the_network_is_let_in_without_a_table_lookup() {
+    let server = address("0.0.0.0:8870");
+    let client = address("203.0.113.9:51000");
+    assert_eq!(allowed(client, server).unwrap(), Some(false));
+}

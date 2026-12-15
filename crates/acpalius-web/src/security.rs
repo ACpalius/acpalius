@@ -26,14 +26,21 @@ const HEADERS: [(&str, &str); 5] = [
     ("cache-control", "no-store"),
 ];
 
-/// Reached directly, the panel only answers to loopback names. A page on another domain that
-/// resolves to 127.0.0.1 (DNS rebinding) sends its own name and is refused.
-fn is_local_host(host: &str) -> bool {
+/// Reached directly, the panel answers to `localhost` and to an IP address,
+/// which is how a new server is signed in to (`http://IP:8870`). A page on
+/// another domain that resolves to the server (DNS rebinding) sends its own
+/// name, which is neither, and is refused.
+fn is_direct_host(host: &str) -> bool {
     let name = match host.strip_prefix('[') {
         Some(rest) => rest.split_once(']').map_or("", |(name, _)| name),
-        None => host.split_once(':').map_or(host, |(name, _)| name),
+        None => match host.matches(':').count() {
+            // `name:port`, or a bare name.
+            0 | 1 => host.split_once(':').map_or(host, |(name, _)| name),
+            // An unbracketed IPv6 address has no port.
+            _ => host,
+        },
     };
-    matches!(name, "127.0.0.1" | "localhost" | "::1")
+    name == "localhost" || name.parse::<IpAddr>().is_ok()
 }
 
 /// The panel's public name, if one is set.
@@ -105,7 +112,7 @@ async fn check(state: &AppState, mut request: Request, next: Next) -> Response {
             .insert(ConnectInfo(SocketAddr::new(visitor, 0)));
         format!("https://{host}")
     } else {
-        if !is_local_host(&host) {
+        if !is_direct_host(&host) {
             return StatusCode::MISDIRECTED_REQUEST.into_response();
         }
         format!("http://{host}")

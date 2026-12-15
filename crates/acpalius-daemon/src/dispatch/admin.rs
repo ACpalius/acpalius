@@ -7,8 +7,8 @@ use std::net::IpAddr;
 
 use acpalius_core::admin::{
     Banned, Certificate, Channel, FIREWALL_SETTING, FirewallChange, FirewallStatus, Hostname,
-    NotifyTarget, PANEL_DOMAIN_SETTING, PANEL_PORT_SETTING, PanelAccess, PhpExtension, Secret,
-    ServiceAction, ServiceRef, Timezone,
+    NotifyTarget, PANEL_DOMAIN_SETTING, PANEL_PORT_SETTING, PanelAccess, PhpExtension, PortRule,
+    Secret, ServiceAction, ServiceRef, Timezone,
 };
 use acpalius_core::crowdsec_policy::{CROWDSEC_SETTING, CrowdsecSettings, ManualBan};
 use acpalius_core::db::events::Severity;
@@ -125,6 +125,20 @@ impl<R: CommandRunner> Dispatcher<R> {
             .await?
             .and_then(|port| port.parse().ok())
             .unwrap_or(DEFAULT_PORT))
+    }
+
+    /// The panel's port is open to everyone while the panel has no domain, so
+    /// turning the firewall on cannot lock the administrator out of it.
+    async fn with_panel_port(&self, mut open: Vec<PortRule>) -> Vec<PortRule> {
+        if let (Ok(None), Ok(port)) = (self.panel_domain().await, self.panel_port().await) {
+            open.push(PortRule {
+                port,
+                protocol: acpalius_core::admin::Protocol::Tcp,
+            });
+            open.sort();
+            open.dedup();
+        }
+        open
     }
 
     pub(super) async fn own_addresses(&self) -> Vec<IpAddr> {
@@ -509,6 +523,7 @@ impl<R: CommandRunner> Dispatcher<R> {
         }
         if self.firewall_on().await.map_err(|e| fail(&e))? {
             let open = rules::rules(&self.pool).await.map_err(|e| fail(&e))?;
+            let open = self.with_panel_port(open).await;
             firewall::enable(runner, layout, &open, &policy)
                 .await
                 .map_err(|e| fail(&e))?;
@@ -528,7 +543,9 @@ impl<R: CommandRunner> Dispatcher<R> {
             status: FirewallStatus {
                 available: firewall::available(self.server.layout()),
                 enabled: self.firewall_on().await.map_err(|e| fail(&e))?,
-                fixed: firewall::fixed(self.runner.as_ref()).await,
+                fixed: self
+                    .with_panel_port(firewall::fixed(self.runner.as_ref()).await)
+                    .await,
                 rules: rules::rules(&self.pool).await.map_err(|e| fail(&e))?,
                 policy: self.firewall_policy().await,
             },
@@ -571,6 +588,7 @@ impl<R: CommandRunner> Dispatcher<R> {
         }
         if on || change == FirewallChange::Enable {
             let policy = self.firewall_policy().await;
+            let open = self.with_panel_port(open).await;
             firewall::enable(runner, layout, &open, &policy)
                 .await
                 .map_err(|e| fail(&e))?;
@@ -694,6 +712,8 @@ impl<R: CommandRunner> Dispatcher<R> {
         self.store(PANEL_PORT_SETTING, &access.port.to_string())
             .await
             .map_err(|e| fail(&e))?;
+        // Whether the panel's port is open follows whether it has a domain.
+        self.restore_firewall().await;
         tracing::info!(port = access.port, domain, "panel access changed");
         Ok(DaemonResponse::Done)
     }
@@ -720,6 +740,7 @@ impl<R: CommandRunner> Dispatcher<R> {
             return;
         };
         let policy = self.firewall_policy().await;
+        let open = self.with_panel_port(open).await;
         if let Err(error) =
             firewall::enable(self.runner.as_ref(), self.server.layout(), &open, &policy).await
         {

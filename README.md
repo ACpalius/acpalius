@@ -27,7 +27,7 @@ On a **blank Ubuntu 24.04** server, as root:
 curl -fsSL https://raw.githubusercontent.com/ACpalius/acpalius/main/install-server.sh | sudo bash
 ```
 
-When it finishes, the installer prints everything you need over the same SSH session: the SSH tunnel command, the panel address, and the generated administrator name and password. The details are also saved to `/root/acpalius-admin.txt` and summarised at each root login. More in [INSTALL.md](INSTALL.md).
+When it finishes, the installer prints the panel address (`http://YOUR-SERVER-IP:8870`) and the generated administrator name and password in the same SSH session. Open the address in your browser and sign in. The details are also saved to `/root/acpalius-admin.txt`. Give the panel a domain with HTTPS soon (*Admin Area → Settings → Panel Access*, Let's Encrypt is built in). More in [INSTALL.md](INSTALL.md).
 
 ## Why ACpalius
 
@@ -67,7 +67,7 @@ Shared PHP hosting panels usually run everything in one pool, as one user, behin
               /var/lib/acpalius/state.db  (SQLite WAL, single source of truth)
 ```
 
-The panel listens on `127.0.0.1` only. You reach it through an SSH tunnel, or give it a domain with HTTPS under *Admin Area → Settings → Panel Access*. The daemon asks the kernel who is on the socket (`SO_PEERCRED`): the web process can never ask for a full rebuild.
+Until you give it a domain, the panel listens on port 8870 so that a new server can be signed in to at once (plain HTTP: set a domain and HTTPS under *Admin Area → Settings → Panel Access* soon). With a domain it moves behind OpenResty and TLS, listens on loopback only and closes port 8870. Sites hosted on the server can never reach it. The daemon asks the kernel who is on the socket (`SO_PEERCRED`): the web process can never ask for a full rebuild.
 
 ## Requirements
 

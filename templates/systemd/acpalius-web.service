@@ -32,9 +32,8 @@ RestrictSUIDSGID=true
 LockPersonality=true
 MemoryDenyWriteExecute=true
 SystemCallFilter=@system-service
-# Loopback only until TLS exists.
-IPAddressDeny=any
-IPAddressAllow=localhost
+# No address filter: the panel is reached by IP:8870 until it is given a
+# domain, and then it listens on loopback behind OpenResty.
 MemoryMax=256M
 TasksMax=64
 

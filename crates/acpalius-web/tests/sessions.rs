@@ -143,6 +143,8 @@ async fn foreign_host_names_and_origins_are_refused() {
         "evil.example.com",
         "127.0.0.1.evil.com:8870",
         "localhost.evil.com",
+        "203.0.113.7.evil.com:8870",
+        "203.0.113.7@evil.com",
     ] {
         let request = Request::get("/login")
             .header(header::HOST, host)
@@ -154,7 +156,14 @@ async fn foreign_host_names_and_origins_are_refused() {
             "{host}"
         );
     }
-    for host in ["localhost:9000", "[::1]:8870", "127.0.0.1"] {
+    // The panel is signed in to by the server's IP address until it has a domain.
+    for host in [
+        "localhost:9000",
+        "[::1]:8870",
+        "127.0.0.1",
+        "203.0.113.7:8870",
+        "[2001:db8::1]:8870",
+    ] {
         let request = Request::get("/login")
             .header(header::HOST, host)
             .body(Body::empty())

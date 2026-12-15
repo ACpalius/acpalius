@@ -1,6 +1,7 @@
-//! Refuses connections opened by site users. The panel listens on loopback,
-//! which the code of every hosted site can reach too; without this a hostile
-//! site could guess passwords or lock the administrator out.
+//! Refuses connections opened by site users. The code of every hosted site can
+//! reach the panel, on loopback or through the server's own address; without
+//! this a hostile site could guess passwords or lock the administrator out.
+//! A client that is not on this server is not looked up: it has no socket here.
 
 use std::fmt::Write as _;
 use std::net::{IpAddr, SocketAddr};
@@ -51,6 +52,9 @@ pub fn owner_uid(tables: &[&str], client: SocketAddr, server: SocketAddr) -> Opt
         [Some(plain), mapped]
     };
     let (locals, remotes) = (ends(client), ends(server));
+    // A listener on every address does not know which one was dialled.
+    let any_address = server.ip().is_unspecified();
+    let port_suffix = format!(":{:04X}", server.port());
 
     tables
         .iter()
@@ -59,7 +63,8 @@ pub fn owner_uid(tables: &[&str], client: SocketAddr, server: SocketAddr) -> Opt
             let fields: Vec<&str> = line.split_ascii_whitespace().collect();
             let (local, remote) = (*fields.get(1)?, *fields.get(2)?);
             let matches = locals.iter().flatten().any(|end| end == local)
-                && remotes.iter().flatten().any(|end| end == remote);
+                && (remotes.iter().flatten().any(|end| end == remote)
+                    || (any_address && remote.ends_with(&port_suffix)));
             // Inode 0: the owner closed it and the uid column no longer means it.
             if !matches || *fields.get(9)? == "0" {
                 return None;
@@ -90,8 +95,19 @@ pub fn is_proxy_user(passwd: &str, uid: u32) -> bool {
     })
 }
 
+/// Whether `address` belongs to this server. Binding to an address that is not
+/// one of its own fails, which tells without reading any table.
+pub fn is_local_address(address: IpAddr) -> bool {
+    let address = address.to_canonical();
+    address.is_loopback() || std::net::UdpSocket::bind((address, 0)).is_ok()
+}
+
 /// `None` refuses; otherwise whether the proxy opened the connection.
 fn allowed(client: SocketAddr, server: SocketAddr) -> std::io::Result<Option<bool>> {
+    // Somebody on the network: the site users are all on this server.
+    if !is_local_address(client.ip()) {
+        return Ok(Some(false));
+    }
     let tcp = std::fs::read_to_string("/proc/net/tcp")?;
     // Missing when IPv6 is switched off.
     let tcp6 = std::fs::read_to_string("/proc/net/tcp6").unwrap_or_default();

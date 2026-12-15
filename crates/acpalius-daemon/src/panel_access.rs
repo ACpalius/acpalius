@@ -285,19 +285,31 @@ pub fn write_files(layout: &Layout, chain: &str, key: &str) -> io::Result<()> {
     write_private(&key_path, key)
 }
 
+/// The drop-in that sets the panel's listen address. With a domain the panel
+/// sits behind OpenResty and TLS and listens on loopback only; without one it
+/// listens on every address, so `http://IP:port` works on a new server.
+fn listen_dropin(port: u16, domain: bool) -> String {
+    let host = if domain { "127.0.0.1" } else { "0.0.0.0" };
+    format!("# Managed by ACpalius.\n[Service]\nEnvironment=ACPALIUS_WEB_LISTEN={host}:{port}\n")
+}
+
+/// What the panel listens on now: the drop-in, or the built-in default.
+fn current_dropin(layout: &Layout) -> String {
+    fs::read_to_string(&layout.web_dropin).unwrap_or_else(|_| listen_dropin(DEFAULT_PORT, false))
+}
+
 /// The listen address of the panel as a drop-in; takes effect after restart.
 async fn move_port<R: CommandRunner>(
     runner: &R,
     layout: &Layout,
     port: u16,
+    domain: bool,
 ) -> Result<(), PanelError> {
     let target = &layout.web_dropin;
     if let Some(parent) = target.parent() {
         fs::create_dir_all(parent)?;
     }
-    let text = format!(
-        "# Managed by ACpalius.\n[Service]\nEnvironment=ACPALIUS_WEB_LISTEN=127.0.0.1:{port}\n"
-    );
+    let text = listen_dropin(port, domain);
     let staged = StagedFile::write(target.clone(), target.with_extension("conf.tmp"), &text)?;
     let committed = staged.commit()?;
     activate(runner, &["daemon-reload"], vec![committed]).await?;
@@ -346,8 +358,9 @@ pub async fn apply<R: CommandRunner>(
         return Err(error);
     }
     backup.discard()?;
-    if moves {
-        move_port(runner, layout, port).await?;
+    // A new port, or a domain given or taken away, changes who may reach it.
+    if moves || current_dropin(layout) != listen_dropin(port, domain.is_some()) {
+        move_port(runner, layout, port, domain.is_some()).await?;
     }
     Ok(())
 }
@@ -521,7 +534,9 @@ mod tests {
     async fn moving_the_port_often_does_not_run_into_the_start_limit() {
         let (_dir, layout) = layout();
         let runner = MockRunner::default();
-        move_port(&runner, &layout, 9000).await.unwrap();
+        move_port(&runner, &layout, 9000, false).await.unwrap();
+        let text = fs::read_to_string(&layout.web_dropin).unwrap();
+        assert!(text.contains("ACPALIUS_WEB_LISTEN=0.0.0.0:9000"), "{text}");
         assert_eq!(
             runner.calls(),
             [
@@ -529,6 +544,55 @@ mod tests {
                 "systemctl reset-failed acpalius-web",
                 "systemctl restart --no-block acpalius-web",
             ]
+        );
+    }
+
+    #[tokio::test]
+    async fn the_panel_is_public_without_a_domain_and_on_loopback_with_one() {
+        let (_dir, layout) = layout();
+        let runner = MockRunner::default();
+        let keep = Certificate::Keep;
+        seed_certificate(&layout, "kept");
+        // A new server listens on every address and has no drop-in yet: giving
+        // it a domain moves it behind OpenResty.
+        let name = domain();
+        apply(&runner, &layout, 8870, 8870, Some(&name), &keep, &[])
+            .await
+            .unwrap();
+        let text = fs::read_to_string(&layout.web_dropin).unwrap();
+        assert!(
+            text.contains("ACPALIUS_WEB_LISTEN=127.0.0.1:8870"),
+            "{text}"
+        );
+        assert!(
+            runner
+                .calls()
+                .iter()
+                .any(|call| call == "systemctl restart --no-block acpalius-web")
+        );
+
+        // Taking the domain away opens the port again.
+        apply(&runner, &layout, 8870, 8870, None, &keep, &[])
+            .await
+            .unwrap();
+        let text = fs::read_to_string(&layout.web_dropin).unwrap();
+        assert!(text.contains("ACPALIUS_WEB_LISTEN=0.0.0.0:8870"), "{text}");
+    }
+
+    #[tokio::test]
+    async fn applying_the_same_access_again_does_not_restart_the_panel() {
+        let (_dir, layout) = layout();
+        let runner = MockRunner::default();
+        apply(&runner, &layout, 8870, 8870, None, &Certificate::Keep, &[])
+            .await
+            .unwrap();
+        // No drop-in and the default listen address: nothing to change.
+        assert!(!layout.web_dropin.exists());
+        assert!(
+            !runner
+                .calls()
+                .iter()
+                .any(|call| call.contains("restart --no-block acpalius-web"))
         );
     }
 
