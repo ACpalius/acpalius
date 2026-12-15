@@ -1,0 +1,62 @@
+{% if let Some(dash) = dash %}
+<div class="card card-brand">
+  {% call ui::card_header(t.site_overview) %}{% endcall %}
+  <div class="card-body">
+    <div class="datagrid">
+      <div class="datagrid-item"><div class="datagrid-title">{{ t.domain }}</div><div class="datagrid-content text-break">{{ site.domain }}</div></div>
+      <div class="datagrid-item"><div class="datagrid-title">{{ t.site_state }}</div><div class="datagrid-content">{{ t.site_status(site.status) }}</div></div>
+      <div class="datagrid-item"><div class="datagrid-title">{{ t.runtime }}</div><div class="datagrid-content">PHP {{ site.php_version.as_str() }} · {{ t.framework_name(site.framework) }}</div></div>
+      <div class="datagrid-item"><div class="datagrid-title">{{ t.site_user }}</div><div class="datagrid-content">{{ site_user }}</div></div>
+      <div class="datagrid-item"><div class="datagrid-title">{{ t.databases }}</div><div class="datagrid-content">{{ dash.databases }}</div></div>
+      <div class="datagrid-item"><div class="datagrid-title">Redis</div><div class="datagrid-content">{% if site.redis_enabled %}{{ t.on }}{% else %}{{ t.off }}{% endif %}</div></div>
+      <div class="datagrid-item"><div class="datagrid-title">Varnish</div><div class="datagrid-content">{% if site.varnish_enabled %}{{ t.on }}{% else %}{{ t.off }}{% endif %}</div></div>
+      <div class="datagrid-item"><div class="datagrid-title">{{ t.site_limits }}</div><div class="datagrid-content">{{ site.limits.memory_limit_mb() }} MB · {{ site.limits.cpu_quota_pct() }}% CPU · {{ site.limits.disk_limit_gb() }} GB</div></div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-md-6 col-xl-3"><div class="card h-100"><div class="card-body">
+    <h3 class="card-title">{{ t.res_memory }}</h3>
+    <div class="acp-big">{% if let Some(now) = usage %}{{ "{:.0}"|format(now.memory_mb) }}{% else %}–{% endif %} <small>/ {{ site.limits.memory_limit_mb() }} MB</small></div>
+    <div class="acp-meter" role="img" aria-label="{{ t.res_memory }}"><span style="width: {{ dash.memory_pct }}%" data-level="{% if dash.memory_pct >= 92 %}danger{% elif dash.memory_pct >= 80 %}warn{% else %}ok{% endif %}"></span></div>
+  </div></div></div>
+  <div class="col-md-6 col-xl-3"><div class="card h-100"><div class="card-body">
+    <h3 class="card-title">{{ t.res_cpu }}</h3>
+    <div class="acp-big">{% if let Some(now) = usage %}{{ "{:.1}"|format(now.cpu_pct) }}{% else %}–{% endif %} <small>/ {{ site.limits.cpu_quota_pct() }}%</small></div>
+    <div class="acp-meter" role="img" aria-label="{{ t.res_cpu }}"><span style="width: {{ dash.cpu_pct }}%" data-level="{% if dash.cpu_pct >= 92 %}danger{% elif dash.cpu_pct >= 80 %}warn{% else %}ok{% endif %}"></span></div>
+  </div></div></div>
+  <div class="col-md-6 col-xl-3"><div class="card h-100"><div class="card-body">
+    <h3 class="card-title">{{ t.traffic_month }}</h3>
+    <div class="acp-big">{{ dash.transfer_used }} <small>/ {{ dash.transfer_limit }}</small></div>
+    <div class="acp-meter" role="img" aria-label="{{ t.traffic_month }}"><span style="width: {{ dash.transfer_pct }}%" data-level="{% if dash.transfer_pct >= 95 %}danger{% elif dash.transfer_pct >= 80 %}warn{% else %}ok{% endif %}"></span></div>
+  </div></div></div>
+  <div class="col-md-6 col-xl-3" id="site-stats" hx-get="/sites/{{ site.id }}/stats" hx-trigger="load" hx-swap="outerHTML">
+    <div class="card h-100"><div class="card-body">
+      <h3 class="card-title">{{ t.disk_files }}</h3>
+      <div class="text-secondary">{{ t.loading_stats }}</div>
+    </div></div>
+  </div>
+</div>
+<div class="mb-3" id="site-databases"></div>
+
+<div class="d-flex flex-wrap align-items-center gap-3 mb-2">
+  <h2 class="h3 mb-0">{{ t.monitoring }}</h2>
+  <div class="btn-group ms-auto" role="group" aria-label="{{ t.time_range }}" id="ranges">
+    {% for range in dash.ranges %}
+    <button type="button" class="btn btn-sm btn-white{% if range.as_str() == "1h" %} active{% endif %}" data-range="{{ range.as_str() }}">{{ range.as_str() }}</button>
+    {% endfor %}
+  </div>
+</div>
+<div class="row g-3 mb-3" id="charts" data-metrics="/sites/{{ site.id }}/metrics" data-empty="{{ t.no_data_yet }}" data-down="{{ t.daemon_silent }}"
+     data-name-cpu="CPU" data-name-memory="{{ t.series_memory }}">
+  <div class="col-lg-6"><div class="card h-100"><div class="card-body">
+    <h3 class="card-title">{{ t.chart_site_cpu }}</h3>
+    <div class="acp-chart" data-chart="cpu" data-unit="%"></div>
+  </div></div></div>
+  <div class="col-lg-6"><div class="card h-100"><div class="card-body">
+    <h3 class="card-title">{{ t.chart_site_memory }}</h3>
+    <div class="acp-chart" data-chart="memory" data-unit=" MB"></div>
+  </div></div></div>
+</div>
+{% endif %}

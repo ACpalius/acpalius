@@ -138,6 +138,7 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/admin/users/{id}/access", post(users::change_access))
         .route("/admin/security", get(security::page))
         .route("/admin/security/firewall", post(security::firewall))
+        .route("/admin/security/root-login", post(security::root_login))
         .route("/admin/security/firewall/policy", post(wall::policy))
         .route("/admin/security/firewall/rule", post(wall::add_rule))
         .route(

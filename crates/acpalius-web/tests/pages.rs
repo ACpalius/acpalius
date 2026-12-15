@@ -73,8 +73,12 @@ async fn creating_a_site_queues_it_for_the_daemon() {
         page.body
             .contains(&format!("hx-get=\"/sites/{id}/status\""))
     );
+    let settings = app
+        .get(&format!("/sites/{id}/settings"), Some(&login))
+        .await;
     assert!(
-        page.body
+        settings
+            .body
             .contains(&format!("action=\"/sites/{id}/limits\""))
     );
 }
@@ -163,7 +167,7 @@ async fn deletion_needs_the_domain_typed_out() {
     let reply = app.submit(&uri, &login, &[("confirm", "example.co")]).await;
     assert_eq!(
         reply.header("location"),
-        format!("/sites/{id}?error=confirm")
+        format!("/sites/{id}/settings?error=confirm")
     );
     assert!(db::claim_next_job(&app.pool).await.unwrap().is_none());
 

@@ -15,11 +15,13 @@ use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt, AsyncWrite, AsyncWr
 
 use crate::admin::{
     Banned, Channel, CrowdsecStatus, FirewallChange, FirewallStatus, Hostname, NotifyTarget,
-    PanelAccess, PhpConfiguration, PhpExtension, Secret, ServiceAction, ServiceDetail, ServiceRef,
-    Timezone,
+    PanelAccess, PhpConfiguration, PhpExtension, RootPassword, Secret, ServiceAction,
+    ServiceDetail, ServiceRef, Timezone,
 };
 use crate::files::FileAction;
-use crate::metrics::{MetricRange, Metrics, Process, SiteUsage, SystemInfo};
+use crate::metrics::{
+    MetricRange, Metrics, Process, SiteMetrics, SiteStats, SiteUsage, SystemInfo,
+};
 use crate::models::Profile;
 use crate::php::PhpIni;
 use crate::service_settings::{
@@ -179,6 +181,16 @@ pub enum DaemonRequest {
     SiteUsage {
         site_id: SiteId,
     },
+    /// One site's CPU and memory over the last `range`.
+    SiteMetrics {
+        site_id: SiteId,
+        range: MetricRange,
+    },
+    /// The site's disk use and database sizes; costs a little, so it is asked
+    /// for on its own.
+    SiteStats {
+        site_id: SiteId,
+    },
     /// What runs right now.
     Processes,
     /// The services the panel can control, with their state.
@@ -236,6 +248,11 @@ pub enum DaemonRequest {
         timezone: Timezone,
     },
     FirewallStatus,
+    /// Whether this is the password of the server's `root` login. Answered
+    /// only while the administrator has allowed root sign-in.
+    VerifyRootLogin {
+        password: RootPassword,
+    },
     ManageFirewall {
         change: FirewallChange,
     },
@@ -333,6 +350,12 @@ pub enum DaemonResponse {
     SiteUsage {
         usage: Option<SiteUsage>,
     },
+    SiteMetrics {
+        metrics: SiteMetrics,
+    },
+    SiteStats {
+        stats: SiteStats,
+    },
     Services {
         services: Vec<ServiceDetail>,
     },
@@ -341,6 +364,9 @@ pub enum DaemonResponse {
     },
     Firewall {
         status: FirewallStatus,
+    },
+    RootLogin {
+        valid: bool,
     },
     Crowdsec {
         status: CrowdsecStatus,

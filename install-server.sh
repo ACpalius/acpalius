@@ -12,7 +12,8 @@
 #   --minimal            only MariaDB and Redis (default: everything below)
 #   --without-postgresql  --without-varnish  --without-crowdsec
 #   --without-mariadb  --without-redis
-#   --admin NAME         first administrator (default: admin)
+#   --admin NAME         make the first administrator now, with a generated
+#                        password (default: you create it in the browser)
 #   --branch NAME        branch to install (default: main)
 #   --repo URL           repository (default: https://github.com/ACpalius/acpalius.git)
 #
@@ -32,7 +33,7 @@ REDIS=1
 POSTGRESQL=1
 VARNISH=1
 CROWDSEC=1
-ADMIN=admin
+ADMIN=
 BRANCH=main
 REPO=https://github.com/ACpalius/acpalius.git
 SRC=/opt/acpalius-src
@@ -153,7 +154,7 @@ cargo build --release --locked
 step "Installing the services"
 bash ./scripts/install.sh "$SRC/target/release"
 
-step "First administrator"
+step "Administrator"
 db=/var/lib/acpalius/state.db
 users=0
 [ ! -f "$db" ] || users="$(sqlite3 "$db" 'SELECT COUNT(*) FROM users' 2>/dev/null || echo 0)"
@@ -173,12 +174,17 @@ if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q '^Status: 
   ufw allow 8870/tcp >/dev/null
 fi
 
+# By default nobody is created: the first person to open the panel chooses
+# the name and password on the setup page, which closes once an account
+# exists. --admin NAME makes one here instead, with a generated password.
 password=""
 if [ "$users" -gt 0 ]; then
   echo "an administrator exists already; nothing created"
-else
+elif [ -n "$ADMIN" ]; then
   password="$(openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | head -c 20)"
   printf '%s\n' "$password" | acpalius-cli create-admin "$ADMIN" --password-stdin
+else
+  echo "no account yet: the panel opens a setup page for the first one"
 fi
 
 # Everything the person needs, in a file only root reads. A re-run keeps the
@@ -203,7 +209,7 @@ cat >/etc/profile.d/acpalius-welcome.sh <<WELCOME
 # Written by the ACpalius installer.
 if [ "\$(id -u)" -eq 0 ] && [ -t 1 ] && [ -f $cred ]; then
   printf '\n  ACpalius panel: $panel_url\n'
-  printf '  Sign-in details: sudo cat $cred\n'
+  printf '  Panel details:   sudo cat $cred\n'
   printf '  Health check:    acpalius-cli health\n\n'
 fi
 WELCOME
@@ -214,13 +220,15 @@ systemctl is-active acpalius-daemon acpalius-web openresty || die "a service is 
 curl -fsS -o /dev/null http://127.0.0.1:8870/login && echo "panel answers on 127.0.0.1:8870"
 acpalius-cli health || echo "acpalius-cli health reported a problem (see above)"
 
-shown_user="$ADMIN"
-shown_password="(unchanged: see $cred)"
 if [ -n "$password" ]; then
-  shown_password="$password"
+  signin="$(printf ' Sign in:\n\n        user:      %s\n        password:  %s\n\n These details are also saved in %s (readable by root only).\n Change the password in the panel after your first sign-in.' "$ADMIN" "$password" "$cred")"
+elif [ "$users" -gt 0 ]; then
+  signin=" An account exists already: sign in with it."
 else
-  shown_user="$(sed -n 's/^user: //p' "$cred" | head -n1)"
-  shown_user="${shown_user:-$ADMIN}"
+  signin=" The page asks you to create the administrator: choose your own user
+ name and password there. It closes for good once the account exists, so
+ do it right away (anyone who opens the address first would become the
+ administrator)."
 fi
 cat <<DONE
 
@@ -232,13 +240,7 @@ cat <<DONE
 
         $panel_url
 $( [ -z "$private_note" ] || printf '\n        (%s)\n' "$private_note" )
- Sign in:
-
-        user:      $shown_user
-        password:  $shown_password
-
- These details are also saved in $cred (readable by root only).
- Change the password in the panel after your first sign-in.
+$signin
 
  The panel speaks plain HTTP on port 8870 until you give it a domain.
  Do that soon: Admin Area > Settings > Panel access (Let's Encrypt is

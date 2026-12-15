@@ -4,7 +4,12 @@
 use acpalius_core::auth::{
     AuthError, hash_password, random_token, token_digest, verify_password, verify_totp,
 };
+use std::time::Duration;
+
+use acpalius_core::admin::{ROOT_LOGIN_SETTING, RootPassword};
 use acpalius_core::db::accounts::{self, User};
+use acpalius_core::db::{DbError, config};
+use acpalius_core::ipc::{DaemonRequest, DaemonResponse};
 use acpalius_core::models::Role;
 use acpalius_core::validation::{SiteId, Username};
 use axum::body::Bytes;
@@ -18,10 +23,20 @@ use serde::de::DeserializeOwned;
 use super::unix_now;
 use crate::audit;
 use crate::error::AppError;
+use crate::ipc_client;
 use crate::state::AppState;
 
 const COOKIE: &str = "acp_session";
 const LIFETIME_SECS: i64 = 12 * 60 * 60;
+
+/// The panel account the server's `root` login signs in as, when the
+/// administrator has allowed that.
+pub(crate) const ROOT_ACCOUNT: &str = "root";
+/// What that account keeps as its password hash: not a hash at all, so no
+/// panel password can ever match it. Its only way in is the system password.
+pub(crate) const NO_PANEL_PASSWORD: &str = "!";
+/// The daemon asks the system; a slow answer is a refusal.
+const ROOT_CHECK_WAIT: Duration = Duration::from_secs(10);
 
 /// The value of one cookie.
 pub(crate) fn cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
@@ -64,8 +79,11 @@ impl CurrentUser {
 
 /// Parts of a site a site manager may use. Anything not named is refused, so
 /// a new page is closed to them until it is added here.
-const MANAGER_AREAS: [&str; 18] = [
+const MANAGER_AREAS: [&str; 21] = [
     "",
+    "settings",
+    "metrics",
+    "stats",
     "status",
     "usage",
     "retry",
@@ -277,7 +295,13 @@ pub(crate) async fn reauthenticate(
     let Some(account) = accounts::find_user(&state.pool, user.username.as_str()).await? else {
         return Ok(Err(Denied::Password));
     };
-    if !password_matches(state, password, account.password_hash.clone()).await? {
+    let password_ok =
+        if user.username.as_str() == ROOT_ACCOUNT && account.password_hash == NO_PANEL_PASSWORD {
+            root_login_enabled(state).await? && root_password_ok(state, &password).await?
+        } else {
+            password_matches(state, password, account.password_hash.clone()).await?
+        };
+    if !password_ok {
         return Ok(Err(Denied::Password));
     }
     if let Some(code) = code
@@ -308,21 +332,28 @@ pub(crate) async fn log_in(
         return Ok(LoginOutcome::Limited);
     }
 
-    let user = match &username {
+    let mut user = match &username {
         Some(name) => accounts::find_user(&state.pool, name.as_str()).await?,
         None => None,
     };
-    let hash = user.as_ref().map_or_else(
-        || state.auth.dummy_hash.clone(),
-        |user| user.password_hash.clone(),
-    );
-    let password_ok = password_matches(state, credentials.password, hash).await?;
+    let password_ok = if root_attempt(state, username.as_ref(), user.as_ref()).await? {
+        let ok = root_password_ok(state, &credentials.password).await?;
+        if ok {
+            user = root_account(state, user).await?;
+        }
+        ok
+    } else {
+        let hash = user.as_ref().map_or_else(
+            || state.auth.dummy_hash.clone(),
+            |user| user.password_hash.clone(),
+        );
+        password_matches(state, credentials.password, hash).await?
+    };
     let tried = username.as_ref().map_or("?", |name| name.as_str());
     let Some(user) = user.filter(|_| password_ok) else {
         audit::record(state, tried, "login", peer, false).await;
         return Ok(LoginOutcome::Refused);
     };
-    let now = unix_now();
     if !second_factor_ok(state, &user, &credentials.code).await? {
         audit::record(state, tried, "login", peer, false).await;
         return Ok(LoginOutcome::Refused);
@@ -332,18 +363,85 @@ pub(crate) async fn log_in(
     if let Some(key) = &by_user {
         logins.clear(key);
     }
+    let cookie = open_session(state, user.id, user.username.as_str(), peer).await?;
+    Ok(LoginOutcome::Success(cookie))
+}
+
+/// True while the administrator allows the server's root login here.
+pub(crate) async fn root_login_enabled(state: &AppState) -> Result<bool, AppError> {
+    Ok(config::setting(&state.pool, ROOT_LOGIN_SETTING)
+        .await?
+        .as_deref()
+        == Some("on"))
+}
+
+/// Whether this attempt is the root sign-in: the name is `root`, the option
+/// is on, and no panel account of that name kept a password of its own.
+async fn root_attempt(
+    state: &AppState,
+    name: Option<&Username>,
+    existing: Option<&User>,
+) -> Result<bool, AppError> {
+    if name.is_none_or(|name| name.as_str() != ROOT_ACCOUNT) {
+        return Ok(false);
+    }
+    if existing.is_some_and(|user| user.password_hash != NO_PANEL_PASSWORD) {
+        return Ok(false);
+    }
+    root_login_enabled(state).await
+}
+
+/// Asks the daemon whether this is the system's root password. Any trouble
+/// reaching it counts as no.
+async fn root_password_ok(state: &AppState, password: &str) -> Result<bool, AppError> {
+    let Ok(password) = RootPassword::parse(password) else {
+        return Ok(false);
+    };
+    let request = DaemonRequest::VerifyRootLogin { password };
+    let answer = ipc_client::request(&state.daemon_socket, request, ROOT_CHECK_WAIT).await;
+    Ok(matches!(
+        answer,
+        Some(DaemonResponse::RootLogin { valid: true })
+    ))
+}
+
+/// The panel account for a verified root sign-in, made on first use. It is
+/// an administrator; an account of that name with another role is refused.
+async fn root_account(state: &AppState, existing: Option<User>) -> Result<Option<User>, AppError> {
+    if let Some(user) = existing {
+        let admin = accounts::role_of(&state.pool, user.id).await? == Some(Role::Admin);
+        return Ok(admin.then_some(user));
+    }
+    let Ok(name) = Username::parse(ROOT_ACCOUNT) else {
+        return Ok(None);
+    };
+    match accounts::create_user(&state.pool, &name, NO_PANEL_PASSWORD).await {
+        Ok(_) | Err(DbError::Conflict) => {}
+        Err(error) => return Err(error.into()),
+    }
+    Ok(accounts::find_user(&state.pool, ROOT_ACCOUNT).await?)
+}
+
+/// Starts a session for an account that has just proved itself, or has just
+/// been made, and returns the `Set-Cookie` value.
+pub(crate) async fn open_session(
+    state: &AppState,
+    user_id: i64,
+    username: &str,
+    peer: &str,
+) -> Result<String, AppError> {
     let token = random_token()?;
     accounts::create_session(
         &state.pool,
-        user.id,
+        user_id,
         &token_digest(&token),
         &random_token()?,
-        now,
+        unix_now(),
         LIFETIME_SECS,
     )
     .await?;
-    audit::record(state, user.username.as_str(), "login", peer, true).await;
-    Ok(LoginOutcome::Success(session_cookie(&token, LIFETIME_SECS)))
+    audit::record(state, username, "login", peer, true).await;
+    Ok(session_cookie(&token, LIFETIME_SECS))
 }
 
 /// Returns the `Set-Cookie` value that clears the cookie.

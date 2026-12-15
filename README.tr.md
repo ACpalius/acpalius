@@ -27,7 +27,7 @@
 curl -fsSL https://raw.githubusercontent.com/ACpalius/acpalius/main/install-server.sh | sudo bash
 ```
 
-Kurulum bitince aynı SSH oturumunda panel adresi (`http://SUNUCU-IP:8870`) ile üretilen yönetici adı ve parolası ekrana yazılır. Adresi tarayıcıda açıp giriş yapın. Bilgiler ayrıca `/root/acpalius-admin.txt` dosyasındadır. Panele kısa süre içinde HTTPS'li bir alan adı verin (*Admin Area → Settings → Panel Access*, Let's Encrypt yerleşiktir). Ayrıntılar: [KURULUM.md](KURULUM.md).
+Kurulum bitince aynı SSH oturumunda panel adresi (`http://SUNUCU-IP:8870`) ekrana yazılır. Adresi tarayıcıda açın: ilk sayfa yöneticinin kullanıcı adını ve parolasını seçmenizi ister (hesap oluşunca kapanır). Panele kısa süre içinde HTTPS'li bir alan adı verin (*Admin Area → Settings → Panel Access*, Let's Encrypt yerleşiktir). Ayrıntılar: [KURULUM.md](KURULUM.md).
 
 ## Neden ACpalius
 

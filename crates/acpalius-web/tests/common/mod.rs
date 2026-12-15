@@ -65,19 +65,30 @@ impl App {
         Self::with_installed(Installed::default()).await
     }
 
+    /// A fresh panel nobody has made an account on yet.
+    pub async fn without_accounts() -> Self {
+        Self::build(Installed::default(), false).await
+    }
+
     pub async fn with_installed(installed: Installed) -> Self {
+        Self::build(installed, true).await
+    }
+
+    async fn build(installed: Installed, with_admin: bool) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let pool = db::connect(&dir.path().join("state.db")).await.unwrap();
         let secret = auth::new_totp_secret().unwrap();
-        let hash = auth::hash_password(PASSWORD).unwrap();
-        // Two factor on, so the code path is exercised by every login.
-        let id = accounts::create_user(&pool, &Username::parse("admin").unwrap(), &hash)
-            .await
-            .unwrap();
-        accounts::set_pending_totp(&pool, id, &secret)
-            .await
-            .unwrap();
-        accounts::enable_totp(&pool, id, 0, "none").await.unwrap();
+        if with_admin {
+            let hash = auth::hash_password(PASSWORD).unwrap();
+            // Two factor on, so the code path is exercised by every login.
+            let id = accounts::create_user(&pool, &Username::parse("admin").unwrap(), &hash)
+                .await
+                .unwrap();
+            accounts::set_pending_totp(&pool, id, &secret)
+                .await
+                .unwrap();
+            accounts::enable_totp(&pool, id, 0, "none").await.unwrap();
+        }
         let socket = dir.path().join("daemon.sock");
         let state = AppState::new(pool.clone(), socket.clone())
             .unwrap()

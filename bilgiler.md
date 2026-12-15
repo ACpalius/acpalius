@@ -418,3 +418,32 @@ Tek çıktıda dört denetim; hiçbiri diğerini gizlemez:
 **CLAUDE.md notu:** Depoda olmadığı için burada: İstisna 2'ye "günlükler site kullanıcısı olarak okunur" satırı (Aşama 7.1) ve İstisna 3'e panel Let's Encrypt/Email Routing tipli değerleri (Aşama 7.2) hâlâ eklenmelidir. `RebuildAll` yeni bir tipli değer taşımaz; yalnızca root'un `acpalius-cli`'sinden çağrılması amaçlanır (soket `acpalius` grubuna açık olduğundan web de gönderebilirdi, ancak web'de böyle bir yol yoktur).
 
 **Gerçek ortamda denenmesi gerekenler (7.3):** `rebuild-all` ile dolu bir sunucuda tüm unit'lerin yeniden yazılması ve `openresty` reload; `health` çıktısı; yazı tiplerinin gerçek tarayıcıda yüklenmesi (ağ sekmesinde yalnızca kendi adresin görünmeli).
+
+## Aşama 8: Kurulum sayfası, site gösterge paneli, root girişi (v1.0.2)
+
+### İlk kurulum sayfası (`/setup`)
+
+* Panelde hiç hesap yokken `/login` isteği `/setup`'a yönlenir. Sayfa kullanıcı adı (`Username` kuralları), parola (12–256 karakter) ve tekrarını ister.
+* `accounts::create_first_admin` tek `INSERT ... SELECT ... WHERE NOT EXISTS (SELECT 1 FROM users)` ile çalışır: iki kişi aynı anda gönderirse yalnızca biri kazanır, diğeri `/login`'e döner. Hesap oluşunca `/setup` GET ve POST her zaman `/login`'e yönlenir.
+* Oluşan hesap Admin'dir, iki adımlı giriş kapalıdır; kişi doğrudan oturumla içeri alınır (`open_session`). Denemeler `setup:<adres>` anahtarıyla hız sınırına tabidir (giriş sayfasını kilitlemez).
+* `install-server.sh` artık varsayılan olarak yönetici oluşturmaz; `--admin AD` verilirse eskisi gibi rastgele parolalı hesap üretir ve `/root/acpalius-admin.txt` dosyasına yazar. **Risk:** adresi ilk açan kişi yönetici olur; kurulum çıktısı bunu söyler. Alan adı + HTTPS verilince panel loopback'e döner.
+* Testler: `tests/setup.rs` (yönlendirme, ilk yönetici, kapanma, yarış, kötü girdi, hız sınırı), `db::accounts::tests`.
+
+### Site gösterge paneli
+
+* `/sites/{id}` artık gösterge panelidir; formlar `/sites/{id}/settings` altındadır (yönlendirmeler buna göre). `MANAGER_AREAS` içine `settings`, `metrics`, `stats` eklendi: Site Manager yalnızca kendi sitesinde görür, başka sitede 403.
+* Kartlar: bellek ve işlemci (canlı, limite oranla), bu ayki trafik (`traffic::usage_state`), disk ve veritabanı boyutları (`/sites/{id}/stats`, sayfa açıldıktan sonra htmx ile yüklenir). Grafikler `/sites/{id}/metrics` JSON'undan uPlot ile (`site-dashboard.js`).
+* Daemon: `SiteMetrics` (örnekleyicinin site başına geçmişi; silinen sitenin geçmişi atılır) ve `SiteStats` (site kullanıcısı olarak `du -sb`; MariaDB `information_schema`, PostgreSQL `pg_database_size`; 120 sn önbellek). Yalnızca `site_id` taşır.
+* Settings sekmesinde SFTP kartı yoktur (SSH/FTP sekmesinde durur). Redis bağlantı bilgileri `acp-infobox` bilgi kutusundadır.
+
+### Root girişi (isteğe bağlı, önerilmez)
+
+* *Admin Area → Security → Sunucunun root girişiyle oturum aç*. Ayar `settings.root_login` (`on`; yoksa kapalı). Açıp kapatmak yönetici parolasını (ve iki adımlıysa kodu) yeniden ister; denetim kaydı `root_login.on/off`.
+* IPC: `VerifyRootLogin { password: RootPassword }` → `RootLogin { valid }`. `RootPassword` kontrol karakteri ve 256 bayt üstünü reddeder, `Debug` çıktısı gizlidir. Daemon ayar kapalıysa hiçbir şey çalıştırmaz; açıksa `/usr/sbin/unix_chkpwd root` komutuna parolayı stdin'den (NUL'la biten) verir, komut satırına asla koymaz. Parola ne saklanır ne loglanır.
+* Daemon tarafında ek hız sınırı: 60 saniyede 5 yanlış denemeden sonra (tüm istemciler birlikte) kontrol yapılmadan `valid: false` döner; ele geçirilmiş bir web süreci root parolasını tam hızla deneyemez.
+* Web: kullanıcı adı `root`, seçenek açık ve `root` adlı panel hesabı kendi parolasını korumuyorsa giriş daemon'a sorulur; doğruysa `root` adlı Admin hesabı ilk girişte açılır. Parola hash'i `!` olarak saklanır (geçerli hash değil: hiçbir panel parolası eşleşmez). Kendi parolası olan bir `root` hesabı varsa o eskisi gibi çalışır. Başka bir rolde `root` hesabı reddedilir. Ayar kapatılınca bu hesabın oturumları silinir.
+* Testler: `dispatch::rootlogin::tests` (ayar kapalı, stdin, hız sınırı, tip), `tests/root_login.rs` (kapalıyken daemon'a sorulmaz, açma parola ister, giriş, kapatınca oturum biter, kendi parolalı `root` hesabı), `tests/roles.rs` (Site Manager 403).
+
+**CLAUDE.md notu:** Depoda olmadığı için burada: panelin "yalnızca 127.0.0.1" kuralı alan adı verilene kadar `0.0.0.0` olarak değişti (1.0.1); İstisna 3'e `VerifyRootLogin` (tipli `RootPassword`, yalnızca root girişi açıkken) ve `/setup` ilk yönetici sayfası eklenmelidir.
+
+**Gerçek ortamda denenecekler (8):** `/usr/sbin/unix_chkpwd root` ile root parolasının doğrulanması (Ubuntu 24.04'te kökte parolası olmayan hesaplar için çalışmaz), `/setup` sayfasının ilk açılışı, site gösterge panelinde disk ve veritabanı boyutları.

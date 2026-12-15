@@ -295,6 +295,33 @@
   {% endif %}
 </div>
 
+<div class="card" id="root-login">
+  {% call ui::card_header(t.root_login_title) %}
+    {% if root_login %}{% call ui::badge("warn", t.on) %}{% endcall %}{% else %}{% call ui::badge("off", t.off) %}{% endcall %}{% endif %}
+  {% endcall %}
+  <div class="card-body">
+    <p>{{ t.root_login_text }}</p>
+    <div class="alert alert-warning">{{ t.root_login_warning }}</div>
+    <form method="post" action="/admin/security/root-login" class="row g-2 align-items-end">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <input type="hidden" name="enable" value="{% if root_login %}no{% else %}yes{% endif %}">
+      <div class="col-sm-4">
+        <label class="form-label" for="root-password">{{ t.current_password }}</label>
+        <input class="form-control" type="password" id="root-password" name="password" autocomplete="current-password" required>
+      </div>
+      {% if two_factor %}
+      <div class="col-sm-4">
+        <label class="form-label" for="root-code">{{ t.code }}</label>
+        <input class="form-control" id="root-code" name="code" inputmode="numeric" autocomplete="one-time-code" required>
+      </div>
+      {% endif %}
+      <div class="col-auto">
+        {% if root_login %}<button class="btn btn-md btn-primary">{{ t.turn_off }}</button>{% else %}<button class="btn btn-md btn-danger">{{ t.root_login_allow }}</button>{% endif %}
+      </div>
+    </form>
+  </div>
+</div>
+
 {% include "web/admin/two_factor.html" %}
 {% include "web/admin/api_keys_card.html" %}
 {% endblock %}

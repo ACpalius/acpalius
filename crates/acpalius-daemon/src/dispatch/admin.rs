@@ -36,10 +36,10 @@ use crate::webserver::ApplyError;
 use crate::{crowdsec, firewall, host, optimizer, outbound, secrets, services, watchdog};
 
 /// What a request came to: the answer, or why it was refused.
-type Outcome = Result<DaemonResponse, (ErrorCode, String)>;
+pub(super) type Outcome = Result<DaemonResponse, (ErrorCode, String)>;
 
 /// Details go to the daemon log; the panel learns the kind of failure.
-fn internal(what: &str) -> impl Fn(&dyn Display) -> (ErrorCode, String) + '_ {
+pub(super) fn internal(what: &str) -> impl Fn(&dyn Display) -> (ErrorCode, String) + '_ {
     move |error| {
         tracing::error!(%error, "{what} failed");
         (ErrorCode::Internal, "internal daemon error".into())

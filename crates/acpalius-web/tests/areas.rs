@@ -143,6 +143,7 @@ async fn every_site_tab_opens_under_the_same_summary() {
     let (app, login, id) = with_site().await;
     let tabs = [
         "",
+        "/settings",
         "/vhost",
         "/databases",
         "/cache",
@@ -190,8 +191,17 @@ async fn the_server_address_can_be_set_by_hand() {
         .submit("/admin/settings", &login, &[("server_ip", "203.0.113.7")])
         .await;
     assert_eq!(reply.header("location"), "/admin/settings?done=1");
-    let page = app.get(&format!("/sites/{id}"), Some(&login)).await.body;
+    let page = app
+        .get(&format!("/sites/{id}/ssh"), Some(&login))
+        .await
+        .body;
     assert!(page.contains("sftp example@203.0.113.7"));
+    // The settings tab no longer repeats the SFTP card: it lives under SSH/FTP.
+    let settings = app
+        .get(&format!("/sites/{id}/settings"), Some(&login))
+        .await
+        .body;
+    assert!(!settings.contains("sftp example@"));
 
     let reply = app
         .submit("/admin/settings", &login, &[("server_ip", "<b>")])
@@ -225,7 +235,7 @@ async fn php_settings_are_saved_and_applied() {
     let uri = format!("/sites/{id}/php");
     let fields = php_fields("512", "date.timezone = Europe/Istanbul");
     let reply = app.submit(&uri, &login, &borrowed(&fields)).await;
-    assert_eq!(reply.header("location"), format!("/sites/{id}"));
+    assert_eq!(reply.header("location"), format!("/sites/{id}/settings"));
     assert_eq!(next_job(&app).await.as_deref(), Some("apply_site"));
     let saved = config::site_config(&app.pool, id).await.unwrap();
     assert_eq!(saved.php.values().memory_limit_mb, 512);
@@ -259,13 +269,13 @@ async fn the_root_directory_stays_inside_the_site() {
     let reply = app
         .submit(&uri, &login, &[("web_root", "public/build")])
         .await;
-    assert_eq!(reply.header("location"), format!("/sites/{id}"));
+    assert_eq!(reply.header("location"), format!("/sites/{id}/settings"));
     assert_eq!(next_job(&app).await.as_deref(), Some("apply_site"));
     for root in ["../other", "public;", "a b"] {
         let reply = app.submit(&uri, &login, &[("web_root", root)]).await;
         assert_eq!(
             reply.header("location"),
-            format!("/sites/{id}?error=invalid"),
+            format!("/sites/{id}/settings?error=invalid"),
             "{root}"
         );
     }
@@ -339,7 +349,7 @@ async fn flushing_needs_redis_to_be_on() {
     .await;
     finish_jobs(&app).await;
     let reply = app.submit(&flush, &login, &[("back", "settings")]).await;
-    assert_eq!(reply.header("location"), format!("/sites/{id}"));
+    assert_eq!(reply.header("location"), format!("/sites/{id}/settings"));
     assert_eq!(next_job(&app).await.as_deref(), Some("flush_redis"));
 }
 

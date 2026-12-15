@@ -6,9 +6,11 @@
 
 {% block styles %}
 {% if tab == "vhost" || tab == "files" %}<link rel="stylesheet" href="/assets/codemirror.css">{% endif %}
+{% if tab == "dashboard" %}<link rel="stylesheet" href="/assets/uPlot.min.css">{% endif %}
 {% endblock %}
 {% block scripts %}
 {% if tab == "vhost" || tab == "files" %}<script src="/assets/codemirror.js" defer></script>{% endif %}
+{% if tab == "dashboard" %}<script src="/assets/uPlot.iife.min.js" defer></script><script src="/assets/site-dashboard.js" defer></script>{% endif %}
 {% if tab == "vhost" %}<script src="/assets/vhost.js" defer></script>{% endif %}
 {% if tab == "files" %}<script src="/assets/files.js" defer></script>{% endif %}
 {% endblock %}
@@ -34,7 +36,8 @@
 </form>
 {% endif %}
 
-{% if tab == "settings" %}{% include "web/site/settings.html" %}
+{% if tab == "dashboard" %}{% include "web/site/dashboard.html" %}
+{% elif tab == "settings" %}{% include "web/site/settings.html" %}
 {% elif tab == "vhost" %}{% include "web/site/vhost.html" %}
 {% elif tab == "databases" %}{% include "web/site/databases.html" %}
 {% elif tab == "cache" %}{% include "web/site/redis.html" %}{% include "web/site/varnish.html" %}

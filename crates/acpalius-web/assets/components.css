@@ -790,3 +790,15 @@ body.modal-open { overflow: hidden; }
 .acp-log:focus-visible { outline: 2px solid var(--ac-brand); outline-offset: -2px; }
 .acp-log-note { margin: 0; padding: 16px; }
 .acp-log-form .acp-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+
+/* Site dashboard: the figure a card is about. */
+.acp-big { font-family: var(--cp-font-heading); font-size: 1.75rem; font-weight: 700; line-height: 1.2; margin-bottom: 8px; }
+.acp-big small { color: var(--cp-text-muted); font-size: var(--fs-sm); font-weight: 400; }
+
+/* An information box: facts the reader copies, set apart from the form below it. */
+.acp-infobox { padding: 16px 20px; background: var(--cp-lighter); border: 1px solid var(--cp-border); border-left: 4px solid var(--ac-brand); }
+.acp-infobox-title { margin: 0 0 12px; font-family: var(--cp-font-heading); font-size: 1rem; font-weight: 700; color: var(--cp-dark); }
+.acp-infobox-grid { display: grid; grid-template-columns: minmax(8rem, 14rem) 1fr; gap: 10px 20px; margin: 0; }
+.acp-infobox-grid dt { color: var(--cp-text-secondary); font-weight: 600; }
+.acp-infobox-grid dd { margin: 0; word-break: break-word; }
+@media (max-width: 640px) { .acp-infobox-grid { grid-template-columns: 1fr; gap: 2px; } .acp-infobox-grid dd { margin-bottom: 10px; } }

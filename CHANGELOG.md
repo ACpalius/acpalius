@@ -2,6 +2,18 @@
 
 All notable changes. English first, Türkçe below each entry.
 
+## [1.0.2] - 2026-12-16
+
+### Added · Eklenenler
+
+- **First-run setup page (`/setup`):** a fresh panel asks for the administrator's own user name and password. It closes for good once any account exists; the first account is created atomically, so two people racing get one winner. The installer no longer creates an administrator unless you pass `--admin NAME`. / **İlk kurulum sayfası (`/setup`):** yeni panel, yöneticinin kendi kullanıcı adını ve parolasını sorar. Herhangi bir hesap oluşunca kalıcı olarak kapanır; ilk hesap atomik oluşturulur, aynı anda deneyen iki kişiden yalnızca biri kazanır. Kurulum, `--admin AD` verilmedikçe artık yönetici oluşturmaz.
+- **Site dashboard:** opening a site now lands on a dashboard with the site's details, memory, CPU, traffic this month, disk use, database sizes and live charts. The forms moved to the *Settings* tab. / **Site gösterge paneli:** bir siteyi açınca site bilgileri, bellek, işlemci, bu ayki trafik, disk kullanımı, veritabanı boyutları ve canlı grafiklerin olduğu bir panel karşılar. Formlar *Settings* sekmesine taşındı.
+- **Optional root sign-in** (*Admin Area → Security*, off by default, not recommended): the server's `root` login and password sign in to the panel as an administrator. The daemon checks the password with the system's own checker, rate-limits wrong guesses, and nothing is stored. / **İsteğe bağlı root girişi** (*Admin Area → Security*, varsayılan kapalı, önerilmez): sunucunun `root` girişi ve parolası panele yönetici olarak girer. Parolayı daemon sistemin kendi denetleyicisiyle doğrular, yanlış denemeleri sınırlar, hiçbir şey saklanmaz.
+
+### Changed · Değişenler
+
+- The Redis connection details are shown in an information box, and the SFTP card is gone from *Settings* (it lives under SSH/FTP). / Redis bağlantı bilgileri bilgi kutusunda gösterilir; SFTP kartı *Settings*'ten kaldırıldı (SSH/FTP altında duruyor).
+
 ## [1.0.1] - 2026-12-16
 
 ### Changed · Değişenler

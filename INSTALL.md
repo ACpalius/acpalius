@@ -26,21 +26,19 @@ The script, in order: installs the packages (OpenResty, PHP, MariaDB, PostgreSQL
 
 ### What you see at the end
 
-The installer finishes with the details you need, in the same SSH session:
+The installer finishes with the panel address, in the same SSH session:
 
 ```text
  Open this address in your browser:
         http://203.0.113.10:8870
-
- Sign in:
-        user:      admin
-        password:  (a random 20 character password)
 ```
 
-- Paste the address into your browser and sign in. No SSH tunnel is needed.
-- The same details are saved in `/root/acpalius-admin.txt` (mode `0600`, root only).
-- At every root SSH login a short reminder shows the panel address and where the sign-in details are (never the password).
-- Change the password in the panel after the first sign-in. Two-factor login can be turned on under *Security*.
+- Paste the address into your browser. No SSH tunnel is needed.
+- **The first page asks you to create the administrator:** choose your own user name and password. That page closes for good once the account exists, so do it right away: whoever opens the address first becomes the administrator.
+- Want a ready-made account instead? Install with `--admin NAME`: the installer then generates a password, prints it and saves it in `/root/acpalius-admin.txt` (mode `0600`, root only).
+- At every root SSH login a short reminder shows the panel address.
+- Two-factor login can be turned on under *Security*.
+- *Admin Area → Security* also has an option to let the server's `root` login sign in to the panel. It is off by default and **not recommended**: the root password is the key to the whole server, and over plain HTTP it travels unencrypted.
 - **Until the panel has a domain it speaks plain HTTP on port 8870.** Give it one soon: *Admin Area → Settings → Panel Access* (Let's Encrypt is built in). The panel then moves behind HTTPS and closes port 8870. The built-in firewall keeps port 8870 open while the panel has no domain, so turning it on cannot lock you out.
 - If your provider has a network firewall, allow TCP 8870 (and 80 and 443 for sites).
 
@@ -67,7 +65,7 @@ If a package source for an optional component is unreachable, run it again with 
 ### Install a specific release
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ACpalius/acpalius/main/install-server.sh | sudo bash -s -- --branch v1.0.1
+curl -fsSL https://raw.githubusercontent.com/ACpalius/acpalius/main/install-server.sh | sudo bash -s -- --branch v1.0.2
 ```
 
 ## After installation
@@ -81,7 +79,7 @@ systemctl status acpalius-daemon acpalius-web
 journalctl -u acpalius-daemon -u acpalius-web -e
 ```
 
-Save the password, then delete it from `/root/acpalius-admin.txt` if you like. Two-factor login is off until you turn it on in the panel under *Security*.
+If you installed with `--admin`, save the password, then delete it from `/root/acpalius-admin.txt` if you like. Two-factor login is off until you turn it on in the panel under *Security*.
 
 ## Upgrade
 

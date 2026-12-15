@@ -56,6 +56,33 @@ pub async fn create_user(
     Ok(result.last_insert_rowid())
 }
 
+/// True once any panel account exists. The first-run page is open only before.
+pub async fn has_users(pool: &SqlitePool) -> Result<bool, DbError> {
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users")
+        .fetch_one(pool)
+        .await?;
+    Ok(count > 0)
+}
+
+/// Creates the first administrator, and only while no account exists: the
+/// check and the insert are one statement, so two people filling in the
+/// first-run page at once cannot both win. `None` means someone already did.
+pub async fn create_first_admin(
+    pool: &SqlitePool,
+    username: &Username,
+    password_hash: &str,
+) -> Result<Option<i64>, DbError> {
+    let result = sqlx::query(
+        "INSERT INTO users (username, password_hash, totp_secret) \
+         SELECT ?, ?, '' WHERE NOT EXISTS (SELECT 1 FROM users)",
+    )
+    .bind(username.as_str())
+    .bind(password_hash)
+    .execute(pool)
+    .await?;
+    Ok((result.rows_affected() == 1).then(|| result.last_insert_rowid()))
+}
+
 pub async fn find_user(pool: &SqlitePool, username: &str) -> Result<Option<User>, DbError> {
     let row = sqlx::query!(
         r#"SELECT id AS "id!", username, password_hash, totp_secret, totp_pending,
@@ -502,6 +529,15 @@ pub async fn find_session(
         })
     })
     .transpose()
+}
+
+/// Signs an account out everywhere.
+pub async fn delete_sessions_of(pool: &SqlitePool, user_id: i64) -> Result<(), DbError> {
+    sqlx::query("DELETE FROM sessions WHERE user_id = ?")
+        .bind(user_id)
+        .execute(pool)
+        .await?;
+    Ok(())
 }
 
 pub async fn delete_session(pool: &SqlitePool, token_hash: &str) -> Result<(), DbError> {

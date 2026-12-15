@@ -27,7 +27,7 @@ On a **blank Ubuntu 24.04** server, as root:
 curl -fsSL https://raw.githubusercontent.com/ACpalius/acpalius/main/install-server.sh | sudo bash
 ```
 
-When it finishes, the installer prints the panel address (`http://YOUR-SERVER-IP:8870`) and the generated administrator name and password in the same SSH session. Open the address in your browser and sign in. The details are also saved to `/root/acpalius-admin.txt`. Give the panel a domain with HTTPS soon (*Admin Area → Settings → Panel Access*, Let's Encrypt is built in). More in [INSTALL.md](INSTALL.md).
+When it finishes, the installer prints the panel address (`http://YOUR-SERVER-IP:8870`) in the same SSH session. Open it in your browser: the first page lets you choose the administrator's user name and password (it closes once the account exists). Give the panel a domain with HTTPS soon (*Admin Area → Settings → Panel Access*, Let's Encrypt is built in). More in [INSTALL.md](INSTALL.md).
 
 ## Why ACpalius
 

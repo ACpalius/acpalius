@@ -9,6 +9,14 @@ use acpalius_core::service_settings::{
 };
 use acpalius_core::validation::{DomainName, SiteId};
 
+/// For the tests of the modules beside this one.
+pub(super) async fn dispatcher_for_tests(
+    runner: MockRunner,
+    mode: RuntimeMode,
+) -> (tempfile::TempDir, Dispatcher<MockRunner>, SiteId) {
+    dispatcher(runner, mode).await
+}
+
 async fn dispatcher(
     runner: MockRunner,
     mode: RuntimeMode,

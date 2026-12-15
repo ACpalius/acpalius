@@ -31,6 +31,20 @@ macro_rules! texts {
 
 texts! {
     log_in: "Log in", "Giriş yap";
+    root_login_title: "Sign in with the server's root login", "Sunucunun root girişiyle oturum aç";
+    root_login_text: "When this is on, the user name root and the server's own root password also sign in to the panel, as an administrator. Nothing is stored: the daemon checks the password against the system each time.", "Açıkken, kullanıcı adı root ve sunucunun kendi root parolası da panele yönetici olarak giriş yapar. Hiçbir şey saklanmaz: daemon parolayı her seferinde sistemden doğrular.";
+    root_login_warning: "Not recommended. The root password is the key to the whole server, and the panel's login page is open to the internet until you give it a domain with HTTPS: over plain HTTP the password travels unencrypted. Leave this off unless you know why you need it.", "Önerilmez. Root parolası tüm sunucunun anahtarıdır ve panelin giriş sayfası HTTPS'li bir alan adı verene kadar internete açıktır: düz HTTP'de parola şifrelenmeden gider. Neden gerektiğini bilmiyorsanız kapalı tutun.";
+    root_login_allow: "Allow root sign-in", "Root girişine izin ver";
+    setup_title: "Create the administrator", "Yönetici hesabını oluştur";
+    setup_intro: "This panel has no account yet. Choose the name and password you will sign in with.", "Bu panelde henüz hesap yok. Giriş yapacağınız adı ve parolayı siz belirleyin.";
+    setup_username_hint: "3 to 32 characters: a-z, 0-9, dot, dash or underscore; it starts with a letter.", "3 ile 32 karakter: a-z, 0-9, nokta, tire veya alt çizgi; harfle başlar.";
+    setup_password_hint: "12 to 256 characters.", "12 ile 256 karakter.";
+    setup_again: "Repeat the password", "Parolayı tekrar yazın";
+    setup_create: "Create account and sign in", "Hesabı oluştur ve giriş yap";
+    setup_warning: "This page closes for good once the account exists. Until a panel domain with HTTPS is set, the sign-in travels without encryption: do this step now, then set the domain under Settings.", "Hesap oluşunca bu sayfa kalıcı olarak kapanır. HTTPS'li bir panel alan adı verilene kadar giriş şifrelenmeden gider: bu adımı hemen yapın, sonra Ayarlar'dan alan adını verin.";
+    setup_bad_username: "That user name is not allowed. Use 3 to 32 characters: a-z, 0-9, dot, dash or underscore, starting with a letter.", "Bu kullanıcı adı olmaz. 3 ile 32 karakter kullanın: a-z, 0-9, nokta, tire veya alt çizgi; harfle başlamalı.";
+    setup_mismatch: "The two passwords differ.", "İki parola birbirinden farklı.";
+    setup_short: "The password needs 12 to 256 characters.", "Parola 12 ile 256 karakter arasında olmalı.";
     log_out: "Log out", "Çıkış yap";
     username: "User name", "Kullanıcı adı";
     password: "Password", "Parola";
@@ -528,6 +542,19 @@ texts! {
     unit_minute: "min", "dk";
     monitoring: "Monitoring", "İzleme";
     time_range: "Time range", "Zaman aralığı";
+    site_dashboard: "Dashboard", "Gösterge paneli";
+    site_overview: "Site overview", "Site özeti";
+    site_state: "Status", "Durum";
+    site_limits: "Limits", "Sınırlar";
+    res_memory: "Memory", "Bellek";
+    res_cpu: "CPU", "İşlemci";
+    traffic_month: "Traffic this month", "Bu ayki trafik";
+    disk_files: "Disk (site files)", "Disk (site dosyaları)";
+    db_sizes: "Database sizes", "Veritabanı boyutları";
+    unknown_size: "unknown", "bilinmiyor";
+    loading_stats: "Counting …", "Hesaplanıyor …";
+    chart_site_cpu: "CPU use (% of one core)", "İşlemci kullanımı (bir çekirdeğin %'si)";
+    chart_site_memory: "Memory in use (MB)", "Kullanılan bellek (MB)";
     chart_cpu: "CPU usage (%)", "İşlemci kullanımı (%)";
     chart_memory: "Memory and swap (%)", "Bellek ve swap (%)";
     chart_disk: "Disk I/O (MB/s)", "Disk G/Ç (MB/s)";

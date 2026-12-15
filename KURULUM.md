@@ -26,21 +26,19 @@ Betik sırasıyla şunları yapar: gerekli paketleri kurar (OpenResty, PHP, Mari
 
 ### Kurulumun sonunda ne görürsünüz
 
-Betik aynı SSH oturumunda ihtiyacınız olan her şeyi yazar:
+Betik aynı SSH oturumunda panel adresini yazar:
 
 ```text
  Tarayıcınızda şu adresi açın:
         http://203.0.113.10:8870
-
- Giriş yapın:
-        kullanıcı:  admin
-        parola:     (rastgele üretilmiş 20 karakter)
 ```
 
-- Adresi tarayıcıya yapıştırıp giriş yapın. SSH tüneli gerekmez.
-- Aynı bilgiler `/root/acpalius-admin.txt` dosyasındadır (izin `0600`, yalnızca root).
-- Her root SSH girişinde kısa bir hatırlatma panel adresini ve giriş bilgilerinin nerede olduğunu gösterir (parolayı asla göstermez).
-- İlk girişten sonra parolayı panelde değiştirin. İki adımlı giriş *Security* altından açılabilir.
+- Adresi tarayıcıya yapıştırın. SSH tüneli gerekmez.
+- **İlk sayfa yöneticiyi oluşturmanızı ister:** kullanıcı adını ve parolayı kendiniz seçersiniz. Hesap oluşunca bu sayfa kalıcı olarak kapanır; bu yüzden hemen yapın: adresi ilk açan kişi yönetici olur.
+- Hazır bir hesap isterseniz `--admin AD` ile kurun: betik parola üretir, ekrana yazar ve `/root/acpalius-admin.txt` dosyasına (izin `0600`, yalnızca root) kaydeder.
+- Her root SSH girişinde kısa bir hatırlatma panel adresini gösterir.
+- İki adımlı giriş *Security* altından açılabilir.
+- *Admin Area → Security* altında sunucunun `root` girişinin panele de girebilmesi için bir seçenek vardır. Varsayılan olarak kapalıdır ve **önerilmez**: root parolası tüm sunucunun anahtarıdır, düz HTTP'de şifrelenmeden gider.
 - **Panele alan adı verilene kadar 8870 portunda düz HTTP konuşur.** Kısa süre içinde verin: *Admin Area → Settings → Panel Access* (Let's Encrypt yerleşiktir). Panel HTTPS'in arkasına geçer ve 8870 portu kapanır. Yerleşik güvenlik duvarı, panelin alan adı yokken 8870 portunu açık tutar; açmak sizi dışarıda bırakmaz.
 - Sağlayıcınızın ağ güvenlik duvarı varsa TCP 8870 (ve siteler için 80 ile 443) portlarına izin verin.
 
@@ -67,7 +65,7 @@ curl -fsSL https://raw.githubusercontent.com/ACpalius/acpalius/main/install-serv
 ### Belirli bir sürümü kurma
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ACpalius/acpalius/main/install-server.sh | sudo bash -s -- --branch v1.0.1
+curl -fsSL https://raw.githubusercontent.com/ACpalius/acpalius/main/install-server.sh | sudo bash -s -- --branch v1.0.2
 ```
 
 ## Kurulumdan sonra
@@ -79,7 +77,7 @@ acpalius-cli create-admin AD         # yeni yönetici (parola sorar)
 acpalius-cli reset-2fa KULLANICI     # kilitlenen kullanıcının iki adımlı girişini kapatır
 ```
 
-Parolayı kaydedin, isterseniz `/root/acpalius-admin.txt` içinden silin. İki adımlı giriş, panelde *Security* altından açana kadar kapalıdır.
+`--admin` ile kurduysanız parolayı kaydedin, isterseniz `/root/acpalius-admin.txt` içinden silin. İki adımlı giriş, panelde *Security* altından açana kadar kapalıdır.
 
 ## Güncelleme
 

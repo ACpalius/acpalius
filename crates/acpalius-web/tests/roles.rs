@@ -117,10 +117,53 @@ async fn a_manager_sees_their_site_and_nothing_of_the_server() {
     assert!(!own.body.contains("/sites/1/vhost"));
     assert!(!own.body.contains("action=\"/sites/1/delete\""));
     assert!(!own.body.contains("action=\"/sites/1/limits\""));
-    for tab in ["databases", "cache", "security", "ssh", "files", "email"] {
+    for tab in [
+        "settings",
+        "databases",
+        "cache",
+        "security",
+        "ssh",
+        "files",
+        "email",
+        "stats",
+    ] {
         let page = app.get(&format!("/sites/1/{tab}"), Some(&manager)).await;
         assert_eq!(page.status, StatusCode::OK, "{tab}");
     }
+}
+
+#[tokio::test]
+async fn the_site_dashboard_opens_first_and_says_when_the_daemon_is_silent() {
+    let (app, admin, manager) = with_manager().await;
+    for login in [&admin, &manager] {
+        let page = app.get("/sites/1", Some(login)).await;
+        assert_eq!(page.status, StatusCode::OK);
+        assert!(page.body.contains("data-metrics=\"/sites/1/metrics\""));
+        assert!(page.body.contains("hx-get=\"/sites/1/stats\""));
+        assert!(page.body.contains("/assets/site-dashboard.js"));
+        // The forms live under Settings, not on the landing page.
+        assert!(!page.body.contains("action=\"/sites/1/php\""));
+    }
+    let reply = app.get("/sites/1/metrics?range=1h", Some(&admin)).await;
+    assert_eq!(reply.status, StatusCode::SERVICE_UNAVAILABLE);
+    let stats = app.get("/sites/1/stats", Some(&admin)).await;
+    assert_eq!(stats.status, StatusCode::OK);
+    let missing = app.get("/sites/99/metrics", Some(&admin)).await;
+    assert_eq!(missing.status, StatusCode::NOT_FOUND);
+    let script = app.get("/assets/site-dashboard.js", None).await;
+    assert_eq!(script.status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn the_redis_connection_details_sit_in_an_info_box_and_sftp_is_not_in_settings() {
+    let (app, admin, _) = with_manager().await;
+    let cache = app.get("/sites/1/cache", Some(&admin)).await.body;
+    assert!(cache.contains("acp-infobox"));
+    assert!(!cache.contains("acp-kv-caption"));
+    let settings = app.get("/sites/1/settings", Some(&admin)).await.body;
+    assert!(!settings.contains("sftp "));
+    let ssh = app.get("/sites/1/ssh", Some(&admin)).await.body;
+    assert!(ssh.contains("sftp "));
 }
 
 #[tokio::test]
@@ -128,6 +171,9 @@ async fn a_manager_is_refused_by_address_too() {
     let (app, _, manager) = with_manager().await;
     for uri in [
         "/sites/2",
+        "/sites/2/settings",
+        "/sites/2/metrics",
+        "/sites/2/stats",
         "/sites/2/databases",
         "/sites/2/files",
         "/sites/2/email",
@@ -151,6 +197,7 @@ async fn a_manager_is_refused_by_address_too() {
         assert_eq!(reply.status, StatusCode::FORBIDDEN, "GET {uri}");
     }
     for uri in [
+        "/admin/security/root-login",
         "/sites/2/retry",
         "/sites/2/security/users",
         "/sites/1/vhost",

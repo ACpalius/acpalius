@@ -422,6 +422,72 @@ async fn rebuild_all_goes_on_past_a_site_that_fails_and_says_which() {
     assert!(!message.contains(f.layout.vhost_dir.to_str().unwrap_or("/")));
 }
 
+#[tokio::test]
+async fn the_dashboard_stats_count_the_files_as_the_site_user_and_size_the_databases() {
+    let f = fixture(MockRunner::answering(&[
+        ("du -sb", "10485760\t/home/site_1\n"),
+        ("mariadb --protocol=socket --batch -N", "2097152\n"),
+        ("psql", "3145728\n"),
+    ]))
+    .await;
+    run_all(&f).await;
+    add_database(&f, DbEngine::Mariadb, "shop").await;
+    add_database(&f, DbEngine::Postgresql, "report").await;
+
+    let DaemonResponse::SiteStats { stats } = f
+        .dispatcher
+        .handle(DaemonRequest::SiteStats { site_id: f.id })
+        .await
+    else {
+        panic!("not stats");
+    };
+    assert_eq!(stats.disk_mb, Some(10));
+    let sizes: Vec<(String, Option<f32>)> = stats
+        .databases
+        .iter()
+        .map(|database| (database.name.clone(), database.size_mb))
+        .collect();
+    assert!(
+        sizes.contains(&("s1_shop".to_owned(), Some(2.0))),
+        "{sizes:?}"
+    );
+    assert!(
+        sizes.contains(&("s1_report".to_owned(), Some(3.0))),
+        "{sizes:?}"
+    );
+
+    // Root never walks the site's own directory.
+    let calls = f.dispatcher.runner.calls();
+    let du = calls.iter().find(|call| call.contains("du -sb")).unwrap();
+    assert!(du.starts_with("runuser -u site_1 -- du -sb "), "{du}");
+
+    // Asked again at once, the answer comes from memory.
+    let before = calls.len();
+    let _ = f
+        .dispatcher
+        .handle(DaemonRequest::SiteStats { site_id: f.id })
+        .await;
+    assert_eq!(f.dispatcher.runner.calls().len(), before);
+}
+
+#[tokio::test]
+async fn stats_of_a_site_that_does_not_exist_are_not_found() {
+    let f = fixture(MockRunner::default()).await;
+    let reply = f
+        .dispatcher
+        .handle(DaemonRequest::SiteStats {
+            site_id: SiteId::new(999).unwrap(),
+        })
+        .await;
+    assert!(matches!(
+        reply,
+        DaemonResponse::Error {
+            code: acpalius_core::ipc::ErrorCode::NotFound,
+            ..
+        }
+    ));
+}
+
 fn script_task() -> acpalius_core::cron::Task {
     acpalius_core::cron::Task::PhpScript {
         script: acpalius_core::cron::ScriptPath::parse("jobs/run.php").unwrap(),

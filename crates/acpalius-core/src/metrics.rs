@@ -96,6 +96,34 @@ pub struct SiteUsage {
     pub memory_mb: f32,
 }
 
+/// One site's history, for the charts of its dashboard.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct SiteMetrics {
+    /// Unix seconds, one per point, oldest first.
+    pub times: Vec<u64>,
+    /// Percent of one core.
+    pub cpu: Vec<Series>,
+    /// Megabytes in use by the site's services.
+    pub memory: Vec<Series>,
+}
+
+/// The size of one of a site's databases.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DatabaseSize {
+    pub name: String,
+    pub engine: crate::models::DbEngine,
+    /// `None` when the server could not say.
+    pub size_mb: Option<f32>,
+}
+
+/// What costs a little to find out, so the dashboard asks for it separately.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct SiteStats {
+    /// The site's own files, in megabytes; `None` when they could not be counted.
+    pub disk_mb: Option<u64>,
+    pub databases: Vec<DatabaseSize>,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Metrics {
     /// Unix seconds, one per point, oldest first.

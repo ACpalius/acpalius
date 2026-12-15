@@ -110,6 +110,31 @@ fn one_site_can_be_asked_for_by_its_id() {
 }
 
 #[test]
+fn one_site_has_a_history_of_its_own() {
+    let (_dir, sampler) = two_samples();
+    let metrics = sampler.site_metrics(SiteId::new(1).unwrap(), MetricRange::Quarter, 1005);
+    assert_eq!(metrics.times, [1005]);
+    assert_eq!(metrics.cpu[0].values, [20.0]);
+    assert_eq!(metrics.memory[0].values, [3.0]);
+    // A site nobody knows has none.
+    let none = sampler.site_metrics(SiteId::new(2).unwrap(), MetricRange::Quarter, 1005);
+    assert!(none.times.is_empty() && none.cpu.is_empty());
+}
+
+#[test]
+fn a_deleted_sites_history_is_dropped() {
+    let (dir, mut sampler) = two_samples();
+    server(dir.path(), 2);
+    sampler.sample(1010, 10_000, &[]);
+    assert!(
+        sampler
+            .site_metrics(SiteId::new(1).unwrap(), MetricRange::Quarter, 1010)
+            .times
+            .is_empty()
+    );
+}
+
+#[test]
 fn processes_show_their_user_and_load_without_kernel_threads() {
     let (_dir, sampler) = two_samples();
     let processes = sampler.processes();

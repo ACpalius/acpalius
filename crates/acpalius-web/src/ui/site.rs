@@ -8,17 +8,21 @@ use acpalius_core::db::panel::{self, SshKey};
 use acpalius_core::db::services::{self as store, Database};
 use acpalius_core::db::{DbError, config, traffic};
 use acpalius_core::ipc::{DaemonRequest, DaemonResponse};
+use acpalius_core::metrics::{MetricRange, SiteStats};
 use acpalius_core::models::{CageLimits, DbEngine, JobKind, PhpVersion, Site};
 use acpalius_core::php::{PhpSettings, PhpValues, WebRoot};
 use acpalius_core::ssh::SshPublicKey;
 use acpalius_core::validation::{Label, SiteId, ValidationError};
 use acpalius_core::vhost::{self, VhostRules};
 use askama::Template;
+use axum::Json;
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
-use axum::http::HeaderMap;
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use serde::Deserialize;
+use serde_json::json;
 
 use super::{
     Nothing, Page, PageQuery, Task, TaskTemplate, after_change, find_site, not_found,
@@ -36,7 +40,10 @@ const VHOST_FORM_BYTES: usize = 4 * vhost::MAX_VHOST_BYTES;
 
 pub(super) fn routes() -> Router<AppState> {
     Router::new()
-        .route("/sites/{id}", get(settings_tab))
+        .route("/sites/{id}", get(dashboard_tab))
+        .route("/sites/{id}/settings", get(settings_tab))
+        .route("/sites/{id}/metrics", get(site_metrics))
+        .route("/sites/{id}/stats", get(site_stats))
         .route("/sites/{id}/status", get(status))
         .route("/sites/{id}/usage", get(usage))
         .route("/sites/{id}/retry", post(retry))
@@ -95,6 +102,8 @@ pub(super) struct Usage {
 
 /// The daemon samples every few seconds; a page does not wait long for it.
 const USAGE_WAIT: Duration = Duration::from_secs(2);
+/// Counting a site's files can take a while.
+const STATS_WAIT: Duration = Duration::from_secs(20);
 
 async fn live_usage(state: &AppState, id: SiteId) -> Option<Usage> {
     let request = DaemonRequest::SiteUsage { site_id: id };
@@ -172,6 +181,26 @@ pub(super) struct SiteTemplate {
     pub ips: Vec<String>,
     usage: Option<Usage>,
     transfer_used_mb: i64,
+    pub dash: Option<DashView>,
+}
+
+/// What the dashboard tab shows that the other tabs do not.
+pub(super) struct DashView {
+    pub ranges: &'static [MetricRange],
+    pub transfer_used: String,
+    pub transfer_limit: String,
+    pub transfer_pct: u32,
+    pub memory_pct: u32,
+    pub cpu_pct: u32,
+    pub databases: usize,
+}
+
+/// `used` of `limit` as a whole percent, capped for a bar.
+fn percent(used: f64, limit: f64) -> u32 {
+    if limit <= 0.0 {
+        return 0;
+    }
+    (used * 100.0 / limit).clamp(0.0, 100.0).round() as u32
 }
 
 impl SiteTemplate {
@@ -230,6 +259,7 @@ impl SiteTemplate {
             le: None,
             usage: live_usage(state, site.id).await,
             transfer_used_mb: 0,
+            dash: None,
             site,
         })
     }
@@ -267,10 +297,143 @@ impl SiteTemplate {
 /// Settings. Only those two, never an address from the form.
 pub(super) fn return_to(id: SiteId, back: &str, tab: &str) -> String {
     if back == "settings" {
-        format!("/sites/{id}")
+        format!("/sites/{id}/settings")
     } else {
         format!("/sites/{id}/{tab}")
     }
+}
+
+/// Where a visit to a site starts: how it is doing, then its settings.
+async fn dashboard_tab(
+    user: CurrentUser,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Query(query): Query<PageQuery>,
+) -> Page {
+    let Some(site) = find_site(&state, &id).await? else {
+        return not_found();
+    };
+    let mut page =
+        SiteTemplate::new(&state, user, &headers, site, "dashboard", &query.error).await?;
+    let id = page.site.id;
+    let used_mb = traffic::usage_state(&state.pool, id)
+        .await?
+        .map_or(0, |usage| usage.bytes_used.max(0) / 1_048_576);
+    let limit_gb = u64::from(page.site.limits.monthly_transfer_gb());
+    let (memory_pct, cpu_pct) = page.usage.as_ref().map_or((0, 0), |now| {
+        (
+            percent(
+                f64::from(now.memory_mb),
+                f64::from(page.site.limits.memory_limit_mb()),
+            ),
+            percent(
+                f64::from(now.cpu_pct),
+                f64::from(page.site.limits.cpu_quota_pct()),
+            ),
+        )
+    });
+    page.dash = Some(DashView {
+        ranges: &MetricRange::ALL,
+        transfer_used: super::dashboard::size(used_mb.max(0) as u64),
+        transfer_limit: super::dashboard::size(limit_gb * 1024),
+        transfer_pct: percent(used_mb as f64, (limit_gb * 1024) as f64),
+        memory_pct,
+        cpu_pct,
+        databases: store::list_databases(&state.pool, id).await?.len(),
+    });
+    render(&page)
+}
+
+#[derive(Deserialize)]
+struct RangeQuery {
+    #[serde(default)]
+    range: String,
+}
+
+/// The charts of the dashboard ask for their numbers here.
+async fn site_metrics(
+    _: CurrentUser,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Query(query): Query<RangeQuery>,
+) -> Response {
+    let Ok(Some(site)) = find_site(&state, &id).await else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let range = MetricRange::parse(&query.range).unwrap_or(MetricRange::Hour);
+    let request = DaemonRequest::SiteMetrics {
+        site_id: site.id,
+        range,
+    };
+    match ipc_client::request(&state.daemon_socket, request, USAGE_WAIT).await {
+        Some(DaemonResponse::SiteMetrics { metrics }) => Json(metrics).into_response(),
+        _ => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({ "error": "unavailable" })),
+        )
+            .into_response(),
+    }
+}
+
+/// One row of the database list.
+struct DatabaseRow {
+    name: String,
+    engine: &'static str,
+    size: String,
+}
+
+/// Disk use and database sizes, fetched after the page is shown because
+/// counting files takes a while.
+#[derive(Template)]
+#[template(path = "web/site/stats.html")]
+struct StatsTemplate {
+    t: &'static Texts,
+    known: bool,
+    disk_used: String,
+    disk_limit: String,
+    disk_pct: u32,
+    databases: Vec<DatabaseRow>,
+}
+
+async fn site_stats(
+    _: CurrentUser,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Page {
+    let Some(site) = find_site(&state, &id).await? else {
+        return not_found();
+    };
+    let request = DaemonRequest::SiteStats { site_id: site.id };
+    let stats = match ipc_client::request(&state.daemon_socket, request, STATS_WAIT).await {
+        Some(DaemonResponse::SiteStats { stats }) => Some(stats),
+        _ => None,
+    };
+    let t = i18n::from_request(&headers);
+    let limit_mb = u64::from(site.limits.disk_limit_gb()) * 1024;
+    let SiteStats { disk_mb, databases } = stats.clone().unwrap_or_default();
+    render(&StatsTemplate {
+        t,
+        known: stats.is_some() && disk_mb.is_some(),
+        disk_used: disk_mb.map_or_else(|| "–".into(), super::dashboard::size),
+        disk_limit: super::dashboard::size(limit_mb),
+        disk_pct: percent(disk_mb.unwrap_or(0) as f64, limit_mb as f64),
+        databases: databases
+            .into_iter()
+            .map(|database| DatabaseRow {
+                engine: match database.engine {
+                    DbEngine::Mariadb => "MariaDB",
+                    DbEngine::Postgresql => "PostgreSQL",
+                },
+                size: database.size_mb.map_or_else(
+                    || t.unknown_size.to_owned(),
+                    |mb| super::dashboard::size(mb.round() as u64),
+                ),
+                name: database.name,
+            })
+            .collect(),
+    })
 }
 
 async fn settings_tab(
@@ -374,7 +537,7 @@ async fn delete(
     };
     let id = site.id;
     if request.form.confirm.trim() != site.domain.as_str() {
-        return redirect(&format!("/sites/{id}?error=confirm"));
+        return redirect(&format!("/sites/{id}/settings?error=confirm"));
     }
     tracing::info!(user = %request.user.username, site_id = %id, "site deletion requested");
     let result = panel::request_site_job(&state.pool, id, JobKind::DeleteSite).await;
@@ -395,7 +558,7 @@ async fn save_web_root(
     let Some(id) = parse_site_id(&id) else {
         return not_found();
     };
-    let tab = format!("/sites/{id}");
+    let tab = format!("/sites/{id}/settings");
     let Ok(root) = WebRoot::parse(&request.form.web_root) else {
         return redirect(&format!("{tab}?error=invalid"));
     };
@@ -431,11 +594,11 @@ async fn save_limits(
         number(&request.form.disk_limit_gb),
         number(&request.form.monthly_transfer_gb),
     ) else {
-        return redirect(&format!("/sites/{}?error=invalid", site.id));
+        return redirect(&format!("/sites/{}/settings?error=invalid", site.id));
     };
     tracing::info!(user = %request.user.username, site_id = %site.id, "site resource limits changed");
     let result = panel::set_site_limits(&state.pool, site.id, limits).await;
-    after_change(&format!("/sites/{}", site.id), result.map(drop))
+    after_change(&format!("/sites/{}/settings", site.id), result.map(drop))
 }
 
 #[derive(Deserialize)]
@@ -487,7 +650,7 @@ async fn save_php(
         Ok((version, settings)) => {
             tracing::info!(user = %request.user.username, site_id = %id, "PHP settings changed");
             let result = config::set_php(&state.pool, id, version, &settings).await;
-            after_change(&format!("/sites/{id}"), result.map(drop))
+            after_change(&format!("/sites/{id}/settings"), result.map(drop))
         }
         Err(reason) => {
             let mut page =

@@ -7,8 +7,8 @@ use std::fs;
 use std::path::PathBuf;
 
 use acpalius_core::metrics::{
-    MAX_COMMAND_BYTES, MAX_POINTS, MAX_PROCESSES, MetricRange, Metrics, Process, Series, SiteUsage,
-    SystemInfo,
+    MAX_COMMAND_BYTES, MAX_POINTS, MAX_PROCESSES, MetricRange, Metrics, Process, Series,
+    SiteMetrics, SiteUsage, SystemInfo,
 };
 use acpalius_core::validation::{SiteId, SiteUser};
 
@@ -53,6 +53,8 @@ pub struct Sampler {
     processes: Vec<Process>,
     sites: Vec<SiteUsage>,
     site_users: HashMap<SiteId, String>,
+    /// Per site user: time, CPU percent of one core, memory in MB.
+    site_history: HashMap<String, VecDeque<(u64, f32, f32)>>,
     disk_used_pct: f32,
 }
 
@@ -181,6 +183,16 @@ impl Sampler {
                     .total_cmp(&a.memory_mb)
                     .then(b.cpu_pct.total_cmp(&a.cpu_pct))
             });
+            // A deleted site's history goes with it.
+            let known: Vec<&String> = self.site_users.values().collect();
+            self.site_history.retain(|user, _| known.contains(&user));
+            for usage in &self.sites {
+                let line = self.site_history.entry(usage.user.clone()).or_default();
+                line.push_back((now, usage.cpu_pct, usage.memory_mb));
+                while line.len() > HISTORY {
+                    line.pop_front();
+                }
+            }
 
             let sample = Sample {
                 time: now,
@@ -342,6 +354,41 @@ impl Sampler {
     pub fn site_usage(&self, id: SiteId) -> Option<SiteUsage> {
         let user = self.site_users.get(&id)?;
         self.sites.iter().find(|site| &site.user == user).cloned()
+    }
+
+    /// One site's history of `range` before `now`, at most [`MAX_POINTS`] points.
+    pub fn site_metrics(&self, id: SiteId, range: MetricRange, now: u64) -> SiteMetrics {
+        let Some(line) = self
+            .site_users
+            .get(&id)
+            .and_then(|user| self.site_history.get(user))
+        else {
+            return SiteMetrics::default();
+        };
+        let from = now.saturating_sub(range.seconds());
+        let samples: Vec<&(u64, f32, f32)> = line.iter().filter(|sample| sample.0 > from).collect();
+        let per_point = (range.seconds() / INTERVAL_SECS)
+            .div_ceil(MAX_POINTS as u64)
+            .max(1) as usize;
+        let buckets: Vec<&[&(u64, f32, f32)]> = samples.rchunks(per_point).rev().collect();
+        let series = |name: &str, value: &dyn Fn(&(u64, f32, f32)) -> f32| Series {
+            name: name.to_owned(),
+            values: buckets
+                .iter()
+                .map(|bucket| {
+                    let sum: f32 = bucket.iter().map(|sample| value(sample)).sum();
+                    round2(f64::from(sum) / bucket.len() as f64)
+                })
+                .collect(),
+        };
+        SiteMetrics {
+            times: buckets
+                .iter()
+                .filter_map(|bucket| bucket.last().map(|sample| sample.0))
+                .collect(),
+            cpu: vec![series("cpu", &|sample| sample.1)],
+            memory: vec![series("memory", &|sample| sample.2)],
+        }
     }
 
     pub fn processes(&self) -> Vec<Process> {

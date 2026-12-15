@@ -37,7 +37,7 @@ async fn every_form_that_changes_something_carries_the_token() {
     let (app, login, id) = with_site().await;
     let pages = [
         "/sites".to_owned(),
-        format!("/sites/{id}"),
+        format!("/sites/{id}/settings"),
         format!("/sites/{id}/databases"),
         format!("/sites/{id}/cache"),
         format!("/sites/{id}/security"),
@@ -81,7 +81,10 @@ async fn a_site_page_starts_with_its_strip_and_marks_the_open_tab() {
 #[tokio::test]
 async fn deleting_a_site_asks_for_its_domain_in_the_dialog() {
     let (app, login, id) = with_site().await;
-    let body = app.get(&format!("/sites/{id}"), Some(&login)).await.body;
+    let body = app
+        .get(&format!("/sites/{id}/settings"), Some(&login))
+        .await
+        .body;
     assert!(body.contains("<dialog class=\"acp-dialog\" id=\"confirm-dialog\""));
     assert!(body.contains("data-expect=\"example.com\""));
     assert!(body.contains("x-bind:disabled=\"blocked\""));
@@ -91,7 +94,7 @@ async fn deleting_a_site_asks_for_its_domain_in_the_dialog() {
         .await;
     assert_eq!(
         reply.header("location"),
-        format!("/sites/{id}?error=confirm")
+        format!("/sites/{id}/settings?error=confirm")
     );
 }
 

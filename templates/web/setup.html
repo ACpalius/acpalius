@@ -1,0 +1,41 @@
+{% extends "web/layout_main.html" %}
+
+{% block content %}
+<div class="container-tight py-4">
+  <div class="text-center mb-4">
+    <img class="acp-logo" src="/assets/logo.png" alt="ACpalius, server management panel" width="340" height="130">
+  </div>
+  <div class="card card-md">
+    <div class="card-status-top bg-primary"></div>
+    <div class="card-body">
+      <h1 class="h2 text-center mb-2">{{ t.setup_title }}</h1>
+      <p class="text-secondary text-center mb-4">{{ t.setup_intro }}</p>
+      {% if let Some(message) = error %}<div class="alert alert-danger" role="alert">{{ message }}</div>{% endif %}
+      <form method="post" action="/setup">
+        <div class="mb-3">
+          <label class="form-label" for="username">{{ t.username }}</label>
+          <input class="form-control" id="username" name="username" value="{{ username }}" autocomplete="username" pattern="[a-z][a-z0-9._-]{2,31}" required autofocus>
+          <small class="form-hint">{{ t.setup_username_hint }}</small>
+        </div>
+        <div class="mb-3">
+          <label class="form-label" for="password">{{ t.password }}</label>
+          <input class="form-control" type="password" id="password" name="password" autocomplete="new-password" minlength="12" maxlength="256" required>
+          <small class="form-hint">{{ t.setup_password_hint }}</small>
+        </div>
+        <div class="mb-3">
+          <label class="form-label" for="again">{{ t.setup_again }}</label>
+          <input class="form-control" type="password" id="again" name="again" autocomplete="new-password" minlength="12" maxlength="256" required>
+        </div>
+        <div class="alert alert-warning">{{ t.setup_warning }}</div>
+        <div class="form-footer">
+          <button class="btn btn-primary w-100">{{ t.setup_create }}</button>
+        </div>
+      </form>
+    </div>
+  </div>
+  <div class="d-flex justify-content-center gap-3 mt-3">
+    <a href="/lang/tr" lang="tr">Türkçe</a>
+    <a href="/lang/en" lang="en">English</a>
+  </div>
+</div>
+{% endblock %}

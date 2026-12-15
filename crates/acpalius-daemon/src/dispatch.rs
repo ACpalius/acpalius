@@ -91,6 +91,12 @@ pub struct Dispatcher<R> {
     redis: RedisProvisioner<R>,
     varnish: Varnish<R>,
     sampler: std::sync::Mutex<Sampler>,
+    /// The last disk and database sizes of each site, and when they were read.
+    /// When the root password was last guessed wrong, newest last.
+    root_failures: std::sync::Mutex<std::collections::VecDeque<Instant>>,
+    stats_cache: std::sync::Mutex<
+        std::collections::HashMap<SiteId, (Instant, acpalius_core::metrics::SiteStats)>,
+    >,
     runner: Arc<R>,
     server: ServerConfigurator<R>,
     helper: Helper,
@@ -112,6 +118,8 @@ impl<R: CommandRunner> Dispatcher<R> {
             redis: RedisProvisioner::new(layout.clone(), runner.clone()),
             varnish: Varnish::new(layout.clone(), runner.clone()),
             sampler: std::sync::Mutex::new(Sampler::new(layout.root.clone())),
+            root_failures: std::sync::Mutex::default(),
+            stats_cache: std::sync::Mutex::default(),
             runner: runner.clone(),
             server: ServerConfigurator::new(layout, runner),
             helper: Helper::default(),
@@ -392,6 +400,18 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
                     usage: sampler.site_usage(site_id),
                 })
             }
+            DaemonRequest::SiteMetrics { site_id, range } => {
+                self.measured(|sampler| DaemonResponse::SiteMetrics {
+                    metrics: sampler.site_metrics(site_id, range, unix_now()),
+                })
+            }
+            DaemonRequest::SiteStats { site_id } => match self.site_stats(site_id).await {
+                Ok(response) => response,
+                Err(error) => {
+                    let (code, message) = error.public();
+                    DaemonResponse::Error { code, message }
+                }
+            },
             DaemonRequest::Processes => self.measured(|sampler| DaemonResponse::Processes {
                 processes: sampler.processes(),
             }),
@@ -430,6 +450,9 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
             DaemonRequest::SetHostname { hostname } => answer(self.set_hostname(hostname).await),
             DaemonRequest::SetTimezone { timezone } => answer(self.set_timezone(timezone).await),
             DaemonRequest::FirewallStatus => answer(self.firewall_status().await),
+            DaemonRequest::VerifyRootLogin { password } => {
+                answer(self.verify_root_login(&password).await)
+            }
             DaemonRequest::ManageFirewall { change } => answer(self.manage_firewall(change).await),
             DaemonRequest::SetFirewallPolicy { policy } => {
                 answer(self.set_firewall_policy(policy).await)
@@ -629,6 +652,8 @@ mod heal;
 mod jobs;
 mod letsencrypt;
 mod rebuild;
+mod rootlogin;
+mod stats;
 
 #[cfg(test)]
 mod tests;

@@ -1,10 +1,13 @@
 //! Firewall, CrowdSec bans, and the panel's own locks: two-factor login and
 //! API keys.
 
-use acpalius_core::admin::{Banned, CrowdsecStatus, FirewallChange, FirewallStatus, PortRule};
+use acpalius_core::admin::{
+    Banned, CrowdsecStatus, FirewallChange, FirewallStatus, PortRule, ROOT_LOGIN_SETTING,
+};
 use acpalius_core::auth::{new_totp_secret, token_digest, totp_url, verify_totp};
 use acpalius_core::db::DbError;
 use acpalius_core::db::accounts::{self, ApiKey, User};
+use acpalius_core::db::config;
 use acpalius_core::ipc::{DaemonRequest, DaemonResponse};
 use acpalius_core::models::ApiScope;
 use acpalius_core::validation::Label;
@@ -18,7 +21,9 @@ use super::users::{account_enrolment, denied};
 use super::{Frame, Outcome, ask, order, page};
 use crate::audit;
 use crate::auth::api_key::new_token;
-use crate::auth::session::{CurrentUser, Protected, reauthenticate};
+use crate::auth::session::{
+    CurrentUser, NO_PANEL_PASSWORD, Protected, ROOT_ACCOUNT, reauthenticate, root_login_enabled,
+};
 use crate::auth::unix_now;
 use crate::error::AppError;
 use crate::forms;
@@ -56,6 +61,7 @@ page!("web/admin/security.html" SecurityTemplate {
     firewall: Option<FirewallStatus>,
     crowdsec: Option<CrowdsecStatus>,
     two_factor: bool,
+    root_login: bool,
     enrolment: Option<Enrolment>,
     keys: Vec<ApiKey>,
     token: Option<String>
@@ -89,9 +95,10 @@ async fn show(
         _ => None,
     };
     let keys = accounts::list_api_keys(&state.pool).await?;
+    let root_login = root_login_enabled(state).await?;
     let frame = Frame::new(state, headers, user, outcome).await;
     render(&SecurityTemplate::of(
-        frame, "security", firewall, crowdsec, two_factor, enrolment, keys, token,
+        frame, "security", firewall, crowdsec, two_factor, root_login, enrolment, keys, token,
     ))
 }
 
@@ -269,6 +276,51 @@ pub(super) async fn confirm(
     accounts::enable_totp(&state.pool, found.id, step, user.token_hash()).await?;
     audit::record(&state, user.username.as_str(), "2fa.on", "", true).await;
     redirect(security_path(&user))
+}
+
+#[derive(Deserialize)]
+pub(super) struct RootLoginForm {
+    /// `yes` allows the root sign-in, anything else ends it.
+    enable: String,
+    password: String,
+    #[serde(default)]
+    code: String,
+}
+
+/// Lets the server's own `root` login sign in to the panel, or stops it. Not
+/// advised, so it asks for the password again and is written to the log.
+pub(super) async fn root_login(
+    State(state): State<AppState>,
+    request: Protected<RootLoginForm>,
+) -> Page {
+    let user = request.user;
+    let form = request.form;
+    let enable = form.enable == "yes";
+    let path = security_path(&user);
+    if let Err(reason) = reauthenticate(&state, &user, form.password, Some(&form.code)).await? {
+        return denied(path, &reason);
+    }
+    config::set_setting(
+        &state.pool,
+        ROOT_LOGIN_SETTING,
+        if enable { "on" } else { "off" },
+    )
+    .await?;
+    if !enable {
+        // Whoever came in that way is signed out with it.
+        let root = accounts::find_user(&state.pool, ROOT_ACCOUNT).await?;
+        if let Some(root) = root.filter(|root| root.password_hash == NO_PANEL_PASSWORD) {
+            accounts::delete_sessions_of(&state.pool, root.id).await?;
+        }
+    }
+    let action = if enable {
+        "root_login.on"
+    } else {
+        "root_login.off"
+    };
+    audit::record(&state, user.username.as_str(), action, "", true).await;
+    tracing::warn!(user = %user.username, enabled = enable, "root sign-in to the panel changed");
+    redirect("/admin/security?done=1")
 }
 
 #[derive(Deserialize)]

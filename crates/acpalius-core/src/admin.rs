@@ -465,6 +465,27 @@ impl Credential {
     }
 }
 
+/// The Linux `root` password as typed on the panel's login page. Only the
+/// daemon checks it, against the system, and nothing stores or logs it.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct RootPassword(String);
+
+impl RootPassword {
+    pub fn parse(input: &str) -> Result<Self, ValidationError> {
+        // No control characters: a NUL would end the password early on the way
+        // to the system, and a newline has no place in one.
+        if input.is_empty() || input.len() > 256 || input.chars().any(char::is_control) {
+            return Err(ValidationError::Unsupported("root password"));
+        }
+        Ok(Self(input.to_owned()))
+    }
+
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
 /// A plain `local@domain` address, without names, quotes or comments.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
@@ -494,7 +515,7 @@ impl EmailAddress {
 }
 
 string_conversions!(EmailAddress);
-hidden_conversions!(Secret, HookUrl, Credential);
+hidden_conversions!(Secret, HookUrl, Credential, RootPassword);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -574,6 +595,9 @@ impl NotifyTarget {
 pub type Banned = IpNetwork;
 
 /// Settings rows the daemon writes and the panel only reads.
+/// "on" while the Linux root login may also sign in to the panel. Absent or
+/// anything else means off, which is the default.
+pub const ROOT_LOGIN_SETTING: &str = "root_login";
 pub const PANEL_DOMAIN_SETTING: &str = "panel_domain";
 pub const PANEL_PORT_SETTING: &str = "panel_port";
 pub const FIREWALL_SETTING: &str = "firewall_enabled";

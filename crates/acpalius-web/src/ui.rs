@@ -36,6 +36,7 @@ mod files;
 mod logs;
 mod protection;
 mod services;
+mod setup;
 mod site;
 mod ssl;
 mod styleguide;
@@ -53,6 +54,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/logout", post(logout))
         .route("/lang/{code}", get(language))
         .route("/sites", get(sites).post(create_site))
+        .merge(setup::routes())
         .merge(dashboard::routes())
         .merge(protection::routes())
         .merge(site::routes())
@@ -194,7 +196,11 @@ struct PageQuery {
     error: String,
 }
 
-async fn login_page(headers: HeaderMap) -> Page {
+async fn login_page(State(state): State<AppState>, headers: HeaderMap) -> Page {
+    // A panel nobody has an account on opens the first-run page instead.
+    if !accounts::has_users(&state.pool).await? {
+        return redirect("/setup");
+    }
     render(&LoginTemplate {
         t: i18n::from_request(&headers),
         csrf: None,

@@ -1,5 +1,6 @@
 <nav class="acp-tabs" aria-label="{{ t.menu }}">
-  <a href="/sites/{{ site.id }}"{% if tab == "settings" %} class="active" aria-current="page"{% endif %}>{{ t.settings }}</a>
+  <a href="/sites/{{ site.id }}"{% if tab == "dashboard" %} class="active" aria-current="page"{% endif %}>{{ t.site_dashboard }}</a>
+  <a href="/sites/{{ site.id }}/settings"{% if tab == "settings" %} class="active" aria-current="page"{% endif %}>{{ t.settings }}</a>
   {% if admin %}<a href="/sites/{{ site.id }}/vhost"{% if tab == "vhost" %} class="active" aria-current="page"{% endif %}>Vhost</a>{% endif %}
   <a href="/sites/{{ site.id }}/databases"{% if tab == "databases" %} class="active" aria-current="page"{% endif %}>{{ t.databases }}</a>
   <a href="/sites/{{ site.id }}/cache"{% if tab == "cache" %} class="active" aria-current="page"{% endif %}>{{ t.cache }}</a>

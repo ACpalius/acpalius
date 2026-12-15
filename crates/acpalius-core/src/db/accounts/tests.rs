@@ -346,3 +346,28 @@ async fn site_manager_assignments_cannot_exceed_the_saved_limit() {
         Some(1)
     );
 }
+
+#[tokio::test]
+async fn the_first_administrator_can_be_made_once_and_only_on_an_empty_panel() {
+    let (_dir, pool) = open().await;
+    assert!(!has_users(&pool).await.unwrap());
+    let id = create_first_admin(&pool, &name("owner"), "hash")
+        .await
+        .unwrap();
+    assert!(id.is_some());
+    assert!(has_users(&pool).await.unwrap());
+    let user = find_user(&pool, "owner").await.unwrap().unwrap();
+    assert_eq!(Some(user.id), id);
+    assert_eq!(user.totp_secret, None);
+    // A second try, whatever its name, finds the panel taken.
+    assert_eq!(
+        create_first_admin(&pool, &name("other"), "hash")
+            .await
+            .unwrap(),
+        None
+    );
+    assert!(find_user(&pool, "other").await.unwrap().is_none());
+    let accounts = list_users(&pool).await.unwrap();
+    assert_eq!(accounts.len(), 1);
+    assert_eq!(accounts[0].role, Role::Admin);
+}
