@@ -1,68 +1,76 @@
-/* The two page shells: layout-main and layout-admin. */
+/* The two page shells: layout-main and layout-admin. Colours come from
+   tokens.css. */
 body {
   display: flex;
   flex-direction: column;
-  /* Tabler fixes the height, which would put the space below the first screen. */
-  height: auto;
   min-height: 100vh;
-  /* The fixed footer never covers the end of a page. */
-  padding-bottom: 68px;
 }
 
-/* Header */
+/* Navbar: a white logo block in line with the admin sidebar, then the dark
+   frame. */
 .app-header {
   display: flex;
   align-items: stretch;
   flex: none;
-  height: var(--header-h);
-  background: var(--surface);
-  border-bottom: 1px solid var(--border-strong);
-  box-shadow: var(--shadow-header);
+  height: var(--navbar-h);
+  background: var(--cp-darker);
+  border-bottom: 1px solid var(--ac-line-on-dark);
   position: relative;
-  z-index: 10;
+  z-index: 30;
 }
 
 .app-logo {
   display: flex;
   align-items: center;
+  justify-content: center;
   flex: none;
   width: var(--sidebar-w);
-  padding-left: 20px;
-  border-right: 1px solid var(--border);
+  padding: 0 16px;
+  background: var(--cp-white);
+  border-right: 1px solid var(--cp-border-light);
+  border-bottom: 3px solid var(--ac-brand);
 }
 
-.app-logo img { width: auto; height: 48px; }
+.app-logo img { width: auto; max-width: 100%; height: 40px; }
 
-.app-nav { display: flex; margin-left: 10px; }
+.app-nav { display: flex; margin-left: 8px; }
 
 .app-nav a {
-  display: block;
-  padding: 0 15px;
-  color: var(--text-subtle);
-  font-size: 16px;
+  display: flex;
+  align-items: center;
+  padding: 0 18px;
+  border-bottom: 3px solid transparent;
+  color: var(--cp-steel-light);
+  font-family: var(--cp-font-heading);
+  font-size: var(--fs-md);
   font-weight: 700;
-  line-height: var(--header-h);
-  text-decoration: none;
+  letter-spacing: 1px;
+  text-transform: uppercase;
 }
 
-.app-nav a:hover, .app-nav a.active { color: var(--primary); }
+.app-nav a:hover, .app-nav a.active {
+  border-bottom-color: var(--ac-brand);
+  color: var(--cp-white);
+}
 
-/* What the server is, in the admin header. */
+/* What the server is, in the admin navbar. */
 .app-band {
   display: flex;
   flex: 1;
   flex-wrap: wrap;
   align-content: center;
   justify-content: flex-end;
-  gap: 2px 18px;
+  gap: 0 18px;
   min-width: 0;
   overflow: hidden;
   padding: 0 18px;
+  color: var(--cp-steel-light);
+  font-family: var(--cp-font-mono);
   font-size: var(--fs-sm);
   line-height: 1.5;
 }
 
-.app-band span { color: var(--text-subtle); }
+.app-band span { color: var(--cp-steel); text-transform: uppercase; }
 
 .app-header-right { display: flex; flex: none; margin-left: auto; }
 
@@ -70,45 +78,99 @@ body {
   display: flex;
   align-items: center;
   gap: 0.4rem;
-  height: calc(var(--header-h) - 1px);
-  padding: 0 22px;
+  height: 100%;
+  padding: 0 18px;
   border: 0;
-  border-left: 1px solid var(--border);
+  border-left: 1px solid var(--ac-line-on-dark);
   background: none;
-  color: var(--text-link);
-  text-decoration: none;
+  color: var(--cp-steel-light);
+  font-family: var(--cp-font-heading);
+  letter-spacing: 1px;
+  text-transform: uppercase;
   white-space: nowrap;
+  list-style: none;
 }
 
-a.app-header-item:hover, button.app-header-item:hover { color: var(--primary); }
+.app-header-item::-webkit-details-marker { display: none; }
 
-.app-lang a { color: var(--text-subtle); font-weight: 600; text-decoration: none; }
+a.app-header-item:hover, button.app-header-item:hover, summary.app-header-item:hover {
+  background: var(--ac-hover-on-dark);
+  color: var(--cp-white);
+}
 
-.app-lang a.active { color: var(--primary); }
+.app-lang a { color: var(--cp-steel); font-weight: 700; }
+.app-lang a.active { color: var(--cp-white); }
 
 .app-avatar {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 35px;
-  height: 35px;
-  border-radius: 50%;
-  background: var(--primary);
-  color: var(--surface);
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius);
+  background: var(--ac-brand);
+  color: var(--cp-white);
+  font-family: var(--cp-font-heading);
   font-weight: 700;
 }
 
-.app-user-menu { width: 220px; }
+/* User menu: <details>, closed again by ui.js on an outside click. */
+.app-user { position: relative; display: flex; }
+
+.app-user-menu {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  width: 230px;
+  background: var(--cp-white);
+  border: 1px solid var(--cp-border);
+  border-top: 3px solid var(--ac-brand);
+}
+
+.dropdown-header {
+  padding: 10px 16px;
+  color: var(--cp-text-muted);
+  font-family: var(--cp-font-mono);
+  font-size: var(--fs-sm);
+}
+
+.dropdown-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 9px 16px;
+  border: 0;
+  background: none;
+  color: var(--cp-text);
+  text-align: left;
+}
+
+.dropdown-item:hover { background: var(--cp-lighter); color: var(--ac-brand); }
+.dropdown-divider { height: 0; margin: 4px 0; border-top: 1px solid var(--cp-border-light); }
 
 .app-toggler {
   align-self: center;
   margin-left: 8px;
+  padding: 6px 10px;
+  background: none;
+  border: 1px solid var(--ac-line-on-dark);
+  color: var(--cp-white);
+}
+
+.navbar-toggler-icon {
+  display: block;
+  width: 18px;
+  height: 2px;
+  background: var(--cp-white);
+  box-shadow: 0 -6px 0 var(--cp-white), 0 6px 0 var(--cp-white);
 }
 
 /* Main area */
-.app-main { flex: 1; padding-top: 22px; }
-
-.app-container { max-width: var(--container); margin: 0 auto; padding: 0 16px; }
+.app-main { flex: 1; padding: 24px 0; }
+.app-container { max-width: var(--container-max); margin: 0 auto; padding: 0 16px; }
 
 /* Admin area */
 .app-admin { display: flex; flex: 1; }
@@ -116,76 +178,87 @@ a.app-header-item:hover, button.app-header-item:hover { color: var(--primary); }
 .app-sidebar {
   flex: none;
   width: var(--sidebar-w);
-  background: var(--sidebar-bg);
-  border-right: 1px solid var(--border-strong);
+  background: var(--cp-dark);
 }
 
-.app-menu { display: flex; flex-direction: column; width: 100%; padding: 8px 0; }
+.app-menu { display: flex; flex-direction: column; width: 100%; padding: 0 0 8px; }
 
 .app-menu a {
   display: block;
-  padding: 11px 17px;
+  padding: 12px 17px;
   border-left: 3px solid transparent;
-  color: var(--text-link);
-  text-decoration: none;
+  color: var(--cp-steel-light);
+  font-family: var(--cp-font-heading);
+  font-size: var(--fs-base);
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
 }
 
-.app-menu a:hover { color: var(--primary); }
+.app-menu a:hover { background: var(--ac-hover-on-dark); color: var(--cp-white); }
 
 .app-menu a.active {
-  background: var(--sidebar-active);
-  border-left-color: var(--primary);
-  color: var(--primary);
-  font-weight: 600;
+  background: var(--ac-hover-on-dark);
+  border-left-color: var(--ac-brand);
+  color: var(--cp-white);
 }
 
 .app-menu .app-back {
   margin-bottom: 8px;
-  border-bottom: 1px solid var(--border-strong);
+  border-bottom: 1px solid var(--ac-line-on-dark);
+  color: var(--cp-steel);
+  font-size: var(--fs-sm);
 }
 
-.app-content { flex: 1; min-width: 0; padding: 0 24px; }
+.app-content { flex: 1; min-width: 0; padding: 0 24px 24px; }
 
-.app-page-title {
-  margin: 22px 0;
-  color: var(--text-strong);
-  font-size: 28px;
-  font-weight: 700;
-}
+.app-page-title { margin: 0; }
 
-/* Footer */
+/* Footer: dark, with the brand line above it. */
 .app-footer {
-  position: fixed;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 10;
+  flex: none;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 12px;
-  height: var(--footer-h);
-  background: var(--surface);
-  border-top: 1px solid var(--border-strong);
-  color: var(--text-muted);
+  gap: 8px 14px;
+  padding: 14px 16px;
+  background: var(--cp-darkest);
+  border-top: 3px solid var(--ac-brand);
+  color: var(--cp-steel);
   font-size: var(--fs-sm);
-  white-space: nowrap;
 }
 
-.app-footer .form-select { width: auto; }
+.app-footer a { color: var(--cp-steel-light); }
+.app-footer a:hover { color: var(--cp-white); }
 
-.app-footer a { color: var(--text-link); }
+.app-footer .form-select {
+  width: auto;
+  height: 28px;
+  padding: 2px 28px 2px 8px;
+  background-color: var(--cp-darker);
+  border-color: var(--ac-line-on-dark);
+  color: var(--cp-steel-light);
+}
 
-/* Below this width the menus become drawers. */
+/* Below this width the menus become drawers, opened by ui.js. */
 @media (max-width: 991.98px) {
-  .app-logo { width: auto; padding: 0 8px; border-right: 0; }
-  .app-logo img { height: 36px; }
-  .app-nav { margin-left: 0; }
-  .app-nav a { line-height: 3rem; }
-  .app-nav .offcanvas-body { flex-direction: column; }
-  .app-header-item { padding: 0 8px; }
-  .app-toggler { margin-left: 4px; }
-  .app-sidebar { --tblr-offcanvas-width: var(--sidebar-w); }
-  .app-footer { gap: 8px; }
-  .app-footer .app-footer-extra { display: none; }
+  .app-logo { width: auto; padding: 0 12px; }
+  .app-logo img { height: 32px; }
+  .app-nav, .app-sidebar {
+    position: fixed;
+    top: var(--navbar-h);
+    bottom: 0;
+    left: 0;
+    z-index: 25;
+    width: var(--sidebar-w);
+    overflow-y: auto;
+    transform: translateX(-100%);
+    transition: transform var(--tr-fast);
+  }
+  .app-nav { flex-direction: column; margin: 0; background: var(--cp-dark); }
+  .app-nav a { padding: 14px 17px; }
+  .app-nav.open, .app-sidebar.open { transform: none; }
+  .app-header-item { padding: 0 10px; }
+  .app-content { padding: 0 12px 24px; }
 }

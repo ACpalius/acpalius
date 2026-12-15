@@ -22,7 +22,7 @@ Lisans MIT'dir. Depo, proje tamamlanana kadar kapalı (private) kalacaktır; `LI
 
 - `acpalius-web`: Argon2id ile giriş, isteğe bağlı TOTP 2FA (panelden QR ile açılır), hız sınırı, API anahtarları (okuma/yazma yetkisi ve IP listesi).
 - Panelden ve API'den site oluşturma, listeleme, silme; SFTP SSH anahtarı ekleme ve silme.
-- Binary içine gömülü Tabler + HTMX + Alpine arayüzü; Türkçe ve İngilizce. Sunucuda Node.js gerekmez.
+- Binary içine gömülü saf CSS + HTMX + Alpine arayüzü (CSS framework yok); Türkçe ve İngilizce. Sunucuda Node.js gerekmez.
 - `acpalius-cli create-admin` ve `reset-2fa`.
 - SSL gelene kadar panel yalnızca `127.0.0.1` üzerinde dinler.
 
@@ -146,11 +146,11 @@ Veritabanı ve Redis:
 ## Arayüz
 
 - Ayrıntılı tasarım `docs/UI-SPEC.md` içindedir ve adım adım uygulanır. **Adım 1 (token'lar ve sayfa kabukları) tamamlandı.**
-- `assets/tokens.css` renk ve ölçülerin tek kaynağıdır; `base.css` Tabler'ı token'lara bağlar, `layout.css` kabuğu çizer, `app.css` bileşenlerdir. Bir birim testi, token dosyası ve depoya alınan kütüphane CSS'leri dışında sabit renk yazılmasını engeller.
+- `assets/tokens.css` renk ve ölçülerin tek kaynağıdır; `base.css` sıfırlama ve yardımcı sınıfları, `layout.css` kabuğu (navbar, sidebar, footer), `components.css` bileşenleri çizer; `ui.js` modal, çekmece ve menüleri bağlar. Bir birim testi, token dosyası ve depoya alınan kütüphane CSS'leri dışında sabit renk yazılmasını engeller.
 - Şablonlar: `layout.html` (baş ve footer) → `layout_main.html` (kullanıcı ve site alanı) / `layout_admin.html` (Admin Area).
 
-- Arayüz kiti Tabler'dır (tabler.io, MIT). Dosyaları `crates/acpalius-web/assets/`, kullanılan ikonlar `templates/web/icons/` altındadır; sürümleri `VENDORED.md`'de yazar. CDN kullanılmaz.
-- Marka rengi `#c70e2d`, `assets/app.css` içinde Tabler değişkenlerinin üzerine yazılır. Yalnızca açık tema vardır.
+- Arayüzde CSS framework'ü (Tabler/Bootstrap) kullanılmaz; stiller elde yazılmıştır (`docs/UI-SPEC.md`). Kullanılan MIT lisanslı satır içi SVG ikonlar `templates/web/icons/` altındadır; kütüphane sürümleri `VENDORED.md`'de yazar. CDN kullanılmaz.
+- Marka rengi `#C70E2D` (`--ac-brand`); iskelet koyu lacivert, çalışma zemini açık gridir. Tek tema vardır.
 - Yerleşim CloudPanel 2 kullanıcılarına tanıdık gelecek şekildedir: üstte ana menü, sitede sekmeler. CloudPanel'den kod, şablon, ikon veya görsel alınmaz.
 - Site sekmelerinin tamamı görünür; henüz yazılmamış olanlar hangi fazda geleceğini söyler.
 - Vhost ve dosya editörü CodeMirror 5'tir (MIT), diğer dosyalar gibi binary'ye gömülüdür.

@@ -6,7 +6,7 @@
 
 {% block content %}
 {% call ui::page_header(t.sites) %}
-  <button class="btn btn-primary ms-auto" type="button" data-bs-toggle="modal" data-bs-target="#modal-new-site">
+  <button class="btn btn-cta ms-auto" type="button" data-ui-toggle="modal" data-ui-target="#modal-new-site">
     {{ t.add_site }}
   </button>
 {% endcall %}
@@ -123,13 +123,13 @@
         {% call ui::csrf_field(csrf) %}{% endcall %}
         <div class="modal-header">
           <h2 class="modal-title fs-3" id="modal-new-site-title">{{ t.new_site }}</h2>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ t.close }}"></button>
+          <button type="button" class="btn-close" data-ui-dismiss="modal" aria-label="{{ t.close }}"></button>
         </div>
         <div class="modal-body">
 {% include "web/parts/new_site_fields.html" %}
         </div>
         <div class="modal-footer">
-          <button class="btn btn-outline-secondary me-auto" type="button" data-bs-dismiss="modal">{{ t.cancel }}</button>
+          <button class="btn btn-outline-secondary me-auto" type="button" data-ui-dismiss="modal">{{ t.cancel }}</button>
           <button class="btn btn-primary" type="submit">{{ t.create_site }}</button>
         </div>
       </form>

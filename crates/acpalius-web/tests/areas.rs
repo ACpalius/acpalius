@@ -548,7 +548,7 @@ async fn the_dashboard_adds_a_site_or_a_user_in_one_dialog() {
     let (app, login, _) = with_site().await;
     let page = app.get("/", Some(&login)).await.body;
     for part in [
-        "data-bs-target=\"#modal-add-new\"",
+        "data-ui-target=\"#modal-add-new\"",
         "action=\"/sites\"",
         "action=\"/admin/users\"",
         "name=\"domain\"",

@@ -185,9 +185,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
 // The "edit access" dialog is filled from the button that opened it; the
 // delete dialog after it acts on the same account.
-document.addEventListener("show.bs.modal", (event) => {
+document.addEventListener("ui:modal-show", (event) => {
   const dialog = event.target;
-  const button = event.relatedTarget;
+  const button = event.detail.relatedTarget;
   if (!button) return;
   if (dialog.id === "modal-edit-user") {
     const { userId, username, role, maxSites, sites } = button.dataset;

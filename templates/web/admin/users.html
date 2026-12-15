@@ -6,7 +6,7 @@
 <div class="card">
   {% call ui::card_header(t.users) %}
     <button class="btn btn-primary btn-sm ms-auto"
-            data-bs-toggle="modal" data-bs-target="#modal-new-user">
+            data-ui-toggle="modal" data-ui-target="#modal-new-user">
       + {{ t.add_user }}
     </button>
   {% endcall %}
@@ -81,8 +81,8 @@
           <td class="text-end">
             {% if user.username.as_str() != account.as_str() %}
             <button class="btn btn-sm btn-ghost-secondary"
-                    data-bs-toggle="modal"
-                    data-bs-target="#modal-edit-user"
+                    data-ui-toggle="modal"
+                    data-ui-target="#modal-edit-user"
                     data-user-id="{{ user.id }}"
                     data-username="{{ user.username }}"
                     data-role="{{ user.role.as_str() }}"
@@ -108,14 +108,14 @@
         {% call ui::csrf_field(csrf) %}{% endcall %}
         <div class="modal-header">
           <h5 class="modal-title">{{ t.new_user }}</h5>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ t.close }}"></button>
+          <button type="button" class="btn-close" data-ui-dismiss="modal" aria-label="{{ t.close }}"></button>
         </div>
         <div class="modal-body">
 {% include "web/parts/new_user_fields.html" %}
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-ghost-secondary me-auto"
-                  data-bs-dismiss="modal">{{ t.cancel }}</button>
+                  data-ui-dismiss="modal">{{ t.cancel }}</button>
           <button type="submit" class="btn btn-primary">{{ t.add_user }}</button>
         </div>
       </form>
@@ -131,7 +131,7 @@
         {% call ui::csrf_field(csrf) %}{% endcall %}
         <div class="modal-header">
           <h5 class="modal-title" id="edit-user-title">{{ t.edit_access }}</h5>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ t.close }}"></button>
+          <button type="button" class="btn-close" data-ui-dismiss="modal" aria-label="{{ t.close }}"></button>
         </div>
         <div class="modal-body">
           <div class="row g-3">
@@ -173,9 +173,9 @@
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-ghost-danger me-auto" id="btn-delete-user"
-                  data-bs-toggle="modal" data-bs-target="#modal-delete-user">{{ t.remove }}</button>
+                  data-ui-toggle="modal" data-ui-target="#modal-delete-user">{{ t.remove }}</button>
           <button type="button" class="btn btn-ghost-secondary"
-                  data-bs-dismiss="modal">{{ t.cancel }}</button>
+                  data-ui-dismiss="modal">{{ t.cancel }}</button>
           <button type="submit" class="btn btn-primary">{{ t.save }}</button>
         </div>
       </form>
@@ -191,7 +191,7 @@
         {% call ui::csrf_field(csrf) %}{% endcall %}
         <div class="modal-header">
           <h5 class="modal-title">{{ t.remove }}: <span id="delete-user-name"></span></h5>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ t.close }}"></button>
+          <button type="button" class="btn-close" data-ui-dismiss="modal" aria-label="{{ t.close }}"></button>
         </div>
         <div class="modal-body">
           <p class="text-secondary mb-3">{{ t.delete_user_warning }}</p>
@@ -207,7 +207,7 @@
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-ghost-secondary me-auto"
-                  data-bs-dismiss="modal">{{ t.cancel }}</button>
+                  data-ui-dismiss="modal">{{ t.cancel }}</button>
           <button type="submit" class="btn btn-danger">{{ t.remove }}</button>
         </div>
       </form>

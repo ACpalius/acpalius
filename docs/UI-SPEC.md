@@ -3,29 +3,32 @@
 ## 0. Rol, Hedef ve Kesin Kurallar
 
 Sen bu projede **ACpalius** sunucu kontrol panelinin arayüz ve uçtan uca entegrasyon geliştiricisisin.
-**Hedef:** OpenResty, PHP-FPM (8.3 / 8.4+), MariaDB, PostgreSQL ve site bazlı izole Redis üzerine kurulu ACpalius için; sade, sakin, kart tabanlı, yatay sekmeli ve **3 katmanlı tam izolasyona** sahip yönetim arayüzünü mevcut Rust backend (`acpalius-core`, `acpalius-daemon`, `acpalius-web`) üzerine kurmak.
+**Hedef:** OpenResty, PHP-FPM (8.3 / 8.4+), MariaDB, PostgreSQL ve site bazlı izole Redis üzerine kurulu ACpalius için; ana projemiz **CPalius**'un "Enterprise Flat Design (Golden Ratio 1.618)" tasarım sistemiyle kardeş ürün olan (koyu lacivert iskelet, keskin flat çizgiler, ACpalius Kırmızısı `#C70E2D` marka imzası), **3 katmanlı tam izolasyona** sahip yönetim arayüzünü mevcut Rust backend (`acpalius-core`, `acpalius-daemon`, `acpalius-web`) üzerine kurmak.
 
 ### Kesin Kurallar
-1. **Marka ve Lisans Özgünlüğü:** Başka hiçbir panelin adı, logosu, SVG ikonu veya HTML/CSS/JS kodu kopyalanmaz. ACpalius'un kendi kırmızı-beyaz marka kimliği (`assets/logo.png`, `assets/ikon.png`) ve MIT lisanslı ikon seti (Tabler Icons / Lucide) kullanılır.
-2. **Teknoloji Yığını (`CLAUDE.md` ile Tam Uyum):**
-   - Backend & Şablonlar: **Rust + Axum + Askama** (compile-time checked templates) + **HTMX + Alpine.js**.
-   - Varlık Gömme: Tüm CSS, JS, font ve ikon dosyaları **`rust-embed`** ile `acpalius-web` tek binary içine gömülür. Sunucuda Node.js, npm veya harici CDN **kullanılmaz**.
-   - Grafikler & Editör: Ticari lisanslı kütüphane (Highcharts vb.) **kullanılmaz**. Grafikler için açık kaynak **uPlot** veya **Apache ECharts**, Vhost ve File Manager kod editörü için **CodeMirror 5** kullanılır (CodeMirror 6 bir paketleyici gerektirdiği için kullanılmaz).
-3. **Design Token Disiplini:** Tüm renkler, boşluklar, gölgeler ve yarıçaplar **CSS değişkenleri** (`tokens.css`) üzerinden gelir. Bileşen CSS'inde sabit hex kodu yazılmaz.
+1. **Marka ve Lisans Özgünlüğü:** Başka hiçbir panelin adı, logosu, SVG ikonu veya HTML/CSS/JS kodu kopyalanmaz; görünüm bir başka panele benzetilmez. ACpalius'un kendi marka kimliği (`assets/logo.png`, `assets/ikon.png`, kırmızı logo aynen korunur) ve yalnızca kullanılan, MIT lisanslı minimal satır içi SVG ikonlar kullanılır.
+2. **Teknoloji Yığını (`CLAUDE.md` ile Uyum):**
+   - Backend & Şablonlar: **Rust + Axum + Askama** (compile-time checked templates) + gömülü **HTMX** (kısmi sayfa güncellemeleri).
+   - Varlık Gömme: Tüm CSS, JS ve ikon dosyaları **`rust-embed`** ile `acpalius-web` tek binary içine gömülür. Sunucuda Node.js, npm veya harici CDN **kullanılmaz**.
+   - **Sıfır CSS framework'ü:** Tabler, Bootstrap ve benzerleri kullanılmaz, onların üzerine giydirme yapılmaz. Izgara ve bileşenler elde yazılmış saf CSS (Grid/Flexbox) ile `tokens.css`, `base.css`, `layout.css`, `components.css` dosyalarında yazılır.
+   - **Etkileşim:** Modallar yerel HTML `<dialog>` (geçiş döneminde `.modal` kabuğu), menüler `<details>/<summary>` ya da `ui.js`; panoya kopyalama, parola üretme, silme onayı gibi küçük işler bağımlılıksız `ui.js` / `app.js` ile yapılır.
+   - **Grafikler (uPlot):** 6 canlı zaman serisi grafiği (CPU, Memory/Swap, Disk I/O, Network RX/TX, Load Average, Site Cgroup) MIT lisanslı tek dosyalık **uPlot** (`uPlot.iife.min.js` + `uPlot.min.css`, ~45 KB) ile çizilir; dosyalar `rust-embed` ile gömülür. Seri renkleri token'lardan gelir (`--ac-brand`, `--cp-primary`, `--cp-gold`, `--cp-success`), eksen etiketleri `--cp-font-mono`, çizgiler düz ve keskindir. Kapasite/doluluk çubukları saf CSS ile çizilir. ApexCharts ve ticari kütüphaneler kullanılmaz.
+   - **Editör:** Vhost ve Dosya Yöneticisi için **CodeMirror 5** (CodeMirror 6 bir paketleyici gerektirdiği için kullanılmaz); koyu temalıdır.
+3. **Design Token Disiplini:** Tüm renkler, boşluklar ve yarıçaplar **CSS değişkenleri** (`tokens.css`) üzerinden gelir. `tokens.css` dışında hiçbir dosyada sabit hex ya da `rgb()/rgba()` yazılmaz (`assets.rs` testi bunu denetler).
 4. **Önce Kabuk ve Bileşenler, Sonra Ekranlar:** Bir ekran, bileşen kütüphanesinde tanımlı olmayan bir stil icat edemez.
-5. **Mevcut Backend Bağlantısı:** Faz 1–3.5 kapsamında yazılmış mevcut Axum rotaları, SQLite (`state.db`) sorguları ve `DaemonRequest` IPC komutları doğrudan kullanılır; sahte/fixture veri bırakılmaz, yeni gereken sistem işlemleri için `acpalius-core` ve `acpalius-daemon` içine gerçek tipli IPC komutları eklenir.
+5. **Mevcut Backend Bağlantısı:** Mevcut Axum rotaları, SQLite (`state.db`) sorguları ve `DaemonRequest` IPC komutları doğrudan kullanılır; yeni tasarım yalnızca bu dokümanı, gömülü CSS/JS katmanını ve Askama şablonlarının görsel kabuğunu değiştirir. Sahte/fixture veri bırakılmaz.
 6. **Çoklu Dil (`i18n`):** Tüm arayüz metinleri çeviri anahtarı ile yazılır (**Türkçe `tr`** ve **İngilizce `en`**).
 7. **Güvenlik Kırmızı Çizgileri (`CLAUDE.md`):**
    - `acpalius-web` asla `root` çalışmaz; sistem işlemlerini yalnızca `acpalius-daemon` tipli IPC istekleriyle yapar. Tipli istek kuralı ve onaylı istisnaları `CLAUDE.md` içindedir ve bu dokümandan önce gelir.
    - Asla `sh -c` veya `bash -c` kullanılmaz.
    - Site kullanıcılarının shell'i `/usr/sbin/nologin` olur; yalnızca SSH Public Key ile Chroot SFTP kullanılır (ProFTPD ve parola girişi yasaktır).
-   - Tüm siteler `/home/<site_user>/` kafesinde yaşar (CloudPanel dizin yapısıyla uyum); proje `htdocs/<domain>/` altındadır. Varsayılan webroot proje dizininin kendisi (Laravel ve Symfony için `public`) olur.
-
+   - Tüm siteler `/home/<site_user>/` kafesinde yaşar; proje `htdocs/<domain>/` altındadır. Varsayılan webroot proje dizininin kendisi (Laravel ve Symfony için `public`) olur.
 8. **Altyapı ve Yollar (`CLAUDE.md`):**
    - Web sunucusu yalnızca **OpenResty**'dir (Nginx paketi kurulmaz).
    - PHP-FPM'e yalnızca **Unix soketi** ile bağlanılır, TCP port kullanılmaz; her sitenin kendi FPM servisi ve soketi vardır.
-   - `/home/<site_user>` root sahipliğinde (`0755`) SFTP chroot'udur; altında `htdocs/<domain>/`, `tmp/`, `logs/` bulunur. `/srv/sites` yapısı terk edilmiştir.
-9. **Tema:** Ana ve tek tema açık (kırmızı-beyaz) temadır.
+   - `/home/<site_user>` root sahipliğinde (`0755`) SFTP chroot'udur; altında `htdocs/<domain>/`, `tmp/`, `logs/` bulunur.
+9. **Tema:** Tek tema vardır: koyu lacivert iskelet (navbar, sidebar, footer) üzerinde açık gri çalışma zemini.
+10. **Yazı tipleri:** `Roboto`, `Roboto Condensed` ve `JetBrains Mono` adlarla istenir; yazı tipi dosyası gömülmedikçe sistem yazı tiplerine (`Segoe UI`, `Arial`, `Arial Narrow`, `ui-monospace`) düşer. Harici font yüklenmez.
 
 ---
 
@@ -39,121 +42,88 @@ ACpalius arayüzü birbirine karışmayan **3 ayrı alandan** oluşur:
 ### 1.1 `layout-main` — Kullanıcı ve Site Alanı
 
 ```
-┌──────────────┬───────────────────────────────────────────────┬─────┬──────────────┬────────┐
-│  LOGO (235)  │  Dashboard   Sites                            │ TR  │ ⚙ Admin Area │ (●) ▾ │  ← header 75px
-├──────────────┴───────────────────────────────────────────────┴─────┴──────────────┴────────┤
-│                                                                                           │
-│                 ┌──────────── container max-width 1200px, ortalı ────────────┐            │
-│                 │  sayfa içeriği                                              │            │  ← body bg
-│                 └─────────────────────────────────────────────────────────────┘            │
-│                                                                                           │
-├───────────────────────────────────────────────────────────────────────────────────────────┤
-│           [Dil seçici ▾]   Docs | GitHub | Releases | © 2026 ACpalius  v0.1.0             │  ← footer 52px, fixed-bottom
-└───────────────────────────────────────────────────────────────────────────────────────────┘
+┌──────────────┬───────────────────────────────────────────────┬──────────────┬──────┬────────┐
+│ LOGO (235)   │  DASHBOARD   SITES                             │ ADMIN AREA   │ TR|EN│ (●) ▾  │  ← navbar 64px, --cp-darker
+│ beyaz blok   │  (aktif: altta 3px --ac-brand)                 │ (yalnız Admin)│      │        │
+├──────────────┴───────────────────────────────────────────────┴──────────────┴──────┴────────┤
+│                                                                                              │
+│                 ┌──────────── container max-width 1200px, ortalı ────────────┐               │  ← zemin --cp-light
+│                 │  sayfa içeriği                                              │               │
+│                 └─────────────────────────────────────────────────────────────┘               │
+├──────────────────────────────────────────────────────────────────────────────────────────────┤
+│ 3px --ac-brand şerit │ [Dil ▾]   Docs | GitHub | MIT | © 2026 ACpalius   v0.1.0              │  ← footer --cp-darkest
+└──────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-* **Header (`<header class="app-header">`, yükseklik `75px`):**
-  * Arka plan `--surface`, alt çizgi `1px solid --border-strong`, hafif alt gölge.
-  * **Logo hücresi:** Genişlik `235px`, `padding-left: 20px`, sağında `1px solid --border` dikey ayraç. İçinde `assets/logo.png` (~155×31 px).
-  * **Ana linkler (`Dashboard`, `Sites`):** `font-size: 16px; font-weight: 700; color: var(--text-subtle); line-height: 75px; padding: 0 15px; margin-left: 10px`. Aktif ve hover durumunda `var(--primary)` (`#c70e2d`).
-  * **Sağ blok:** Yatay liste; her öğe `height: 75px; line-height: 75px; border-left: 1px solid var(--border); padding: 0 22px`:
-    1. Hızlı dil değiştirici (`TR` / `EN`)
-    2. **`Admin Area`** butonu (ikon + metin; **yalnızca `Admin` rolündeki kullanıcılara görünür**, `Site Manager` rolü bu butonu görmez)
-    3. Kullanıcı avatarı (`35×35` yuvarlak baş harf rozeti) + açılır menü (`220px`: **Account Settings**, **2FA Security**, **Logout**)
-* **Footer (`fixed-bottom`, `52px`):** Beyaz zemin, `border-top: 1px solid var(--border-strong)`, ortalı. İçerik: dil `<select>`, `Docs | GitHub | MIT License | © 2026 ACpalius` ve sürüm numarası. İçeriğin footer altında kalmaması için `main` alanında `padding-bottom: 68px`.
-* **Container:** `max-width: 1200px; margin: 0 auto; padding: 0 16px`.
+* **Navbar (`<header class="app-header">`, yükseklik `--navbar-h` = `64px`):** Zemin `--cp-darker`, alt kenarlık `1px solid` (`--ac-line-on-dark`).
+  * **Logo bloğu:** Genişlik `--sidebar-w` (`235px`, Admin sidebar'ıyla birebir hizalı), zemin saf `--cp-white`, `border-right: 1px solid var(--cp-border-light)` ve alt kenarda `3px solid var(--ac-brand)` marka çizgisi. İçinde `assets/logo.png` yüksek kontrastla görünür.
+  * **Ana linkler:** Büyük harfli Roboto Condensed (`DASHBOARD`, `SITES`), `--cp-steel-light`; hover/aktif durumda `--cp-white` ve altta `3px solid var(--ac-brand)`.
+  * **Sağ blok:** `ADMIN AREA` (yalnızca `Admin` rolü), TR/EN dil seçici, kullanıcı menüsü (`<details>`; **Account Settings**, **2FA Security**, **Logout**).
+* **Footer:** Zemin `--cp-darkest`, üstte `3px solid var(--ac-brand)` şerit. Dil `<select>`, `Docs | GitHub | MIT License | © 2026 ACpalius` ve sürüm. İçeriğin footer altında kalmaması için sayfa sonunda boşluk bırakılır.
+* **Container:** `max-width: var(--container-max)` (`1200px`), ortalı, `padding: 0 16px`.
 
 ### 1.2 `layout-admin` — Admin Area (Sistem Yönetim Konsolu)
 
 ```
 ┌──────────────┬────────────────────────────────────────────────────────┬─────┬─────┬────────┐
-│  LOGO (235)  │  IPv4: x.x.x.x · OS: Ubuntu 24.04 · Hostname · TZ      │ 🔔  │ TR  │ (●) ▾  │  ← header 75px
+│ LOGO (235)   │  IPv4 · OS · Hostname · TZ · CPU · RAM (mono, steel)   │ 🔔  │ TR  │ (●) ▾  │  ← navbar 64px
+│ beyaz blok   │                                                         │     │     │        │
 ├──────────────┼────────────────────────────────────────────────────────┴─────┴─────┴────────┤
-│ ‹ Back to    │  Sayfa Başlığı (h1 28px)                      [Sağ üst aksiyon butonu]      │
-│   Sites      │  ┌ alt sekmeler (varsa) ─────────────────────────────────────────┐          │
-│ ──────────── │  └───────────────────────────────────────────────────────────────┘          │
-│ Instance     │  ┌ kart ─────────────────────────────────────────────────────────┐          │
-│ Databases    │  │                                                                │          │
-│ Users        │  └───────────────────────────────────────────────────────────────┘          │
-│ Events       │                                                                             │
-│ Backups      │                                                                             │
-│ Security     │                                                                             │
-│ Settings     │                                                                             │
-└──────────────┴─────────────────────────────────────────────────────────────────────────────┘
+│ ‹ BACK TO    │  Sayfa Başlığı (h1, Roboto Condensed)          [Sağ üst aksiyon butonu]     │
+│   DASHBOARD  │  ┌ kart ───────────────────────────────────────────────────────────┐        │
+│ ──────────── │  │                                                                  │        │
+│ INSTANCE     │  └──────────────────────────────────────────────────────────────────┘        │
+│ DATABASES    │                                                                              │
+│ USERS …      │                                                                              │
+└──────────────┴──────────────────────────────────────────────────────────────────────────────┘
 ```
 
-* **Üst Bilgi Şeridi:** Header'daki ana linkler yerine sağa yaslı kompakt sunucu özeti gösterilir: `IPv4 · OS · Hostname · Timezone · CPU · RAM`. Sağ blokta `Admin Area` yerine **İşler / Bildirim Zili** (aktif arka plan işleri `jobs` sayacı) bulunur.
-* **Sol Menü (Sidebar):** Genişlik `235px` (logo hücresiyle tam hizalı), arka plan `var(--sidebar-bg)`, `border-right: 1px solid var(--border-strong)`, tam yükseklik:
-  * En üstte **`‹ Back to Sites`** linki (`/` veya `/sites` dönüşü).
-  * Menü sırası: **Instance** · **Database Engines** · **Users** · **Events** · **Backups** · **Security** · **Settings**.
-  * Aktif öğe: `background: var(--sidebar-active); border-left: 3px solid var(--primary); color: var(--primary); font-weight: 600`.
-* **İçerik Alanı:** Sidebar'ın sağında akışkan genişlik (`padding: 0 24px 68px 24px`).
+* **Sunucu özeti:** Navbar'ın koyu lacivert kısmında `IPv4 · OS · Hostname · Timezone · CPU · RAM` `--cp-steel-light` monospace metinle gösterilir. Sağ blokta bildirim zili (okunmamış sayısı ve aktif iş sayacı), dil seçici ve kullanıcı menüsü bulunur.
+* **Sol Menü:** Genişlik `235px`, zemin `--cp-dark`, tam yükseklik. En üstte **`‹ BACK TO DASHBOARD`**. Menü: **Instance** · **Database Engines** · **Users** · **Events** · **Backups** · **Security** · **Settings**. Aktif öğe: `border-left: 3px solid var(--ac-brand)` ve hafif aydınlatılmış zemin (`--ac-hover-on-dark`).
+* **İçerik:** Sidebar'ın sağında akışkan genişlik, zemin `--cp-light`.
+* **Mobil (`< 992px`):** Menü ve sidebar çekmeceye dönüşür; 2 kolonlu formlar tek kolona iner.
 
 ---
 
 ## 2. Design Token'ları (`tokens.css`)
 
-ACpalius kırmızı-beyaz kurumsal kimliğine göre tanımlanmış tek renk ve ölçü kaynağı:
+Tek renk ve ölçü kaynağı; başka hiçbir dosya renk yazmaz.
 
 ```css
 :root {
-  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  --fs-base: 15px;
-  --fs-sm: 13.5px;
-  --fs-xs: 12px;
+  /* ACpalius Marka İmzası (Sinyal & Aktif Odak) */
+  --ac-brand: #C70E2D;  --ac-brand-hover: #A80B25;  --ac-brand-soft: rgba(199, 14, 45, 0.08);
+
+  /* CPalius Enterprise Flat İskelet & Çelik Tonları */
+  --cp-primary: #3A6A87; --cp-primary-dark: #2C5570; --cp-primary-light: #4A7C9B;
+  --cp-gold: #C8A86E;    --cp-gold-hover: #B89858;
 
   /* Yüzeyler */
-  --bg-page: #f8f9fa;          /* Ana sayfa zemini */
-  --surface: #ffffff;          /* Header, kart, sekme çubuğu, footer */
-  --surface-muted: #fbfcfd;    /* Tablo thead ve ikincil alanlar */
-  --sidebar-bg: #f3f4f6;       /* Admin sidebar */
-  --sidebar-active: #fce8ec;   /* Admin sidebar aktif öğe zemini */
+  --cp-dark: #1A2A3A; --cp-darker: #0D1B2A; --cp-darkest: #081420; --cp-code-bg: #0A1628;
+  --cp-light: #F0F2F5; --cp-lighter: #F7F8FA; --cp-white: #FFFFFF;
 
-  /* Metinler */
-  --text: #1f2937;
-  --text-strong: #111827;      /* Sayfa başlığı h1 */
-  --text-heading: #1f2937;     /* Kart başlığı */
-  --text-link: #374151;
-  --text-muted: #6b7280;       /* Yardım metinleri */
-  --text-subtle: #9ca3af;      /* Header pasif linkler, bilgi şeridi etiketleri */
-  --text-tab: #4b5563;
-  --th-text: #6b7280;          /* Tablo başlıkları */
-
-  /* Çizgiler & Formlar */
-  --border: #eaecef;
-  --border-strong: #dfe3e8;
-  --border-card: rgba(17, 24, 39, 0.1);
-  --input-border: #d1d5db;
-  --input-disabled: #f3f4f6;
-
-  /* ACpalius Marka Kırmızısı */
-  --primary: #c70e2d;          /* Ana marka rengi, aktif sekme çizgisi, linkler */
-  --primary-soft: #fdf2f4;     /* Hafif kırmızı vurgu zemini */
-  --btn-primary: #c70e2d;
-  --btn-primary-hover: #a50b25;
-  --btn-gray: #e5e7eb;
-  --btn-gray-hover: #d1d5db;
-  --btn-gray-text: #374151;
-  --danger: #dc2626;
-  --danger-hover: #b91c1c;
+  /* Kenarlık & Metin */
+  --cp-border: #D0D5DD; --cp-border-light: #E4E7EC;
+  --cp-text: #2C3E50; --cp-text-secondary: #5A6B7D; --cp-text-muted: #5F6F80;
+  --cp-steel: #8B9DAF; --cp-steel-light: #A8B5C4;
 
   /* Durum Renkleri */
-  --ok: #16a34a;
-  --warn: #d97706;
-  --err: #dc2626;
-  --info: #2563eb;
+  --cp-success: #27AE60; --cp-danger: #B91C1C; --cp-danger-hover: #991B1B; --cp-warn: #D97706;
 
-  /* Ölçüler */
-  --radius: 6px;
-  --radius-input: 5px;
-  --radius-badge: 4px;
-  --shadow-card: 0 1px 3px rgba(16, 24, 40, 0.06), 0 1px 2px rgba(16, 24, 40, 0.04);
-  --header-h: 75px;
-  --sidebar-w: 235px;
-  --container: 1200px;
+  /* Tipografi */
+  --cp-font-body: 'Roboto', 'Segoe UI', Arial, sans-serif;
+  --cp-font-heading: 'Roboto Condensed', 'Arial Narrow', Arial, sans-serif;
+  --cp-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --fs-xs: 11px; --fs-sm: 13px; --fs-base: 15px; --fs-md: 17px; --fs-lg: 20px; --fs-xl: 26px;
+
+  /* Ölçüler & Keskin Geometri */
+  --navbar-h: 64px; --sidebar-w: 235px; --container-max: 1200px; --radius: 2px; --tr-fast: 0.15s ease;
 }
 ```
+
+**Türetilmiş token'lar** (yalnızca `tokens.css` içinde, koyu zemindeki saydam çizgiler ve grafik serileri için; yukarıdaki renklerden başka renk eklemez): `--ac-line-on-dark` (`rgba(255,255,255,0.08)`), `--ac-hover-on-dark` (`rgba(255,255,255,0.06)`), `--ac-backdrop` (modal perdesi) ve grafik serileri `--series-1…8` (`--ac-brand`, `--cp-primary`, `--cp-gold`, `--cp-success` ve açık tonları).
+
+**Geometri:** Kart, buton, input, tablo ve rozetlerde köşe yarıçapı en çok `3px` (varsayılan `--radius` = `2px`); yumuşak şişkin gölge, gradyan, pastel hap rozet ve dekoratif ikon kutusu yoktur.
 
 ---
 
@@ -163,18 +133,22 @@ Tüm ekranlarda yalnızca aşağıdaki standart bileşenler kullanılır:
 
 | Bileşen | Spesifikasyon |
 |---|---|
-| **Page Header** | `display: flex; justify-content: space-between; align-items: center; margin: 22px 0`. Solda `h1` (`28px`, `700`, `--text-strong`), sağda opsiyonel aksiyon butonu (ör. `+ ADD SITE`). |
-| **Card** | `background: var(--surface); border: 1px solid var(--border-card); border-radius: var(--radius); box-shadow: var(--shadow-card); margin-bottom: 24px`. Kart içine ikinci bir kart konmaz (File Manager çift paneli hariç). |
-| **Card Header** | `padding: 18px 24px; font-size: 17px; font-weight: 600; color: var(--text-heading); border-bottom: 1px solid var(--border)`. Varyantlar: (a) düz başlık; (b) `flex space-between` + alt meta satırı (ör. `Socket: /run/acpalius-redis/site_1.sock`); (c) **switch'li başlık** (ör. Redis Cache, Varnish Cache, HTTP Basic Auth) + sağda gri aksiyon butonu (`Flush Cache` / `Purge Cache`). |
-| **Card Form** | `padding: 22px 24px`. Satırlar 2 kolonlu grid veya tam genişlik. **Kaydet butonu her kartın kendi formundadır ve sağa yaslıdır.** Her kart bağımsız bir `<form>` ve bağımsız CSRF token'ı taşır. |
-| **Input / Select** | Yükseklik `40px`, `font-size: 15px; padding: 8px 14px; border: 1px solid var(--input-border); border-radius: var(--radius-input)`. Focus durumunda border rengi `var(--primary)` olur. |
-| **Form Help Text** | Input altında `13px`, `var(--text-muted)`. Canlı yol önizlemesi `<span>` ile güncellenir (ör. `/home/ornek/htdocs/ornek.com/` + `public`). |
-| **Generate Password** | Parola input'unun altında `13px`, `var(--primary)` linki; tıklandığında 24 karakterlik kriptografik güçlü parola üretip input'a yazar. |
-| **Butonlar** | `btn-lg` (`padding: 10px 26px`, form kaydet), `btn-md` (`padding: 7px 18px`, kart aksiyonları), `btn-sm` (`padding: 4px 12px`, tablo satır aksiyonları). Renkler: `btn-primary` (ACpalius kırmızısı), `btn-gray`, `btn-white`, `btn-danger`. |
-| **Sekme Çubuğu (Tab Bar)** | `background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius); margin-bottom: 24px`. Yatay liste; her sekme gerçek bir URL bağlantısıdır. **Aktif sekme:** `color: var(--primary); font-weight: 600; border-bottom: 3px solid var(--primary)`. |
-| **Tablo (`card-table`)** | Kart içinde kenar boşluksuz (`padding: 0`). `thead th`: `background: var(--surface-muted); color: var(--th-text); font-size: 12.5px; font-weight: 700; text-transform: uppercase; padding: 14px 24px`. `td`: `padding: 15px 24px; border-bottom: 1px solid var(--border)`. Action kolonu sağa yaslıdır. |
-| **Site Bilgi Şeridi** | Site sayfalarının en üstünde, zemin üzerinde 4 sütun: **Domain** (harici link ↗), **Site User** (alan adından önerilen kullanıcı adı, tıklayınca kopyalanır), **Runtime** (`PHP 8.4 · Laravel`), **Live Cage Usage** (canlı cgroup RAM / CPU rozeti). |
-| **Onay Modalı** | Tehlikeli işlemlerde (site/DB/kullanıcı silme, servis stop/restart, reboot) açılır. Site silmede güvenlik için sitenin **domain adı** input'a yazılmadan `Delete Site` butonu aktif olmaz. |
+| **Zemin** | Çalışma zemini `--cp-light`; metin `--cp-text`; ikincil metin `--cp-text-secondary`; yardım metni `--cp-text-muted`. |
+| **Page Header** | `display: flex; justify-content: space-between; align-items: center`. Solda `h1` (Roboto Condensed, büyük harf, `--fs-xl`), sağda opsiyonel aksiyon butonu (ör. `+ ADD SITE`). |
+| **Card** | `background: var(--cp-white); border: 1px solid var(--cp-border-light); border-top: 3px solid var(--cp-dark)`. Ana özet/vurgu kartında üst çizgi `--ac-brand`, etkileşimli kartta hover'da `--cp-gold`. Gölge yoktur. Kart içine ikinci kart konmaz (File Manager çift paneli hariç). |
+| **Card Header** | Roboto Condensed, `--fs-md`, `border-bottom: 1px solid var(--cp-border-light)`. Varyantlar: (a) düz başlık; (b) başlık + alt meta satırı (ör. `Socket: /run/acpalius-redis/site_1.sock`); (c) switch'li başlık + sağda ikincil aksiyon butonu. |
+| **Card Form** | İç boşluk `22px 24px`. **Kaydet butonu her kartın kendi formundadır ve sağa yaslıdır.** Her kart bağımsız `<form>` ve bağımsız CSRF token'ı taşır. |
+| **Input / Select** | Yükseklik `40px`, `border: 1px solid var(--cp-border)`, `border-radius: var(--radius)`; focus'ta kenarlık `--cp-primary`. |
+| **Form Help Text** | Input altında `--fs-sm`, `--cp-text-muted`. |
+| **Butonlar** | Düz dikdörtgen, `border-radius: var(--radius)`, Roboto Condensed bold, büyük harf, `letter-spacing: 1.2px`, `2px solid` kenarlık. **Sayfa ana CTA** (`+ ADD SITE`): `--ac-brand` zemin, beyaz metin. **Kaydet / Uygula / Oluştur:** `--cp-dark` ya da `--cp-primary` zemin, beyaz metin (kırmızı ekranı boğmaz, silmeyle karışmaz). **İkincil / İptal:** şeffaf zemin, `1px solid var(--cp-border)`. **Tehlikeli** (DELETE, STOP, TERMINATE): şeffaf zemin, `--cp-danger` kenarlık ve metin; hover'da `--cp-danger` dolgu + beyaz metin. Boyutlar `btn-lg` / `btn-md` / `btn-sm`. |
+| **Uyarı Blokları** | `border-left: 3px solid` (`--cp-success`, `--cp-danger`, `--cp-primary`, `--cp-gold`), açık zemin. |
+| **Durum Etiketi** | Köşeli (`--radius`), monospace, `1px solid` çerçeveli teknik etiket (`RUNNING`, `STOPPED`, `CAGED`, `WARNING`); hap ve pastel dolgu yoktur. |
+| **Sekme Çubuğu (Tab Bar)** | Beyaz zemin, keskin kenarlık, Roboto Condensed büyük harf. Her sekme gerçek bir URL bağlantısıdır. **Aktif sekme:** altta `3px solid var(--ac-brand)`. |
+| **Tablo (`entity-table`)** | `thead`: `--cp-dark` zemin, `--cp-white` metin, Roboto Condensed büyük harf `12px`, `letter-spacing: 1px`, altta `3px solid var(--ac-brand)`. Satırlar zebra (`--cp-white` / `--cp-lighter`); linkler `--cp-primary-dark`. Sayısal kolonlar (PID, CPU, RAM, Port, Boyut) `--cp-font-mono` ve `font-variant-numeric: tabular-nums`. Action kolonu sağa yaslıdır. |
+| **Site Bilgi Şeridi** | Site sayfalarının en üstünde koyu (`--cp-dark`) kompakt bant: **DOMAIN**, **SITE USER**, **ROOT PATH**, **IP**, **CAGE**; tıklayınca kopyalanan monospace değerler. Altında sekme çubuğu. |
+| **Kod / Vhost / Log** | `--cp-code-bg` zemin, solda `3px solid var(--ac-brand)`, `--cp-font-mono` `13px`; CodeMirror 5 koyu tema. |
+| **Onay Modalı** | Tehlikeli işlemlerde (site/DB/kullanıcı silme, servis stop/restart, reboot) açılır. Site silmede sitenin **domain adı** yazılmadan `Delete Site` butonu aktif olmaz. |
+| **Doluluk Çubuğu** | Saf CSS; düz, keskin; renk eşikleri `--cp-success` / `--cp-warn` / `--cp-danger`. |
 
 ---
 
@@ -229,7 +203,7 @@ Yerleşim: **Site Bilgi Şeridi** → **Yatay Sekme Çubuğu** → **Kartlar**. 
 
 ## 5. Admin Area (`layout-admin` — `/admin/...`)
 
-Sağ üstteki **`Admin Area`** butonundan erişilir. Sol menü sırası: **`‹ Back to Sites`** · **Instance** · **Database Engines** · **Users** · **Events** · **Backups** · **Security** · **Settings**.
+Sağ üstteki **`Admin Area`** butonundan erişilir. Sol menü sırası: **`‹ Back to Dashboard`** · **Instance** · **Database Engines** · **Users** · **Events** · **Backups** · **Security** · **Settings**.
 
 | Menü / Rota | İçerik ve Gerçek Sistem İşlemleri |
 |---|---|
@@ -258,14 +232,14 @@ Sağ üstteki **`Admin Area`** butonundan erişilir. Sol menü sırası: **`‹ 
 
 **Her adım tamamlandığında DUR, kabul kriterlerini tek tek `✓ / ✗ + neden` şeklinde raporla ve sonraki adım için onay bekle.**
 
-### Adım 1 — Design Token'ları ve 3 Katmanlı Kabuk (`tokens.css`, `layout-main`, `layout-admin`)
-* `tokens.css` (ACpalius marka kırmızısı `#c70e2d`), `base.css`, `layout.css` dosyalarını oluşturup `rust-embed` ile göm.
-* Askama tabanlı `layout-main` (75px header, `assets/logo.png`, `Dashboard` / `Sites`, sağda `Admin Area` ve kullanıcı menüsü, sabit footer) ve `layout-admin` (sunucu bilgi şeridi, 235px sidebar, `‹ Back to Sites`) şablonlarını kur.
+### Adım 1 — Design Token'ları, Saf CSS ve 3 Katmanlı Kabuk (`tokens.css`, `base.css`, `layout.css`, `components.css`)
+* Tabler CSS/JS projeden kaldırılır; dört saf CSS dosyası yazılır ve `rust-embed` ile gömülür.
+* `layout-main` (64px koyu navbar, 235px beyaz logo bloğu, koyu footer) ve `layout-admin` (beyaz logo bloğu + 235px koyu sidebar, sunucu özeti) şablonlarının görsel kabuğu kurulur. Henüz yeni tasarıma taşınmamış sayfalar geçiş döneminde `components.css` içindeki eski sınıf adlarını (`card`, `btn`, `row`, `col-*`) saf CSS olarak kullanır; ekran ekran taşınırken yeniden adlandırılır.
 * **Kabul Kriterleri:**
-  * `✓` Header tam `75px`, logo hücresi `235px` ve sağında dikey ayraç var.
-  * `✓` Container `1200px` ve ortalı; footer sabit ve sayfa içeriğini örtmüyor.
-  * `✓` Admin sidebar `235px` ve aktif menü öğesinde `3px` `--primary` sol çizgi var.
-  * `✓` Bileşen CSS'lerinde `tokens.css` dışında sabit hex kodu yok.
+  * `✓` Navbar tam `64px`; logo bloğu `235px`, beyaz, sağında `1px` ayraç ve `3px` `--ac-brand` çizgi.
+  * `✓` Container `1200px` ve ortalı; footer içeriği örtmüyor, üstünde `3px` `--ac-brand` şerit.
+  * `✓` Admin sidebar `235px`, `--cp-dark`; aktif menü öğesinde `3px` `--ac-brand` sol çizgi.
+  * `✓` `tokens.css` dışında sabit hex/rgba yok; projede Tabler/Bootstrap CSS ve JS dosyası kalmadı.
 
 ### Adım 2 — Standart Bileşen Kütüphanesi
 * Bölüm 3'teki kart, sekme çubuğu, tablo, form alanı, parola üretici, durum rozeti, site bilgi şeridi ve onay modalı makrolarını Askama şablonları olarak yaz ve mevcut sayfaları bu bileşenlere geçir.
@@ -274,7 +248,7 @@ Sağ üstteki **`Admin Area`** butonundan erişilir. Sol menü sırası: **`‹ 
   * `✓` Input yüksekliği `40px`, aktif sekme alt çizgisi `3px` `--primary`.
   * `✓` Site silme modalında domain yazılmadan silme butonu pasif.
 
-### Adım 3 — Zengin Dashboard (6 Grafik) ve Sites Listesi
+### Adım 3 — Zengin Dashboard (6 uPlot Grafiği) ve Sites Listesi
 * `acpalius-daemon` içinde `/proc`, `/sys` ve `/sys/fs/cgroup/` örnekleyicisini kur; Dashboard'da Sistem Özeti, Servis Durum Şeridi ve **6 canlı grafiği** (CPU, Memory/Swap, Disk & Disk I/O, **Network RX/TX**, Load Average, **Site Cgroup v2**) gerçek verilerle çiz.
 * `/sites` ekranını arama/filtreleme ve rol bazlı erişim kontrolüyle bağla.
 
@@ -306,4 +280,5 @@ Sağ üstteki **`Admin Area`** butonundan erişilir. Sol menü sırası: **`‹ 
 * Sekme içeriklerini tek dev forma koyma; her kart kendi `<form>` etiketine sahiptir.
 * Dashboard'a servis durdurma veya süreç öldürme butonu koyma (bunlar yalnızca `Admin Area -> Instance` içindedir).
 * `Admin Area -> Database Engines` sayfasında kiracı sitelerin veritabanlarını listeleme.
-* Harici CDN, Node.js veya ticari lisanslı kütüphane ekleme.
+* Harici CDN, Node.js, CSS framework'ü (Tabler, Bootstrap) veya ticari lisanslı kütüphane ekleme.
+* Hap rozet, pastel dolgu, gradyan, şişkin gölge ve dekoratif ikon kutusu kullanma.

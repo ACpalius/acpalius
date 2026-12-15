@@ -6,7 +6,7 @@
 
 {% block content %}
 {% call ui::page_header(t.dashboard) %}
-  <button class="btn btn-primary ms-auto" type="button" data-bs-toggle="modal" data-bs-target="#modal-add-new">
+  <button class="btn btn-cta ms-auto" type="button" data-ui-toggle="modal" data-ui-target="#modal-add-new">
     + {{ t.add_new }}
   </button>
 {% endcall %}
@@ -90,15 +90,15 @@
     <div class="modal-content">
       <div class="modal-header">
         <h2 class="modal-title fs-3" id="modal-add-new-title">{{ t.new_title }}</h2>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ t.close }}"></button>
+        <button type="button" class="btn-close" data-ui-dismiss="modal" aria-label="{{ t.close }}"></button>
       </div>
       <div class="px-3 pt-3">
         <ul class="nav nav-pills" role="tablist">
           <li class="nav-item" role="presentation">
-            <button class="nav-link active" id="add-site-tab" type="button" role="tab" data-bs-toggle="pill" data-bs-target="#add-site-pane" aria-controls="add-site-pane" aria-selected="true">{{ t.new_site }}</button>
+            <button class="nav-link active" id="add-site-tab" type="button" role="tab" data-ui-toggle="pill" data-ui-target="#add-site-pane" aria-controls="add-site-pane" aria-selected="true">{{ t.new_site }}</button>
           </li>
           <li class="nav-item" role="presentation">
-            <button class="nav-link" id="add-user-tab" type="button" role="tab" data-bs-toggle="pill" data-bs-target="#add-user-pane" aria-controls="add-user-pane" aria-selected="false">{{ t.new_user }}</button>
+            <button class="nav-link" id="add-user-tab" type="button" role="tab" data-ui-toggle="pill" data-ui-target="#add-user-pane" aria-controls="add-user-pane" aria-selected="false">{{ t.new_user }}</button>
           </li>
         </ul>
       </div>
@@ -110,7 +110,7 @@
 {% include "web/parts/new_site_fields.html" %}
             </div>
             <div class="modal-footer">
-              <button class="btn btn-outline-secondary me-auto" type="button" data-bs-dismiss="modal">{{ t.cancel }}</button>
+              <button class="btn btn-outline-secondary me-auto" type="button" data-ui-dismiss="modal">{{ t.cancel }}</button>
               <button class="btn btn-primary" type="submit">{{ t.create_site }}</button>
             </div>
           </form>
@@ -122,7 +122,7 @@
 {% include "web/parts/new_user_fields.html" %}
             </div>
             <div class="modal-footer">
-              <button type="button" class="btn btn-ghost-secondary me-auto" data-bs-dismiss="modal">{{ t.cancel }}</button>
+              <button type="button" class="btn btn-ghost-secondary me-auto" data-ui-dismiss="modal">{{ t.cancel }}</button>
               <button type="submit" class="btn btn-primary">{{ t.add_user }}</button>
             </div>
           </form>

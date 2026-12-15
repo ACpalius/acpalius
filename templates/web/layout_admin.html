@@ -6,7 +6,7 @@
 {% block shell %}
 {% if let Some(token) = csrf %}
 <header class="app-header">
-  <button class="btn btn-icon app-toggler d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#sidebar" aria-controls="sidebar" aria-label="{{ t.menu }}"><span class="navbar-toggler-icon"></span></button>
+  <button class="app-toggler d-lg-none" type="button" data-ui-toggle="drawer" data-ui-target="#sidebar" aria-controls="sidebar" aria-expanded="false" aria-label="{{ t.menu }}"><span class="navbar-toggler-icon"></span></button>
   {% include "web/parts/logo.html" %}
   <div class="app-band d-none d-lg-flex">
     {% if let Some(band) = server %}
@@ -23,7 +23,7 @@
   <div class="app-header-right">
     <a class="app-header-item" href="/admin/events#notifications" title="{{ t.unread_notifications }}: {{ unread }} · {{ t.jobs_active }}: {{ jobs }}">
       {% include "web/icons/bell.svg" %}<span class="visually-hidden">{{ t.unread_notifications }}</span>
-      <span class="badge {% if unread > 0 %}bg-primary text-white{% else %}bg-secondary-lt{% endif %}" data-unread>{{ unread }}</span>
+      <span class="badge {% if unread > 0 %}bg-primary{% else %}bg-secondary-lt{% endif %}" data-unread>{{ unread }}</span>
       {% if jobs > 0 %}<span class="badge bg-secondary-lt" title="{{ t.jobs_active }}">⟳ {{ jobs }}</span>{% endif %}
     </a>
     {% include "web/parts/language.html" %}
@@ -32,8 +32,7 @@
 </header>
 {% endif %}
 <div class="app-admin">
-  <aside class="app-sidebar offcanvas-lg offcanvas-start" id="sidebar" tabindex="-1" aria-label="{{ t.admin_area }}">
-    <div class="offcanvas-body">
+  <aside class="app-sidebar" id="sidebar" aria-label="{{ t.admin_area }}">
       <nav class="app-menu">
         <a class="app-back" href="/">‹ {{ t.back_to_dashboard }}</a>
         <a{% if section == "instance" %} class="active" aria-current="page"{% endif %} href="/admin/instance">{{ t.instance }}</a>
@@ -44,7 +43,6 @@
         <a{% if section == "security" %} class="active" aria-current="page"{% endif %} href="/admin/security">{{ t.security }}</a>
         <a{% if section == "settings" %} class="active" aria-current="page"{% endif %} href="/admin/settings">{{ t.settings }}</a>
       </nav>
-    </div>
   </aside>
   <main class="app-content">
     <div class="acp-page-header">

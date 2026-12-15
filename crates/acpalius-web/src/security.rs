@@ -15,7 +15,7 @@ use crate::state::AppState;
 const HEADERS: [(&str, &str); 5] = [
     (
         "content-security-policy",
-        // data: images are the arrows and check marks inside Tabler's CSS.
+        // data: images stay allowed for small inline icons.
         "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; form-action 'self'; \
          base-uri 'none'; object-src 'none'",
     ),
