@@ -4,8 +4,8 @@
 use std::collections::HashMap;
 
 use acpalius_core::db::accounts::{self, Account};
-use acpalius_core::db::{DbError, panel};
-use acpalius_core::models::{Role, Site, SiteCountLimit};
+use acpalius_core::db::{self as db, DbError, panel};
+use acpalius_core::models::{Role, SiteCountLimit};
 use acpalius_core::validation::{SiteId, Username};
 use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
@@ -19,7 +19,10 @@ use crate::error::AppError;
 use crate::state::AppState;
 use crate::ui::{Page, not_found, parse_site_id, redirect, render};
 
-page!("web/admin/users.html" UsersTemplate { users: Vec<Account>, sites: Vec<Site> });
+page!("web/admin/users.html" UsersTemplate {
+    users: Vec<Account>,
+    site_names: HashMap<SiteId, String>
+});
 page!("web/account.html" AccountTemplate { two_factor: bool, enrolment: Option<Enrolment> });
 
 /// Back to `page` with why the login of the person was not accepted.
@@ -39,9 +42,42 @@ pub(super) async fn page(
     Query(outcome): Query<Outcome>,
 ) -> Page {
     let users = accounts::list_users(&state.pool).await?;
-    let sites = panel::list_sites(&state.pool).await?;
+    // Only the names of sites somebody manages: the page never lists every site.
+    let mut site_names = HashMap::new();
+    for id in users.iter().flat_map(|user| user.sites.iter().copied()) {
+        if let std::collections::hash_map::Entry::Vacant(entry) = site_names.entry(id) {
+            match db::get_site(&state.pool, id).await {
+                Ok(site) => {
+                    entry.insert(site.domain.as_str().to_owned());
+                }
+                Err(DbError::NotFound) => {}
+                Err(error) => return Err(error.into()),
+            }
+        }
+    }
     let frame = Frame::new(&state, &headers, user, &outcome).await;
-    render(&UsersTemplate::of(frame, "users", users, sites))
+    render(&UsersTemplate::of(frame, "users", users, site_names))
+}
+
+#[derive(Deserialize)]
+pub(super) struct SiteSearch {
+    #[serde(default)]
+    q: String,
+}
+
+/// Sites whose domain has `q` in it, for the pickers; at most a few.
+pub(super) async fn site_search(
+    _user: CurrentUser,
+    State(state): State<AppState>,
+    Query(search): Query<SiteSearch>,
+) -> Result<axum::Json<Vec<serde_json::Value>>, AppError> {
+    let found = panel::search_sites(&state.pool, &search.q).await?;
+    Ok(axum::Json(
+        found
+            .into_iter()
+            .map(|(id, domain)| serde_json::json!({ "id": id.get(), "domain": domain.as_str() }))
+            .collect(),
+    ))
 }
 
 /// The ticked `site_<id>` boxes that name a site there is.

@@ -35,7 +35,7 @@
   <aside class="app-sidebar offcanvas-lg offcanvas-start" id="sidebar" tabindex="-1" aria-label="{{ t.admin_area }}">
     <div class="offcanvas-body">
       <nav class="app-menu">
-        <a class="app-back" href="/sites">‹ {{ t.back_to_sites }}</a>
+        <a class="app-back" href="/">‹ {{ t.back_to_dashboard }}</a>
         <a{% if section == "instance" %} class="active" aria-current="page"{% endif %} href="/admin/instance">{{ t.instance }}</a>
         <a{% if section == "databases" %} class="active" aria-current="page"{% endif %} href="/admin/databases">{{ t.database_engines }}</a>
         <a{% if section == "users" %} class="active" aria-current="page"{% endif %} href="/admin/users">{{ t.users }}</a>

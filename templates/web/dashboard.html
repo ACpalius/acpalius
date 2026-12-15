@@ -5,7 +5,11 @@
 {% block scripts %}<script src="/assets/dashboard.js" defer></script>{% endblock %}
 
 {% block content %}
-{% call ui::page_header(t.dashboard) %}{% endcall %}
+{% call ui::page_header(t.dashboard) %}
+  <button class="btn btn-primary ms-auto" type="button" data-bs-toggle="modal" data-bs-target="#modal-add-new">
+    + {{ t.add_new }}
+  </button>
+{% endcall %}
 <div class="card">
   {% call ui::card_header(t.system_summary) %}{% endcall %}
   <div class="card-body">
@@ -79,4 +83,52 @@
   </div></div></div>
 </div>
 
+
+{# ── Yeni ekle: bir site ya da bir kullanıcı ───────────────────── #}
+<div class="modal modal-blur fade" id="modal-add-new" tabindex="-1" aria-labelledby="modal-add-new-title" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title fs-3" id="modal-add-new-title">{{ t.new_title }}</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ t.close }}"></button>
+      </div>
+      <div class="px-3 pt-3">
+        <ul class="nav nav-pills" role="tablist">
+          <li class="nav-item" role="presentation">
+            <button class="nav-link active" id="add-site-tab" type="button" role="tab" data-bs-toggle="pill" data-bs-target="#add-site-pane" aria-controls="add-site-pane" aria-selected="true">{{ t.new_site }}</button>
+          </li>
+          <li class="nav-item" role="presentation">
+            <button class="nav-link" id="add-user-tab" type="button" role="tab" data-bs-toggle="pill" data-bs-target="#add-user-pane" aria-controls="add-user-pane" aria-selected="false">{{ t.new_user }}</button>
+          </li>
+        </ul>
+      </div>
+      <div class="tab-content">
+        <div class="tab-pane fade show active" id="add-site-pane" role="tabpanel" aria-labelledby="add-site-tab">
+          <form method="post" action="/sites">
+            {% call ui::csrf_field(csrf) %}{% endcall %}
+            <div class="modal-body">
+{% include "web/parts/new_site_fields.html" %}
+            </div>
+            <div class="modal-footer">
+              <button class="btn btn-outline-secondary me-auto" type="button" data-bs-dismiss="modal">{{ t.cancel }}</button>
+              <button class="btn btn-primary" type="submit">{{ t.create_site }}</button>
+            </div>
+          </form>
+        </div>
+        <div class="tab-pane fade" id="add-user-pane" role="tabpanel" aria-labelledby="add-user-tab">
+          <form method="post" action="/admin/users">
+            {% call ui::csrf_field(csrf) %}{% endcall %}
+            <div class="modal-body">
+{% include "web/parts/new_user_fields.html" %}
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-ghost-secondary me-auto" data-bs-dismiss="modal">{{ t.cancel }}</button>
+              <button type="submit" class="btn btn-primary">{{ t.add_user }}</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
 {% endblock %}

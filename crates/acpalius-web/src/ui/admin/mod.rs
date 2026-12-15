@@ -96,6 +96,7 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/admin/databases/service", post(databases::control))
         .route("/admin/databases/profile", post(databases::apply_profile))
         .route("/admin/users", get(users::page).post(users::create))
+        .route("/admin/users/site-search", get(users::site_search))
         .route("/admin/users/password", post(users::change_password))
         .route("/admin/users/{id}/delete", post(users::delete))
         .route("/admin/users/{id}/access", post(users::change_access))

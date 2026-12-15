@@ -126,67 +126,7 @@
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ t.close }}"></button>
         </div>
         <div class="modal-body">
-          <div class="row g-3">
-            <div class="col-12">
-              <label class="form-label" for="new-site-domain">{{ t.domain }}</label>
-              <input class="form-control" id="new-site-domain" name="domain" placeholder="example.com" autocapitalize="none" spellcheck="false" required>
-            </div>
-            <div class="col-12">
-              <label class="form-label" for="new-site-user">{{ t.site_user }}</label>
-              <input class="form-control" id="new-site-user" name="site_user" placeholder="cayci"
-                     pattern="[a-z][a-z0-9_\-]{1,31}" maxlength="32"
-                     autocapitalize="none" spellcheck="false">
-              <small class="form-hint">{{ t.site_user_hint }}</small>
-            </div>
-            {% if admin %}
-            <div class="col-12">
-              <label class="form-label" for="new-site-owner">{{ t.assign_to_user }}</label>
-              <select class="form-select" id="new-site-owner" name="owner_user_id">
-                <option value="">{{ t.no_user_assignment }}</option>
-                {% for manager in managers %}
-                <option value="{{ manager.id }}">{{ manager.username }}</option>
-                {% endfor %}
-              </select>
-              <small class="form-hint">{{ t.assign_user_hint }}</small>
-            </div>
-            {% endif %}
-            <div class="col-sm-6">
-              <label class="form-label" for="new-site-framework">{{ t.framework }}</label>
-              <select class="form-select" id="new-site-framework" name="framework">
-                {% for framework in frameworks %}
-                <option value="{{ framework.as_str() }}">{{ t.framework_name(framework) }}</option>
-                {% endfor %}
-              </select>
-            </div>
-            <div class="col-sm-6">
-              <label class="form-label" for="new-site-php-version">{{ t.php_version }}</label>
-              <select class="form-select" id="new-site-php-version" name="php_version">
-                {% for version in versions %}
-                <option value="{{ version.as_str() }}">{{ version.as_str() }}</option>
-                {% endfor %}
-              </select>
-            </div>
-            {% if admin %}
-            <div class="col-sm-6 col-lg-3">
-              <label class="form-label" for="new-site-memory">{{ t.memory }}</label>
-              <input class="form-control" type="number" id="new-site-memory" name="memory_limit_mb" value="512" min="64" max="65536" required>
-            </div>
-            <div class="col-sm-6 col-lg-3">
-              <label class="form-label" for="new-site-cpu">{{ t.cpu }}</label>
-              <input class="form-control" type="number" id="new-site-cpu" name="cpu_quota_pct" value="100" min="5" max="6400" required>
-            </div>
-            <div class="col-sm-6 col-lg-3">
-              <label class="form-label" for="new-site-disk">{{ t.disk_limit }}</label>
-              <input class="form-control" type="number" id="new-site-disk" name="disk_limit_gb" value="10" min="1" max="1048576" required>
-              <small class="form-hint">{{ t.disk_limit_hint }}</small>
-            </div>
-            <div class="col-sm-6 col-lg-3">
-              <label class="form-label" for="new-site-transfer">{{ t.monthly_transfer }}</label>
-              <input class="form-control" type="number" id="new-site-transfer" name="monthly_transfer_gb" value="100" min="1" max="1048576" required>
-              <small class="form-hint">{{ t.monthly_transfer_hint }}</small>
-            </div>
-            {% endif %}
-          </div>
+{% include "web/parts/new_site_fields.html" %}
         </div>
         <div class="modal-footer">
           <button class="btn btn-outline-secondary me-auto" type="button" data-bs-dismiss="modal">{{ t.cancel }}</button>

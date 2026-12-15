@@ -3,8 +3,10 @@
 
 use std::time::Duration;
 
+use acpalius_core::db::accounts::{self, Account};
 use acpalius_core::ipc::{DaemonRequest, DaemonResponse};
 use acpalius_core::metrics::{MetricRange, SystemInfo};
+use acpalius_core::models::{Framework, PhpVersion, Role};
 use askama::Template;
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
@@ -66,6 +68,10 @@ struct DashboardTemplate {
     admin: bool,
     system: Option<System>,
     ranges: &'static [MetricRange],
+    /// For the "Add new" dialog, which creates a site or a user.
+    managers: Vec<Account>,
+    frameworks: &'static [Framework],
+    versions: Vec<PhpVersion>,
 }
 
 async fn dashboard(user: CurrentUser, State(state): State<AppState>, headers: HeaderMap) -> Page {
@@ -85,6 +91,11 @@ async fn dashboard(user: CurrentUser, State(state): State<AppState>, headers: He
             }),
             _ => None,
         };
+    let managers = accounts::list_users(&state.pool)
+        .await?
+        .into_iter()
+        .filter(|account| account.role == Role::SiteManager)
+        .collect();
     render(&DashboardTemplate {
         t,
         account: user.username.as_str().to_owned(),
@@ -92,6 +103,9 @@ async fn dashboard(user: CurrentUser, State(state): State<AppState>, headers: He
         csrf: Some(user.csrf),
         system,
         ranges: &MetricRange::ALL,
+        managers,
+        frameworks: Framework::ALL,
+        versions: state.installed.php_versions(),
     })
 }
 

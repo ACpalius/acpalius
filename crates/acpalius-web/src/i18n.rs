@@ -262,6 +262,15 @@ texts! {
     off: "off", "kapalı";
     new_user: "New user", "Yeni kullanıcı";
     add_user: "Add user", "Kullanıcı ekle";
+    no_sites_found: "No site matches.", "Eşleşen site yok.";
+    site_search_hint: "Type part of a domain and pick from the list.", "Alan adının bir kısmını yazın, listeden seçin.";
+    back_to_dashboard: "Back to Dashboard", "Dashboard'a dön";
+    add_new: "Add new", "Yeni ekle";
+    new_title: "What do you want to add?", "Ne eklemek istiyorsunuz?";
+    search_username: "Search by user name", "Kullanıcı adına göre ara";
+    all_roles: "All roles", "Tüm roller";
+    two_factor_any: "2FA: any", "2FA: hepsi";
+    no_user_found: "No user matches the filters.", "Filtrelere uyan kullanıcı yok.";
     change_password: "Change password", "Parolayı değiştir";
     repeat_password: "New password again", "Yeni parola (tekrar)";
     server_ip: "Server IP address", "Sunucu IP adresi";

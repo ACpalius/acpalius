@@ -1,0 +1,44 @@
+{% import "web/components/ui.html" as ui %}
+          <div class="row g-3">
+            <div class="col-sm-6">
+              <label class="form-label" for="nu-username">{{ t.username }}</label>
+              <input class="form-control" id="nu-username" name="username"
+                     maxlength="32" autocomplete="off" autocapitalize="none"
+                     spellcheck="false" required>
+            </div>
+            <div class="col-sm-6">
+              <label class="form-label" for="nu-password">{{ t.password }}</label>
+              <input class="form-control" type="password" id="nu-password"
+                     name="new_password" autocomplete="new-password"
+                     minlength="12" maxlength="256" required>
+              {% call ui::generate("nu-password", "", t.generate_password) %}{% endcall %}
+            </div>
+            <div class="col-sm-6">
+              <label class="form-label" for="nu-role">{{ t.role }}</label>
+              <select class="form-select" id="nu-role" name="role">
+                <option value="site_manager">{{ t.role_manager }}</option>
+                <option value="admin">{{ t.role_admin }}</option>
+              </select>
+              <small class="form-hint">{{ t.role_hint }}</small>
+            </div>
+            <div class="col-sm-6">
+              <label class="form-label" for="nu-max-sites">{{ t.max_sites }}</label>
+              <input class="form-control" type="number" id="nu-max-sites"
+                     name="max_sites" value="10" min="1" max="4294967295" required>
+              <small class="form-hint">{{ t.max_sites_hint }}</small>
+            </div>
+            {% let picker_id = "nu-sites" %}
+            {% include "web/parts/site_picker.html" %}
+            <div class="col-12"><hr class="my-1"></div>
+            <div class="col-sm-6">
+              <label class="form-label" for="nu-proof-password">{{ t.current_password }}</label>
+              <input class="form-control" type="password" id="nu-proof-password"
+                     name="password" autocomplete="current-password" required>
+            </div>
+            <div class="col-sm-6">
+              <label class="form-label" for="nu-proof-code">{{ t.code }}</label>
+              <input class="form-control" id="nu-proof-code" name="code"
+                     inputmode="numeric" autocomplete="one-time-code">
+              <small class="form-hint">{{ t.code_if_on }}</small>
+            </div>
+          </div>

@@ -10,6 +10,34 @@
       + {{ t.add_user }}
     </button>
   {% endcall %}
+  <div class="card-body border-bottom" data-user-list>
+    <div class="row g-2 align-items-end">
+      <div class="col-12 col-md-5">
+        <label class="form-label" for="user-filter-search">{{ t.search_username }}</label>
+        <input class="form-control" id="user-filter-search" type="search" data-user-filter="search" autocomplete="off">
+      </div>
+      <div class="col-6 col-md-3">
+        <label class="form-label" for="user-filter-role">{{ t.role }}</label>
+        <select class="form-select" id="user-filter-role" data-user-filter="role">
+          <option value="">{{ t.all_roles }}</option>
+          <option value="admin">{{ t.role_admin }}</option>
+          <option value="site_manager">{{ t.role_manager }}</option>
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label" for="user-filter-2fa">2FA</label>
+        <select class="form-select" id="user-filter-2fa" data-user-filter="two_factor">
+          <option value="">{{ t.two_factor_any }}</option>
+          <option value="on">{{ t.on }}</option>
+          <option value="off">{{ t.off }}</option>
+        </select>
+      </div>
+      <div class="col-auto ms-md-auto d-flex align-items-center gap-3">
+        <span class="text-secondary" data-user-count aria-live="polite"></span>
+        <button class="btn btn-outline-secondary" type="button" data-user-reset>{{ t.clear_filters }}</button>
+      </div>
+    </div>
+  </div>
   <div class="table-responsive">
     <table class="table table-vcenter card-table">
       <thead>
@@ -24,7 +52,9 @@
       </thead>
       <tbody>
         {% for user in users %}
-        <tr>
+        <tr data-user-row data-search="{{ user.username.as_str().to_lowercase() }}"
+            data-role="{{ user.role.as_str() }}"
+            data-two-factor="{% if user.two_factor %}on{% else %}off{% endif %}">
           <td><strong>{{ user.username }}</strong></td>
           <td>
             {% if user.role.as_str() == "admin" %}
@@ -57,13 +87,14 @@
                     data-username="{{ user.username }}"
                     data-role="{{ user.role.as_str() }}"
                     data-max-sites="{{ user.max_sites.get() }}"
-                    data-sites="{% for s in user.sites %}{{ s.get() }},{% endfor %}">
+                    data-sites="{% for s in user.sites %}{{ s.get() }}:{% if let Some(name) = site_names.get(s) %}{{ name }}{% endif %},{% endfor %}">
               {{ t.edit_access }}
             </button>
             {% endif %}
           </td>
         </tr>
         {% endfor %}
+        <tr data-user-empty hidden><td colspan="6" class="text-center text-secondary">{{ t.no_user_found }}</td></tr>
       </tbody>
     </table>
   </div>
@@ -80,63 +111,7 @@
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ t.close }}"></button>
         </div>
         <div class="modal-body">
-          <div class="row g-3">
-            <div class="col-sm-6">
-              <label class="form-label" for="nu-username">{{ t.username }}</label>
-              <input class="form-control" id="nu-username" name="username"
-                     maxlength="32" autocomplete="off" autocapitalize="none"
-                     spellcheck="false" required>
-            </div>
-            <div class="col-sm-6">
-              <label class="form-label" for="nu-password">{{ t.password }}</label>
-              <input class="form-control" type="password" id="nu-password"
-                     name="new_password" autocomplete="new-password"
-                     minlength="12" maxlength="256" required>
-              {% call ui::generate("nu-password", "", t.generate_password) %}{% endcall %}
-            </div>
-            <div class="col-sm-6">
-              <label class="form-label" for="nu-role">{{ t.role }}</label>
-              <select class="form-select" id="nu-role" name="role">
-                <option value="site_manager">{{ t.role_manager }}</option>
-                <option value="admin">{{ t.role_admin }}</option>
-              </select>
-              <small class="form-hint">{{ t.role_hint }}</small>
-            </div>
-            <div class="col-sm-6">
-              <label class="form-label" for="nu-max-sites">{{ t.max_sites }}</label>
-              <input class="form-control" type="number" id="nu-max-sites"
-                     name="max_sites" value="10" min="1" max="4294967295" required>
-              <small class="form-hint">{{ t.max_sites_hint }}</small>
-            </div>
-            {% if !sites.is_empty() %}
-            <div class="col-12">
-              <div class="form-label">{{ t.sites }}</div>
-              <div class="row g-2">
-                {% for site in sites %}
-                <div class="col-auto">
-                  <label class="form-check">
-                    <input class="form-check-input" type="checkbox"
-                           name="site_{{ site.id }}" value="on">
-                    <span class="form-check-label">{{ site.domain }}</span>
-                  </label>
-                </div>
-                {% endfor %}
-              </div>
-            </div>
-            {% endif %}
-            <div class="col-12"><hr class="my-1"></div>
-            <div class="col-sm-6">
-              <label class="form-label" for="nu-proof-password">{{ t.current_password }}</label>
-              <input class="form-control" type="password" id="nu-proof-password"
-                     name="password" autocomplete="current-password" required>
-            </div>
-            <div class="col-sm-6">
-              <label class="form-label" for="nu-proof-code">{{ t.code }}</label>
-              <input class="form-control" id="nu-proof-code" name="code"
-                     inputmode="numeric" autocomplete="one-time-code">
-              <small class="form-hint">{{ t.code_if_on }}</small>
-            </div>
-          </div>
+{% include "web/parts/new_user_fields.html" %}
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-ghost-secondary me-auto"
@@ -173,23 +148,8 @@
                      name="max_sites" min="1" max="4294967295" required>
               <small class="form-hint">{{ t.max_sites_hint }}</small>
             </div>
-            {% if !sites.is_empty() %}
-            <div class="col-12">
-              <div class="form-label">{{ t.sites }}</div>
-              <div class="row g-2" id="eu-sites">
-                {% for site in sites %}
-                <div class="col-auto">
-                  <label class="form-check">
-                    <input class="form-check-input eu-site-cb" type="checkbox"
-                           name="site_{{ site.id }}" value="on"
-                           data-site-id="{{ site.id }}">
-                    <span class="form-check-label">{{ site.domain }}</span>
-                  </label>
-                </div>
-                {% endfor %}
-              </div>
-            </div>
-            {% endif %}
+            {% let picker_id = "eu-sites" %}
+            {% include "web/parts/site_picker.html" %}
             <div class="col-sm-6">
               <label class="form-label" for="eu-new-password">{{ t.new_password_optional }}</label>
               <input class="form-control" type="password" id="eu-new-password"

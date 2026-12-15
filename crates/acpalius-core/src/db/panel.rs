@@ -32,6 +32,40 @@ pub async fn list_sites(pool: &SqlitePool) -> Result<Vec<Site>, DbError> {
     rows.into_iter().map(Site::try_from).collect()
 }
 
+/// Most sites one search returns.
+pub const SEARCH_LIMIT: i64 = 20;
+
+/// Sites whose domain contains `text`, by domain, at most [`SEARCH_LIMIT`].
+/// The panel asks while somebody types, so it never lists every site.
+pub async fn search_sites(
+    pool: &SqlitePool,
+    text: &str,
+) -> Result<Vec<(SiteId, DomainName)>, DbError> {
+    let text = text.trim().to_ascii_lowercase();
+    if text.is_empty() {
+        return Ok(Vec::new());
+    }
+    // `%`, `_` and the escape itself are literal characters here.
+    let mut pattern = String::from("%");
+    for c in text.chars() {
+        if matches!(c, '%' | '_' | '\\') {
+            pattern.push('\\');
+        }
+        pattern.push(c);
+    }
+    pattern.push('%');
+    let rows: Vec<(i64, String)> = sqlx::query_as(
+        "SELECT id, domain FROM sites WHERE domain LIKE ? ESCAPE '\\' ORDER BY domain LIMIT ?",
+    )
+    .bind(pattern)
+    .bind(SEARCH_LIMIT)
+    .fetch_all(pool)
+    .await?;
+    rows.into_iter()
+        .map(|(id, domain)| Ok((SiteId::new(id)?, DomainName::parse(&domain)?)))
+        .collect()
+}
+
 /// Inserts the site and queues its provisioning in one transaction.
 pub async fn create_site(pool: &SqlitePool, site: &NewSite) -> Result<(SiteId, i64), DbError> {
     create_site_with_owner(pool, site, None).await

@@ -219,3 +219,27 @@ async fn two_domains_with_one_first_label_get_different_users() {
 
     assert_eq!(user.as_str(), "shop2");
 }
+
+#[tokio::test]
+async fn a_search_finds_domains_by_a_part_of_the_name_and_lists_few() {
+    let (_dir, pool) = open().await;
+    for domain in ["shop.example.com", "blog.example.com", "other.org"] {
+        create_site(&pool, &new_site(domain)).await.unwrap();
+    }
+    let found = search_sites(&pool, "  EXAMPLE ").await.unwrap();
+    let names: Vec<_> = found.iter().map(|(_, d)| d.as_str().to_owned()).collect();
+    assert_eq!(names, ["blog.example.com", "shop.example.com"]);
+    assert!(search_sites(&pool, "").await.unwrap().is_empty());
+    assert!(search_sites(&pool, "nothing").await.unwrap().is_empty());
+    // Wildcards of the pattern language are plain characters.
+    assert!(search_sites(&pool, "%").await.unwrap().is_empty());
+    assert!(search_sites(&pool, "_").await.unwrap().is_empty());
+
+    for number in 0..30 {
+        create_site(&pool, &new_site(&format!("many{number}.test.dev")))
+            .await
+            .unwrap();
+    }
+    let many = search_sites(&pool, "test.dev").await.unwrap();
+    assert_eq!(i64::try_from(many.len()).unwrap(), SEARCH_LIMIT);
+}

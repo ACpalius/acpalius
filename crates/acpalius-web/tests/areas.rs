@@ -67,8 +67,10 @@ async fn the_top_menu_reaches_every_area() {
     let admin = app.get("/admin", Some(&login)).await;
     assert_eq!(admin.header("location"), "/admin/instance");
     let page = app.get("/admin/instance", Some(&login)).await.body;
+    // The way out of the area leads to the server's Dashboard.
+    assert!(page.contains("class=\"app-back\" href=\"/\""));
+    assert!(!page.contains("class=\"app-back\" href=\"/sites\""));
     for link in [
-        "/sites",
         "/admin/instance",
         "/admin/databases",
         "/admin/users",
@@ -532,4 +534,56 @@ async fn no_page_carries_a_script_the_browser_would_block() {
         let page = app.get(&path, Some(&login)).await.body;
         assert!(!page.contains("<script>"), "{path}");
     }
+}
+
+#[tokio::test]
+async fn the_dashboard_adds_a_site_or_a_user_in_one_dialog() {
+    let (app, login, _) = with_site().await;
+    let page = app.get("/", Some(&login)).await.body;
+    for part in [
+        "data-bs-target=\"#modal-add-new\"",
+        "action=\"/sites\"",
+        "action=\"/admin/users\"",
+        "name=\"domain\"",
+        "name=\"username\"",
+        "data-site-picker",
+    ] {
+        assert!(page.contains(part), "{part}");
+    }
+}
+
+#[tokio::test]
+async fn users_are_searched_and_sites_are_picked_by_typing_not_listed() {
+    let (app, login, _) = with_site().await;
+    let page = app.get("/admin/users", Some(&login)).await.body;
+    for part in [
+        "data-user-list",
+        "data-user-filter=\"search\"",
+        "data-user-filter=\"role\"",
+        "data-user-filter=\"two_factor\"",
+        "data-user-row",
+        "data-site-picker",
+        "data-url=\"/admin/users/site-search\"",
+    ] {
+        assert!(page.contains(part), "{part}");
+    }
+    // No box per site: the example site is not on the page at all.
+    assert!(!page.contains("type=\"checkbox\"\n                           name=\"site_"));
+    assert!(!page.contains("name=\"site_1\""));
+
+    let found = app
+        .get("/admin/users/site-search?q=EXAM", Some(&login))
+        .await;
+    assert_eq!(found.status, StatusCode::OK);
+    assert!(
+        found.body.contains("\"domain\":\"example.com\""),
+        "{}",
+        found.body
+    );
+    let none = app
+        .get("/admin/users/site-search?q=zzz", Some(&login))
+        .await;
+    assert_eq!(none.body.trim(), "[]");
+    let empty = app.get("/admin/users/site-search", Some(&login)).await;
+    assert_eq!(empty.body.trim(), "[]");
 }

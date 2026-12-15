@@ -1,0 +1,13 @@
+{# Sites are found by typing part of the domain, never listed. The chosen ones
+   travel as hidden `site_<id>` fields. `picker_id` names the picker. #}
+<div class="col-12 acp-site-picker" data-site-picker data-url="/admin/users/site-search"
+     data-none="{{ t.no_sites_found }}" data-remove="{{ t.remove }}">
+  <label class="form-label" for="{{ picker_id }}-search">{{ t.sites }}</label>
+  <input class="form-control" id="{{ picker_id }}-search" type="search" autocomplete="off"
+         autocapitalize="none" spellcheck="false" role="combobox" aria-expanded="false"
+         aria-controls="{{ picker_id }}-list" aria-describedby="{{ picker_id }}-hint"
+         placeholder="example.com" data-picker-input>
+  <div class="list-group acp-picker-list" id="{{ picker_id }}-list" role="listbox" hidden data-picker-list></div>
+  <small class="form-hint" id="{{ picker_id }}-hint">{{ t.site_search_hint }}</small>
+  <div class="acp-picker-chosen" data-picker-chosen aria-live="polite"></div>
+</div>

@@ -196,9 +196,12 @@ document.addEventListener("show.bs.modal", (event) => {
     document.getElementById("edit-user-form").action = `/admin/users/${userId}/access`;
     document.getElementById("eu-role").value = role;
     document.getElementById("eu-max-sites").value = maxSites;
-    dialog.querySelectorAll(".eu-site-cb").forEach((box) => {
-      box.checked = assigned.includes(box.dataset.siteId);
-    });
+    const picker = dialog.querySelector("[data-site-picker]");
+    picker.pickerClear();
+    for (const entry of assigned) {
+      const [id, ...name] = entry.split(":");
+      picker.pickerAdd(id, name.join(":"));
+    }
     for (const id of ["eu-new-password", "eu-proof-password", "eu-proof-code"]) {
       document.getElementById(id).value = "";
     }
@@ -232,4 +235,162 @@ document.addEventListener("input", (event) => {
     .replace(/[^a-z0-9_]/g, "")
     .slice(0, 32);
   user.value = /^[a-z][a-z0-9_]+$/.test(name) ? name : "";
+});
+
+// Site picker: the server finds sites by a part of the domain while somebody
+// types; the chosen ones travel as hidden `site_<id>` fields. Texts are set
+// with textContent, never as HTML.
+(() => {
+  function setup(root) {
+    const input = root.querySelector("[data-picker-input]");
+    const list = root.querySelector("[data-picker-list]");
+    const chosen = root.querySelector("[data-picker-chosen]");
+    let timer = 0;
+    let asked = 0;
+
+    const has = (id) => chosen.querySelector(`input[name="site_${id}"]`) !== null;
+    const options = () => [...list.querySelectorAll('[role="option"]')];
+
+    function close() {
+      list.hidden = true;
+      input.setAttribute("aria-expanded", "false");
+    }
+
+    function add(id, domain) {
+      if (has(id)) return;
+      const chip = document.createElement("span");
+      chip.className = "acp-picker-chip";
+      const name = document.createElement("span");
+      name.textContent = domain;
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.textContent = "×";
+      remove.setAttribute("aria-label", `${root.dataset.remove}: ${domain}`);
+      remove.addEventListener("click", () => chip.remove());
+      const field = document.createElement("input");
+      field.type = "hidden";
+      field.name = `site_${id}`;
+      field.value = "on";
+      chip.append(name, remove, field);
+      chosen.append(chip);
+    }
+
+    function show(found) {
+      list.replaceChildren();
+      const fresh = found.filter((site) => !has(site.id));
+      if (fresh.length === 0) {
+        const note = document.createElement("div");
+        note.className = "acp-picker-note";
+        note.textContent = root.dataset.none;
+        list.append(note);
+      }
+      for (const site of fresh) {
+        const option = document.createElement("button");
+        option.type = "button";
+        option.setAttribute("role", "option");
+        option.textContent = site.domain;
+        option.addEventListener("click", () => {
+          add(site.id, site.domain);
+          input.value = "";
+          close();
+          input.focus();
+        });
+        list.append(option);
+      }
+      list.hidden = false;
+      input.setAttribute("aria-expanded", "true");
+    }
+
+    async function search() {
+      const text = input.value.trim();
+      if (!text) return close();
+      const mine = ++asked;
+      try {
+        const reply = await fetch(`${root.dataset.url}?q=${encodeURIComponent(text)}`, {
+          headers: { Accept: "application/json" },
+          credentials: "same-origin",
+        });
+        if (!reply.ok || mine !== asked) return;
+        show(await reply.json());
+      } catch {
+        close();
+      }
+    }
+
+    input.addEventListener("input", () => {
+      clearTimeout(timer);
+      timer = setTimeout(search, 250);
+    });
+    input.addEventListener("keydown", (event) => {
+      const all = options();
+      const at = all.findIndex((option) => option.getAttribute("aria-selected") === "true");
+      if (event.key === "Escape") return close();
+      if (event.key === "Enter") {
+        event.preventDefault();
+        (all[at] || all[0])?.click();
+        return;
+      }
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        if (all.length === 0) return;
+        const next = (at + (event.key === "ArrowDown" ? 1 : -1) + all.length) % all.length;
+        all.forEach((option, i) => option.setAttribute("aria-selected", String(i === next)));
+        all[next].scrollIntoView({ block: "nearest" });
+      }
+    });
+    document.addEventListener("click", (event) => {
+      if (!root.contains(event.target)) close();
+    });
+
+    root.pickerAdd = add;
+    root.pickerClear = () => {
+      chosen.replaceChildren();
+      input.value = "";
+      close();
+    };
+  }
+
+  document.querySelectorAll("[data-site-picker]").forEach(setup);
+})();
+
+// The users list narrows as somebody types or picks.
+document.addEventListener("DOMContentLoaded", () => {
+  const root = document.querySelector("[data-user-list]");
+  if (!root) return;
+  const search = root.querySelector('[data-user-filter="search"]');
+  const role = root.querySelector('[data-user-filter="role"]');
+  const twoFactor = root.querySelector('[data-user-filter="two_factor"]');
+  const rows = [...root.querySelectorAll("[data-user-row]")];
+  const empty = root.querySelector("[data-user-empty]");
+  const count = root.querySelector("[data-user-count]");
+
+  function update() {
+    const text = search.value.trim().toLowerCase();
+    let shown = 0;
+    for (const row of rows) {
+      const match =
+        row.dataset.search.includes(text) &&
+        (!role.value || row.dataset.role === role.value) &&
+        (!twoFactor.value || row.dataset.twoFactor === twoFactor.value);
+      row.hidden = !match;
+      if (match) shown += 1;
+    }
+    empty.hidden = shown !== 0;
+    count.textContent = `${shown} / ${rows.length}`;
+  }
+
+  root.addEventListener("input", (event) => {
+    if (event.target === search) update();
+  });
+  root.addEventListener("change", (event) => {
+    if (event.target === role || event.target === twoFactor) update();
+  });
+  root.querySelector("[data-user-reset]").addEventListener("click", () => {
+    [search, role, twoFactor].forEach((control) => {
+      control.value = "";
+    });
+    update();
+    search.focus();
+  });
+  update();
 });
