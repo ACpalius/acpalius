@@ -1,0 +1,16 @@
+<div class="card" id="email">
+  {% call ui::card_header(t.email) %}
+    {% if email.is_some() %}{% call ui::badge("ok", t.saved) %}{% endcall %}{% else %}{% call ui::badge("warn", t.not_set) %}{% endcall %}{% endif %}
+  {% endcall %}
+  <div class="card-body">
+    <form method="post" action="/account/email" class="row g-2 align-items-end">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <div class="col-sm-8">
+        <label class="form-label" for="own_email">{{ t.email }}</label>
+        <input class="form-control" type="email" id="own_email" name="email" maxlength="120" autocomplete="email" autocapitalize="none" spellcheck="false" value="{% if let Some(address) = email %}{{ address }}{% endif %}" required>
+        <small class="form-hint">{{ t.email_user_hint }}</small>
+      </div>
+      <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.save }}</button></div>
+    </form>
+  </div>
+</div>

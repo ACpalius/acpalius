@@ -431,12 +431,22 @@ async fn administrators_are_added_and_removed_only_with_a_fresh_proof() {
     let add = |name: &'static str, new: &'static str, proof: &'static str| {
         [
             ("username", name),
+            ("email", "second@example.org"),
             ("new_password", new),
             ("max_sites", "2"),
             ("password", proof),
         ]
     };
 
+    let no_address = [
+        ("username", "second"),
+        ("email", "not an address"),
+        ("new_password", "another long secret"),
+        ("max_sites", "2"),
+        ("password", PASSWORD),
+    ];
+    let reply = app.submit("/admin/users", &login, &no_address).await;
+    assert_eq!(reply.header("location"), "/admin/users?error=invalid");
     for (fields, code) in [
         (
             add("second", "another long secret", "wrong password!!"),
@@ -469,6 +479,13 @@ async fn administrators_are_added_and_removed_only_with_a_fresh_proof() {
         .find(|user| user.username.as_str() == "second")
         .unwrap();
     assert_eq!(second.max_sites.get(), 2);
+    assert_eq!(
+        accounts::email(&app.pool, second.id)
+            .await
+            .unwrap()
+            .as_deref(),
+        Some("second@example.org")
+    );
     let page = app.get("/admin/users", Some(&login)).await.body;
     assert!(page.contains("data-max-sites=\"2\""));
     // The panel's Content-Security-Policy runs no script written into a page.

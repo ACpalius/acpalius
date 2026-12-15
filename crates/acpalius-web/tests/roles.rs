@@ -167,6 +167,7 @@ async fn a_manager_is_refused_by_address_too() {
         "/admin/security/unban",
         "/admin/settings",
         "/admin/settings/hostname",
+        "/admin/settings/acme",
         "/admin/settings/timezone",
         "/admin/settings/panel",
         "/admin/settings/notify",
@@ -417,6 +418,7 @@ async fn the_ssl_tab_of_another_site_is_closed_to_a_manager() {
         "/sites/2/ssl/install",
         "/sites/2/ssl/remove",
         "/sites/2/ssl/force",
+        "/sites/2/ssl/letsencrypt",
     ] {
         let reply = app.submit(uri, &manager, &fields).await;
         assert_eq!(reply.status, StatusCode::FORBIDDEN, "POST {uri}");

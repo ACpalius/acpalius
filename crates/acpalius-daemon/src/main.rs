@@ -110,6 +110,7 @@ mod daemon {
             serve(listener, dispatcher.clone(), shutdown(stopped.clone())),
             dispatcher.sample(shutdown(stopped.clone())),
             dispatcher.work(shutdown(stopped.clone())),
+            dispatcher.renew(shutdown(stopped.clone())),
             dispatcher.watch(shutdown(stopped)),
         );
         tracing::info!("acpalius-daemon stopped");

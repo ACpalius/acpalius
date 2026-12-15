@@ -407,8 +407,8 @@ fn with_varnish_only_the_public_block_listens_on_port_80() {
     );
     position(&text, "proxy_set_header Authorization \"\";");
     // Visitors are checked where they arrive, not again behind the cache.
-    assert!(position(&text, "auth_basic ") < backend);
-    assert_eq!(text.matches("auth_basic ").count(), 1);
+    assert!(position(&text, "auth_basic \"") < backend);
+    assert_eq!(text.matches("auth_basic \"").count(), 1);
     assert!(
         text[backend..].contains("set_real_ip_from unix:;"),
         "{text}"

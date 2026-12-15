@@ -4,10 +4,12 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use acpalius_core::acme::{ACME_STAGING_SETTING, AcmeMethod, AcmePlan, AcmeProblem};
 use acpalius_core::certificate::{CertProblem, ChainPem, PrivateKeyPem, format_date};
 use acpalius_core::cfssl::{CfSslState, ChosenMode, OriginValidity};
 use acpalius_core::db::certificates;
 use acpalius_core::db::cloudflare;
+use acpalius_core::db::{accounts, acme as renewals, config};
 use acpalius_core::dns::DnsProblem;
 use acpalius_core::ipc::{DaemonRequest, DaemonResponse, ErrorCode};
 use axum::Router;
@@ -31,6 +33,8 @@ const INSTALL_FORM_BYTES: usize = 160 * 1024;
 const CHANGE_WAIT: Duration = Duration::from_secs(60);
 /// Cloudflare is asked three things in a row.
 const CF_WAIT: Duration = Duration::from_secs(40);
+/// Let's Encrypt is polled while it checks the domain.
+const LE_WAIT: Duration = Duration::from_secs(240);
 const EXPIRING_DAYS: i64 = 14;
 
 pub(super) fn routes() -> Router<AppState> {
@@ -44,6 +48,27 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/sites/{id}/ssl/force", post(force))
         .route("/sites/{id}/ssl/cf-mode", post(cf_mode))
         .route("/sites/{id}/ssl/origin", post(origin))
+        .route("/sites/{id}/ssl/letsencrypt", post(letsencrypt))
+}
+
+/// What the Let's Encrypt card shows.
+pub(super) struct LeView {
+    /// The person has an address Let's Encrypt can write to.
+    pub has_email: bool,
+    /// The test servers are in use, whose certificates no browser trusts.
+    pub staging: bool,
+    /// The person has connected a Cloudflare account (DNS proof, wildcards).
+    pub cloudflare: bool,
+    pub renewal: Option<RenewalView>,
+}
+
+pub(super) struct RenewalView {
+    pub dns: bool,
+    pub names: Vec<String>,
+    /// Empty when it has not been tried yet.
+    pub last_attempt: String,
+    /// A problem code, empty when the last try worked.
+    pub last_error: String,
 }
 
 /// What the Cloudflare card shows.
@@ -111,10 +136,39 @@ async fn tab(
     };
     let found = certificates::installed(&state.pool, site.id).await?;
     let cf = cloudflare_view(&state, user.id, site.id).await?;
+    let le = lets_encrypt_view(&state, user.id, &site).await?;
     let mut page = SiteTemplate::new(&state, user, &headers, site, "ssl", &query.error).await?;
     page.cert = found.map(|found| CertView::of(found, now()));
     page.cf = Some(cf);
+    page.le = Some(le);
     render(&page)
+}
+
+async fn lets_encrypt_view(
+    state: &AppState,
+    user_id: i64,
+    site: &acpalius_core::models::Site,
+) -> Result<LeView, crate::error::AppError> {
+    let renewal = renewals::renewal_of(&state.pool, site.id)
+        .await?
+        .map(|found| RenewalView {
+            dns: found.plan.method == AcmeMethod::Dns,
+            names: found.plan.names(site.domain.as_str()),
+            last_attempt: if found.last_attempt > 0 {
+                format_date(found.last_attempt)
+            } else {
+                String::new()
+            },
+            last_error: found.last_error,
+        });
+    Ok(LeView {
+        has_email: accounts::email(&state.pool, user_id).await?.is_some(),
+        staging: config::setting(&state.pool, ACME_STAGING_SETTING)
+            .await?
+            .is_some_and(|value| value == "1"),
+        cloudflare: cloudflare::account(&state.pool, user_id).await?.is_some(),
+        renewal,
+    })
 }
 
 /// Cloudflare is only asked when the person has connected an account.
@@ -168,13 +222,25 @@ async fn order(
     action: &str,
     request: DaemonRequest,
 ) -> Page {
-    let reply = ipc_client::request(&state.daemon_socket, request, CHANGE_WAIT).await;
+    order_within(state, user, id, action, request, CHANGE_WAIT).await
+}
+
+async fn order_within(
+    state: &AppState,
+    user: &CurrentUser,
+    id: acpalius_core::validation::SiteId,
+    action: &str,
+    request: DaemonRequest,
+    wait: Duration,
+) -> Page {
+    let reply = ipc_client::request(&state.daemon_socket, request, wait).await;
     let failure = match reply {
         Some(DaemonResponse::Done) => None,
         Some(DaemonResponse::Error { code, message }) => Some(match code {
             ErrorCode::Rejected => CertProblem::from_code(&message)
                 .map(CertProblem::code)
                 .or_else(|| DnsProblem::from_code(&message).map(DnsProblem::code))
+                .or_else(|| AcmeProblem::from_code(&message).map(AcmeProblem::code))
                 .unwrap_or("refused"),
             ErrorCode::ConfigRejected => "ssl_config",
             ErrorCode::NotFound => "gone",
@@ -296,6 +362,51 @@ async fn origin(
         validity,
     };
     order(&state, &request.user, id, "cloudflare.origin_cert", change).await
+}
+
+#[derive(Deserialize)]
+struct LetsEncryptForm {
+    #[serde(default)]
+    method: String,
+    #[serde(default)]
+    www: String,
+    #[serde(default)]
+    wildcard: String,
+}
+
+async fn letsencrypt(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    request: Protected<LetsEncryptForm>,
+) -> Page {
+    let Some(id) = parse_site_id(&id) else {
+        return not_found();
+    };
+    let form = &request.form;
+    let Some(method) = AcmeMethod::parse(&form.method) else {
+        return redirect(&format!("{}?error=invalid", back(id)));
+    };
+    let Some(plan) = AcmePlan::new(method, form.www == "yes", form.wildcard == "yes") else {
+        return redirect(&format!(
+            "{}?error={}",
+            back(id),
+            AcmeProblem::Method.code()
+        ));
+    };
+    let change = DaemonRequest::IssueLetsEncrypt {
+        user_id: request.user.id,
+        site_id: id,
+        plan,
+    };
+    order_within(
+        &state,
+        &request.user,
+        id,
+        "ssl.letsencrypt",
+        change,
+        LE_WAIT,
+    )
+    .await
 }
 
 #[derive(Deserialize)]

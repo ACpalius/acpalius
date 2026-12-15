@@ -1364,3 +1364,118 @@ async fn the_cloudflare_encryption_forms_send_typed_requests() {
     assert_eq!(back, "/sites/1/ssl?error=invalid");
     assert!(panel.asked().is_empty());
 }
+
+#[tokio::test]
+async fn the_letsencrypt_form_sends_the_plan_of_the_person_asking() {
+    use acpalius_core::acme::{AcmeMethod, AcmePlan};
+    use acpalius_core::db::accounts;
+    use acpalius_core::validation::SiteId;
+    let installed = Installed {
+        php83: true,
+        php84: true,
+        php85: false,
+        mariadb: true,
+        postgresql: true,
+        redis: true,
+        varnish: true,
+    };
+    let panel = Panel::on(App::with_installed(installed).await).await;
+    let fields = [
+        ("domain", "mine.example.com"),
+        ("framework", "generic"),
+        ("php_version", "8.3"),
+        ("memory_limit_mb", "256"),
+        ("cpu_quota_pct", "100"),
+    ];
+    panel.submit("/sites", &fields).await;
+    let user_id = accounts::find_user(&panel.app.pool, "admin")
+        .await
+        .unwrap()
+        .unwrap()
+        .id;
+    panel
+        .submit(
+            "/sites/1/ssl/letsencrypt",
+            &[("method", "http"), ("www", "yes"), ("user_id", "99")],
+        )
+        .await;
+    panel
+        .submit(
+            "/sites/1/ssl/letsencrypt",
+            &[("method", "dns"), ("wildcard", "yes"), ("www", "yes")],
+        )
+        .await;
+    let site_id = SiteId::new(1).unwrap();
+    assert_eq!(
+        panel.asked(),
+        [
+            DaemonRequest::IssueLetsEncrypt {
+                user_id,
+                site_id,
+                plan: AcmePlan::new(AcmeMethod::Http, true, false).unwrap(),
+            },
+            DaemonRequest::IssueLetsEncrypt {
+                user_id,
+                site_id,
+                plan: AcmePlan::new(AcmeMethod::Dns, false, true).unwrap(),
+            },
+        ]
+    );
+    // A wildcard cannot be proven with a file; nothing is sent.
+    let back = panel
+        .submit(
+            "/sites/1/ssl/letsencrypt",
+            &[("method", "http"), ("wildcard", "yes")],
+        )
+        .await;
+    assert_eq!(back, "/sites/1/ssl?error=acme_method");
+    let back = panel
+        .submit("/sites/1/ssl/letsencrypt", &[("method", "ftp")])
+        .await;
+    assert_eq!(back, "/sites/1/ssl?error=invalid");
+    assert!(panel.asked().is_empty());
+}
+
+#[tokio::test]
+async fn the_test_servers_are_switched_by_the_administrator() {
+    let panel = Panel::new().await;
+    panel
+        .submit("/admin/settings/acme", &[("staging", "yes")])
+        .await;
+    panel.submit("/admin/settings/acme", &[]).await;
+    assert_eq!(
+        panel.asked(),
+        [
+            DaemonRequest::SetAcmeStaging { enabled: true },
+            DaemonRequest::SetAcmeStaging { enabled: false },
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_person_changes_only_their_own_address() {
+    use acpalius_core::db::accounts;
+    let panel = Panel::new().await;
+    let own = accounts::find_user(&panel.app.pool, "admin")
+        .await
+        .unwrap()
+        .unwrap()
+        .id;
+    let back = panel
+        .submit(
+            "/account/email",
+            &[("email", " me@example.org "), ("user_id", "99")],
+        )
+        .await;
+    assert_eq!(back, "/account?done=1");
+    assert_eq!(
+        accounts::email(&panel.app.pool, own)
+            .await
+            .unwrap()
+            .as_deref(),
+        Some("me@example.org")
+    );
+    let back = panel.submit("/account/email", &[("email", "nope")]).await;
+    assert_eq!(back, "/account?error=invalid");
+    assert!(panel.asked().is_empty());
+}

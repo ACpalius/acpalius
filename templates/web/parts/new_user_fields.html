@@ -7,6 +7,13 @@
                      spellcheck="false" required>
             </div>
             <div class="col-sm-6">
+              <label class="form-label" for="nu-email">{{ t.email }}</label>
+              <input class="form-control" type="email" id="nu-email" name="email"
+                     maxlength="120" autocomplete="off" autocapitalize="none"
+                     spellcheck="false" required>
+              <small class="form-hint">{{ t.email_user_hint }}</small>
+            </div>
+            <div class="col-sm-6">
               <label class="form-label" for="nu-password">{{ t.password }}</label>
               <input class="form-control" type="password" id="nu-password"
                      name="new_password" autocomplete="new-password"

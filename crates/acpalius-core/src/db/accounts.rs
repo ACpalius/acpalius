@@ -165,6 +165,30 @@ async fn replace_sites(
     Ok(())
 }
 
+/// Where the person can be reached; `None` while none was given.
+pub async fn email(pool: &SqlitePool, id: i64) -> Result<Option<String>, DbError> {
+    let found = sqlx::query_scalar!("SELECT email FROM users WHERE id = ?", id)
+        .fetch_optional(pool)
+        .await?;
+    Ok(found.filter(|email| !email.is_empty()))
+}
+
+pub async fn set_email(
+    pool: &SqlitePool,
+    id: i64,
+    email: &crate::admin::EmailAddress,
+) -> Result<(), DbError> {
+    let email = email.as_str();
+    let result = sqlx::query!("UPDATE users SET email = ? WHERE id = ?", email, id)
+        .execute(pool)
+        .await?;
+    if result.rows_affected() == 1 {
+        Ok(())
+    } else {
+        Err(DbError::NotFound)
+    }
+}
+
 /// Creates an account with a role and, for a site manager, its sites.
 pub async fn create_account(
     pool: &SqlitePool,

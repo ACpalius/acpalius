@@ -157,6 +157,7 @@ pub fn layout() -> (tempfile::TempDir, Layout) {
         secret_key: root.join("secret.key"),
         backup_dir: root.join("backup"),
         ssl_dir: root.join("ssl"),
+        acme_dir: root.join("acme"),
         root: root.join("fs"),
         ..Layout::default()
     };
@@ -237,5 +238,123 @@ impl Transport for Script {
             next.map(|(status, body)| ApiReply { status, body })
                 .ok_or(DnsProblem::Api)
         })
+    }
+}
+
+/// A Let's Encrypt that agrees to everything: every challenge is proven once
+/// it has been answered, and the certificate is the one it was given.
+pub struct Ca {
+    pub chain: String,
+    pub sent: Mutex<Vec<(String, Option<String>)>>,
+    /// What the challenge file held at the moment the challenge was answered.
+    pub token_file: Mutex<Option<String>>,
+    pub acme_dir: std::path::PathBuf,
+    answered: Mutex<bool>,
+    /// Makes the proof fail.
+    pub deny: bool,
+}
+
+impl Ca {
+    pub fn new(chain: &str, acme_dir: &std::path::Path) -> Self {
+        Self {
+            chain: chain.to_owned(),
+            sent: Mutex::new(Vec::new()),
+            token_file: Mutex::new(None),
+            acme_dir: acme_dir.to_owned(),
+            answered: Mutex::new(false),
+            deny: false,
+        }
+    }
+
+    pub fn urls(&self) -> Vec<String> {
+        self.sent
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(url, _)| url.clone())
+            .collect()
+    }
+}
+
+impl crate::acme::Http for Ca {
+    fn send<'a>(
+        &'a self,
+        _verb: crate::acme::Verb,
+        url: &'a str,
+        body: Option<String>,
+    ) -> crate::acme::Sent<'a> {
+        use crate::acme::Reply;
+        use serde_json::json;
+        self.sent.lock().unwrap().push((url.to_owned(), body));
+        let reply = |status: u16, value: serde_json::Value, location: Option<&str>| Reply {
+            status,
+            nonce: Some("n".to_owned()),
+            location: location.map(str::to_owned),
+            body: value.to_string().into_bytes(),
+        };
+        let answer = if url.ends_with("/directory") {
+            reply(
+                200,
+                json!({
+                    "newNonce": "https://ca.test/nonce",
+                    "newAccount": "https://ca.test/account",
+                    "newOrder": "https://ca.test/order",
+                }),
+                None,
+            )
+        } else if url.ends_with("/account") {
+            reply(201, json!({}), Some("https://ca.test/acct/1"))
+        } else if url.ends_with("/acct/1") || url.ends_with("/finalize") {
+            reply(200, json!({}), None)
+        } else if url.ends_with("/order") {
+            reply(
+                201,
+                json!({
+                    "authorizations": ["https://ca.test/authz/1"],
+                    "finalize": "https://ca.test/finalize",
+                }),
+                Some("https://ca.test/order/1"),
+            )
+        } else if url.ends_with("/authz/1") {
+            let answered = *self.answered.lock().unwrap();
+            let status = match (answered, self.deny) {
+                (true, true) => "invalid",
+                (true, false) => "valid",
+                (false, _) => "pending",
+            };
+            reply(
+                200,
+                json!({
+                    "identifier": { "type": "dns", "value": "example.com" },
+                    "status": status,
+                    "challenges": [
+                        { "type": "http-01", "url": "https://ca.test/chall/http", "token": "tokenhttp" },
+                        { "type": "dns-01", "url": "https://ca.test/chall/dns", "token": "tokendns" },
+                    ],
+                }),
+                None,
+            )
+        } else if url.ends_with("/chall/http") || url.ends_with("/chall/dns") {
+            *self.token_file.lock().unwrap() =
+                std::fs::read_to_string(self.acme_dir.join("tokenhttp")).ok();
+            *self.answered.lock().unwrap() = true;
+            reply(200, json!({}), None)
+        } else if url.ends_with("/order/1") {
+            reply(
+                200,
+                json!({ "status": "valid", "certificate": "https://ca.test/cert/1" }),
+                None,
+            )
+        } else if url.ends_with("/cert/1") {
+            Reply {
+                status: 200,
+                nonce: Some("n".to_owned()),
+                location: None,
+                body: self.chain.clone().into_bytes(),
+            }
+        } else {
+            reply(200, serde_json::Value::Null, None)
+        };
+        Box::pin(async move { Ok(answer) })
     }
 }

@@ -1,6 +1,7 @@
 //! Privileged system orchestrator. Everything that needs root happens here,
 //! in response to typed requests only.
 
+pub mod acme;
 pub mod atomic;
 pub mod cache;
 pub mod cage;

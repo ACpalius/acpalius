@@ -288,3 +288,18 @@ Panele kendi bilgisayarınızdan SSH tüneliyle erişilir: `ssh -L 8870:127.0.0.
 - **Önemli:** Origin CA sertifikasına tarayıcılar güvenmez; proxy açıkken **Full (strict)** ile kullanılır. Kart bunu söyler.
 - **Denetim kaydı:** `cloudflare.ssl_mode.full|strict`, `cloudflare.origin_cert`.
 - **Not:** Origin CA uç noktası için token'da "SSL and Certificates: Edit" izni gerekir (hesap kartındaki ipucunda yazıyor); gerçek Cloudflare ile denenmedi.
+
+## Let's Encrypt (SSL/TLS sekmesi, Aşama 5)
+
+* **E-posta:** Her panel hesabının bir e-posta adresi vardır (`users.email`). Kullanıcı eklenirken zorunludur; kişi kendi adresini `/account` sayfasındaki E-posta kartından değiştirir (`POST /account/email`, yalnızca kendi hesabı). Adres Let's Encrypt hesabının iletişim adresidir ve yalnızca daemon üzerinden Let's Encrypt'e gider. Adresi olmayan hesap sertifika isteyemez (`acme_no_email`).
+* **ACME hesabı:** Her panel kullanıcısı ve her sunucu için (gerçek / deneme) ayrı bir ACME hesabı vardır (`acme_accounts`). ES256 anahtarı daemon'da üretilir, ChaCha20-Poly1305 ile mühürlenip saklanır, hiçbir sayfaya ve loga girmez. Adres değişirse hesabın iletişim adresi bir sonraki istekte güncellenir.
+* **İstemci:** `acpalius-daemon/src/acme.rs` RFC 8555'i kendisi konuşur (JWS/ES256, nonce, sipariş, challenge, finalize). Taşıma bir trait'tir; testler betikli bir CA ile çalışır. Yalnızca HTTPS, yönlendirme yok.
+* **İki kanıt yöntemi:**
+  * **HTTP-01:** Token, yalnızca root'un yazdığı ve web sunucusunun okuduğu `/var/lib/acpalius-acme` klasörüne yazılır; her vhost'ta `location ^~ /.well-known/acme-challenge/ { alias …; auth_basic off; allow all; }` bulunur (Varnish'te ön blokta). Token bitince silinir. İstekten önce vhost yeniden uygulanır, böylece eski vhost'larda da bu konum olur.
+  * **DNS-01:** `_acme-challenge.<alan>` TXT kaydı yalnızca isteyen kişinin kendi Cloudflare token'ıyla oluşturulur ve işi bitince (yalnızca kendi değeri) silinir. **Joker (`*.alan`) yalnızca DNS-01 ile** alınır ve `www`'yu kapsar. Cloudflare dışı DNS kullanan siteler yalnızca HTTP-01 kullanır.
+* **Adlar:** `alan` + `www.alan` (varsayılan) ya da `alan` + `*.alan`. İstek (CSR) openssl ile üretilir, adlar `subjectAltName` olarak yazılır; anahtar iş bitince diskten silinir. Sertifika, elle yüklenenle aynı yoldan (`install_with`, kaynak `letsencrypt`) denetlenir, mühürlenir ve vhost'a bağlanır; OpenResty reddederse önceki hâl geri gelir.
+* **Yenileme:** Daemon saatte bir bakar; bitmesine 30 günden az kalan `letsencrypt` sertifikaları kayıtlı plan ve kullanıcıyla yeniler (`site_acme`). Başarısız deneme 12 saat sonra yeniden denenir. Her yenileme denetim günlüğüne (`ssl.renew`, aktör `system`) yazılır; başarısızlık ayrıca uyarı olayı (`letsencrypt`) olur ve sekmede görünür. Sertifika kaldırılınca yenileme de durur.
+* **Deneme sunucusu:** Yalnızca admin, `Admin Area → Settings → Let's Encrypt sunucusu` kartından (`POST /admin/settings/acme`, IPC `SetAcmeStaging`) açar; ayar `settings.acme_staging`.
+* **Uyarı:** Cloudflare proxy'si açıkken ve mod `strict` değilken sekme, Full (strict) seçilmesini önerir.
+* **Yetki:** `IssueLetsEncrypt` isteği oturum sahibinin `user_id`'sini ve site sahipliğini taşır (oturum katmanı site erişimini denetler); gövdedeki `user_id` yok sayılır.
+* **CLAUDE.md notu:** İstisna 3 listesine "Let's Encrypt planı (yöntem, www, joker) ve deneme sunucusu anahtarı" tipli değerleri olarak eklenmelidir; CLAUDE.md depoda olmadığı için burada belirtilir.

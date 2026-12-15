@@ -50,6 +50,9 @@ pub struct Layout {
     pub backup_dir: PathBuf,
     /// Certificates and keys of the sites, one folder each; only root reads them.
     pub ssl_dir: PathBuf,
+    /// Tokens of Let's Encrypt's HTTP challenge; the web server reads them,
+    /// so the folder is world-readable and only root writes to it.
+    pub acme_dir: PathBuf,
     /// Where `/proc`, `/sys`, `/etc` and `/usr` are read from.
     pub root: PathBuf,
 }
@@ -87,6 +90,7 @@ impl Default for Layout {
             secret_key: "/etc/acpalius/secret.key".into(),
             backup_dir: "/var/lib/acpalius-backup".into(),
             ssl_dir: "/etc/acpalius/ssl".into(),
+            acme_dir: "/var/lib/acpalius-acme".into(),
             root: "/".into(),
         }
     }

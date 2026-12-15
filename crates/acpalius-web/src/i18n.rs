@@ -708,7 +708,34 @@ texts! {
     ssl_install: "Check and install", "Denetle ve yükle";
     ssl_remove: "Remove the certificate", "Sertifikayı kaldır";
     ssl_remove_confirm: "Remove the certificate? The site is served over HTTP only afterwards.", "Sertifika kaldırılsın mı? Sonrasında site yalnızca HTTP ile sunulur.";
-    ssl_more: "Let's Encrypt and Cloudflare certificates are added in the next steps.", "Let's Encrypt ve Cloudflare sertifikaları sonraki adımlarda eklenecek.";
+    ssl_source_letsencrypt: "Let's Encrypt (renewed automatically)", "Let's Encrypt (otomatik yenilenir)";
+    le_renews: "Renews itself", "Kendiliğinden yenilenir";
+    le_intro: "A free certificate that browsers trust. It is renewed by the server 30 days before it ends.", "Tarayıcıların güvendiği ücretsiz bir sertifika. Bitmeden 30 gün önce sunucu tarafından yenilenir.";
+    le_no_email: "Add your e-mail address to your account first: Let's Encrypt uses it as the contact of your certificates.", "Önce hesabınıza e-posta adresinizi ekleyin: Let's Encrypt sertifikalarınızın iletişim adresi olarak bunu kullanır.";
+    le_names: "Names", "Adlar";
+    le_proof: "How the domain is proven", "Alan adı nasıl kanıtlanır";
+    le_method_http: "A file on port 80 (HTTP)", "80. portta bir dosya (HTTP)";
+    le_method_dns: "A DNS record in my Cloudflare account", "Cloudflare hesabımda bir DNS kaydı";
+    le_method_hint: "The DNS method needs your own Cloudflare account and is the only way to get a wildcard.", "DNS yöntemi kendi Cloudflare hesabınızı ister ve joker (wildcard) sertifikanın tek yoludur.";
+    le_www: "Include www", "www'yu da ekle";
+    le_wildcard: "Wildcard (all subdomains, DNS only)", "Joker (tüm alt alan adları, yalnızca DNS)";
+    le_issue: "Get the certificate", "Sertifikayı al";
+    le_wait: "This can take a minute.", "Bu bir dakika sürebilir.";
+    le_last_try: "Last try", "Son deneme";
+    le_try_ok: "renewed", "yenilendi";
+    le_try_failed: "failed, it is tried again", "başarısız, yeniden denenecek";
+    le_proxy_hint: "This domain is behind Cloudflare's proxy. Choose Full (strict) below, so Cloudflare checks this certificate.", "Bu alan adı Cloudflare proxy'sinin arkasında. Cloudflare'ın bu sertifikayı denetlemesi için aşağıdan Full (strict) seçin.";
+    le_staging_on: "Test mode is on: Let's Encrypt's test servers are used and browsers do not trust what they issue.", "Test kipi açık: Let's Encrypt'in deneme sunucuları kullanılıyor ve verdikleri sertifikalara tarayıcılar güvenmez.";
+    email_user_hint: "Let's Encrypt writes to this address about your certificates.", "Let's Encrypt sertifikalarınızla ilgili bu adrese yazar.";
+    acme_server_title: "Let's Encrypt server", "Let's Encrypt sunucusu";
+    acme_staging: "Use the test servers", "Deneme sunucularını kullan";
+    acme_staging_on: "Test mode", "Test kipi";
+    acme_production: "Live", "Gerçek";
+    acme_staging_hint: "Certificates from the test servers are not trusted by browsers. Use them to try the setup without hitting the limits of the real ones.", "Deneme sunucularının sertifikalarına tarayıcılar güvenmez. Gerçek sunucuların sınırlarına takılmadan kurulumu denemek içindir.";
+    error_acme_no_email: "Add your e-mail address to your account first.", "Önce hesabınıza e-posta adresinizi ekleyin.";
+    error_acme_challenge: "Let's Encrypt could not prove that this domain points to this server. Check its DNS and try again.", "Let's Encrypt bu alan adının bu sunucuya yöneldiğini doğrulayamadı. DNS kayıtlarını denetleyip yeniden deneyin.";
+    error_acme_server: "Let's Encrypt could not be reached or refused the request. Try again later.", "Let's Encrypt'e ulaşılamadı ya da istek reddedildi. Daha sonra yeniden deneyin.";
+    error_acme_method: "A wildcard needs the DNS method and your connected Cloudflare account.", "Joker sertifika DNS yöntemini ve bağlı Cloudflare hesabınızı gerektirir.";
     error_ssl_format: "That is not a PEM certificate chain and private key.", "Bu, PEM biçiminde bir sertifika zinciri ve özel anahtar değil.";
     error_ssl_encrypted: "The private key is protected by a passphrase. Remove the passphrase first.", "Özel anahtar parolayla korunuyor. Önce parolayı kaldırın.";
     error_ssl_key: "The private key does not belong to this certificate.", "Özel anahtar bu sertifikaya ait değil.";
@@ -868,6 +895,10 @@ impl Texts {
             "ssl_expired" => Some(self.error_ssl_expired),
             "ssl_early" => Some(self.error_ssl_early),
             "ssl_config" => Some(self.error_ssl_config),
+            "acme_no_email" => Some(self.error_acme_no_email),
+            "acme_challenge" => Some(self.error_acme_challenge),
+            "acme_server" => Some(self.error_acme_server),
+            "acme_method" => Some(self.error_acme_method),
             "php_config" => Some(self.error_php_config),
             "service_config" => Some(self.error_service_config),
             "rejected" => Some(self.error_rejected),

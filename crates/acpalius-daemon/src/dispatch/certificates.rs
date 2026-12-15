@@ -18,6 +18,7 @@ type Outcome = Result<DaemonResponse, (ErrorCode, String)>;
 
 pub(super) const SOURCE_MANUAL: &str = "manual";
 pub(super) const SOURCE_ORIGIN: &str = "cloudflare_origin";
+pub(super) const SOURCE_LETSENCRYPT: &str = "letsencrypt";
 
 fn fail(error: impl Into<Failure>) -> (ErrorCode, String) {
     let error = error.into();
@@ -107,7 +108,7 @@ impl<R: CommandRunner> Dispatcher<R> {
             .is_ok_and(|key| certificates::is_current(&self.layout, id, &material.chain_pem, &key)))
     }
 
-    async fn serving(
+    pub(super) async fn serving(
         &self,
         id: SiteId,
     ) -> Result<acpalius_core::models::Site, (ErrorCode, String)> {
@@ -124,7 +125,7 @@ impl<R: CommandRunner> Dispatcher<R> {
         }
     }
 
-    async fn reapply(&self, site: &acpalius_core::models::Site) -> Result<(), Failure> {
+    pub(super) async fn reapply(&self, site: &acpalius_core::models::Site) -> Result<(), Failure> {
         let config = config::site_config(&self.pool, site.id).await?;
         self.vhosts.apply(site, &config).await?;
         Ok(())
@@ -213,6 +214,10 @@ impl<R: CommandRunner> Dispatcher<R> {
         if let Err(error) = applied {
             self.undo(id, &before).await;
             return Err(fail(error));
+        }
+        // A certificate that is gone is not renewed.
+        if let Err(error) = acpalius_core::db::acme::clear_renewal(&self.pool, id).await {
+            tracing::error!(%error, %id, "renewal setting could not be removed");
         }
         // Only now does no vhost name the files any more.
         certificates::remove_files(&self.layout, id).map_err(fail)?;

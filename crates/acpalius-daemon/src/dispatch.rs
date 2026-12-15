@@ -94,6 +94,7 @@ pub struct Dispatcher<R> {
     server: ServerConfigurator<R>,
     helper: Helper,
     cloudflare: Arc<dyn crate::dns::Transport>,
+    acme: Arc<dyn crate::acme::Http>,
 }
 
 impl<R: CommandRunner> Dispatcher<R> {
@@ -113,12 +114,19 @@ impl<R: CommandRunner> Dispatcher<R> {
             server: ServerConfigurator::new(layout, runner),
             helper: Helper::default(),
             cloudflare: Arc::new(crate::dns::Http),
+            acme: Arc::new(crate::acme::Network),
         }
     }
 
     /// Replaces how Cloudflare is reached.
     pub fn with_cloudflare(mut self, transport: Arc<dyn crate::dns::Transport>) -> Self {
         self.cloudflare = transport;
+        self
+    }
+
+    /// Replaces how Let's Encrypt is reached.
+    pub fn with_acme(mut self, http: Arc<dyn crate::acme::Http>) -> Self {
+        self.acme = http;
         self
     }
 
@@ -288,6 +296,14 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
                 self.issue_origin_certificate(user_id, site_id, validity)
                     .await,
             ),
+            DaemonRequest::IssueLetsEncrypt {
+                user_id,
+                site_id,
+                plan,
+            } => answer(self.issue_letsencrypt(user_id, site_id, plan).await),
+            DaemonRequest::SetAcmeStaging { enabled } => {
+                answer(self.set_acme_staging(enabled).await)
+            }
             DaemonRequest::DnsList { user_id, site_id } => {
                 answer(self.dns_list(user_id, site_id).await)
             }
@@ -514,6 +530,7 @@ mod cfssl;
 mod dns;
 mod heal;
 mod jobs;
+mod letsencrypt;
 
 #[cfg(test)]
 mod tests;

@@ -77,6 +77,17 @@ pub enum DaemonRequest {
         site_id: SiteId,
         validity: crate::cfssl::OriginValidity,
     },
+    /// A certificate from Let's Encrypt, ordered with the account of `user_id`
+    /// and renewed by the daemon from then on.
+    IssueLetsEncrypt {
+        user_id: i64,
+        site_id: SiteId,
+        plan: crate::acme::AcmePlan,
+    },
+    /// Use Let's Encrypt's test servers (or not). Only administrators ask.
+    SetAcmeStaging {
+        enabled: bool,
+    },
     /// Add a record, or change `record_id`.
     DnsSave {
         user_id: i64,

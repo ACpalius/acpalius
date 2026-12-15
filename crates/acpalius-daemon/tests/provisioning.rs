@@ -57,6 +57,7 @@ async fn a_fresh_server_can_host_a_laravel_site() {
         logrotate_dir: root.join("logrotate"),
         site_limits_map: root.join("site-limits.map"),
         backup_dir: root.join("backup"),
+        acme_dir: root.join("acme"),
         access_dir: root.join("access"),
         varnishd: root.join("no-varnishd"),
         mariadb_conf: root.join("mariadb.cnf"),

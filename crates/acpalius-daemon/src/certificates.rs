@@ -93,6 +93,17 @@ pub async fn new_request<R: CommandRunner>(
     id: SiteId,
     domain: &DomainName,
 ) -> Result<(PrivateKeyPem, String), CertError> {
+    new_request_for(runner, layout, id, domain, &[]).await
+}
+
+/// The same, naming every host in `names` (as subject alternative names).
+pub async fn new_request_for<R: CommandRunner>(
+    runner: &R,
+    layout: &Layout,
+    id: SiteId,
+    domain: &DomainName,
+    names: &[String],
+) -> Result<(PrivateKeyPem, String), CertError> {
     let stage = layout.ssl_dir.join(format!(".origin-{}", id.file_stem()));
     private_dir(&layout.ssl_dir)?;
     private_dir(&stage)?;
@@ -103,26 +114,33 @@ pub async fn new_request<R: CommandRunner>(
             csr_path.display().to_string(),
         );
         let subject = format!("/CN={domain}");
-        let output = runner
-            .run(
-                "openssl",
-                &[
-                    "req",
-                    "-new",
-                    "-newkey",
-                    "ec",
-                    "-pkeyopt",
-                    "ec_paramgen_curve:prime256v1",
-                    "-nodes",
-                    "-keyout",
-                    &key_arg,
-                    "-out",
-                    &csr_arg,
-                    "-subj",
-                    &subject,
-                ],
-            )
-            .await?;
+        let alt = format!(
+            "subjectAltName={}",
+            names
+                .iter()
+                .map(|name| format!("DNS:{name}"))
+                .collect::<Vec<_>>()
+                .join(",")
+        );
+        let mut args = vec![
+            "req",
+            "-new",
+            "-newkey",
+            "ec",
+            "-pkeyopt",
+            "ec_paramgen_curve:prime256v1",
+            "-nodes",
+            "-keyout",
+            &key_arg,
+            "-out",
+            &csr_arg,
+            "-subj",
+            &subject,
+        ];
+        if !names.is_empty() {
+            args.extend(["-addext", &alt]);
+        }
+        let output = runner.run("openssl", &args).await?;
         if !output.success {
             return Err(CertError::Io(io::Error::other(
                 "openssl could not make a request",

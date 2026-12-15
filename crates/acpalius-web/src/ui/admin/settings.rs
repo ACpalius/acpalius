@@ -4,6 +4,7 @@
 use std::fs;
 use std::net::IpAddr;
 
+use acpalius_core::acme::ACME_STAGING_SETTING;
 use acpalius_core::admin::{
     Certificate, Channel, Credential, EmailAddress, HookUrl, Hostname, NotifyTarget,
     PANEL_DOMAIN_SETTING, PANEL_PORT_SETTING, PanelAccess, Secret, Timezone,
@@ -34,7 +35,8 @@ page!("web/admin/settings.html" SettingsTemplate {
     zones: Vec<String>,
     panel_domain: String,
     panel_port: String,
-    channels: Vec<ChannelState>
+    channels: Vec<ChannelState>,
+    acme_staging: bool
 });
 
 /// The zones the server knows, from the table that ships with them.
@@ -77,6 +79,7 @@ pub(super) async fn page(
             saved: read(channel.setting()).await?.is_some(),
         });
     }
+    let acme_staging = read(ACME_STAGING_SETTING).await?.is_some_and(|v| v == "1");
     let frame = Frame::new(&state, &headers, user, &outcome).await;
     let zones = zones(
         frame
@@ -93,7 +96,30 @@ pub(super) async fn page(
         panel_domain,
         panel_port,
         channels,
+        acme_staging,
     ))
+}
+
+#[derive(Deserialize)]
+pub(super) struct AcmeForm {
+    #[serde(default)]
+    staging: String,
+}
+
+/// Let's Encrypt's test servers or the real ones, for every site.
+pub(super) async fn acme(State(state): State<AppState>, request: Protected<AcmeForm>) -> Page {
+    let enabled = request.form.staging == "yes";
+    let detail = if enabled { "staging" } else { "production" };
+    let change = DaemonRequest::SetAcmeStaging { enabled };
+    order(
+        &state,
+        &request.user,
+        BACK,
+        "ssl.acme_server",
+        detail,
+        change,
+    )
+    .await
 }
 
 #[derive(Deserialize)]

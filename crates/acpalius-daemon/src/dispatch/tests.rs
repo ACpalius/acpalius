@@ -1077,3 +1077,442 @@ mod cfssl {
         );
     }
 }
+
+mod letsencrypt {
+    use super::*;
+    use crate::dns::Method;
+    use crate::testutil::{Ca, Script};
+    use acpalius_core::acme::{ACME_STAGING_SETTING, AcmeMethod, AcmePlan};
+    use acpalius_core::db::{accounts, acme as store, audit, certificates, cloudflare, config};
+    use acpalius_core::models::SiteStatus;
+    use acpalius_core::validation::Username;
+    use serde_json::{Value, json};
+
+    const BODY: &str = "MIIBszCCAVmgAwIBAgIUQ0lQZ2V0QW55dGhpbmdIZXJlMDEwDQYJKoZIhvcNAQEL";
+
+    fn chain() -> String {
+        format!("-----BEGIN CERTIFICATE-----\n{BODY}\n-----END CERTIFICATE-----\n")
+    }
+
+    fn printed(not_after: &str) -> String {
+        format!(
+            "notBefore=Jan  1 00:00:00 2020 GMT\nnotAfter={not_after}\nissuer=CN = R11\nsha256 Fingerprint={}\n",
+            ["AB"; 32].join(":")
+        )
+    }
+
+    fn openssl(not_after: &str) -> MockRunner {
+        MockRunner::answering(&[
+            ("-startdate", &printed(not_after)),
+            ("-checkhost", "Hostname example.com does match certificate"),
+            ("-pubkey", "PUB"),
+            ("-pubout", "PUB"),
+        ])
+    }
+
+    fn stage(dispatcher: &Dispatcher<MockRunner>, site: SiteId) -> std::path::PathBuf {
+        dispatcher
+            .layout
+            .ssl_dir
+            .join(format!(".origin-{}", site.file_stem()))
+    }
+
+    /// What `openssl req` would have written.
+    fn request_files(dispatcher: &Dispatcher<MockRunner>, site: SiteId) {
+        let dir = stage(dispatcher, site);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("key.pem"),
+            format!("-----BEGIN PRIVATE KEY-----\n{BODY}\n-----END PRIVATE KEY-----\n"),
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("request.csr"),
+            format!(
+                "-----BEGIN CERTIFICATE REQUEST-----\n{BODY}\n-----END CERTIFICATE REQUEST-----\n"
+            ),
+        )
+        .unwrap();
+    }
+
+    async fn ready(
+        email: Option<&str>,
+        replies: Vec<(u16, Value)>,
+    ) -> (
+        tempfile::TempDir,
+        Dispatcher<MockRunner>,
+        SiteId,
+        i64,
+        Arc<Ca>,
+        Arc<Script>,
+    ) {
+        let (dir, dispatcher, site) =
+            dispatcher(openssl("Jan  1 00:00:00 2099 GMT"), RuntimeMode::Fpm).await;
+        panel::set_site_status(&dispatcher.pool, site, SiteStatus::Active)
+            .await
+            .unwrap();
+        let user = accounts::create_user(&dispatcher.pool, &Username::parse("alice").unwrap(), "h")
+            .await
+            .unwrap();
+        if let Some(email) = email {
+            accounts::set_email(
+                &dispatcher.pool,
+                user,
+                &acpalius_core::admin::EmailAddress::parse(email).unwrap(),
+            )
+            .await
+            .unwrap();
+        }
+        let sealed = crate::secrets::seal(&dispatcher.layout.secret_key, "tok-ALICE").unwrap();
+        cloudflare::save(&dispatcher.pool, user, &sealed, "LICE")
+            .await
+            .unwrap();
+        let ca = Arc::new(Ca::new(&chain(), &dispatcher.layout.acme_dir));
+        let script = Arc::new(Script::new(replies));
+        let dispatcher = dispatcher
+            .with_acme(ca.clone())
+            .with_cloudflare(script.clone());
+        request_files(&dispatcher, site);
+        (dir, dispatcher, site, user, ca, script)
+    }
+
+    fn plan(method: AcmeMethod, www: bool, wildcard: bool) -> AcmePlan {
+        AcmePlan {
+            method,
+            include_www: www,
+            wildcard,
+        }
+    }
+
+    fn issue(user: i64, site: SiteId, plan: AcmePlan) -> DaemonRequest {
+        DaemonRequest::IssueLetsEncrypt {
+            user_id: user,
+            site_id: site,
+            plan,
+        }
+    }
+
+    #[tokio::test]
+    async fn the_http_challenge_is_served_from_the_challenge_folder_and_removed() {
+        let (_dir, dispatcher, site, user, ca, _) = ready(Some("alice@example.org"), vec![]).await;
+        let reply = dispatcher
+            .handle(issue(user, site, plan(AcmeMethod::Http, true, false)))
+            .await;
+        assert_eq!(reply, DaemonResponse::Done);
+        let served = ca.token_file.lock().unwrap().clone().unwrap();
+        assert!(served.starts_with("tokenhttp."), "{served}");
+        assert!(
+            !dispatcher.layout.acme_dir.join("tokenhttp").exists(),
+            "the token must not stay"
+        );
+        let info = certificates::installed(&dispatcher.pool, site)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(info.source, "letsencrypt");
+        let renewal = store::renewal_of(&dispatcher.pool, site)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(renewal.user_id, user);
+        assert_eq!(
+            renewal.plan.names("example.com"),
+            ["example.com", "www.example.com"]
+        );
+        // The vhost serves the challenge location.
+        let served = std::fs::read_dir(&dispatcher.layout.vhost_dir)
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter_map(|entry| std::fs::read_to_string(entry.path()).ok())
+            .any(|text| text.contains("/.well-known/acme-challenge/"));
+        assert!(served);
+        // The request names both hosts.
+        assert!(
+            dispatcher
+                .runner
+                .calls()
+                .iter()
+                .any(|call| call.contains("subjectAltName=DNS:example.com,DNS:www.example.com"))
+        );
+    }
+
+    #[tokio::test]
+    async fn the_account_is_made_once_and_its_key_is_sealed() {
+        let (_dir, dispatcher, site, user, ca, _) = ready(Some("alice@example.org"), vec![]).await;
+        let ask = || issue(user, site, plan(AcmeMethod::Http, false, false));
+        assert_eq!(dispatcher.handle(ask()).await, DaemonResponse::Done);
+        request_files(&dispatcher, site);
+        assert_eq!(dispatcher.handle(ask()).await, DaemonResponse::Done);
+        let registrations = ca.urls().iter().filter(|u| u.ends_with("/account")).count();
+        assert_eq!(registrations, 1);
+        let saved = store::account(&dispatcher.pool, user, "production")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(saved.email, "alice@example.org");
+        assert!(!saved.key_enc.is_empty() && saved.key_enc.len() > 44);
+        assert!(
+            store::account(&dispatcher.pool, user, "staging")
+                .await
+                .unwrap()
+                .is_none()
+        );
+    }
+
+    #[tokio::test]
+    async fn a_changed_address_is_sent_to_the_account() {
+        let (_dir, dispatcher, site, user, ca, _) = ready(Some("alice@example.org"), vec![]).await;
+        let ask = || issue(user, site, plan(AcmeMethod::Http, false, false));
+        assert_eq!(dispatcher.handle(ask()).await, DaemonResponse::Done);
+        accounts::set_email(
+            &dispatcher.pool,
+            user,
+            &acpalius_core::admin::EmailAddress::parse("new@example.org").unwrap(),
+        )
+        .await
+        .unwrap();
+        request_files(&dispatcher, site);
+        assert_eq!(dispatcher.handle(ask()).await, DaemonResponse::Done);
+        assert!(ca.urls().iter().any(|u| u.ends_with("/acct/1")));
+        let saved = store::account(&dispatcher.pool, user, "production")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(saved.email, "new@example.org");
+    }
+
+    #[tokio::test]
+    async fn the_test_servers_are_used_when_the_administrator_says_so() {
+        let (_dir, dispatcher, site, user, ca, _) = ready(Some("alice@example.org"), vec![]).await;
+        assert_eq!(
+            dispatcher
+                .handle(DaemonRequest::SetAcmeStaging { enabled: true })
+                .await,
+            DaemonResponse::Done
+        );
+        assert_eq!(
+            config::setting(&dispatcher.pool, ACME_STAGING_SETTING)
+                .await
+                .unwrap()
+                .as_deref(),
+            Some("1")
+        );
+        assert_eq!(
+            dispatcher
+                .handle(issue(user, site, plan(AcmeMethod::Http, false, false)))
+                .await,
+            DaemonResponse::Done
+        );
+        assert!(
+            store::account(&dispatcher.pool, user, "staging")
+                .await
+                .unwrap()
+                .is_some()
+        );
+        assert!(ca.urls()[0].contains("staging"), "{:?}", ca.urls());
+    }
+
+    #[tokio::test]
+    async fn nothing_is_ordered_without_an_address() {
+        let (_dir, dispatcher, site, user, ca, _) = ready(None, vec![]).await;
+        let reply = dispatcher
+            .handle(issue(user, site, plan(AcmeMethod::Http, false, false)))
+            .await;
+        assert!(
+            matches!(reply, DaemonResponse::Error { message, .. } if message == "acme_no_email")
+        );
+        assert!(ca.urls().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_wildcard_is_refused_for_the_file_challenge() {
+        let (_dir, dispatcher, site, user, ca, _) = ready(Some("a@example.org"), vec![]).await;
+        let reply = dispatcher
+            .handle(issue(user, site, plan(AcmeMethod::Http, false, true)))
+            .await;
+        assert!(matches!(reply, DaemonResponse::Error { message, .. } if message == "acme_method"));
+        assert!(ca.urls().is_empty());
+    }
+
+    #[tokio::test]
+    async fn the_dns_challenge_uses_the_token_of_the_asker_and_cleans_up() {
+        let txt = json!({ "id": "a".repeat(32), "type": "TXT", "name": "_acme-challenge.example.com", "content": "x", "ttl": 60, "proxied": false });
+        let replies = vec![
+            (
+                200,
+                json!({ "success": true, "result": [{ "id": "b".repeat(32) }] }),
+            ),
+            (200, json!({ "success": true, "result": {} })),
+            (200, json!({ "success": true, "result": [txt] })),
+            (200, json!({ "success": true, "result": {} })),
+        ];
+        let (_dir, dispatcher, site, user, _ca, script) =
+            ready(Some("alice@example.org"), replies).await;
+        let reply = dispatcher
+            .handle(issue(user, site, plan(AcmeMethod::Dns, false, true)))
+            .await;
+        assert_eq!(reply, DaemonResponse::Done);
+        let asked = script.asked.lock().unwrap();
+        // The record found is not the one we made: it stays.
+        assert!(asked.iter().all(|call| call.0 != Method::Delete));
+        assert!(asked.iter().all(|call| call.3 == "tok-ALICE"));
+        let create = asked.iter().find(|call| call.2.is_some()).unwrap();
+        let body = create.2.clone().unwrap();
+        assert_eq!(body["type"], "TXT");
+        assert_eq!(body["name"], "_acme-challenge.example.com");
+        assert_eq!(body["content"].as_str().unwrap().len(), 43);
+        assert_eq!(body["ttl"], 60);
+    }
+
+    #[tokio::test]
+    async fn the_dns_challenge_needs_a_connected_account() {
+        let (_dir, dispatcher, site, user, ca, _) = ready(Some("a@example.org"), vec![]).await;
+        cloudflare::remove(&dispatcher.pool, user).await.unwrap();
+        let reply = dispatcher
+            .handle(issue(user, site, plan(AcmeMethod::Dns, false, false)))
+            .await;
+        assert!(
+            matches!(reply, DaemonResponse::Error { message, .. } if message == "dns_no_token")
+        );
+        assert!(ca.urls().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_refused_proof_leaves_nothing_behind() {
+        let (_dir, dispatcher, site, user, _ca, _) = ready(Some("a@example.org"), vec![]).await;
+        let mut ca = Ca::new(&chain(), &dispatcher.layout.acme_dir);
+        ca.deny = true;
+        let dispatcher = dispatcher.with_acme(Arc::new(ca));
+        let reply = dispatcher
+            .handle(issue(user, site, plan(AcmeMethod::Http, false, false)))
+            .await;
+        assert!(
+            matches!(reply, DaemonResponse::Error { message, .. } if message == "acme_challenge")
+        );
+        assert!(!dispatcher.layout.acme_dir.join("tokenhttp").exists());
+        assert!(
+            certificates::installed(&dispatcher.pool, site)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            store::renewal_of(&dispatcher.pool, site)
+                .await
+                .unwrap()
+                .is_none()
+        );
+    }
+
+    async fn with_certificate_ending(
+        dispatcher: &Dispatcher<MockRunner>,
+        site: SiteId,
+        user: i64,
+        not_after: i64,
+    ) {
+        certificates::save(
+            &dispatcher.pool,
+            site,
+            &certificates::NewCertificate {
+                source: "letsencrypt",
+                chain_pem: &chain(),
+                sealed_key: "sealed",
+                issuer: "R11",
+                fingerprint: "AA",
+                not_before: 0,
+                not_after,
+            },
+        )
+        .await
+        .unwrap();
+        store::set_renewal(
+            &dispatcher.pool,
+            site,
+            user,
+            plan(AcmeMethod::Http, true, false),
+        )
+        .await
+        .unwrap();
+    }
+
+    fn now() -> i64 {
+        i64::try_from(unix_now()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_certificate_that_ends_soon_is_renewed_and_noted() {
+        let (_dir, dispatcher, site, user, _ca, _) = ready(Some("a@example.org"), vec![]).await;
+        with_certificate_ending(&dispatcher, site, user, now() + 5 * 86_400).await;
+        assert_eq!(dispatcher.renew_due().await, 1);
+        let info = certificates::installed(&dispatcher.pool, site)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(
+            info.not_after > now() + 30 * 86_400,
+            "a new certificate is served"
+        );
+        let renewal = store::renewal_of(&dispatcher.pool, site)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(renewal.last_attempt > 0 && renewal.last_error.is_empty());
+        let log = audit::latest(&dispatcher.pool, 10).await.unwrap();
+        assert!(
+            log.iter()
+                .any(|row| row.action == "ssl.renew" && row.success)
+        );
+        // Nothing is due any more.
+        assert_eq!(dispatcher.renew_due().await, 0);
+    }
+
+    #[tokio::test]
+    async fn a_certificate_far_from_its_end_is_left_alone() {
+        let (_dir, dispatcher, site, user, ca, _) = ready(Some("a@example.org"), vec![]).await;
+        with_certificate_ending(&dispatcher, site, user, now() + 60 * 86_400).await;
+        assert_eq!(dispatcher.renew_due().await, 0);
+        assert!(ca.urls().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_failed_renewal_is_written_down_and_tried_again_later() {
+        let (_dir, dispatcher, site, user, _ca, _) = ready(None, vec![]).await;
+        with_certificate_ending(&dispatcher, site, user, now() + 5 * 86_400).await;
+        assert_eq!(dispatcher.renew_due().await, 1);
+        let renewal = store::renewal_of(&dispatcher.pool, site)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(renewal.last_error, "acme_no_email");
+        let log = audit::latest(&dispatcher.pool, 10).await.unwrap();
+        assert!(
+            log.iter()
+                .any(|row| row.action == "ssl.renew" && !row.success)
+        );
+        // Not again within the hour.
+        assert_eq!(dispatcher.renew_due().await, 0);
+    }
+
+    #[tokio::test]
+    async fn removing_the_certificate_stops_the_renewal() {
+        let (_dir, dispatcher, site, user, _ca, _) = ready(Some("a@example.org"), vec![]).await;
+        assert_eq!(
+            dispatcher
+                .handle(issue(user, site, plan(AcmeMethod::Http, false, false)))
+                .await,
+            DaemonResponse::Done
+        );
+        assert_eq!(
+            dispatcher
+                .handle(DaemonRequest::RemoveCertificate { site_id: site })
+                .await,
+            DaemonResponse::Done
+        );
+        assert!(
+            store::renewal_of(&dispatcher.pool, site)
+                .await
+                .unwrap()
+                .is_none()
+        );
+    }
+}

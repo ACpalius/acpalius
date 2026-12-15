@@ -1,5 +1,6 @@
 //! Shared models, validators, IPC protocol and state database of ACpalius.
 
+pub mod acme;
 pub mod admin;
 pub mod auth;
 pub mod certificate;

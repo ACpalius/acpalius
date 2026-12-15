@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use acpalius_core::admin::Secret;
+use acpalius_core::admin::{EmailAddress, Secret};
 use acpalius_core::db::accounts::{self, Account};
 use acpalius_core::db::cloudflare::{self, CloudflareAccount};
 use acpalius_core::db::{self as db, DbError, panel};
@@ -29,7 +29,8 @@ page!("web/admin/users.html" UsersTemplate {
 page!("web/account.html" AccountTemplate {
     two_factor: bool,
     enrolment: Option<Enrolment>,
-    cloudflare: Option<CloudflareAccount>
+    cloudflare: Option<CloudflareAccount>,
+    email: Option<String>
 });
 
 /// Back to `page` with why the login of the person was not accepted.
@@ -109,6 +110,8 @@ async fn chosen_sites(
 #[derive(Deserialize)]
 pub(super) struct NewUserForm {
     username: String,
+    /// Where Let's Encrypt writes to, among other things.
+    email: String,
     new_password: String,
     max_sites: String,
     /// The administrator's own.
@@ -132,6 +135,9 @@ pub(super) async fn create(State(state): State<AppState>, request: Protected<New
     let (Ok(username), Ok(role)) = (Username::parse(form.username.trim()), role) else {
         return redirect("/admin/users?error=invalid");
     };
+    let Ok(email) = EmailAddress::parse(form.email.trim()) else {
+        return redirect("/admin/users?error=invalid");
+    };
     let Some(max_sites) = form
         .max_sites
         .trim()
@@ -149,7 +155,8 @@ pub(super) async fn create(State(state): State<AppState>, request: Protected<New
     };
     let sites = chosen_sites(&state, &form.rest).await?;
     match accounts::create_account(&state.pool, &username, &hash, role, &sites, max_sites).await {
-        Ok(_) => {
+        Ok(id) => {
+            accounts::set_email(&state.pool, id, &email).await?;
             let detail = format!("{username} ({})", role.as_str());
             audit::record(&state, user.username.as_str(), "user.create", &detail, true).await;
             redirect("/admin/users?done=1")
@@ -300,10 +307,37 @@ pub(super) async fn account_page(
 ) -> Page {
     let two_factor = account(&state, &user).await?.totp_secret.is_some();
     let linked = cloudflare::account(&state.pool, user.id).await?;
+    let email = accounts::email(&state.pool, user.id).await?;
     let frame = Frame::new(&state, &headers, user, &outcome).await;
     render(&AccountTemplate::of(
-        frame, "account", two_factor, None, linked,
+        frame, "account", two_factor, None, linked, email,
     ))
+}
+
+#[derive(Deserialize)]
+pub(super) struct EmailForm {
+    #[serde(default)]
+    email: String,
+}
+
+/// The person's own contact address. Nobody else's can be changed here.
+pub(super) async fn own_email(
+    State(state): State<AppState>,
+    request: Protected<EmailForm>,
+) -> Page {
+    let Ok(email) = EmailAddress::parse(request.form.email.trim()) else {
+        return redirect("/account?error=invalid");
+    };
+    accounts::set_email(&state.pool, request.user.id, &email).await?;
+    audit::record(
+        &state,
+        request.user.username.as_str(),
+        "email.change",
+        "",
+        true,
+    )
+    .await;
+    redirect("/account?done=1")
 }
 
 #[derive(Deserialize)]
@@ -345,8 +379,9 @@ pub(super) async fn account_enrolment(
     enrolment: Option<Enrolment>,
 ) -> Page {
     let linked = cloudflare::account(&state.pool, user.id).await?;
+    let email = accounts::email(&state.pool, user.id).await?;
     let frame = Frame::new(state, headers, user, outcome).await;
     render(&AccountTemplate::of(
-        frame, "account", two_factor, enrolment, linked,
+        frame, "account", two_factor, enrolment, linked, email,
     ))
 }

@@ -9,7 +9,7 @@
   <div class="card-body">
     {% if let Some(cert) = cert %}
     <dl class="row mb-0">
-      <dt class="col-sm-3">{{ t.ssl_source }}</dt><dd class="col-sm-9">{% if cert.source == "cloudflare_origin" %}{{ t.ssl_source_origin }}{% else %}{{ t.ssl_source_manual }}{% endif %}</dd>
+      <dt class="col-sm-3">{{ t.ssl_source }}</dt><dd class="col-sm-9">{% if cert.source == "cloudflare_origin" %}{{ t.ssl_source_origin }}{% elif cert.source == "letsencrypt" %}{{ t.ssl_source_letsencrypt }}{% else %}{{ t.ssl_source_manual }}{% endif %}</dd>
       <dt class="col-sm-3">{{ t.ssl_issuer }}</dt><dd class="col-sm-9">{{ cert.issuer }}</dd>
       <dt class="col-sm-3">{{ t.ssl_valid_from }}</dt><dd class="col-sm-9"><code>{{ cert.valid_from }}</code></dd>
       <dt class="col-sm-3">{{ t.ssl_valid_until }}</dt><dd class="col-sm-9"><code>{{ cert.valid_until }}</code>{% if cert.state != "expired" %} &middot; {{ cert.days_left }} {{ t.ssl_days_left }}{% endif %}</dd>
@@ -34,6 +34,46 @@
   </div>
 </div>
 
+{% if let Some(le) = le %}
+<div class="card" id="letsencrypt">
+  {% call ui::card_header("Let's Encrypt") %}
+    {% if le.renewal.is_some() %}{% call ui::badge("ok", t.le_renews) %}{% endcall %}{% endif %}
+  {% endcall %}
+  <div class="card-body">
+    {% if le.staging %}<div class="alert alert-warning">{{ t.le_staging_on }}</div>{% endif %}
+    {% if !le.has_email %}
+    <p class="mb-0">{{ t.le_no_email }} <a href="/account#email">{{ t.account }}</a></p>
+    {% else %}
+    <p class="text-secondary">{{ t.le_intro }}</p>
+    {% if let Some(renewal) = le.renewal %}
+    <dl class="row">
+      <dt class="col-sm-3">{{ t.le_names }}</dt><dd class="col-sm-9">{% for name in renewal.names %}<code>{{ name }}</code> {% endfor %}</dd>
+      <dt class="col-sm-3">{{ t.le_proof }}</dt><dd class="col-sm-9">{% if renewal.dns %}{{ t.le_method_dns }}{% else %}{{ t.le_method_http }}{% endif %}</dd>
+      {% if !renewal.last_attempt.is_empty() %}<dt class="col-sm-3">{{ t.le_last_try }}</dt><dd class="col-sm-9"><code>{{ renewal.last_attempt }}</code>{% if renewal.last_error.is_empty() %} &middot; {{ t.le_try_ok }}{% else %} &middot; <span class="text-danger">{{ t.le_try_failed }} ({{ renewal.last_error }})</span>{% endif %}</dd>{% endif %}
+    </dl>
+    {% endif %}
+    {% if let Some(cf) = cf %}{% if cf.state == "ok" && cf.proxied && cf.mode != "strict" %}<p class="text-warning">{{ t.le_proxy_hint }}</p>{% endif %}{% endif %}
+    <form method="post" action="/sites/{{ site.id }}/ssl/letsencrypt" class="row g-3 align-items-end">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <div class="col-md-6">
+        {% call ui::field(t.le_proof, "le_method", t.le_method_hint) %}
+          <select class="form-select" id="le_method" name="method">
+            <option value="http">{{ t.le_method_http }}</option>
+            {% if le.cloudflare %}<option value="dns">{{ t.le_method_dns }}</option>{% endif %}
+          </select>
+        {% endcall %}
+      </div>
+      <div class="col-md-6">
+        <label class="form-check mb-1"><input class="form-check-input" type="checkbox" name="www" value="yes" checked><span class="form-check-label">{{ t.le_www }}</span></label>
+        {% if le.cloudflare %}<label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="wildcard" value="yes"><span class="form-check-label">{{ t.le_wildcard }}</span></label>{% endif %}
+      </div>
+      <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.le_issue }}</button> <small class="text-secondary">{{ t.le_wait }}</small></div>
+    </form>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+
 <div class="card">
   {% call ui::card_header(t.ssl_install_title) %}{% endcall %}
   <div class="card-body">
@@ -51,7 +91,6 @@
       </div>
       <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.ssl_install }}</button></div>
     </form>
-    <p class="text-secondary mt-3 mb-0">{{ t.ssl_more }}</p>
   </div>
 </div>
 

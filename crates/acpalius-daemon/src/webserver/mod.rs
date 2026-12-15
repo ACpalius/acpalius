@@ -194,6 +194,15 @@ fn access_lines(layout: &Layout, site: &Site, access: &Access) -> Vec<String> {
     lines
 }
 
+/// Where Let's Encrypt finds the token of an HTTP challenge. It is served
+/// whatever the site's own rules say, from a folder only root writes to.
+fn challenge_location(layout: &Layout) -> String {
+    format!(
+        "location ^~ /.well-known/acme-challenge/ {{ alias {}/; auth_basic off; allow all; default_type text/plain; }}",
+        layout.acme_dir.display()
+    )
+}
+
 /// What serves a site over HTTPS: the certificate files only root can read
 /// and, when asked, the redirect from plain HTTP.
 fn tls_lines(layout: &Layout, site: &Site, tls: TlsSettings) -> Vec<String> {
@@ -221,6 +230,7 @@ pub fn compose_vhost(
     base: &str,
 ) -> Result<String, ApplyError> {
     let mut access = access_lines(layout, site, &config.access);
+    access.insert(0, challenge_location(layout));
     if let Some(tls) = config.tls {
         // With Varnish the block that faces the visitor is the one that speaks TLS.
         access.splice(0..0, tls_lines(layout, site, tls));
