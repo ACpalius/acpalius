@@ -1,0 +1,17 @@
+# Written by ACpalius scripts/install.sh.
+# The web logs of the sites and of the panel. delaycompress: the transfer
+# counter reads the last rotated quota.log to its end.
+/var/log/acpalius/*.log /var/log/acpalius/site_*/*.log {
+    daily
+    rotate 14
+    missingok
+    notifempty
+    compress
+    delaycompress
+    sharedscripts
+    create 0640 www-data root
+    postrotate
+        # OpenResty keeps writing to the renamed files until told to reopen.
+        systemctl kill --kill-whom=main --signal=USR1 openresty.service 2>/dev/null || true
+    endscript
+}

@@ -68,7 +68,7 @@ fi
 step "Packages"
 apt-get update
 apt-get install -y openresty "php${PHP}-fpm" "php${PHP}-zip" openssh-server openssh-client \
-  acl socat sqlite3 build-essential nftables openssl quota
+  acl socat sqlite3 logrotate build-essential nftables openssl quota
 engines=()
 [ "$WITH_MARIADB" -eq 0 ] || engines+=(mariadb-server)
 [ "$WITH_POSTGRESQL" -eq 0 ] || engines+=(postgresql)

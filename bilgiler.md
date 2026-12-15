@@ -248,6 +248,6 @@ Panele kendi bilgisayarınızdan SSH tüneliyle erişilir: `ssh -L 8870:127.0.0.
 - OpenResty ve PHP ayarları donanım profiline göre henüz değişmez; profiller yalnızca veritabanı motorlarını ayarlar.
 - Redis diske yazmaz: servis yeniden başlayınca önbellek ve kuyruktaki işler silinir.
 - Site disk limiti yalnızca `/home` `usrquota`/`uquota` ile bağlıysa uygulanır; değilse yöneticiye bir kez uyarı gider.
-- Erişim ve kota loglarında (`quota.log` dahil) `logrotate` yoktur.
+- PHP loglarında (`/home/<site_user>/logs`) `logrotate` yoktur; web logları günlük döndürülür ve 14 gün tutulur.
 - Watchdog, kullanıcı limitleri, PHP ayarları sayfası, trafik sayacı ve yeni dizin yapısı henüz gerçek bir sunucuda uçtan uca denenmedi.
 - Uçtan uca testler yalnızca PHP 8.3/8.4 kurulumunu destekler; panelde 8.5 seçilirse ve kurulu değilse kurulum başarısız olur.

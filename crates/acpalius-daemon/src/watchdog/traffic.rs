@@ -118,6 +118,33 @@ fn read_increment(
     })
 }
 
+/// The next records after what was counted. When logrotate has renamed the log
+/// that was being read, its remaining lines come first; `delaycompress` keeps
+/// that file readable until the next rotation.
+fn read_next(
+    path: &Path,
+    month: &str,
+    offset: i64,
+    identity: &str,
+) -> Result<Increment, TrafficError> {
+    let mut rotated = path.as_os_str().to_owned();
+    rotated.push(".1");
+    let rotated = Path::new(&rotated);
+    let renamed = !identity.is_empty()
+        && match rotated.metadata() {
+            Ok(metadata) => file_identity(&metadata)? == identity,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => false,
+            Err(error) => return Err(error.into()),
+        };
+    if renamed {
+        let rest = read_increment(rotated, month, offset, identity)?;
+        if u64::try_from(offset).is_ok_and(|read| rest.next_offset > read) {
+            return Ok(rest);
+        }
+    }
+    read_increment(path, month, offset, identity)
+}
+
 async fn update_site(
     pool: &db::SqlitePool,
     layout: &Layout,
@@ -135,7 +162,7 @@ async fn update_site(
     let (previous_offset, previous_identity) = previous.as_ref().map_or((0, ""), |state| {
         (state.log_offset, state.log_identity.as_str())
     });
-    let increment = read_increment(&path, month, previous_offset, previous_identity)?;
+    let increment = read_next(&path, month, previous_offset, previous_identity)?;
     let total = old_month_bytes.saturating_add(increment.bytes);
     let bytes_used =
         i64::try_from(total.min(i64::MAX as u64)).map_err(|_| TrafficError::InvalidCounter)?;
@@ -218,6 +245,30 @@ mod tests {
     fn skips_unexpected_log_records() {
         let chunk = b"bad log row\n2026-03-01T00:00:00+00:00 1 2\n";
         assert_eq!(parse_chunk(chunk, "2026-03"), (3, chunk.len()));
+    }
+
+    // Unix only: elsewhere a file has no identity that survives a rename.
+    #[cfg(unix)]
+    #[test]
+    fn lines_written_before_a_rotation_are_still_counted() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("quota.log");
+        let line = |bytes: u64| format!("2026-03-01T00:00:00+00:00 {bytes} 0\n");
+        std::fs::write(&log, line(1)).unwrap();
+        let first = read_next(&log, "2026-03", 0, "").unwrap();
+        assert_eq!(first.bytes, 1);
+
+        // Written after the last round, then rotated away.
+        std::fs::write(&log, line(1) + &line(20)).unwrap();
+        std::fs::rename(&log, dir.path().join("quota.log.1")).unwrap();
+        std::fs::write(&log, line(300)).unwrap();
+
+        let rest = read_next(&log, "2026-03", first.next_offset as i64, &first.identity).unwrap();
+        assert_eq!(rest.bytes, 20);
+        let new = read_next(&log, "2026-03", rest.next_offset as i64, &rest.identity).unwrap();
+        assert_eq!(new.bytes, 300);
+        let idle = read_next(&log, "2026-03", new.next_offset as i64, &new.identity).unwrap();
+        assert_eq!(idle.bytes, 0);
     }
 
     #[tokio::test]

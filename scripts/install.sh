@@ -69,6 +69,7 @@ drop_in /etc/systemd/system.conf.d/99-acpalius.conf \
   $'[Manager]\nRuntimeWatchdogSec=30s\nRebootWatchdogSec=2min'
 drop_in /etc/systemd/journald.conf.d/99-acpalius.conf \
   $'[Journal]\nSystemMaxUse=500M\nMaxRetentionSec=14day'
+install -o root -g root -m 0644 "$repo/templates/logrotate/acpalius" /etc/logrotate.d/acpalius
 # A container may refuse kernel settings; the files still apply after a boot.
 sysctl -q -p /etc/sysctl.d/99-acpalius.conf || echo "warning: kernel settings apply after a reboot" >&2
 systemctl daemon-reexec
