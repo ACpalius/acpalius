@@ -1,5 +1,6 @@
 {% extends "web/admin/services/layout.html" %}
 {% import "web/components/ui.html" as ui %}
+{% import "web/admin/services/tweaks.html" as tw %}
 
 {% block service %}
 {% if present %}
@@ -42,6 +43,8 @@
     </form>
   </div>
 </div>
+<h2 class="h3 mt-4 mb-3">{{ t.tweak_title }}</h2>
+{% call tw::tweak_cards(cards, "/admin/instance/settings/postgresql/tweaks", "/admin/instance/settings/postgresql/tweaks/reset", csrf, t) %}{% endcall %}
 {% else %}
 <div class="alert alert-warning" role="status">{{ t.postgresql_not_installed }}</div>
 {% endif %}

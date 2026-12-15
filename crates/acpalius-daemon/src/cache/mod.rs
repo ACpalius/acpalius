@@ -6,6 +6,7 @@ use std::sync::{Arc, PoisonError, RwLock};
 
 use acpalius_core::models::{RedisMemory, Site};
 use acpalius_core::service_settings::RedisSettings;
+use acpalius_core::tweaks::{Place, Service};
 use acpalius_core::validation::SiteUser;
 use askama::Template;
 use tokio::sync::Mutex;
@@ -23,6 +24,7 @@ struct ConfigTemplate<'a> {
     socket: &'a str,
     memory_mb: u32,
     settings: &'a RedisSettings,
+    tweak_lines: Vec<String>,
 }
 
 #[derive(Template)]
@@ -49,6 +51,7 @@ pub fn render_config(
         socket: &site.id.redis_socket(&site.site_user),
         memory_mb: memory.get(),
         settings,
+        tweak_lines: settings.tweaks().lines(Service::Redis, Place::Anywhere),
     }
     .render()?)
 }
@@ -92,7 +95,10 @@ impl<R: CommandRunner> RedisProvisioner<R> {
     }
 
     pub fn settings(&self) -> RedisSettings {
-        *self.settings.read().unwrap_or_else(PoisonError::into_inner)
+        self.settings
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     /// What the next [`apply`](Self::apply) writes; nothing is written now.

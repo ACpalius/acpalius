@@ -7,4 +7,5 @@ innodb_io_capacity = {{ tuning.innodb_io_capacity }}
 {% if let Some(packet) = settings.max_allowed_packet_mb() %}max_allowed_packet = {{ packet }}M
 {% endif %}{% if settings.slow_query_log() %}slow_query_log = 1
 long_query_time = {{ settings.long_query_time_s() }}
-{% endif %}
+{% endif %}{% for line in tweak_lines %}{{ line }}
+{% endfor %}

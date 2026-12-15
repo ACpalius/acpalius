@@ -3,10 +3,11 @@
 use acpalius_core::admin::{PhpConfiguration, PhpExtension};
 use acpalius_core::ipc::{DaemonRequest, DaemonResponse};
 use acpalius_core::models::PhpVersion;
-use acpalius_core::php::PhpIni;
+use acpalius_core::php::{DirectiveInput, PhpIni, SERVER_DIRECTIVES, directive_input};
 use axum::extract::{Query, State};
 use axum::http::HeaderMap;
 use serde::Deserialize;
+use std::collections::HashMap;
 
 use super::{Frame, Outcome, ask, order, page};
 use crate::auth::session::{CurrentUser, Protected};
@@ -21,8 +22,80 @@ page!("web/admin/services/php.html" PhpTemplate {
     selected_version: PhpVersion,
     configuration: Option<PhpConfiguration>,
     custom_ini: String,
-    custom_active: bool
+    custom_active: bool,
+    cards: Vec<Card>
 });
+
+/// One directive of the fine settings form.
+pub(super) struct Row {
+    pub name: String,
+    pub key: &'static str,
+    /// `number`, `size`, `switch`, `choice` or `text`.
+    pub kind: &'static str,
+    pub min: u64,
+    pub max: u64,
+    pub words: Vec<&'static str>,
+    /// What is set; empty when the directive is left to PHP.
+    pub value: String,
+}
+
+pub(super) struct Card {
+    pub title: &'static str,
+    pub rows: Vec<Row>,
+}
+
+fn field_name(key: &str) -> String {
+    format!("p_{key}")
+}
+
+fn cards(ini: Option<&PhpIni>, t: &crate::i18n::Texts) -> Vec<Card> {
+    let row = |key: &'static str| {
+        let (kind, min, max, words) = match directive_input(key) {
+            DirectiveInput::Switch => ("switch", 0, 0, Vec::new()),
+            DirectiveInput::Number(min, max) => {
+                ("number", u64::from(min), u64::from(max), Vec::new())
+            }
+            DirectiveInput::Size(min, max) => ("size", min, max, Vec::new()),
+            DirectiveInput::Choice(words) => ("choice", 0, 0, words.to_vec()),
+            DirectiveInput::Text => ("text", 0, 0, Vec::new()),
+        };
+        let stored = ini.and_then(|ini| ini.get(key)).unwrap_or_default();
+        let value = if kind == "switch" && !stored.is_empty() {
+            let on = matches!(
+                stored.to_ascii_lowercase().as_str(),
+                "on" | "true" | "yes" | "1"
+            );
+            if on { "on" } else { "off" }.to_owned()
+        } else {
+            stored.to_owned()
+        };
+        Row {
+            name: field_name(key),
+            key,
+            kind,
+            min,
+            max,
+            words,
+            value,
+        }
+    };
+    let group = |title: &'static str, keep: &dyn Fn(&str) -> bool| Card {
+        title,
+        rows: SERVER_DIRECTIVES
+            .iter()
+            .copied()
+            .filter(|key| keep(key))
+            .map(row)
+            .collect(),
+    };
+    vec![
+        group(t.php_group_general, &|key| {
+            !key.starts_with("opcache.") && !key.starts_with("session.")
+        }),
+        group(t.php_group_opcache, &|key| key.starts_with("opcache.")),
+        group(t.php_group_session, &|key| key.starts_with("session.")),
+    ]
+}
 
 #[derive(Default, Deserialize)]
 pub(super) struct View {
@@ -94,6 +167,12 @@ pub(super) async fn page(
     let custom_active = configuration
         .as_ref()
         .is_some_and(|configuration| configuration.custom_ini.is_some());
+    let cards = cards(
+        configuration
+            .as_ref()
+            .and_then(|configuration| configuration.custom_ini.as_ref()),
+        frame.t,
+    );
     render(&PhpTemplate::of(
         frame,
         "instance",
@@ -103,6 +182,7 @@ pub(super) async fn page(
         configuration,
         custom_ini,
         custom_active,
+        cards,
     ))
 }
 
@@ -204,6 +284,56 @@ pub(super) async fn set_extension(
             version,
             extension,
             enabled: request.form.enabled,
+        },
+    )
+    .await
+}
+
+/// The table of fine settings: each field sets or clears one directive and
+/// leaves the others of the version's overrides as they are.
+pub(super) async fn save_fields(
+    State(state): State<AppState>,
+    request: Protected<HashMap<String, String>>,
+) -> Page {
+    let version = request
+        .form
+        .get("version")
+        .and_then(|text| PhpVersion::parse(text).ok())
+        .filter(|version| state.installed.php_versions().contains(version));
+    let Some(version) = version else {
+        return redirect(&format!("{PAGE}?error=invalid"));
+    };
+    let back = format!("{PAGE}?version={}", version.as_str());
+    let current = match ask(&state, DaemonRequest::PhpConfiguration { version }).await {
+        Some(DaemonResponse::PhpConfiguration { configuration })
+            if configuration.version == version =>
+        {
+            configuration.custom_ini.unwrap_or_default()
+        }
+        _ => return redirect(&format!("{back}&error=daemon")),
+    };
+    let mut ini = current;
+    for key in SERVER_DIRECTIVES {
+        let Some(text) = request.form.get(&field_name(key)) else {
+            continue;
+        };
+        let text = text.trim();
+        let value = (!text.is_empty()).then_some(text);
+        let Ok(next) = ini.with(key, value) else {
+            return redirect(&format!("{back}&error=invalid"));
+        };
+        ini = next;
+    }
+    let custom_ini = (!ini.text().is_empty()).then_some(ini);
+    order(
+        &state,
+        &request.user,
+        &back,
+        "php.custom_ini.fields",
+        version.as_str(),
+        DaemonRequest::SetPhpCustomIni {
+            version,
+            custom_ini,
         },
     )
     .await

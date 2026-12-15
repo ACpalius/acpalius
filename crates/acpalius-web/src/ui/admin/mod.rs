@@ -30,6 +30,7 @@ mod postgresql;
 mod redis;
 mod security;
 mod settings;
+mod tweaks;
 mod users;
 
 /// Longest the panel waits for something that only reads.
@@ -58,6 +59,10 @@ pub(super) fn routes() -> Router<AppState> {
             post(php::save_custom),
         )
         .route(
+            "/admin/instance/settings/php/fields",
+            post(php::save_fields),
+        )
+        .route(
             "/admin/instance/settings/php/reset",
             post(php::reset_custom),
         )
@@ -66,12 +71,28 @@ pub(super) fn routes() -> Router<AppState> {
             post(php::set_extension),
         )
         .route(mariadb::PAGE, get(mariadb::page))
+        .route(
+            "/admin/instance/settings/mariadb/tweaks",
+            post(mariadb::tweaks),
+        )
+        .route(
+            "/admin/instance/settings/mariadb/tweaks/reset",
+            post(mariadb::tweaks_reset),
+        )
         .route("/admin/instance/settings/mariadb/save", post(mariadb::save))
         .route(
             "/admin/instance/settings/mariadb/reset",
             post(mariadb::reset),
         )
         .route(postgresql::PAGE, get(postgresql::page))
+        .route(
+            "/admin/instance/settings/postgresql/tweaks",
+            post(postgresql::tweaks),
+        )
+        .route(
+            "/admin/instance/settings/postgresql/tweaks/reset",
+            post(postgresql::tweaks_reset),
+        )
         .route(
             "/admin/instance/settings/postgresql/save",
             post(postgresql::save),
@@ -81,9 +102,22 @@ pub(super) fn routes() -> Router<AppState> {
             post(postgresql::reset),
         )
         .route(redis::PAGE, get(redis::page))
+        .route("/admin/instance/settings/redis/tweaks", post(redis::tweaks))
+        .route(
+            "/admin/instance/settings/redis/tweaks/reset",
+            post(redis::tweaks_reset),
+        )
         .route("/admin/instance/settings/redis/save", post(redis::save))
         .route("/admin/instance/settings/redis/reset", post(redis::reset))
         .route(openresty::PAGE, get(openresty::page))
+        .route(
+            "/admin/instance/settings/openresty/tweaks",
+            post(openresty::tweaks),
+        )
+        .route(
+            "/admin/instance/settings/openresty/tweaks/reset",
+            post(openresty::tweaks_reset),
+        )
         .route(
             "/admin/instance/settings/openresty/save",
             post(openresty::save),

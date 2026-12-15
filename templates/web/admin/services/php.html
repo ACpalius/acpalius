@@ -94,6 +94,44 @@
     </div>
   </div>
 </div>
+<h2 class="h3 mt-4 mb-3">{{ t.php_fields_title }}</h2>
+<form method="post" action="/admin/instance/settings/php/fields">
+  {% call ui::csrf_field(csrf) %}{% endcall %}
+  <input type="hidden" name="version" value="{{ selected_version.as_str() }}">
+  <p class="text-secondary">{{ t.php_fields_hint }}</p>
+  {% for card in cards %}
+  <div class="card mb-3">
+    {% call ui::card_header(card.title) %}{% endcall %}
+    <div class="card-body">
+      <div class="row g-3">
+        {% for row in card.rows %}
+        <div class="col-md-6 col-xl-4 acp-field">
+          <label class="form-label" for="{{ row.name }}"><code>{{ row.key }}</code></label>
+          {% if row.kind == "switch" %}
+          <select class="form-select" id="{{ row.name }}" name="{{ row.name }}">
+            <option value=""{% if row.value.is_empty() %} selected{% endif %}>{{ t.tweak_service_default }}</option>
+            <option value="on"{% if row.value == "on" %} selected{% endif %}>{{ t.tweak_on }}</option>
+            <option value="off"{% if row.value == "off" %} selected{% endif %}>{{ t.tweak_off }}</option>
+          </select>
+          {% else if row.kind == "choice" %}
+          <select class="form-select" id="{{ row.name }}" name="{{ row.name }}">
+            <option value=""{% if row.value.is_empty() %} selected{% endif %}>{{ t.tweak_service_default }}</option>
+            {% for word in row.words %}<option value="{{ word }}"{% if row.value == **word %} selected{% endif %}>{{ word }}</option>{% endfor %}
+          </select>
+          {% else %}
+          <input class="form-control" id="{{ row.name }}" name="{{ row.name }}" maxlength="64" value="{{ row.value }}"{% if row.kind == "number" %} inputmode="numeric" pattern="[0-9]*"{% endif %}>
+          {% if row.kind == "number" %}<span class="form-hint">{{ row.min }}–{{ row.max }}</span>{% else if row.kind == "size" %}<span class="form-hint">{{ t.php_size_hint }}</span>{% endif %}
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+  <div class="acp-actions">
+    <button class="btn btn-primary">{{ t.php_fields_save }}</button>
+  </div>
+</form>
 {% else %}
 <div class="alert alert-warning" role="status">{{ t.php_configuration_unavailable }}</div>
 {% endif %}

@@ -115,6 +115,13 @@ async fn service_settings_live_inside_instance() {
         .await;
     assert_eq!(openresty.status, StatusCode::OK);
     assert!(openresty.body.contains("name=\"client_max_body_mb\""));
+    // The fine settings come as typed fields, a card per group.
+    assert!(openresty.body.contains("name=\"t_worker_rlimit_nofile\""));
+    assert!(
+        openresty
+            .body
+            .contains("action=\"/admin/instance/settings/openresty/tweaks\"")
+    );
     let mariadb = app
         .get("/admin/instance/settings/mariadb", Some(&login))
         .await;

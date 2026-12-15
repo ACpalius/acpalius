@@ -9,6 +9,7 @@ use askama::Template;
 use tokio::sync::Mutex;
 
 use acpalius_core::service_settings::OpenrestySettings;
+use acpalius_core::tweaks::{Place, Service};
 use acpalius_core::validation::SiteUser;
 
 use crate::atomic::StagedFile;
@@ -29,6 +30,9 @@ struct OpenRestyTemplate<'a> {
     panel_dir: &'a str,
     site_limits_map: &'a str,
     settings: &'a OpenrestySettings,
+    main_lines: Vec<String>,
+    events_lines: Vec<String>,
+    http_lines: Vec<String>,
 }
 
 #[derive(Template)]
@@ -54,6 +58,9 @@ pub fn render_openresty(
         panel_dir: &layout.panel_dir.display().to_string(),
         site_limits_map: &layout.site_limits_map.display().to_string(),
         settings,
+        main_lines: settings.tweaks().lines(Service::Openresty, Place::Main),
+        events_lines: settings.tweaks().lines(Service::Openresty, Place::Events),
+        http_lines: settings.tweaks().lines(Service::Openresty, Place::Http),
     }
     .render()?)
 }

@@ -198,3 +198,80 @@ async fn postgresql_left_empty_logs_no_statements() {
     assert!(text.contains("max_connections = 150"), "{text}");
     assert!(!text.contains("log_min_duration_statement"), "{text}");
 }
+
+fn tweaks(
+    service: acpalius_core::tweaks::Service,
+    values: &[(&str, acpalius_core::tweaks::Value)],
+) -> acpalius_core::tweaks::Tweaks {
+    acpalius_core::tweaks::Tweaks::new(
+        service,
+        values
+            .iter()
+            .map(|(key, value)| ((*key).to_owned(), value.clone()))
+            .collect(),
+    )
+    .unwrap()
+}
+
+#[tokio::test]
+async fn mariadb_fine_settings_are_written_after_the_basic_ones() {
+    use acpalius_core::tweaks::{Service, Value};
+    let (_dir, layout) = server();
+    let runner = MockRunner::default();
+    let settings = MariadbSettings::default().with_tweaks(tweaks(
+        Service::Mariadb,
+        &[
+            ("wait_timeout", Value::Int(600)),
+            ("skip_name_resolve", Value::Bool(true)),
+            ("innodb_flush_method", Value::Word("O_DIRECT".into())),
+        ],
+    ));
+    apply_mariadb(&runner, &layout, Profile::Balanced, &settings)
+        .await
+        .unwrap();
+    let text = fs::read_to_string(&layout.mariadb_conf).unwrap();
+    for line in [
+        "wait_timeout = 600",
+        "skip_name_resolve = ON",
+        "innodb_flush_method = O_DIRECT",
+    ] {
+        assert!(text.lines().any(|l| l == line), "{line} missing in {text}");
+    }
+    // Checked by MariaDB itself before the file is put in place.
+    assert!(
+        runner
+            .calls()
+            .iter()
+            .any(|call| call.starts_with("mariadbd --defaults-file="))
+    );
+}
+
+#[tokio::test]
+async fn postgresql_fine_settings_are_written_with_the_profile() {
+    use acpalius_core::tweaks::{Service, Value};
+    let (_dir, layout) = server();
+    let runner = MockRunner::default();
+    let settings = PostgresqlSettings::default().with_tweaks(tweaks(
+        Service::Postgresql,
+        &[
+            ("statement_timeout", Value::Int(30_000)),
+            ("jit", Value::Bool(false)),
+            ("synchronous_commit", Value::Word("local".into())),
+        ],
+    ));
+    apply_postgresql(&runner, &layout, Profile::Balanced, &settings)
+        .await
+        .unwrap();
+    let path = layout
+        .postgresql_etc
+        .join("16/main/conf.d/99-acpalius.conf");
+    let text = fs::read_to_string(path).unwrap();
+    for line in [
+        "statement_timeout = 30000ms",
+        "jit = off",
+        "synchronous_commit = local",
+        "shared_buffers = 1024MB",
+    ] {
+        assert!(text.lines().any(|l| l == line), "{line} missing in {text}");
+    }
+}

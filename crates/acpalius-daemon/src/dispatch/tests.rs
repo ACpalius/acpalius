@@ -97,7 +97,9 @@ async fn openresty_settings_are_written_and_kept_in_state_db() {
     let (_dir, dispatcher, _) = dispatcher(MockRunner::default(), RuntimeMode::Fpm).await;
     let settings = OpenrestySettings::new(128, true, 30, 2048).unwrap();
     let reply = dispatcher
-        .handle(DaemonRequest::SetOpenrestySettings { settings })
+        .handle(DaemonRequest::SetOpenrestySettings {
+            settings: settings.clone(),
+        })
         .await;
     assert_eq!(reply, DaemonResponse::Done);
 
@@ -302,7 +304,9 @@ async fn redis_settings_reach_the_config_of_every_site_with_redis() {
     let settings = RedisSettings::new(RedisPolicy::Noeviction, 120, Some(200)).unwrap();
     assert_eq!(
         dispatcher
-            .handle(DaemonRequest::SetRedisSettings { settings })
+            .handle(DaemonRequest::SetRedisSettings {
+                settings: settings.clone(),
+            })
             .await,
         DaemonResponse::Done
     );

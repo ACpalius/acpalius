@@ -136,3 +136,55 @@ fn server_settings_accept_only_the_listed_directives() {
     let sent = r#"[{"name":"ffi.enable","value":"true"}]"#;
     assert!(serde_json::from_str::<PhpIni>(sent).is_err());
 }
+
+#[test]
+fn every_server_directive_has_an_input_its_own_check_accepts() {
+    for name in SERVER_DIRECTIVES {
+        let sample = match directive_input(name) {
+            DirectiveInput::Switch => "on".to_owned(),
+            DirectiveInput::Number(min, _) => min.to_string(),
+            DirectiveInput::Size(min, _) => min.to_string(),
+            DirectiveInput::Choice(words) => words[0].to_owned(),
+            DirectiveInput::Text => match *name {
+                "date.timezone" => "Europe/Istanbul".to_owned(),
+                "opcache.jit" => "off".to_owned(),
+                _ => "E_ALL".to_owned(),
+            },
+        };
+        assert!(
+            PhpIni::parse(&format!("{name} = {sample}")).is_ok(),
+            "{name} = {sample}"
+        );
+    }
+}
+
+#[test]
+fn the_new_directives_refuse_values_outside_their_range() {
+    for input in [
+        "realpath_cache_ttl = 90000",
+        "opcache.max_wasted_percentage = 51",
+        "session.gc_divisor = 0",
+        "session.gc_probability = 101",
+        "session.cookie_samesite = lax; x",
+        "session.cookie_samesite = Sometimes",
+        "short_open_tag = maybe",
+        "realpath_cache_size = 5G",
+        "output_buffering = abc",
+    ] {
+        assert!(PhpIni::parse(input).is_err(), "accepted {input:?}");
+    }
+}
+
+#[test]
+fn one_directive_is_set_or_removed_and_the_rest_stay() {
+    let ini = PhpIni::parse("memory_limit = 256M\nexpose_php = off").unwrap();
+    let ini = ini.with("realpath_cache_ttl", Some("600")).unwrap();
+    assert_eq!(ini.get("realpath_cache_ttl"), Some("600"));
+    let ini = ini.with("memory_limit", Some("512M")).unwrap();
+    assert_eq!(ini.get("memory_limit"), Some("512M"));
+    let ini = ini.with("expose_php", None).unwrap();
+    assert_eq!(ini.get("expose_php"), None);
+    assert_eq!(ini.text().lines().count(), 2);
+    assert!(ini.with("memory_limit", Some("lots")).is_err());
+    assert!(ini.with("auto_prepend_file", Some("x")).is_err());
+}

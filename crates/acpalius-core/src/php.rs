@@ -90,7 +90,91 @@ pub const SERVER_DIRECTIVES: &[&str] = &[
     "opcache.revalidate_freq",
     "opcache.jit",
     "opcache.jit_buffer_size",
+    "opcache.save_comments",
+    "opcache.max_wasted_percentage",
+    "opcache.file_update_protection",
+    "opcache.enable_file_override",
+    "realpath_cache_size",
+    "realpath_cache_ttl",
+    "output_buffering",
+    "short_open_tag",
+    "html_errors",
+    "ignore_repeated_errors",
+    "log_errors_max_len",
+    "file_uploads",
+    "pcre.jit",
+    "zend.exception_ignore_args",
+    "session.cookie_lifetime",
+    "session.cookie_samesite",
+    "session.use_only_cookies",
+    "session.gc_probability",
+    "session.gc_divisor",
 ];
+
+/// What a server directive takes. The settings form and the check of a value
+/// both come from here, so the form never offers what the check refuses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DirectiveInput {
+    Switch,
+    Number(u32, u32),
+    /// A size such as `256M`, in bytes between the two.
+    Size(u64, u64),
+    Choice(&'static [&'static str]),
+    Text,
+}
+
+pub fn directive_input(name: &str) -> DirectiveInput {
+    match name {
+        "display_errors"
+        | "display_startup_errors"
+        | "log_errors"
+        | "expose_php"
+        | "allow_url_fopen"
+        | "zlib.output_compression"
+        | "session.cookie_secure"
+        | "session.cookie_httponly"
+        | "session.use_strict_mode"
+        | "session.use_only_cookies"
+        | "opcache.enable"
+        | "opcache.enable_cli"
+        | "opcache.validate_timestamps"
+        | "opcache.save_comments"
+        | "opcache.enable_file_override"
+        | "short_open_tag"
+        | "html_errors"
+        | "ignore_repeated_errors"
+        | "file_uploads"
+        | "pcre.jit"
+        | "zend.exception_ignore_args" => DirectiveInput::Switch,
+        "max_execution_time" | "max_input_time" | "default_socket_timeout" => {
+            DirectiveInput::Number(0, 86_400)
+        }
+        "max_input_vars" => DirectiveInput::Number(1, 100_000),
+        "max_input_nesting_level" => DirectiveInput::Number(1, 1_000),
+        "max_file_uploads" => DirectiveInput::Number(0, 1_000),
+        "session.gc_maxlifetime" | "session.cookie_lifetime" => {
+            DirectiveInput::Number(0, 31_536_000)
+        }
+        "session.gc_probability" => DirectiveInput::Number(0, 100),
+        "session.gc_divisor" => DirectiveInput::Number(1, 10_000),
+        "opcache.memory_consumption" => DirectiveInput::Number(8, 4_096),
+        "opcache.interned_strings_buffer" => DirectiveInput::Number(1, 64),
+        "opcache.max_accelerated_files" => DirectiveInput::Number(200, 1_000_000),
+        "opcache.revalidate_freq" => DirectiveInput::Number(0, 86_400),
+        "opcache.max_wasted_percentage" => DirectiveInput::Number(1, 50),
+        "opcache.file_update_protection" => DirectiveInput::Number(0, 3_600),
+        "realpath_cache_ttl" => DirectiveInput::Number(0, 86_400),
+        "output_buffering" => DirectiveInput::Number(0, 1_048_576),
+        "log_errors_max_len" => DirectiveInput::Number(0, 1_048_576),
+        "memory_limit" | "post_max_size" | "upload_max_filesize" => {
+            DirectiveInput::Size(1_048_576, 8_589_934_592)
+        }
+        "opcache.jit_buffer_size" => DirectiveInput::Size(0, 17_179_869_184),
+        "realpath_cache_size" => DirectiveInput::Size(0, 1_073_741_824),
+        "session.cookie_samesite" => DirectiveInput::Choice(&["Lax", "Strict", "None"]),
+        _ => DirectiveInput::Text,
+    }
+}
 
 impl PhpDirectiveName {
     fn parse(input: &str) -> Result<Self, ValidationError> {
@@ -135,61 +219,29 @@ impl PhpDirectiveValue {
 
     fn valid_for(name: &PhpDirectiveName, input: &str) -> bool {
         let name = name.as_str();
-        let boolean = matches!(
-            name,
-            "display_errors"
-                | "display_startup_errors"
-                | "log_errors"
-                | "expose_php"
-                | "allow_url_fopen"
-                | "zlib.output_compression"
-                | "session.cookie_secure"
-                | "session.cookie_httponly"
-                | "session.use_strict_mode"
-                | "opcache.enable"
-                | "opcache.enable_cli"
-                | "opcache.validate_timestamps"
-        );
-        let number_range = match name {
-            "max_execution_time" | "max_input_time" | "default_socket_timeout" => Some((0, 86_400)),
-            "max_input_vars" => Some((1, 100_000)),
-            "max_input_nesting_level" => Some((1, 1_000)),
-            "max_file_uploads" => Some((0, 1_000)),
-            "session.gc_maxlifetime" => Some((0, 31_536_000)),
-            "opcache.memory_consumption" => Some((8, 4_096)),
-            "opcache.interned_strings_buffer" => Some((1, 64)),
-            "opcache.max_accelerated_files" => Some((200, 1_000_000)),
-            "opcache.revalidate_freq" => Some((0, 86_400)),
-            _ => None,
-        };
-        let size_range = match name {
-            "memory_limit" | "post_max_size" | "upload_max_filesize" => {
-                Some((1_048_576, 8_589_934_592))
-            }
-            "opcache.jit_buffer_size" => Some((0, 17_179_869_184)),
-            _ => None,
-        };
-        let valid = if boolean {
-            matches!(
+        let valid = match directive_input(name) {
+            DirectiveInput::Switch => matches!(
                 input.to_ascii_lowercase().as_str(),
                 "on" | "off" | "true" | "false" | "yes" | "no" | "1" | "0"
-            )
-        } else if let Some((min, max)) = number_range {
-            input
+            ),
+            DirectiveInput::Number(min, max) => input
                 .parse::<u32>()
-                .is_ok_and(|number| (min..=max).contains(&number))
-        } else if let Some((min, max)) = size_range {
-            Self::parse_ini_size(input).is_some_and(|size| (min..=max).contains(&size))
-                || (name == "memory_limit" && input == "-1")
-        } else if name == "date.timezone" {
-            Self::valid_timezone(input)
-        } else if name == "opcache.jit" {
-            matches!(
-                input.to_ascii_lowercase().as_str(),
-                "off" | "function" | "tracing"
-            ) || input.parse::<u32>().is_ok_and(|number| number <= 65_535)
-        } else {
-            true
+                .is_ok_and(|number| (min..=max).contains(&number)),
+            DirectiveInput::Size(min, max) => {
+                Self::parse_ini_size(input).is_some_and(|size| (min..=max).contains(&size))
+                    || (name == "memory_limit" && input == "-1")
+            }
+            DirectiveInput::Choice(words) => words.contains(&input),
+            DirectiveInput::Text => match name {
+                "date.timezone" => Self::valid_timezone(input),
+                "opcache.jit" => {
+                    matches!(
+                        input.to_ascii_lowercase().as_str(),
+                        "off" | "function" | "tracing"
+                    ) || input.parse::<u32>().is_ok_and(|number| number <= 65_535)
+                }
+                _ => true,
+            },
         };
         is_directive_value(input) && (!input.contains('/') || name == "date.timezone") && valid
     }
@@ -277,6 +329,33 @@ impl PhpIni {
             directives.push(PhpDirective { name, value });
         }
         Ok(Self(directives))
+    }
+
+    /// The value set for `name`, if any.
+    pub fn get(&self, name: &str) -> Option<&str> {
+        self.0
+            .iter()
+            .find(|directive| directive.name.as_str() == name)
+            .map(|directive| directive.value.as_str())
+    }
+
+    /// The same overrides with `name` set to `value`, or removed when `value`
+    /// is `None`. The result is checked like any other.
+    pub fn with(&self, name: &str, value: Option<&str>) -> Result<Self, ValidationError> {
+        let name = PhpDirectiveName::parse(name)?;
+        let mut directives: Vec<PhpDirective> = self
+            .0
+            .iter()
+            .filter(|directive| directive.name != name)
+            .cloned()
+            .collect();
+        if let Some(value) = value {
+            directives.push(PhpDirective {
+                name,
+                value: PhpDirectiveValue::parse(value)?,
+            });
+        }
+        Self::try_from(directives)
     }
 
     pub fn text(&self) -> String {

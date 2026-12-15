@@ -184,3 +184,33 @@ fn the_daemon_unit_restarts_and_leaves_the_sites_alone() {
     // systemd would delete /run/acpalius, and every site's socket with it.
     assert!(!unit.contains("RuntimeDirectory"));
 }
+
+#[test]
+fn openresty_fine_settings_land_in_main_events_and_http() {
+    use acpalius_core::tweaks::{Service, Tweaks, Value};
+    let tweaks = Tweaks::new(
+        Service::Openresty,
+        [
+            ("worker_rlimit_nofile".to_owned(), Value::Int(65_535)),
+            ("multi_accept".to_owned(), Value::Bool(true)),
+            ("send_timeout".to_owned(), Value::Int(30)),
+        ]
+        .into(),
+    )
+    .unwrap();
+    let settings = OpenrestySettings::default().with_tweaks(tweaks);
+    let text = render_openresty(&Layout::default(), &settings).unwrap();
+    for line in [
+        "worker_rlimit_nofile 65535;",
+        "multi_accept on;",
+        "send_timeout 30s;",
+    ] {
+        has_line(&text, line);
+    }
+    let at = |needle: &str| text.find(needle).unwrap();
+    // Each directive sits in the block that allows it.
+    assert!(at("worker_rlimit_nofile") < at("events {"));
+    assert!(at("events {") < at("multi_accept"));
+    assert!(at("multi_accept") < at("http {"));
+    assert!(at("http {") < at("send_timeout"));
+}

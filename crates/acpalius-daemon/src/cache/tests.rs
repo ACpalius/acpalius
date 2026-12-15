@@ -155,3 +155,26 @@ fn the_standard_settings_add_no_lines_so_nothing_restarts_on_upgrade() {
     assert!(!config.contains("timeout"), "{config}");
     assert!(!config.contains("maxclients"), "{config}");
 }
+
+#[test]
+fn redis_fine_settings_are_written_in_redis_syntax() {
+    use acpalius_core::tweaks::{Service, Tweaks, Value};
+    let tweaks = Tweaks::new(
+        Service::Redis,
+        [
+            ("hz".to_owned(), Value::Int(20)),
+            ("lazyfree-lazy-eviction".to_owned(), Value::Bool(true)),
+            ("loglevel".to_owned(), Value::Word("warning".into())),
+        ]
+        .into(),
+    )
+    .unwrap();
+    let settings = RedisSettings::default().with_tweaks(tweaks);
+    let config = render_config(&site(Framework::Generic), memory(), &settings).unwrap();
+    for line in ["hz 20", "lazyfree-lazy-eviction yes", "loglevel warning"] {
+        assert!(config.lines().any(|l| l == line), "{line}\n{config}");
+    }
+    // The protections stay whatever is set.
+    assert!(config.contains("rename-command CONFIG \"\""));
+    assert!(config.contains("port 0"));
+}

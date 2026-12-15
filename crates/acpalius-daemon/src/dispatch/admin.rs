@@ -332,13 +332,13 @@ impl<R: CommandRunner> Dispatcher<R> {
             })
             .collect();
         let previous = self.redis.settings();
-        self.redis.use_settings(settings);
+        self.redis.use_settings(settings.clone());
         for (done, site) in sites.iter().enumerate() {
             let memory = site_services::redis_memory_mb(&self.pool, site.id)
                 .await
                 .map_err(|e| fail(&e))?;
             if let Err(error) = self.redis.apply(site, memory).await {
-                self.redis.use_settings(previous);
+                self.redis.use_settings(previous.clone());
                 for earlier in &sites[..done] {
                     let restored =
                         match site_services::redis_memory_mb(&self.pool, earlier.id).await {
@@ -362,7 +362,7 @@ impl<R: CommandRunner> Dispatcher<R> {
     pub(super) async fn set_openresty_settings(&self, settings: OpenrestySettings) -> Outcome {
         let _gate = self.gate.lock().await;
         self.server
-            .set_openresty_settings(settings)
+            .set_openresty_settings(settings.clone())
             .await
             .map_err(|error| service_failure("OpenResty settings", error))?;
         self.store_settings(OPENRESTY_SETTING, &settings)

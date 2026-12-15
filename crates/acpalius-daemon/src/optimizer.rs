@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use acpalius_core::models::{DbEngine, Profile};
 use acpalius_core::profile::{DbTuning, Hardware, tune};
 use acpalius_core::service_settings::{MariadbSettings, PostgresqlSettings};
+use acpalius_core::tweaks::{Place, Service};
 use askama::Template;
 
 use crate::atomic::StagedFile;
@@ -22,6 +23,7 @@ struct MariadbTemplate<'a> {
     profile: &'a str,
     tuning: DbTuning,
     settings: &'a MariadbSettings,
+    tweak_lines: Vec<String>,
 }
 
 #[derive(Template)]
@@ -30,6 +32,7 @@ struct PostgresqlTemplate<'a> {
     profile: &'a str,
     tuning: DbTuning,
     settings: &'a PostgresqlSettings,
+    tweak_lines: Vec<String>,
 }
 
 /// What the profile computed, with the numbers the administrator set on top.
@@ -44,7 +47,7 @@ fn with_overrides(tuning: DbTuning, settings: &MariadbSettings) -> DbTuning {
 }
 
 /// The administrator's settings of both engines.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct EngineSettings {
     pub mariadb: MariadbSettings,
     pub postgresql: PostgresqlSettings,
@@ -80,12 +83,20 @@ pub fn render(
             profile,
             tuning: with_overrides(tuning, &settings.mariadb),
             settings: &settings.mariadb,
+            tweak_lines: settings
+                .mariadb
+                .tweaks()
+                .lines(Service::Mariadb, Place::Anywhere),
         }
         .render()?,
         DbEngine::Postgresql => PostgresqlTemplate {
             profile,
             tuning: with_postgresql_overrides(tuning, &settings.postgresql),
             settings: &settings.postgresql,
+            tweak_lines: settings
+                .postgresql
+                .tweaks()
+                .lines(Service::Postgresql, Place::Anywhere),
         }
         .render()?,
     })
@@ -132,7 +143,7 @@ pub async fn apply_mariadb<R: CommandRunner>(
     settings: &MariadbSettings,
 ) -> Result<(), ApplyError> {
     let settings = EngineSettings {
-        mariadb: *settings,
+        mariadb: settings.clone(),
         ..EngineSettings::default()
     };
     apply_engines(runner, layout, profile, &settings, Engines::Mariadb).await
@@ -146,7 +157,7 @@ pub async fn apply_postgresql<R: CommandRunner>(
     settings: &PostgresqlSettings,
 ) -> Result<(), ApplyError> {
     let settings = EngineSettings {
-        postgresql: *settings,
+        postgresql: settings.clone(),
         ..EngineSettings::default()
     };
     apply_engines(runner, layout, profile, &settings, Engines::Postgresql).await

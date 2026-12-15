@@ -4,6 +4,9 @@
 
 use serde::{Deserialize, Serialize};
 
+use std::collections::BTreeMap;
+
+use crate::tweaks::{Service, Tweaks, Value};
 use crate::validation::ValidationError;
 
 /// `state.db` setting that keeps what was last applied.
@@ -39,11 +42,13 @@ struct RawMariadb {
     max_allowed_packet_mb: Option<u32>,
     slow_query_log: bool,
     long_query_time_s: u32,
+    #[serde(default)]
+    tweaks: BTreeMap<String, Value>,
 }
 
 /// What the administrator may change in MariaDB. An empty number keeps the
 /// value of the performance profile.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "RawMariadb")]
 pub struct MariadbSettings {
     max_connections: Option<u32>,
@@ -51,6 +56,7 @@ pub struct MariadbSettings {
     max_allowed_packet_mb: Option<u32>,
     slow_query_log: bool,
     long_query_time_s: u32,
+    tweaks: Tweaks,
 }
 
 impl Default for MariadbSettings {
@@ -61,6 +67,7 @@ impl Default for MariadbSettings {
             max_allowed_packet_mb: None,
             slow_query_log: false,
             long_query_time_s: 2,
+            tweaks: Tweaks::default(),
         }
     }
 }
@@ -104,7 +111,19 @@ impl MariadbSettings {
                 Self::LONG_QUERY_S.0,
                 Self::LONG_QUERY_S.1,
             )?,
+            tweaks: Tweaks::default(),
         })
+    }
+
+    /// The fine settings; they are checked against MariaDB's table.
+    #[must_use]
+    pub fn with_tweaks(mut self, tweaks: Tweaks) -> Self {
+        self.tweaks = tweaks;
+        self
+    }
+
+    pub fn tweaks(&self) -> &Tweaks {
+        &self.tweaks
     }
 
     pub fn max_connections(&self) -> Option<u32> {
@@ -132,13 +151,14 @@ impl TryFrom<RawMariadb> for MariadbSettings {
     type Error = ValidationError;
 
     fn try_from(raw: RawMariadb) -> Result<Self, ValidationError> {
-        Self::new(
+        Ok(Self::new(
             raw.max_connections,
             raw.innodb_buffer_pool_mb,
             raw.max_allowed_packet_mb,
             raw.slow_query_log,
             raw.long_query_time_s,
-        )
+        )?
+        .with_tweaks(Tweaks::new(Service::Mariadb, raw.tweaks)?))
     }
 }
 
@@ -149,18 +169,21 @@ struct RawPostgresql {
     shared_buffers_mb: Option<u32>,
     work_mem_mb: Option<u32>,
     log_min_duration_ms: Option<u32>,
+    #[serde(default)]
+    tweaks: BTreeMap<String, Value>,
 }
 
 /// What the administrator may change in PostgreSQL, for every installed
 /// cluster. An empty number keeps the value of the performance profile; no
 /// duration means slow statements are not logged.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "RawPostgresql")]
 pub struct PostgresqlSettings {
     max_connections: Option<u32>,
     shared_buffers_mb: Option<u32>,
     work_mem_mb: Option<u32>,
     log_min_duration_ms: Option<u32>,
+    tweaks: Tweaks,
 }
 
 impl PostgresqlSettings {
@@ -200,7 +223,19 @@ impl PostgresqlSettings {
                 Self::SLOW_STATEMENT_MS.0,
                 Self::SLOW_STATEMENT_MS.1,
             )?,
+            tweaks: Tweaks::default(),
         })
+    }
+
+    /// The fine settings; they are checked against PostgreSQL's table.
+    #[must_use]
+    pub fn with_tweaks(mut self, tweaks: Tweaks) -> Self {
+        self.tweaks = tweaks;
+        self
+    }
+
+    pub fn tweaks(&self) -> &Tweaks {
+        &self.tweaks
     }
 
     pub fn max_connections(&self) -> Option<u32> {
@@ -224,12 +259,13 @@ impl TryFrom<RawPostgresql> for PostgresqlSettings {
     type Error = ValidationError;
 
     fn try_from(raw: RawPostgresql) -> Result<Self, ValidationError> {
-        Self::new(
+        Ok(Self::new(
             raw.max_connections,
             raw.shared_buffers_mb,
             raw.work_mem_mb,
             raw.log_min_duration_ms,
-        )
+        )?
+        .with_tweaks(Tweaks::new(Service::Postgresql, raw.tweaks)?))
     }
 }
 
@@ -290,15 +326,18 @@ struct RawRedis {
     policy: RedisPolicy,
     idle_timeout_s: u32,
     max_clients: Option<u32>,
+    #[serde(default)]
+    tweaks: BTreeMap<String, Value>,
 }
 
 /// Applies to the Redis of every site that has one.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "RawRedis")]
 pub struct RedisSettings {
     policy: RedisPolicy,
     idle_timeout_s: u32,
     max_clients: Option<u32>,
+    tweaks: Tweaks,
 }
 
 impl RedisSettings {
@@ -325,7 +364,19 @@ impl RedisSettings {
                 Self::MAX_CLIENTS.0,
                 Self::MAX_CLIENTS.1,
             )?,
+            tweaks: Tweaks::default(),
         })
+    }
+
+    /// The fine settings; they are checked against Redis' table.
+    #[must_use]
+    pub fn with_tweaks(mut self, tweaks: Tweaks) -> Self {
+        self.tweaks = tweaks;
+        self
+    }
+
+    pub fn tweaks(&self) -> &Tweaks {
+        &self.tweaks
     }
 
     pub fn policy(&self) -> RedisPolicy {
@@ -345,7 +396,8 @@ impl TryFrom<RawRedis> for RedisSettings {
     type Error = ValidationError;
 
     fn try_from(raw: RawRedis) -> Result<Self, ValidationError> {
-        Self::new(raw.policy, raw.idle_timeout_s, raw.max_clients)
+        Ok(Self::new(raw.policy, raw.idle_timeout_s, raw.max_clients)?
+            .with_tweaks(Tweaks::new(Service::Redis, raw.tweaks)?))
     }
 }
 
@@ -356,16 +408,19 @@ struct RawOpenresty {
     gzip: bool,
     keepalive_timeout_s: u32,
     worker_connections: u32,
+    #[serde(default)]
+    tweaks: BTreeMap<String, Value>,
 }
 
 /// The `http` and `events` basics of the main OpenResty configuration.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "RawOpenresty")]
 pub struct OpenrestySettings {
     client_max_body_mb: u32,
     gzip: bool,
     keepalive_timeout_s: u32,
     worker_connections: u32,
+    tweaks: Tweaks,
 }
 
 impl Default for OpenrestySettings {
@@ -375,6 +430,7 @@ impl Default for OpenrestySettings {
             gzip: false,
             keepalive_timeout_s: 65,
             worker_connections: 1024,
+            tweaks: Tweaks::default(),
         }
     }
 }
@@ -410,7 +466,19 @@ impl OpenrestySettings {
                 Self::WORKER_CONNECTIONS.0,
                 Self::WORKER_CONNECTIONS.1,
             )?,
+            tweaks: Tweaks::default(),
         })
+    }
+
+    /// The fine settings; they are checked against OpenResty's table.
+    #[must_use]
+    pub fn with_tweaks(mut self, tweaks: Tweaks) -> Self {
+        self.tweaks = tweaks;
+        self
+    }
+
+    pub fn tweaks(&self) -> &Tweaks {
+        &self.tweaks
     }
 
     pub fn client_max_body_mb(&self) -> u32 {
@@ -434,12 +502,13 @@ impl TryFrom<RawOpenresty> for OpenrestySettings {
     type Error = ValidationError;
 
     fn try_from(raw: RawOpenresty) -> Result<Self, ValidationError> {
-        Self::new(
+        Ok(Self::new(
             raw.client_max_body_mb,
             raw.gzip,
             raw.keepalive_timeout_s,
             raw.worker_connections,
-        )
+        )?
+        .with_tweaks(Tweaks::new(Service::Openresty, raw.tweaks)?))
     }
 }
 

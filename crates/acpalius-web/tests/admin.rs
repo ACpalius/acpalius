@@ -43,8 +43,17 @@ impl Handler for Recorder {
                 | DaemonRequest::Processes
                 | DaemonRequest::FirewallStatus
                 | DaemonRequest::CrowdsecStatus
-                | DaemonRequest::PhpConfiguration { .. }
         );
+        // The PHP page's reads: this version has one override already.
+        if let DaemonRequest::PhpConfiguration { version } = request {
+            return DaemonResponse::PhpConfiguration {
+                configuration: acpalius_core::admin::PhpConfiguration {
+                    version,
+                    custom_ini: acpalius_core::php::PhpIni::parse("memory_limit = 512M").ok(),
+                    extensions: Vec::new(),
+                },
+            };
+        }
         if !reads {
             self.0.lock().unwrap().push(request);
         }
@@ -611,4 +620,170 @@ async fn through_the_proxy_only_the_configured_name_over_tls_is_answered() {
     assert!(reply.header("set-cookie").ends_with("; Secure"));
     let entries = audit::latest(&panel.app.pool, 1).await.unwrap();
     assert!(entries[0].detail.contains("203.0.113.5"), "{entries:?}");
+}
+
+#[tokio::test]
+async fn fine_settings_send_typed_requests_and_keep_the_basic_ones() {
+    use acpalius_core::tweaks::{Service, Tweaks, Value};
+    let installed = Installed {
+        mariadb: true,
+        redis: true,
+        ..Installed::default()
+    };
+    let panel = Panel::on(App::with_installed(installed).await).await;
+    let to = panel
+        .submit(
+            "/admin/instance/settings/mariadb/tweaks",
+            &[
+                ("t_wait_timeout", "600"),
+                ("t_skip_name_resolve", "on"),
+                ("t_innodb_flush_method", ""),
+            ],
+        )
+        .await;
+    assert_eq!(to, "/admin/instance/settings/mariadb?done=1");
+    let to = panel
+        .submit(
+            "/admin/instance/settings/redis/tweaks",
+            &[("t_hz", "20"), ("t_loglevel", "warning")],
+        )
+        .await;
+    assert_eq!(to, "/admin/instance/settings/redis?done=1");
+    let to = panel
+        .submit("/admin/instance/settings/mariadb/tweaks/reset", &[])
+        .await;
+    assert_eq!(to, "/admin/instance/settings/mariadb?done=1");
+
+    let mariadb = Tweaks::new(
+        Service::Mariadb,
+        [
+            ("wait_timeout".to_owned(), Value::Int(600)),
+            ("skip_name_resolve".to_owned(), Value::Bool(true)),
+        ]
+        .into(),
+    )
+    .unwrap();
+    let redis = Tweaks::new(
+        Service::Redis,
+        [
+            ("hz".to_owned(), Value::Int(20)),
+            ("loglevel".to_owned(), Value::Word("warning".into())),
+        ]
+        .into(),
+    )
+    .unwrap();
+    assert_eq!(
+        panel.asked(),
+        vec![
+            DaemonRequest::SetMariadbSettings {
+                settings: MariadbSettings::default().with_tweaks(mariadb)
+            },
+            DaemonRequest::SetRedisSettings {
+                settings: RedisSettings::default().with_tweaks(redis)
+            },
+            DaemonRequest::SetMariadbSettings {
+                settings: MariadbSettings::default()
+            },
+        ]
+    );
+}
+
+#[tokio::test]
+async fn fine_settings_that_do_not_fit_never_reach_the_daemon() {
+    let installed = Installed {
+        mariadb: true,
+        postgresql: true,
+        ..Installed::default()
+    };
+    let panel = Panel::on(App::with_installed(installed).await).await;
+    for (uri, field) in [
+        ("mariadb", ("t_wait_timeout", "99999999")),
+        ("mariadb", ("t_wait_timeout", "10; drop")),
+        ("mariadb", ("t_skip_name_resolve", "maybe")),
+        ("mariadb", ("t_innodb_flush_method", "x\nplugin-load=evil")),
+        ("postgresql", ("t_jit", "1")),
+        ("openresty", ("t_worker_rlimit_nofile", "-5")),
+    ] {
+        let to = panel
+            .submit(&format!("/admin/instance/settings/{uri}/tweaks"), &[field])
+            .await;
+        assert!(to.ends_with("?error=invalid"), "{uri} {field:?}: {to}");
+    }
+    assert!(panel.asked().is_empty());
+}
+
+#[tokio::test]
+async fn php_fine_settings_change_one_directive_and_keep_the_others() {
+    use acpalius_core::php::PhpIni;
+    let panel = Panel::new().await;
+    let to = panel
+        .submit(
+            "/admin/instance/settings/php/fields",
+            &[
+                ("version", "8.3"),
+                ("p_realpath_cache_ttl", "600"),
+                ("p_expose_php", "off"),
+                ("p_opcache.enable", ""),
+            ],
+        )
+        .await;
+    assert_eq!(to, "/admin/instance/settings/php?version=8.3&done=1");
+    let ini =
+        PhpIni::parse("memory_limit = 512M\nrealpath_cache_ttl = 600\nexpose_php = off").unwrap();
+    let asked = panel.asked();
+    assert_eq!(asked.len(), 1);
+    match &asked[0] {
+        DaemonRequest::SetPhpCustomIni {
+            custom_ini: Some(sent),
+            ..
+        } => {
+            for name in ["memory_limit", "realpath_cache_ttl", "expose_php"] {
+                assert_eq!(sent.get(name), ini.get(name), "{name}");
+            }
+            assert_eq!(sent.get("opcache.enable"), None);
+        }
+        other => panic!("{other:?}"),
+    }
+    // Clearing the only override sends no overrides at all.
+    let to = panel
+        .submit(
+            "/admin/instance/settings/php/fields",
+            &[("version", "8.3"), ("p_memory_limit", "")],
+        )
+        .await;
+    assert_eq!(to, "/admin/instance/settings/php?version=8.3&done=1");
+    assert!(matches!(
+        panel.asked().as_slice(),
+        [DaemonRequest::SetPhpCustomIni {
+            custom_ini: None,
+            ..
+        }]
+    ));
+}
+
+#[tokio::test]
+async fn php_fine_settings_that_do_not_fit_never_reach_the_daemon() {
+    let panel = Panel::new().await;
+    for field in [
+        ("p_realpath_cache_ttl", "999999"),
+        ("p_session.cookie_samesite", "Sometimes"),
+        ("p_short_open_tag", "perhaps"),
+        ("p_memory_limit", "lots"),
+    ] {
+        let to = panel
+            .submit(
+                "/admin/instance/settings/php/fields",
+                &[("version", "8.3"), field],
+            )
+            .await;
+        assert!(to.ends_with("&error=invalid"), "{field:?}: {to}");
+    }
+    let to = panel
+        .submit(
+            "/admin/instance/settings/php/fields",
+            &[("version", "7.4"), ("p_expose_php", "off")],
+        )
+        .await;
+    assert!(to.ends_with("?error=invalid"), "{to}");
+    assert!(panel.asked().is_empty());
 }

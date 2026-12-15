@@ -1,0 +1,48 @@
+{# The fine settings of a service: a card per group, a typed field per setting. #}
+{% import "web/components/ui.html" as ui %}
+{% macro tweak_cards(cards, action, reset_action, csrf, t) %}
+<form method="post" action="{{ action }}">
+  {% call ui::csrf_field(csrf) %}{% endcall %}
+  <p class="text-secondary">{{ t.tweak_hint }}</p>
+  {% for card in cards %}
+  <div class="card mb-3">
+    {% call ui::card_header(card.title) %}{% endcall %}
+    <div class="card-body">
+      <div class="row g-3">
+        {% for row in card.rows %}
+        <div class="col-md-6 col-xl-4 acp-field">
+          <label class="form-label" for="{{ row.name }}"><code>{{ row.key }}</code></label>
+          {% if row.kind == "number" %}
+          <div class="input-group">
+            <input class="form-control" id="{{ row.name }}" name="{{ row.name }}" inputmode="numeric" pattern="[0-9]*" placeholder="{{ row.default }}" value="{{ row.value }}">
+            {% if !row.unit.is_empty() %}<span class="input-group-text">{{ row.unit }}</span>{% endif %}
+          </div>
+          <span class="form-hint">{{ row.min }}–{{ row.max }} · {{ t.tweak_default }}: {{ row.default }}</span>
+          {% else if row.kind == "switch" %}
+          <select class="form-select" id="{{ row.name }}" name="{{ row.name }}">
+            <option value=""{% if row.value.is_empty() %} selected{% endif %}>{{ t.tweak_service_default }} ({{ row.default }})</option>
+            <option value="on"{% if row.value == "on" %} selected{% endif %}>{{ t.tweak_on }}</option>
+            <option value="off"{% if row.value == "off" %} selected{% endif %}>{{ t.tweak_off }}</option>
+          </select>
+          {% else %}
+          <select class="form-select" id="{{ row.name }}" name="{{ row.name }}">
+            <option value=""{% if row.value.is_empty() %} selected{% endif %}>{{ t.tweak_service_default }} ({{ row.default }})</option>
+            {% for word in row.words %}<option value="{{ word }}"{% if row.value == **word %} selected{% endif %}>{{ word }}</option>{% endfor %}
+          </select>
+          {% endif %}
+          <small class="form-hint">{{ row.help }}</small>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+  <div class="acp-actions">
+    <button class="btn btn-primary">{{ t.tweak_save }}</button>
+  </div>
+</form>
+<form method="post" action="{{ reset_action }}" class="mt-3">
+  {% call ui::csrf_field(csrf) %}{% endcall %}
+  <button class="btn btn-white" data-confirm="{{ t.tweak_reset_confirm }}" data-title="{{ t.tweak_reset }}">{{ t.tweak_reset }}</button>
+</form>
+{% endmacro %}

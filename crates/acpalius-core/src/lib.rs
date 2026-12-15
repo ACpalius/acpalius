@@ -13,5 +13,6 @@ pub mod profile;
 pub mod service_settings;
 pub mod ssh;
 pub mod statefile;
+pub mod tweaks;
 pub mod validation;
 pub mod vhost;

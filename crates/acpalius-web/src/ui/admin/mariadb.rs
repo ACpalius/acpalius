@@ -5,7 +5,11 @@ use acpalius_core::service_settings::{MARIADB_SETTING, MariadbSettings};
 use axum::extract::{Query, State};
 use axum::http::HeaderMap;
 use serde::Deserialize;
+use std::collections::HashMap;
 
+use acpalius_core::tweaks::{Service, Tweaks};
+
+use super::tweaks::{self, Card};
 use super::{Frame, Outcome, order, page, stored_settings};
 use crate::auth::session::{CurrentUser, Protected};
 use crate::state::AppState;
@@ -16,6 +20,7 @@ pub(super) const PAGE: &str = "/admin/instance/settings/mariadb";
 page!("web/admin/services/mariadb.html" MariadbTemplate {
     service: &'static str,
     settings: MariadbSettings,
+    cards: Vec<Card>,
     present: bool
 });
 
@@ -26,10 +31,11 @@ pub(super) async fn page(
     Query(outcome): Query<Outcome>,
 ) -> Page {
     let frame = Frame::new(&state, &headers, user, &outcome).await;
-    let settings = stored_settings(&state, MARIADB_SETTING).await;
+    let settings: MariadbSettings = stored_settings(&state, MARIADB_SETTING).await;
     let present = state.installed.mariadb;
+    let cards = tweaks::cards(Service::Mariadb, settings.tweaks(), frame.t);
     render(&MariadbTemplate::of(
-        frame, "instance", "mariadb", settings, present,
+        frame, "instance", "mariadb", settings, cards, present,
     ))
 }
 
@@ -68,7 +74,38 @@ pub(super) async fn save(State(state): State<AppState>, request: Protected<Setti
     let Some(settings) = settings(&request.form) else {
         return redirect(&format!("{PAGE}?error=invalid"));
     };
+    let stored: MariadbSettings = stored_settings(&state, MARIADB_SETTING).await;
+    let settings = settings.with_tweaks(stored.tweaks().clone());
     change(&state, &request.user, "service.mariadb", settings).await
+}
+
+/// The fine settings, on top of the basic ones that are stored.
+pub(super) async fn tweaks(
+    State(state): State<AppState>,
+    request: Protected<HashMap<String, String>>,
+) -> Page {
+    let Some(tweaks) = tweaks::parse(Service::Mariadb, &request.form) else {
+        return redirect(&format!("{PAGE}?error=invalid"));
+    };
+    let stored: MariadbSettings = stored_settings(&state, MARIADB_SETTING).await;
+    change(
+        &state,
+        &request.user,
+        "service.mariadb.tweaks",
+        stored.with_tweaks(tweaks),
+    )
+    .await
+}
+
+pub(super) async fn tweaks_reset(State(state): State<AppState>, request: Protected<Empty>) -> Page {
+    let stored: MariadbSettings = stored_settings(&state, MARIADB_SETTING).await;
+    change(
+        &state,
+        &request.user,
+        "service.mariadb.tweaks.reset",
+        stored.with_tweaks(Tweaks::default()),
+    )
+    .await
 }
 
 #[derive(Deserialize)]
