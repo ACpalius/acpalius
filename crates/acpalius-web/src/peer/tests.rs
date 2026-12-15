@@ -72,8 +72,10 @@ fn a_socket_its_owner_already_closed_counts_as_unknown() {
 fn only_site_accounts_are_refused() {
     let passwd = "root:x:0:0::/root:/bin/bash\n\
                   ali:x:1000:1000::/home/ali:/bin/bash\n\
-                  site_1:x:999:999::/srv/sites/site_1:/usr/sbin/nologin\n";
+                  site_1:x:999:999::/srv/sites/site_1:/usr/sbin/nologin\n\
+                  cayci:x:998:998:ACpalius site:/home/cayci:/usr/sbin/nologin\n";
     assert!(is_site_user(passwd, 999));
+    assert!(is_site_user(passwd, 998), "any name, told by the comment");
     for uid in [0, 1000, 4242] {
         assert!(!is_site_user(passwd, uid), "{uid}");
     }

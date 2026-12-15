@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::validation::{DomainName, SiteId, ValidationError};
+use crate::validation::{DomainName, SiteId, SiteUser, ValidationError};
 
 /// String-backed enum: one spelling for the database, IPC and templates.
 macro_rules! text_enum {
@@ -133,6 +133,46 @@ text_enum!(
     }
 );
 
+/// Maximum number of sites that may be assigned to one site manager.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "u32", into = "u32")]
+pub struct SiteCountLimit(u32);
+
+impl SiteCountLimit {
+    pub const RANGE: (u32, u32) = (1, u32::MAX);
+
+    pub fn new(value: u32) -> Result<Self, ValidationError> {
+        let (min, max) = Self::RANGE;
+        if (min..=max).contains(&value) {
+            Ok(Self(value))
+        } else {
+            Err(ValidationError::OutOfRange {
+                field: "max_sites",
+                min,
+                max,
+            })
+        }
+    }
+
+    pub fn get(self) -> u32 {
+        self.0
+    }
+}
+
+impl TryFrom<u32> for SiteCountLimit {
+    type Error = ValidationError;
+
+    fn try_from(value: u32) -> Result<Self, Self::Error> {
+        Self::new(value)
+    }
+}
+
+impl From<SiteCountLimit> for u32 {
+    fn from(value: SiteCountLimit) -> Self {
+        value.get()
+    }
+}
+
 text_enum!(IpAction, "action" {
     Allow => "allow",
     Deny => "deny",
@@ -154,18 +194,38 @@ pub struct JobPayload {
     pub site_id: SiteId,
 }
 
-/// cgroup v2 limits of one site cage.
+/// Resource limits of one site; CPU and memory are enforced by its cgroup.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CageLimits {
     memory_limit_mb: u32,
     cpu_quota_pct: u32,
+    disk_limit_gb: u32,
+    monthly_transfer_gb: u32,
 }
 
 impl CageLimits {
     pub const MEMORY_MB: (u32, u32) = (64, 65_536);
     pub const CPU_PCT: (u32, u32) = (5, 6_400);
+    pub const DISK_GB: (u32, u32) = (1, 1_048_576);
+    pub const MONTHLY_TRANSFER_GB: (u32, u32) = (1, 1_048_576);
+    pub const DEFAULT_DISK_GB: u32 = 10;
+    pub const DEFAULT_MONTHLY_TRANSFER_GB: u32 = 100;
 
     pub fn new(memory_limit_mb: u32, cpu_quota_pct: u32) -> Result<Self, ValidationError> {
+        Self::with_quotas(
+            memory_limit_mb,
+            cpu_quota_pct,
+            Self::DEFAULT_DISK_GB,
+            Self::DEFAULT_MONTHLY_TRANSFER_GB,
+        )
+    }
+
+    pub fn with_quotas(
+        memory_limit_mb: u32,
+        cpu_quota_pct: u32,
+        disk_limit_gb: u32,
+        monthly_transfer_gb: u32,
+    ) -> Result<Self, ValidationError> {
         let check = |field, value, (min, max): (u32, u32)| {
             if (min..=max).contains(&value) {
                 Ok(value)
@@ -176,6 +236,12 @@ impl CageLimits {
         Ok(Self {
             memory_limit_mb: check("memory_limit_mb", memory_limit_mb, Self::MEMORY_MB)?,
             cpu_quota_pct: check("cpu_quota_pct", cpu_quota_pct, Self::CPU_PCT)?,
+            disk_limit_gb: check("disk_limit_gb", disk_limit_gb, Self::DISK_GB)?,
+            monthly_transfer_gb: check(
+                "monthly_transfer_gb",
+                monthly_transfer_gb,
+                Self::MONTHLY_TRANSFER_GB,
+            )?,
         })
     }
 
@@ -186,11 +252,20 @@ impl CageLimits {
     pub fn cpu_quota_pct(self) -> u32 {
         self.cpu_quota_pct
     }
+
+    pub fn disk_limit_gb(self) -> u32 {
+        self.disk_limit_gb
+    }
+
+    pub fn monthly_transfer_gb(self) -> u32 {
+        self.monthly_transfer_gb
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewSite {
     pub domain: DomainName,
+    pub site_user: SiteUser,
     pub framework: Framework,
     pub php_version: PhpVersion,
     pub runtime_mode: RuntimeMode,
@@ -203,6 +278,7 @@ pub struct NewSite {
 pub struct Site {
     pub id: SiteId,
     pub domain: DomainName,
+    pub site_user: SiteUser,
     pub framework: Framework,
     pub php_version: PhpVersion,
     pub runtime_mode: RuntimeMode,
@@ -254,9 +330,27 @@ mod tests {
         let limits = CageLimits::new(512, 100).unwrap();
         assert_eq!(limits.memory_limit_mb(), 512);
         assert_eq!(limits.cpu_quota_pct(), 100);
+        assert_eq!(limits.disk_limit_gb(), CageLimits::DEFAULT_DISK_GB);
+        assert_eq!(
+            limits.monthly_transfer_gb(),
+            CageLimits::DEFAULT_MONTHLY_TRANSFER_GB
+        );
+        let limits = CageLimits::with_quotas(512, 100, 25, 300).unwrap();
+        assert_eq!(limits.disk_limit_gb(), 25);
+        assert_eq!(limits.monthly_transfer_gb(), 300);
         assert!(CageLimits::new(63, 100).is_err());
         assert!(CageLimits::new(65_537, 100).is_err());
         assert!(CageLimits::new(512, 4).is_err());
         assert!(CageLimits::new(512, 6_401).is_err());
+        assert!(CageLimits::with_quotas(512, 100, 0, 100).is_err());
+        assert!(CageLimits::with_quotas(512, 100, 10, 0).is_err());
+    }
+
+    #[test]
+    fn site_count_limit_is_bounded_and_checked_on_deserialization() {
+        assert_eq!(SiteCountLimit::new(10).unwrap().get(), 10);
+        assert!(SiteCountLimit::new(0).is_err());
+        assert!(SiteCountLimit::new(u32::MAX).is_ok());
+        assert!(serde_json::from_str::<SiteCountLimit>("0").is_err());
     }
 }

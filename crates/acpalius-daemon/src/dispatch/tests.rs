@@ -15,6 +15,7 @@ async fn dispatcher(
         &pool,
         &NewSite {
             domain: DomainName::parse("example.com").unwrap(),
+            site_user: SiteUser::parse("site_1").unwrap(),
             framework: Framework::Laravel,
             php_version: PhpVersion::Php84,
             runtime_mode: mode,

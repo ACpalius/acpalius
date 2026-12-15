@@ -1,0 +1,269 @@
+/* The shared components of docs/UI-SPEC.md, section 3. Colours come from
+   tokens.css. */
+
+/* Page header */
+.acp-page-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 22px 0;
+}
+
+.acp-page-header h1 {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--text-strong);
+}
+
+/* Cards */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border-card);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-card);
+  margin-bottom: 24px;
+}
+
+/* A column of equal cards keeps their height. */
+.card.h-100 { margin-bottom: 0; }
+
+.card-header.acp-card-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 18px 24px;
+  border-bottom: 1px solid var(--border);
+}
+
+.acp-card-header .card-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.acp-card-meta {
+  flex-basis: 100%;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.card > .card-body { padding: 22px 24px; }
+
+/* One choice among several inside a card; a card never holds another. */
+.acp-option {
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.acp-option.acp-current { border-color: var(--primary); }
+
+/* Form fields */
+input.form-control,
+select.form-select,
+.input-group-text {
+  height: 40px;
+  padding: 8px 14px;
+  font-size: 15px;
+}
+
+textarea.form-control { padding: 8px 14px; font-size: 15px; }
+
+.form-control,
+.form-select {
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius-input);
+}
+
+/* The list keeps room for its arrow. */
+select.form-select { padding-right: 36px; }
+
+.form-control:focus,
+.form-select:focus { border-color: var(--primary); }
+
+.form-control[readonly] { background: var(--input-disabled); }
+
+.acp-field .form-hint {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.acp-link {
+  padding: 0;
+  margin-top: 0.25rem;
+  border: 0;
+  background: none;
+  font-size: 13px;
+  color: var(--primary);
+  cursor: pointer;
+}
+
+/* Buttons */
+.btn-lg { padding: 10px 26px; font-size: 15px; }
+.btn-md { padding: 7px 18px; font-size: 14px; }
+.btn-sm { padding: 4px 12px; font-size: 13px; }
+
+.btn-gray {
+  background: var(--btn-gray);
+  border-color: var(--btn-gray);
+  color: var(--btn-gray-text);
+}
+
+.btn-gray:hover {
+  background: var(--btn-gray-hover);
+  border-color: var(--btn-gray-hover);
+  color: var(--btn-gray-text);
+}
+
+.btn-white {
+  background: var(--surface);
+  border-color: var(--input-border);
+  color: var(--btn-gray-text);
+}
+
+.btn-white:hover { background: var(--surface-muted); color: var(--primary); }
+
+.btn-danger {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: var(--surface);
+}
+
+.btn-danger:hover {
+  background: var(--danger-hover);
+  border-color: var(--danger-hover);
+  color: var(--surface);
+}
+
+.acp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+/* Status badges */
+.acp-badge {
+  border-radius: var(--radius-badge);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  border: 1px solid currentColor;
+  background: var(--surface);
+}
+
+.acp-badge-ok { color: var(--ok); }
+.acp-badge-warn { color: var(--warn); }
+.acp-badge-err { color: var(--err); }
+.acp-badge-info { color: var(--info); }
+.acp-badge-brand { color: var(--primary); }
+.acp-badge-off { color: var(--text-muted); }
+
+/* Tab bar */
+.acp-tabs {
+  display: flex;
+  gap: 0.25rem;
+  overflow-x: auto;
+  padding: 0 0.75rem;
+  margin-bottom: 24px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+}
+
+.acp-tabs a {
+  padding: 0.75rem 0.6rem;
+  color: var(--text-tab);
+  border-bottom: 3px solid transparent;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.acp-tabs a:hover { color: var(--primary); }
+
+.acp-tabs a.active {
+  color: var(--primary);
+  border-bottom-color: var(--primary);
+  font-weight: 600;
+}
+
+/* Tables inside cards */
+.card-table thead th {
+  padding: 14px 24px;
+  background: var(--surface-muted);
+  color: var(--th-text);
+  font-size: 12.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.card-table tbody td,
+.card-table.table-sm tbody td {
+  padding: 15px 24px;
+  border-bottom: 1px solid var(--border);
+}
+
+.card-table tbody tr:last-child td { border-bottom: 0; }
+
+.card-table th.text-end .acp-actions { justify-content: flex-end; }
+
+/* Site information strip */
+.acp-strip {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr 1.4fr;
+  gap: 1rem;
+  margin: 22px 0 16px;
+}
+
+.acp-strip-label {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.acp-strip-title {
+  display: inline;
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+.acp-usage { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+
+@media (max-width: 991.98px) {
+  .acp-strip { grid-template-columns: 1fr 1fr; }
+}
+
+/* Copy on click */
+.acp-copy {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: copy;
+}
+
+.acp-copy[data-state="copied"]::after {
+  content: attr(data-copied);
+  margin-left: 0.5rem;
+  font-size: var(--fs-xs);
+  color: var(--ok);
+}
+
+/* Dialogs */
+.acp-dialog {
+  width: min(28rem, 92vw);
+  padding: 1.25rem;
+  border: 1px solid var(--border);
+  border-top: 4px solid var(--primary);
+  border-radius: var(--radius);
+}
+
+.acp-dialog::backdrop { background: var(--backdrop); }

@@ -23,3 +23,12 @@ async fn a_missing_program_is_an_error() {
     let error = runner.run("acpalius-no-such-program", &[]).await;
     assert_eq!(error.unwrap_err().kind(), io::ErrorKind::NotFound);
 }
+
+#[test]
+fn what_runs_as_a_site_user_can_be_killed_for_memory() {
+    let built = command("runuser");
+    assert_eq!(built.as_std().get_program(), "choom");
+    let args: Vec<_> = built.as_std().get_args().collect();
+    assert_eq!(args, ["-n", "0", "--", "runuser"]);
+    assert_eq!(command("systemctl").as_std().get_program(), "systemctl");
+}

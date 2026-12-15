@@ -1,4 +1,5 @@
 {% extends "web/layout_main.html" %}
+{% import "web/components/ui.html" as ui %}
 
 {% block title %}{{ site.domain }} · ACpalius{% endblock %}
 {% block on_sites %} active{% endblock %}
@@ -13,40 +14,8 @@
 {% endblock %}
 
 {% block content %}
-<div class="card acp-summary mb-3">
-  <div class="card-status-top bg-primary"></div>
-  <div class="card-body">
-    <div class="row g-3 align-items-center">
-      <div class="col-md-6">
-        <div class="text-secondary">{{ t.domain }}</div>
-        <div class="d-flex flex-wrap align-items-center gap-2">
-          <h1 class="page-title text-break">{{ site.domain }}</h1>
-          <span class="badge {% if site.status.as_str() == "active" %}bg-green-lt{% elif site.status.as_str() == "failed" %}bg-red-lt{% else %}bg-yellow-lt{% endif %}">{{ t.site_status(site.status) }}</span>
-        </div>
-      </div>
-      <div class="col-6 col-md-3">
-        <div class="text-secondary">{{ t.site_user }}</div>
-        <code class="h3 mb-0">{{ site_user }}</code>
-      </div>
-      <div class="col-6 col-md-3">
-        <div class="text-secondary">{{ t.ip_address }}</div>
-        <code class="h3 mb-0">{{ ip }}</code>
-      </div>
-    </div>
-  </div>
-  <nav class="card-footer acp-tabs" aria-label="{{ t.menu }}">
-    <a href="/sites/{{ site.id }}"{% if tab == "settings" %} class="active" aria-current="page"{% endif %}>{{ t.settings }}</a>
-    {% if admin %}<a href="/sites/{{ site.id }}/vhost"{% if tab == "vhost" %} class="active" aria-current="page"{% endif %}>Vhost</a>{% endif %}
-    <a href="/sites/{{ site.id }}/databases"{% if tab == "databases" %} class="active" aria-current="page"{% endif %}>{{ t.databases }}</a>
-    <a href="/sites/{{ site.id }}/cache"{% if tab == "cache" %} class="active" aria-current="page"{% endif %}>{{ t.cache }}</a>
-    <a href="/sites/{{ site.id }}/ssl"{% if tab == "ssl" %} class="active" aria-current="page"{% endif %}>SSL/TLS</a>
-    <a href="/sites/{{ site.id }}/security"{% if tab == "security" %} class="active" aria-current="page"{% endif %}>{{ t.security }}</a>
-    <a href="/sites/{{ site.id }}/ssh"{% if tab == "ssh" %} class="active" aria-current="page"{% endif %}>SSH/FTP</a>
-    <a href="/sites/{{ site.id }}/files"{% if tab == "files" %} class="active" aria-current="page"{% endif %}>{{ t.file_manager }}</a>
-    <a href="/sites/{{ site.id }}/cron"{% if tab == "cron" %} class="active" aria-current="page"{% endif %}>{{ t.cron_jobs }}</a>
-    <a href="/sites/{{ site.id }}/logs"{% if tab == "logs" %} class="active" aria-current="page"{% endif %}>{{ t.logs }}</a>
-  </nav>
-</div>
+{% include "web/components/site_strip.html" %}
+{% include "web/components/tabs.html" %}
 
 {% if let Some(message) = error %}
 <div class="alert alert-danger d-block" role="alert">
@@ -60,7 +29,7 @@
 
 {% if site.status.as_str() == "failed" %}
 <form method="post" action="/sites/{{ site.id }}/retry" class="mb-3">
-  {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
+  {% call ui::csrf_field(csrf) %}{% endcall %}
   <button class="btn btn-primary">{{ t.retry }}</button>
 </form>
 {% endif %}

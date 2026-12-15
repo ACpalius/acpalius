@@ -6,6 +6,8 @@ use crate::validation::{RelativePath, ValidationError};
 
 const MAX_DIRECTIVES: usize = 50;
 const MAX_VALUE_BYTES: usize = 200;
+const MAX_SERVER_INI_BYTES: usize = 16_384;
+const MAX_SERVER_INI_LINES: usize = 150;
 
 /// Set by the panel's own fields, or able to load code into PHP or move its
 /// files out of the site.
@@ -46,6 +48,274 @@ impl Default for PhpValues {
             post_max_size_mb: 64,
             upload_max_filesize_mb: 64,
         }
+    }
+}
+
+/// An INI key constrained to PHP's directive-name grammar and protected
+/// directives. It is a typed key, not a line of configuration text.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct PhpDirectiveName(String);
+
+const BLOCKED_SERVER_DIRECTIVES: &[&str] = &[
+    "auto_append_file",
+    "auto_prepend_file",
+    "curl.cainfo",
+    "doc_root",
+    "error_log",
+    "extension",
+    "extension_dir",
+    "ffi.preload",
+    "include_path",
+    "mail.log",
+    "mysqli.default_socket",
+    "openssl.cafile",
+    "openssl.capath",
+    "opcache.file_cache",
+    "opcache.file_cache_only",
+    "opcache.preload",
+    "opcache.preload_user",
+    "open_basedir",
+    "pdo_mysql.default_socket",
+    "sendmail_path",
+    "session.save_path",
+    "soap.wsdl_cache_dir",
+    "sqlite3.extension_dir",
+    "sys_temp_dir",
+    "upload_tmp_dir",
+    "user_ini.filename",
+    "zend_extension",
+    "allow_url_include",
+];
+
+impl PhpDirectiveName {
+    fn parse(input: &str) -> Result<Self, ValidationError> {
+        let name = input.to_ascii_lowercase();
+        if !is_directive_name(&name) || BLOCKED_SERVER_DIRECTIVES.contains(&name.as_str()) {
+            return Err(ValidationError::Unsupported("PHP directive"));
+        }
+        Ok(Self(name))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl TryFrom<String> for PhpDirectiveName {
+    type Error = ValidationError;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        Self::parse(&value)
+    }
+}
+
+impl From<PhpDirectiveName> for String {
+    fn from(value: PhpDirectiveName) -> Self {
+        value.0
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct PhpDirectiveValue(String);
+
+impl PhpDirectiveValue {
+    fn parse(input: &str) -> Result<Self, ValidationError> {
+        if is_directive_value(input) {
+            Ok(Self(input.to_owned()))
+        } else {
+            Err(ValidationError::Unsupported("PHP directive value"))
+        }
+    }
+
+    fn valid_for(name: &PhpDirectiveName, input: &str) -> bool {
+        let name = name.as_str();
+        let boolean = matches!(
+            name,
+            "display_errors"
+                | "display_startup_errors"
+                | "log_errors"
+                | "expose_php"
+                | "allow_url_fopen"
+                | "zlib.output_compression"
+                | "session.cookie_secure"
+                | "session.cookie_httponly"
+                | "session.use_strict_mode"
+                | "opcache.enable"
+                | "opcache.enable_cli"
+                | "opcache.validate_timestamps"
+        );
+        let number_range = match name {
+            "max_execution_time" | "max_input_time" | "default_socket_timeout" => Some((0, 86_400)),
+            "max_input_vars" => Some((1, 100_000)),
+            "max_input_nesting_level" => Some((1, 1_000)),
+            "max_file_uploads" => Some((0, 1_000)),
+            "session.gc_maxlifetime" => Some((0, 31_536_000)),
+            "opcache.memory_consumption" => Some((8, 4_096)),
+            "opcache.interned_strings_buffer" => Some((1, 64)),
+            "opcache.max_accelerated_files" => Some((200, 1_000_000)),
+            "opcache.revalidate_freq" => Some((0, 86_400)),
+            _ => None,
+        };
+        let size_range = match name {
+            "memory_limit" | "post_max_size" | "upload_max_filesize" => {
+                Some((1_048_576, 8_589_934_592))
+            }
+            "opcache.jit_buffer_size" => Some((0, 17_179_869_184)),
+            _ => None,
+        };
+        let valid = if boolean {
+            matches!(
+                input.to_ascii_lowercase().as_str(),
+                "on" | "off" | "true" | "false" | "yes" | "no" | "1" | "0"
+            )
+        } else if let Some((min, max)) = number_range {
+            input
+                .parse::<u32>()
+                .is_ok_and(|number| (min..=max).contains(&number))
+        } else if let Some((min, max)) = size_range {
+            Self::parse_ini_size(input).is_some_and(|size| (min..=max).contains(&size))
+                || (name == "memory_limit" && input == "-1")
+        } else if name == "date.timezone" {
+            Self::valid_timezone(input)
+        } else if name == "opcache.jit" {
+            matches!(
+                input.to_ascii_lowercase().as_str(),
+                "off" | "function" | "tracing"
+            ) || input.parse::<u32>().is_ok_and(|number| number <= 65_535)
+        } else {
+            true
+        };
+        is_directive_value(input) && (!input.contains('/') || name == "date.timezone") && valid
+    }
+
+    fn parse_ini_size(input: &str) -> Option<u64> {
+        let (number, multiplier) = if let Some(number) =
+            input.strip_suffix('K').or_else(|| input.strip_suffix('k'))
+        {
+            (number, 1_024_u64)
+        } else if let Some(number) = input.strip_suffix('M').or_else(|| input.strip_suffix('m')) {
+            (number, 1_048_576_u64)
+        } else if let Some(number) = input.strip_suffix('G').or_else(|| input.strip_suffix('g')) {
+            (number, 1_073_741_824_u64)
+        } else {
+            (input, 1_u64)
+        };
+        number.parse::<u64>().ok()?.checked_mul(multiplier)
+    }
+
+    fn valid_timezone(input: &str) -> bool {
+        !input.is_empty()
+            && input.len() <= 64
+            && input.split('/').all(|part| {
+                !part.is_empty()
+                    && part.starts_with(|c: char| c.is_ascii_alphabetic())
+                    && part
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"_+-".contains(&b))
+            })
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl TryFrom<String> for PhpDirectiveValue {
+    type Error = ValidationError;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        Self::parse(&value)
+    }
+}
+
+impl From<PhpDirectiveValue> for String {
+    fn from(value: PhpDirectiveValue) -> Self {
+        value.0
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PhpDirective {
+    name: PhpDirectiveName,
+    value: PhpDirectiveValue,
+}
+
+/// Validated, typed PHP overrides. IPC serializes checked directive names and
+/// scalar values, never the administrator's raw configuration text.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(try_from = "Vec<PhpDirective>", into = "Vec<PhpDirective>")]
+pub struct PhpIni(Vec<PhpDirective>);
+
+impl PhpIni {
+    pub fn parse(input: &str) -> Result<Self, ValidationError> {
+        if input.len() > MAX_SERVER_INI_BYTES || input.lines().count() > MAX_SERVER_INI_LINES {
+            return Err(ValidationError::Unsupported("PHP server configuration"));
+        }
+        let mut directives = Vec::new();
+        for line in input.lines().map(str::trim).filter(|line| !line.is_empty()) {
+            let Some((name, value)) = line.split_once('=') else {
+                return Err(ValidationError::Unsupported("PHP directive"));
+            };
+            let name = PhpDirectiveName::parse(name.trim())?;
+            if directives
+                .iter()
+                .any(|directive: &PhpDirective| directive.name.eq(&name))
+            {
+                return Err(ValidationError::Unsupported("duplicate PHP directive"));
+            }
+            let value = PhpDirectiveValue::parse(value.trim())?;
+            if !PhpDirectiveValue::valid_for(&name, value.as_str()) {
+                return Err(ValidationError::Unsupported("PHP directive value"));
+            }
+            directives.push(PhpDirective { name, value });
+        }
+        Ok(Self(directives))
+    }
+
+    pub fn text(&self) -> String {
+        self.0
+            .iter()
+            .map(|directive| format!("{} = {}", directive.name.as_str(), directive.value.as_str()))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+}
+
+impl TryFrom<Vec<PhpDirective>> for PhpIni {
+    type Error = ValidationError;
+
+    fn try_from(directives: Vec<PhpDirective>) -> Result<Self, Self::Error> {
+        if directives.len() > MAX_SERVER_INI_LINES {
+            return Err(ValidationError::Unsupported("PHP server configuration"));
+        }
+        let mut names = Vec::new();
+        for directive in &directives {
+            if names.contains(&directive.name) {
+                return Err(ValidationError::Unsupported("duplicate PHP directive"));
+            }
+            if !PhpDirectiveValue::valid_for(&directive.name, directive.value.as_str()) {
+                return Err(ValidationError::Unsupported("PHP directive value"));
+            }
+            names.push(directive.name.clone());
+        }
+        let total = directives.iter().fold(0usize, |size, directive| {
+            size.saturating_add(directive.name.as_str().len())
+                .saturating_add(directive.value.as_str().len())
+                .saturating_add(4)
+        });
+        if total > MAX_SERVER_INI_BYTES {
+            return Err(ValidationError::Unsupported("PHP server configuration"));
+        }
+        Ok(Self(directives))
+    }
+}
+
+impl From<PhpIni> for Vec<PhpDirective> {
+    fn from(value: PhpIni) -> Self {
+        value.0
     }
 }
 
@@ -174,8 +444,8 @@ impl PhpSettings {
     }
 }
 
-/// The directory below `current` that the web server serves; empty serves
-/// `current` itself.
+/// The directory below a site's project root that the web server serves;
+/// empty serves the project root itself.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct WebRoot(String);
 
@@ -195,11 +465,10 @@ impl WebRoot {
         }
     }
 
-    /// Where a site created now keeps its files. Plain PHP sites get their own
-    /// folder; the other frameworks serve `public` anyway.
+    /// The initial document root for a new site.
     pub fn for_new_site(framework: Framework) -> Option<Self> {
         match framework {
-            Framework::Generic => Some(Self("htdocs".into())),
+            Framework::Generic => Some(Self::default()),
             Framework::Laravel | Framework::Symfony => None,
         }
     }

@@ -1,9 +1,9 @@
 //! `/api/v1`: JSON for billing systems. Changes are queued as jobs.
 
 use acpalius_core::db::{self, DbError, panel};
-use acpalius_core::models::{JobKind, Site};
+use acpalius_core::models::{CageLimits, JobKind, Site};
 use acpalius_core::ssh::SshPublicKey;
-use acpalius_core::validation::{Label, SiteId};
+use acpalius_core::validation::{Label, SiteId, SiteUser};
 use axum::extract::rejection::JsonRejection;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -87,6 +87,8 @@ struct SiteBody {
     php_version: &'static str,
     memory_limit_mb: u32,
     cpu_quota_pct: u32,
+    disk_limit_gb: u32,
+    monthly_transfer_gb: u32,
     status: &'static str,
 }
 
@@ -99,6 +101,8 @@ impl From<Site> for SiteBody {
             php_version: site.php_version.as_str(),
             memory_limit_mb: site.limits.memory_limit_mb(),
             cpu_quota_pct: site.limits.cpu_quota_pct(),
+            disk_limit_gb: site.limits.disk_limit_gb(),
+            monthly_transfer_gb: site.limits.monthly_transfer_gb(),
             status: site.status.as_str(),
         }
     }
@@ -108,10 +112,14 @@ impl From<Site> for SiteBody {
 #[serde(deny_unknown_fields)]
 struct CreateSite {
     domain: String,
+    /// Derived from the domain when left out.
+    site_user: Option<String>,
     framework: String,
     php_version: String,
     memory_limit_mb: u32,
     cpu_quota_pct: u32,
+    disk_limit_gb: Option<u32>,
+    monthly_transfer_gb: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -150,14 +158,22 @@ async fn create_site(
     input: Result<Json<CreateSite>, JsonRejection>,
 ) -> Result<Response, ApiError> {
     let input = body(input)?;
-    let site = forms::new_site(
+    let mut site = forms::new_site_with_limits(
         &input.domain,
         &input.framework,
         &input.php_version,
         input.memory_limit_mb,
         input.cpu_quota_pct,
+        input.disk_limit_gb.unwrap_or(CageLimits::DEFAULT_DISK_GB),
+        input
+            .monthly_transfer_gb
+            .unwrap_or(CageLimits::DEFAULT_MONTHLY_TRANSFER_GB),
     )
     .map_err(|_| ApiError::Invalid)?;
+    site.site_user = match input.site_user.as_deref() {
+        Some(chosen) => SiteUser::parse(chosen.trim()).map_err(|_| ApiError::Invalid)?,
+        None => panel::free_site_user(&state.pool, &site.domain).await?,
+    };
     let (id, job) = panel::create_site(&state.pool, &site).await?;
     tracing::info!(api_key = %key.name, site_id = %id, "site requested");
     let reply = Json(json!({ "site_id": id, "job_id": job }));
@@ -328,7 +344,7 @@ async fn get_redis(
     Ok(Json(json!({
         "enabled": site.redis_enabled,
         "memory_mb": memory.get(),
-        "socket": id.redis_socket(),
+        "socket": id.redis_socket(&site.site_user),
     }))
     .into_response())
 }

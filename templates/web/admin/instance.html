@@ -1,8 +1,9 @@
 {% extends "web/layout_admin.html" %}
+{% import "web/components/ui.html" as ui %}
 
 {% block section %}
-<div class="card mb-3">
-  <div class="card-header"><h2 class="card-title">{{ t.system_services }}</h2></div>
+<div class="card">
+  {% call ui::card_header(t.system_services) %}{% endcall %}
   {% if let Some(rows) = services %}
   <div class="table-responsive">
   <table class="table table-vcenter card-table">
@@ -13,16 +14,16 @@
       {% for row in rows %}
       <tr data-service="{{ row.code }}">
         <td><strong>{{ row.name }}</strong><div class="text-secondary small">{{ row.detail.unit }}</div></td>
-        <td><span class="badge {% if row.detail.running() %}bg-green-lt{% elif row.detail.state == "failed" %}bg-red-lt{% else %}bg-secondary-lt{% endif %}">{% if row.detail.running() %}{{ t.engine_running }}{% elif row.detail.state == "failed" %}{{ t.status_failed }}{% else %}{{ t.engine_stopped }}{% endif %}</span></td>
+        <td>{% if row.detail.running() %}{% call ui::badge("ok", t.engine_running) %}{% endcall %}{% elif row.detail.state == "failed" %}{% call ui::badge("err", t.status_failed) %}{% endcall %}{% else %}{% call ui::badge("off", t.engine_stopped) %}{% endcall %}{% endif %}</td>
         <td>{% if row.detail.pid > 0 %}{{ row.detail.pid }}{% else %}–{% endif %}</td>
         <td class="text-nowrap">{{ row.memory }}</td>
         <td class="text-nowrap">{{ row.uptime }}</td>
         <td class="text-end">
           <form method="post" action="/admin/instance/service" class="d-inline-flex gap-1">
-            {% if let Some(value) = csrf %}<input type="hidden" name="_csrf" value="{{ value }}">{% endif %}
+            {% call ui::csrf_field(csrf) %}{% endcall %}
             <input type="hidden" name="service" value="{{ row.code }}">
             {% for action in crate::ui::admin_actions() %}
-            <button class="btn btn-sm btn-outline-primary" name="action" value="{{ action.as_str() }}"{% if !row.detail.actions.contains(*action) %} disabled{% endif %}>{{ t.action_name(action) }}</button>
+            <button class="btn btn-sm btn-white" name="action" value="{{ action.as_str() }}"{% if !row.detail.actions.contains(*action) %} disabled{% endif %}{% if action.as_str() == "stop" || action.as_str() == "restart" %} data-confirm="{{ t.stop_service_warning }}" data-title="{{ t.action_name(action) }}: {{ row.name }}"{% endif %}>{{ t.action_name(action) }}</button>
             {% endfor %}
           </form>
         </td>

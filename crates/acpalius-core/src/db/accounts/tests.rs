@@ -2,6 +2,7 @@ use std::net::IpAddr;
 
 use super::*;
 use crate::db::connect;
+use crate::validation::SiteUser;
 
 async fn open() -> (tempfile::TempDir, SqlitePool) {
     let dir = tempfile::tempdir().unwrap();
@@ -207,13 +208,16 @@ async fn a_new_password_ends_the_other_sessions() {
 
 #[tokio::test]
 async fn a_site_manager_is_limited_to_assigned_sites_and_an_admin_remains() {
-    use crate::models::{CageLimits, Framework, NewSite, PhpVersion, Role, RuntimeMode};
+    use crate::models::{
+        CageLimits, Framework, NewSite, PhpVersion, Role, RuntimeMode, SiteCountLimit,
+    };
     use crate::validation::DomainName;
 
     let (_dir, pool) = open().await;
     let admin = create_user(&pool, &name("admin"), "hash").await.unwrap();
     let site = NewSite {
         domain: DomainName::parse("example.com").unwrap(),
+        site_user: SiteUser::parse("s1").unwrap(),
         framework: Framework::Generic,
         php_version: PhpVersion::Php83,
         runtime_mode: RuntimeMode::Fpm,
@@ -223,9 +227,16 @@ async fn a_site_manager_is_limited_to_assigned_sites_and_an_admin_remains() {
     };
     let (id, _) = crate::db::panel::create_site(&pool, &site).await.unwrap();
     let gone = SiteId::new(99).unwrap();
-    let manager = create_account(&pool, &name("jane"), "hash", Role::SiteManager, &[id, gone])
-        .await
-        .unwrap();
+    let manager = create_account(
+        &pool,
+        &name("jane"),
+        "hash",
+        Role::SiteManager,
+        &[id, gone],
+        SiteCountLimit::new(10).unwrap(),
+    )
+    .await
+    .unwrap();
     assert_eq!(assigned_sites(&pool, manager).await.unwrap(), [id]);
     assert!(manages_site(&pool, manager, id).await.unwrap());
     assert!(!manages_site(&pool, manager, gone).await.unwrap());
@@ -241,15 +252,97 @@ async fn a_site_manager_is_limited_to_assigned_sites_and_an_admin_remains() {
 
     // The only administrator can neither be demoted nor removed.
     assert!(matches!(
-        set_access(&pool, admin, Role::SiteManager, &[]).await,
+        set_access(
+            &pool,
+            admin,
+            Role::SiteManager,
+            &[],
+            SiteCountLimit::new(1).unwrap()
+        )
+        .await,
         Err(DbError::Conflict)
     ));
     assert!(matches!(
         delete_user(&pool, admin).await,
         Err(DbError::Conflict)
     ));
-    set_access(&pool, manager, Role::SiteManager, &[])
-        .await
-        .unwrap();
+    set_access(
+        &pool,
+        manager,
+        Role::SiteManager,
+        &[],
+        SiteCountLimit::new(1).unwrap(),
+    )
+    .await
+    .unwrap();
     assert!(!manages_site(&pool, manager, id).await.unwrap());
+}
+
+#[tokio::test]
+async fn site_manager_assignments_cannot_exceed_the_saved_limit() {
+    use crate::models::{
+        CageLimits, Framework, NewSite, PhpVersion, Role, RuntimeMode, SiteCountLimit,
+    };
+    use crate::validation::DomainName;
+
+    let (_dir, pool) = open().await;
+    create_user(&pool, &name("admin"), "hash").await.unwrap();
+    let mut ids = Vec::new();
+    for domain in ["one.example.com", "two.example.com"] {
+        let site = NewSite {
+            domain: DomainName::parse(domain).unwrap(),
+            site_user: SiteUser::suggest(&DomainName::parse(domain).unwrap()),
+            framework: Framework::Generic,
+            php_version: PhpVersion::Php83,
+            runtime_mode: RuntimeMode::Fpm,
+            limits: CageLimits::new(256, 50).unwrap(),
+            redis_enabled: false,
+            varnish_enabled: false,
+        };
+        ids.push(crate::db::panel::create_site(&pool, &site).await.unwrap().0);
+    }
+
+    assert!(matches!(
+        create_account(
+            &pool,
+            &name("jane"),
+            "hash",
+            Role::SiteManager,
+            &ids,
+            SiteCountLimit::new(1).unwrap()
+        )
+        .await,
+        Err(DbError::LimitExceeded)
+    ));
+    let manager = create_account(
+        &pool,
+        &name("jane"),
+        "hash",
+        Role::SiteManager,
+        &ids[..1],
+        SiteCountLimit::new(1).unwrap(),
+    )
+    .await
+    .unwrap();
+    assert!(matches!(
+        set_access(
+            &pool,
+            manager,
+            Role::SiteManager,
+            &ids,
+            SiteCountLimit::new(1).unwrap()
+        )
+        .await,
+        Err(DbError::LimitExceeded)
+    ));
+    assert_eq!(assigned_sites(&pool, manager).await.unwrap(), ids[..1]);
+
+    let accounts = list_users(&pool).await.unwrap();
+    assert_eq!(
+        accounts
+            .iter()
+            .find(|account| account.id == manager)
+            .map(|account| account.max_sites.get()),
+        Some(1)
+    );
 }

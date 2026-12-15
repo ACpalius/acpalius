@@ -72,7 +72,7 @@ fn server(root: &Path, step: u64) {
 fn two_samples() -> (tempfile::TempDir, Sampler) {
     let dir = tempfile::tempdir().unwrap();
     let mut sampler = Sampler::new(dir.path().to_path_buf());
-    let site = [SiteId::new(1).unwrap()];
+    let site = [(SiteId::new(1).unwrap(), SiteUser::parse("site_1").unwrap())];
     server(dir.path(), 0);
     sampler.sample(1000, 0, &site);
     server(dir.path(), 1);
@@ -99,6 +99,14 @@ fn rates_come_from_the_difference_of_two_samples() {
         (metrics.sites[0].cpu_pct, metrics.sites[0].memory_mb),
         (20.0, 3.0)
     );
+}
+
+#[test]
+fn one_site_can_be_asked_for_by_its_id() {
+    let (_dir, sampler) = two_samples();
+    let usage = sampler.site_usage(SiteId::new(1).unwrap()).unwrap();
+    assert_eq!((usage.cpu_pct, usage.memory_mb), (20.0, 3.0));
+    assert_eq!(sampler.site_usage(SiteId::new(2).unwrap()), None);
 }
 
 #[test]

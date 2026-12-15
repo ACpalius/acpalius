@@ -10,7 +10,7 @@ use std::time::Duration;
 use acpalius_core::db;
 use acpalius_core::ipc::{DaemonRequest, DaemonResponse, read_message, write_message};
 use acpalius_core::models::{CageLimits, Framework, NewSite, PhpVersion, RuntimeMode};
-use acpalius_core::validation::DomainName;
+use acpalius_core::validation::{DomainName, SiteUser};
 use acpalius_daemon::dispatch::Dispatcher;
 use acpalius_daemon::ipc_server::serve_connection;
 use acpalius_daemon::layout::Layout;
@@ -53,6 +53,9 @@ async fn a_fresh_server_can_host_a_laravel_site() {
         ssh_keys_dir: root.join("keys"),
         redis_dir: root.join("redis"),
         base_dir: root.join("base"),
+        quota_dir: root.join("quotas"),
+        site_limits_map: root.join("site-limits.map"),
+        backup_dir: root.join("backup"),
         access_dir: root.join("access"),
         varnishd: root.join("no-varnishd"),
         mariadb_conf: root.join("mariadb.cnf"),
@@ -70,6 +73,7 @@ async fn a_fresh_server_can_host_a_laravel_site() {
         &pool,
         &NewSite {
             domain: DomainName::parse("shop.example.com").unwrap(),
+            site_user: SiteUser::parse("site_1").unwrap(),
             framework: Framework::Laravel,
             php_version: PhpVersion::Php84,
             runtime_mode: RuntimeMode::Fpm,
@@ -117,5 +121,5 @@ async fn a_fresh_server_can_host_a_laravel_site() {
     assert!(layout.pool_dir.join("site_1.conf").exists());
     assert!(layout.unit_dir.join("acpalius-fpm-site_1.service").exists());
     let calls = recorder.0.lock().unwrap().clone();
-    assert!(calls.iter().any(|c| c.starts_with("id -u site_1")));
+    assert!(calls.iter().any(|c| c.starts_with("getent passwd site_1")));
 }

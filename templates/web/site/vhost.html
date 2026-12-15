@@ -1,8 +1,7 @@
 <div class="card">
-  <div class="card-header d-flex flex-wrap align-items-center gap-2">
-    <h2 class="card-title">Vhost</h2>
-    <span class="badge {% if vhost.custom %}bg-yellow-lt{% else %}bg-green-lt{% endif %}">{% if vhost.custom %}{{ t.vhost_custom }}{% else %}{{ t.vhost_generated }}{% endif %}</span>
-  </div>
+  {% call ui::card_header("Vhost") %}
+    {% if vhost.custom %}{% call ui::badge("warn", t.vhost_custom) %}{% endcall %}{% else %}{% call ui::badge("ok", t.vhost_generated) %}{% endcall %}{% endif %}
+  {% endcall %}
   <div class="card-body">
     <p class="text-secondary">{{ t.vhost_intro }}</p>
     {% if vhost.custom %}<p class="text-secondary">{{ t.vhost_custom_notice }}</p>{% endif %}
@@ -10,15 +9,15 @@
     <p class="mb-0">{{ t.vhost_missing }}</p>
     {% else %}
     <form method="post" action="/sites/{{ site.id }}/vhost">
-      {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
+      {% call ui::csrf_field(csrf) %}{% endcall %}
       <textarea class="form-control font-monospace mb-3" id="vhost" name="vhost" rows="24" spellcheck="false" aria-label="Vhost" data-editor="nginx">{{ vhost.text }}</textarea>
-      <button class="btn btn-primary">{{ t.validate_and_save }}</button>
+      <div class="acp-actions"><button class="btn btn-lg btn-primary">{{ t.validate_and_save }}</button></div>
     </form>
     {% endif %}
     {% if vhost.custom %}
     <form method="post" action="/sites/{{ site.id }}/vhost/reset" class="mt-3">
-      {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
-      <button class="btn btn-outline-danger">{{ t.vhost_reset }}</button>
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <button class="btn btn-md btn-white">{{ t.vhost_reset }}</button>
     </form>
     {% endif %}
   </div>

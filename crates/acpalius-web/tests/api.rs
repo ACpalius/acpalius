@@ -146,6 +146,8 @@ async fn a_site_can_be_managed_end_to_end() {
     .await;
     assert_eq!(value(&site)["domain"], "example.com");
     assert_eq!(value(&site)["status"], "pending");
+    assert_eq!(value(&site)["disk_limit_gb"], 10);
+    assert_eq!(value(&site)["monthly_transfer_gb"], 100);
 
     let keys = format!("/api/v1/sites/{id}/ssh-keys");
     let public = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAQtLgrE26OJTz5p6hC/Ysl9wfyWuNOA+ti4leqDfu5v";
@@ -180,6 +182,29 @@ async fn a_site_can_be_managed_end_to_end() {
     )
     .await;
     assert_eq!(deleted.status, StatusCode::ACCEPTED);
+}
+
+#[tokio::test]
+async fn api_site_creation_accepts_resource_limits() {
+    let app = App::new().await;
+    let token = key(&app, ApiScope::Write, &[]).await;
+    let mut body = new_site();
+    body["disk_limit_gb"] = json!(30);
+    body["monthly_transfer_gb"] = json!(400);
+    let created = call(&app, Method::POST, "/api/v1/sites", &token, Some(body)).await;
+    assert_eq!(created.status, StatusCode::ACCEPTED, "{}", created.body);
+    let id = value(&created)["site_id"].as_i64().unwrap();
+
+    let site = call(
+        &app,
+        Method::GET,
+        &format!("/api/v1/sites/{id}"),
+        &token,
+        None,
+    )
+    .await;
+    assert_eq!(value(&site)["disk_limit_gb"], 30);
+    assert_eq!(value(&site)["monthly_transfer_gb"], 400);
 }
 
 #[tokio::test]
@@ -304,5 +329,5 @@ async fn billing_systems_manage_databases_and_redis() {
     let redis = value(&call(&app, Method::GET, "/api/v1/sites/1/redis", &token, None).await);
     assert_eq!(redis["enabled"], true);
     assert_eq!(redis["memory_mb"], 32);
-    assert_eq!(redis["socket"], "/run/acpalius-redis/site_1/redis.sock");
+    assert_eq!(redis["socket"], "/run/acpalius-redis/example/redis.sock");
 }

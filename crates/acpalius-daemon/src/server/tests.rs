@@ -27,6 +27,9 @@ fn openresty_config_loads_the_vhosts_and_drops_unknown_hosts() {
         "worker_processes auto;",
         "include mime.types;",
         "server_tokens off;",
+        "log_format acpalius_quota '$time_iso8601 $request_length $bytes_sent';",
+        "map $host $acpalius_over_quota {",
+        "include /etc/acpalius/openresty/site-limits.map;",
         "listen 80 default_server;",
         "return 444;",
         // Exactly the line the vhost writer looks for.
@@ -38,10 +41,11 @@ fn openresty_config_loads_the_vhosts_and_drops_unknown_hosts() {
 
 #[test]
 fn site_users_get_chrooted_sftp_and_nothing_else() {
-    let text = render_sshd(&Layout::default()).unwrap();
+    let users = [SiteUser::parse("site_1").unwrap()];
+    let text = render_sshd(&Layout::default(), &users).unwrap();
     for line in [
-        "Match User site_*",
-        "ChrootDirectory /srv/sites/%u",
+        "Match User site_1",
+        "ChrootDirectory /home/%u",
         "ForceCommand internal-sftp -u 0027",
         "AuthorizedKeysFile /etc/acpalius/ssh/keys/%u",
         "DisableForwarding yes",
@@ -68,7 +72,7 @@ async fn apply_tests_every_file_before_reloading_its_service() {
     let (_dir, layout) = layout();
     let (server, runner) = configurator(&layout, MockRunner::default());
 
-    server.apply().await.unwrap();
+    server.apply(&[]).await.unwrap();
 
     let calls = runner.calls();
     let at = |prefix: &str| {
@@ -83,6 +87,7 @@ async fn apply_tests_every_file_before_reloading_its_service() {
 
     assert!(layout.unit_dir.join(NOTIFY_UNIT).exists());
     assert!(layout.sshd_dropin.exists());
+    assert!(layout.site_limits_map.exists());
     let main = std::fs::read_to_string(&layout.openresty_conf).unwrap();
     assert!(main.contains("default_server"));
 }
@@ -93,7 +98,7 @@ async fn a_rejected_main_config_keeps_the_old_one() {
     let before = std::fs::read_to_string(&layout.openresty_conf).unwrap();
     let (server, runner) = configurator(&layout, MockRunner::failing("openresty -t"));
 
-    let result = server.apply().await;
+    let result = server.apply(&[]).await;
 
     assert!(matches!(result, Err(ApplyError::Rejected { .. })));
     assert_eq!(
@@ -115,7 +120,7 @@ async fn an_sshd_config_that_breaks_the_whole_is_rolled_back() {
     // `sshd -t` alone is the check of the complete configuration.
     let (server, runner) = configurator(&layout, MockRunner::failing_exactly("sshd -t"));
 
-    let result = server.apply().await;
+    let result = server.apply(&[]).await;
 
     assert!(matches!(result, Err(ApplyError::Rejected { .. })));
     assert_eq!(
@@ -130,7 +135,7 @@ async fn openresty_workers_can_reopen_logs_that_others_cannot_reach() {
     let (_dir, layout) = layout();
     let (server, runner) = configurator(&layout, MockRunner::default());
 
-    server.apply().await.unwrap();
+    server.apply(&[]).await.unwrap();
 
     let calls = runner.calls();
     let root = &layout.log_root;
@@ -148,7 +153,7 @@ async fn sshd_can_be_configured_while_it_is_only_socket_activated() {
     let (_dir, layout) = layout();
     let (server, runner) = configurator(&layout, MockRunner::default());
 
-    server.apply().await.unwrap();
+    server.apply(&[]).await.unwrap();
 
     let calls = runner.calls();
     let privsep = calls

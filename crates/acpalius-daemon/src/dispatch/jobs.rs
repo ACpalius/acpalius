@@ -3,6 +3,7 @@
 use std::io;
 use std::time::Duration;
 
+use acpalius_core::db::events::Severity;
 use acpalius_core::db::{self, DbError, access, config, panel, services};
 use acpalius_core::models::{DatabaseStatus, Job, JobKind, JobPayload, SiteStatus};
 use acpalius_core::validation::SiteId;
@@ -12,6 +13,7 @@ use crate::database;
 use crate::ssh_keys;
 use crate::system::CommandRunner;
 use crate::varnish::Cached;
+use crate::watchdog::notify::Alert;
 use crate::webserver::ApplyError;
 
 const POLL: Duration = Duration::from_secs(1);
@@ -59,8 +61,13 @@ impl<R: CommandRunner> Dispatcher<R> {
         };
         db::finish_job(&self.pool, job.id, success, &message).await?;
         if failed {
-            let text = format!("ACpalius: task {} ({}) failed", job.id, job.job_type);
-            self.notify_all(&text).await;
+            let alert = Alert {
+                severity: Severity::Warning,
+                source: "job".into(),
+                message: format!("task {} ({}) failed", job.id, job.job_type),
+                announce: true,
+            };
+            self.notifier().deliver(&alert).await;
         }
         Ok(true)
     }
@@ -85,14 +92,16 @@ impl<R: CommandRunner> Dispatcher<R> {
     }
 
     async fn provision(&self, id: SiteId) -> Result<(), Failure> {
-        let result = self.build(id).await;
-        let status = if result.is_ok() {
-            SiteStatus::Active
-        } else {
-            SiteStatus::Failed
-        };
-        panel::set_site_status(&self.pool, id, status).await?;
-        result
+        if let Err(error) = self.build(id).await {
+            panel::set_site_status(&self.pool, id, SiteStatus::Failed).await?;
+            return Err(error);
+        }
+        panel::set_site_status(&self.pool, id, SiteStatus::Active).await?;
+        if let Err(error) = self.sync_site_users(None).await {
+            panel::set_site_status(&self.pool, id, SiteStatus::Failed).await?;
+            return Err(error);
+        }
+        Ok(())
     }
 
     async fn build(&self, id: SiteId) -> Result<(), Failure> {
@@ -103,7 +112,7 @@ impl<R: CommandRunner> Dispatcher<R> {
     }
 
     /// Pool, unit and vhost as the site's settings say.
-    async fn apply_site(&self, id: SiteId) -> Result<(), Failure> {
+    pub(super) async fn apply_site(&self, id: SiteId) -> Result<(), Failure> {
         let site = db::get_site(&self.pool, id).await?;
         let config = config::site_config(&self.pool, id).await?;
         self.cages.apply(&site, &config.php).await?;
@@ -145,11 +154,12 @@ impl<R: CommandRunner> Dispatcher<R> {
     /// As the site user, who owns the socket.
     async fn flush_redis(&self, id: SiteId) -> Result<(), Failure> {
         let site = db::get_site(&self.pool, id).await?;
-        if !site.redis_enabled {
+        if !site.redis_enabled || site.status == SiteStatus::Failed {
             return Ok(());
         }
-        let (user, socket) = (id.user_name(), id.redis_socket());
-        let args = ["-u", &user, "--", "redis-cli", "-s", &socket, "flushall"];
+        let user = site.site_user.as_str();
+        let socket = id.redis_socket(&site.site_user);
+        let args = ["-u", user, "--", "redis-cli", "-s", &socket, "flushall"];
         let output = self.runner.run("runuser", &args).await?;
         if output.success {
             Ok(())
@@ -162,14 +172,16 @@ impl<R: CommandRunner> Dispatcher<R> {
     }
 
     async fn delete(&self, id: SiteId) -> Result<(), Failure> {
+        let site = db::get_site(&self.pool, id).await?;
         // Vhost first, so no request reaches a half removed site.
         self.vhosts.remove(id).await?;
         self.sync_varnish(Some(id)).await?;
-        ssh_keys::remove(&self.layout, id)?;
+        self.sync_site_users(Some(id)).await?;
+        ssh_keys::remove(&self.layout, &site.site_user)?;
         // While the record exists: a failed drop can then be retried.
         self.remove_databases(id).await?;
-        self.redis.remove(id).await?;
-        self.cages.remove(id).await?;
+        self.redis.remove(&site.site_user).await?;
+        self.cages.remove(id, &site.site_user).await?;
         match std::fs::remove_dir_all(self.layout.web_log_dir(id)) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error.into()),
             _ => {}
@@ -179,20 +191,26 @@ impl<R: CommandRunner> Dispatcher<R> {
     }
 
     async fn sync_ssh_keys(&self, id: SiteId) -> Result<(), Failure> {
+        let site = db::get_site(&self.pool, id).await?;
         let keys = panel::list_ssh_keys(&self.pool, id).await?;
-        ssh_keys::write(&self.layout, id, &keys)?;
+        ssh_keys::write(&self.layout, &site.site_user, &keys)?;
         Ok(())
     }
 }
 
 impl<R: CommandRunner> Dispatcher<R> {
-    async fn sync_redis(&self, id: SiteId) -> Result<(), Failure> {
+    pub(super) async fn sync_redis(&self, id: SiteId) -> Result<(), Failure> {
         let site = db::get_site(&self.pool, id).await?;
         if site.redis_enabled {
+            // A site that was never set up may carry somebody else's name, and
+            // its service would run as them. A retry sets it up.
+            if site.status == SiteStatus::Failed {
+                return Ok(());
+            }
             let memory = services::redis_memory_mb(&self.pool, id).await?;
             self.redis.apply(&site, memory).await?;
         } else {
-            self.redis.remove(id).await?;
+            self.redis.remove(&site.site_user).await?;
         }
         Ok(())
     }

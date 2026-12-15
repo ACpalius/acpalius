@@ -52,6 +52,8 @@ async fn creating_a_site_queues_it_for_the_daemon() {
         (site.domain.as_str(), site.status),
         ("example.com", SiteStatus::Pending)
     );
+    assert_eq!(site.limits.disk_limit_gb(), 10);
+    assert_eq!(site.limits.monthly_transfer_gb(), 100);
     let job = panel::latest_job_for_site(&app.pool, id)
         .await
         .unwrap()
@@ -63,11 +65,48 @@ async fn creating_a_site_queues_it_for_the_daemon() {
 
     let list = app.get("/sites", Some(&login)).await;
     assert!(list.body.contains("example.com"));
+    assert!(list.body.contains("name=\"disk_limit_gb\""));
+    assert!(list.body.contains("name=\"monthly_transfer_gb\""));
     // The page keeps checking while the job is open.
     let page = app.get(&format!("/sites/{id}"), Some(&login)).await;
     assert!(
         page.body
             .contains(&format!("hx-get=\"/sites/{id}/status\""))
+    );
+    assert!(
+        page.body
+            .contains(&format!("action=\"/sites/{id}/limits\""))
+    );
+}
+
+#[tokio::test]
+async fn administrators_can_change_site_resource_limits() {
+    let (app, login, id) = with_site().await;
+    finish_jobs(&app, true, "").await;
+    let fields = [
+        ("memory_limit_mb", "768"),
+        ("cpu_quota_pct", "150"),
+        ("disk_limit_gb", "25"),
+        ("monthly_transfer_gb", "300"),
+    ];
+
+    let reply = app
+        .submit(&format!("/sites/{id}/limits"), &login, &fields)
+        .await;
+
+    assert_eq!(reply.status, StatusCode::SEE_OTHER, "{}", reply.body);
+    let saved = db::get_site(&app.pool, id).await.unwrap();
+    assert_eq!(saved.limits.memory_limit_mb(), 768);
+    assert_eq!(saved.limits.cpu_quota_pct(), 150);
+    assert_eq!(saved.limits.disk_limit_gb(), 25);
+    assert_eq!(saved.limits.monthly_transfer_gb(), 300);
+    assert_eq!(
+        panel::latest_job_for_site(&app.pool, id)
+            .await
+            .unwrap()
+            .unwrap()
+            .job_type,
+        "apply_site"
     );
 }
 
@@ -90,7 +129,11 @@ async fn polling_reloads_the_page_once_the_job_ends() {
         page.body
             .contains("openresty rejected &#60;the&#62; configuration")
     );
-    assert!(!page.body.contains("hx-get=\"/sites/"));
+    assert!(
+        !page
+            .body
+            .contains(&format!("hx-get=\"/sites/{id}/status\""))
+    );
 }
 
 #[tokio::test]

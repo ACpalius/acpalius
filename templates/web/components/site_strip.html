@@ -1,0 +1,22 @@
+<div class="acp-strip">
+  <div>
+    <div class="acp-strip-label">{{ t.domain }}</div>
+    <h1 class="acp-strip-title">{{ site.domain }}</h1>
+    <a href="http://{{ site.domain }}" target="_blank" rel="noopener noreferrer" aria-label="{{ site.domain }}">↗</a>
+    {% if site.status.as_str() == "active" %}{% call ui::badge("ok", t.site_status(site.status)) %}{% endcall %}
+    {% elif site.status.as_str() == "failed" %}{% call ui::badge("err", t.site_status(site.status)) %}{% endcall %}
+    {% else %}{% call ui::badge("warn", t.site_status(site.status)) %}{% endcall %}{% endif %}
+  </div>
+  <div>
+    <div class="acp-strip-label">{{ t.site_user }}</div>
+    {% call ui::copy(site_user, t.copied) %}{% endcall %}
+  </div>
+  <div>
+    <div class="acp-strip-label">{{ t.runtime }}</div>
+    <div>PHP {{ site.php_version.as_str() }} · {{ t.framework_name(site.framework) }}</div>
+  </div>
+  <div>
+    <div class="acp-strip-label">{{ t.live_usage }}</div>
+    {% include "web/components/usage.html" %}
+  </div>
+</div>

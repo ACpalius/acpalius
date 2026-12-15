@@ -27,13 +27,10 @@ fn generic_vhost_serves_the_site_through_its_own_socket() {
     )
     .unwrap();
     position(&text, "server_name app.example.com;");
-    position(&text, "root /srv/sites/site_1/current;");
+    position(&text, "root /home/site_1/htdocs/app.example.com;");
     position(&text, "fastcgi_pass unix:/run/acpalius/site_1/fpm.sock;");
     position(&text, "access_log /var/log/acpalius/site_1/access.log;");
-    position(
-        &text,
-        "disable_symlinks if_not_owner from=/srv/sites/site_1;",
-    );
+    position(&text, "disable_symlinks if_not_owner from=/home/site_1;");
     assert!(!text.contains("(storage|var)"));
 }
 
@@ -50,7 +47,7 @@ fn framework_vhosts_lock_sensitive_paths_before_php() {
         ),
     ] {
         let text = render_vhost(&Layout::default(), &site(framework), &config(framework)).unwrap();
-        position(&text, "root /srv/sites/site_1/current/public;");
+        position(&text, "root /home/site_1/htdocs/app.example.com/public;");
         let php = position(&text, "location = /index.php");
         for rule in [
             r"location ~ /\.(?!well-known/) { return 404; }",
@@ -155,9 +152,16 @@ async fn apply_tests_the_candidate_before_activating_it() {
     assert!(live.contains("server_name app.example.com;"));
 
     let calls = runner.calls();
-    assert_eq!(calls.len(), 2);
-    assert!(calls[0].starts_with("openresty -t -c "));
-    assert_eq!(calls[1], "systemctl reload openresty");
+    let log_dir = layout.web_log_dir(site(Framework::Laravel).id);
+    assert_eq!(calls.len(), 4, "{calls:?}");
+    // Root's own folder for the logs; the workers may only pass through it.
+    assert_eq!(
+        calls[0],
+        format!("install -d -o root -g root -m 0750 {log_dir}")
+    );
+    assert_eq!(calls[1], format!("setfacl -m u:www-data:x {log_dir}"));
+    assert!(calls[2].starts_with("openresty -t -c "));
+    assert_eq!(calls[3], "systemctl reload openresty");
 
     // The tested config includes the candidate and the other vhosts, not the old file.
     let harness = &runner.seen_files()[0].1;
@@ -167,7 +171,6 @@ async fn apply_tests_the_candidate_before_activating_it() {
     assert!(!harness.contains("*.conf"));
 
     assert!(!layout.vhost_dir.join("site_1.conf.tmp").exists());
-    assert!(std::path::Path::new(&layout.web_log_dir(site(Framework::Laravel).id)).is_dir());
     let leftovers: Vec<_> = std::fs::read_dir(layout.openresty_conf.parent().unwrap())
         .unwrap()
         .map(|e| e.unwrap().file_name().into_string().unwrap())
@@ -301,10 +304,10 @@ fn the_web_root_and_php_limits_reach_the_vhost() {
     settings.web_root = acpalius_core::php::WebRoot::parse("web/public").unwrap();
     let text = render_vhost(&Layout::default(), &site(Framework::Generic), &settings).unwrap();
     assert!(
-        text.contains("root /srv/sites/site_1/current/web/public;"),
+        text.contains("root /home/site_1/htdocs/app.example.com/web/public;"),
         "{text}"
     );
-    assert!(text.contains("disable_symlinks if_not_owner from=/srv/sites/site_1;"));
+    assert!(text.contains("disable_symlinks if_not_owner from=/home/site_1;"));
     assert!(text.contains("client_max_body_size 64m;"));
     assert!(text.contains("fastcgi_read_timeout 90s;"));
 }
@@ -314,7 +317,7 @@ fn the_panel_and_the_daemon_hold_a_vhost_to_the_same_rules() {
     let site = site(Framework::Generic);
     assert_eq!(
         vhost_rules(&Layout::default(), &site),
-        acpalius_core::vhost::VhostRules::standard(site.id, &site.domain)
+        acpalius_core::vhost::VhostRules::standard(site.id, &site.site_user, &site.domain)
     );
 }
 
@@ -360,17 +363,26 @@ fn access_rules_refuse_first_and_close_an_allow_list() {
     position(&text, "auth_basic \"Restricted\";");
     position(
         &text,
-        "auth_basic_user_file \"/etc/acpalius/openresty/access/site_1.htpasswd\";",
+        &format!(
+            "auth_basic_user_file \"{}\";",
+            layout.password_file(site.id).display()
+        ),
     );
 }
 
 #[test]
-fn an_unrestricted_vhost_is_left_as_generated() {
+fn an_unrestricted_vhost_gets_the_transfer_guard() {
     let layout = Layout::default();
     let site = site(Framework::Laravel);
     let config = config(Framework::Laravel);
     let base = render_vhost(&layout, &site, &config).unwrap();
-    assert_eq!(compose_vhost(&layout, &site, &config, &base).unwrap(), base);
+    let composed = compose_vhost(&layout, &site, &config, &base).unwrap();
+    assert_ne!(composed, base);
+    position(&composed, "if ($acpalius_over_quota) { return 509; }");
+    position(
+        &composed,
+        "access_log /var/log/acpalius/site_1/quota.log acpalius_quota;",
+    );
 }
 
 #[test]
@@ -394,6 +406,47 @@ fn with_varnish_only_the_public_block_listens_on_port_80() {
     assert!(
         text[backend..].contains("set_real_ip_from unix:;"),
         "{text}"
+    );
+}
+
+#[tokio::test]
+async fn transfer_block_map_is_tested_before_atomic_activation() {
+    let (_dir, layout) = layout();
+    std::fs::write(&layout.site_limits_map, "").unwrap();
+    let (vhosts, runner) = writer(&layout, MockRunner::default());
+
+    vhosts
+        .apply_site_limits_map("app.example.com 1;\n")
+        .await
+        .unwrap();
+
+    assert_eq!(
+        std::fs::read_to_string(&layout.site_limits_map).unwrap(),
+        "app.example.com 1;\n"
+    );
+    let calls = runner.calls();
+    assert!(calls[0].starts_with("openresty -t -c "));
+    assert_eq!(calls[1], "systemctl reload openresty");
+}
+
+#[tokio::test]
+async fn a_rejected_transfer_block_map_keeps_the_live_map() {
+    let (_dir, layout) = layout();
+    std::fs::write(&layout.site_limits_map, "old.example.com 1;\n").unwrap();
+    let (vhosts, runner) = writer(&layout, MockRunner::failing("openresty -t"));
+
+    let result = vhosts.apply_site_limits_map("app.example.com 1;\n").await;
+
+    assert!(matches!(result, Err(ApplyError::Rejected { .. })));
+    assert_eq!(
+        std::fs::read_to_string(&layout.site_limits_map).unwrap(),
+        "old.example.com 1;\n"
+    );
+    assert!(
+        !runner
+            .calls()
+            .iter()
+            .any(|call| call == "systemctl reload openresty")
     );
 }
 

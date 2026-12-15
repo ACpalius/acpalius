@@ -1,0 +1,14 @@
+{# One dialog for every button that carries data-confirm. With data-expect its
+   OK stays off until that text is typed. The server checks again. #}
+<dialog class="acp-dialog" id="confirm-dialog" x-data="confirmDialog">
+  <h2 class="h3" x-text="title"></h2>
+  <p x-text="message"></p>
+  <div x-show="needsText">
+    <label class="form-label" for="confirm-typed">{{ t.type_to_confirm }} <code x-text="expected"></code></label>
+    <input class="form-control" id="confirm-typed" autocomplete="off" autocapitalize="none" spellcheck="false" x-on:input="update">
+  </div>
+  <div class="acp-actions mt-3">
+    <button type="button" class="btn btn-md btn-gray" x-on:click="cancel">{{ t.fm_cancel }}</button>
+    <button type="button" class="btn btn-md btn-danger" x-on:click="accept" x-bind:disabled="blocked" x-text="title"></button>
+  </div>
+</dialog>

@@ -1,0 +1,529 @@
+//! Keeps the server alive: watches the services and the disk, restarts what
+//! fell, says so, and copies `state.db` every hour.
+
+pub mod backup;
+pub mod disk;
+pub mod notify;
+pub mod tracker;
+pub mod units;
+
+mod traffic;
+
+use std::collections::{BTreeSet, HashMap};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use acpalius_core::db::events::Severity;
+use acpalius_core::db::{DbError, config, panel};
+use acpalius_core::models::{DbEngine, Site, SiteStatus};
+use sqlx::sqlite::SqlitePool;
+use tokio::sync::Mutex;
+
+use crate::layout::Layout;
+use crate::metrics::{parse, system};
+use crate::services::{engine_units, postgresql_versions};
+use crate::system::CommandRunner;
+use crate::webserver::VhostWriter;
+use crate::{cache, cage};
+use disk::Level;
+use notify::{Alert, Notifier};
+use tracker::{Change, Tracker};
+use units::{Class, Unit};
+
+const SERVICES_EVERY: Duration = Duration::from_secs(15);
+/// Health is looked at on every fourth round: once a minute.
+const HEALTH_ROUNDS: u64 = 4;
+/// At boot the services are still coming up.
+const GRACE: Duration = Duration::from_secs(30);
+const HOUR: u64 = 3600;
+const SELF: &str = "acpalius-daemon.service";
+/// Services the administrator stopped from the panel, space separated.
+pub const PAUSED_SETTING: &str = "watchdog_paused";
+pub const EMERGENCY_SETTING: &str = "disk_emergency";
+
+fn unix_now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs())
+}
+
+async fn paused(pool: &SqlitePool) -> Result<BTreeSet<String>, DbError> {
+    Ok(config::setting(pool, PAUSED_SETTING)
+        .await?
+        .unwrap_or_default()
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect())
+}
+
+/// Stopped on purpose, or wanted again: the watchdog leaves a paused unit be.
+pub async fn set_paused(pool: &SqlitePool, unit: &str, stop: bool) -> Result<(), DbError> {
+    let mut list = paused(pool).await?;
+    let changed = if stop {
+        list.insert(unit.to_owned())
+    } else {
+        list.remove(unit)
+    };
+    if changed {
+        let text = list.into_iter().collect::<Vec<_>>().join(" ");
+        config::set_setting(pool, PAUSED_SETTING, &text).await?;
+    }
+    Ok(())
+}
+
+/// The units that serve the sites and their data, as installed here.
+fn applications(layout: &Layout, sites: &[Site]) -> Vec<String> {
+    let mut list = Vec::new();
+    if !engine_units(layout, DbEngine::Mariadb).is_empty() {
+        list.push("mariadb.service".to_owned());
+    }
+    for version in postgresql_versions(layout) {
+        list.push(format!("postgresql@{version}-main.service"));
+    }
+    if layout.varnishd.is_file() {
+        list.push("varnish.service".to_owned());
+    }
+    for site in sites
+        .iter()
+        .filter(|site| site.status == SiteStatus::Active)
+    {
+        list.push(cage::unit_name(&site.site_user));
+        if site.redis_enabled {
+            list.push(cache::unit_name(&site.site_user));
+        }
+    }
+    list
+}
+
+pub struct Watchdog<R> {
+    pool: SqlitePool,
+    layout: Arc<Layout>,
+    runner: Arc<R>,
+    vhosts: VhostWriter<R>,
+    notifier: Notifier,
+    backup_dir: PathBuf,
+    trackers: HashMap<String, Tracker>,
+    disk: Level,
+    disk_warned: Tracker,
+    disk_full: Tracker,
+    failed: BTreeSet<String>,
+    cleaned_at: Option<u64>,
+    backed_up: Option<u64>,
+    quota_told: bool,
+}
+
+impl<R: CommandRunner> Watchdog<R> {
+    pub fn new(pool: SqlitePool, layout: Arc<Layout>, runner: Arc<R>) -> Self {
+        let vhosts = VhostWriter::new(layout.clone(), runner.clone());
+        Self {
+            notifier: Notifier::new(pool.clone(), layout.secret_key.clone()),
+            backup_dir: layout.backup_dir.clone(),
+            pool,
+            layout,
+            runner,
+            vhosts,
+            trackers: HashMap::new(),
+            disk: Level::Fine,
+            disk_warned: Tracker::default(),
+            disk_full: Tracker::default(),
+            failed: BTreeSet::new(),
+            cleaned_at: None,
+            backed_up: None,
+            quota_told: false,
+        }
+    }
+
+    /// Watches until `shutdown` resolves. `gate` is held while services are
+    /// looked at, so a restart never crosses a job that is changing them.
+    pub async fn run(mut self, gate: &Mutex<()>, shutdown: impl Future<Output = ()>) {
+        tokio::pin!(shutdown);
+        tokio::select! {
+            () = &mut shutdown => return,
+            () = tokio::time::sleep(GRACE) => {}
+        }
+        let mut ticker = tokio::time::interval(SERVICES_EVERY);
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut round = 0_u64;
+        loop {
+            tokio::select! {
+                biased;
+                () = &mut shutdown => break,
+                _ = ticker.tick() => {}
+            }
+            let mut alerts = {
+                let _gate = gate.lock().await;
+                let alerts = self.check_services(unix_now()).await;
+                self.check_traffic().await;
+                alerts
+            };
+            if round.is_multiple_of(HEALTH_ROUNDS) {
+                alerts.extend(self.check_health(unix_now()).await);
+                self.back_up(unix_now()).await;
+            }
+            round = round.wrapping_add(1);
+            // The gate is free again: sending may take seconds.
+            for alert in &alerts {
+                self.notifier.deliver(alert).await;
+            }
+        }
+    }
+
+    async fn check_traffic(&self) {
+        if let Err(error) = traffic::enforce(&self.pool, &self.layout, &self.vhosts).await {
+            tracing::error!(%error, "monthly site transfer limits could not be applied");
+        }
+    }
+
+    async fn show(&self, names: &[String]) -> Option<Vec<Unit>> {
+        if names.is_empty() {
+            return Some(Vec::new());
+        }
+        let mut args = vec!["show", units::PROPERTIES];
+        args.extend(names.iter().map(String::as_str));
+        match self.runner.run("systemctl", &args).await {
+            Ok(output) if output.success => Some(units::parse(&output.stdout)),
+            Ok(output) => {
+                tracing::warn!(error = output.stderr, "cannot ask systemd");
+                None
+            }
+            Err(error) => {
+                tracing::warn!(%error, "cannot ask systemd");
+                None
+            }
+        }
+    }
+
+    async fn systemctl(&self, args: &[&str]) {
+        match self.runner.run("systemctl", args).await {
+            Ok(output) if output.success => {}
+            // `reset-failed` of a unit that never failed says so; harmless.
+            Ok(output) => tracing::debug!(?args, error = output.stderr, "systemctl"),
+            Err(error) => tracing::warn!(?args, %error, "systemctl could not run"),
+        }
+    }
+
+    /// Stopping the server must not be fought by starting services again.
+    async fn shutting_down(&self) -> bool {
+        self.runner
+            .run("systemctl", &["is-system-running"])
+            .await
+            .is_ok_and(|output| output.stdout.trim() == "stopping")
+    }
+
+    pub async fn check_services(&mut self, now: u64) -> Vec<Alert> {
+        let mut alerts = Vec::new();
+        if self.shutting_down().await {
+            return alerts;
+        }
+        let (sites, mut paused) = match (
+            panel::list_sites(&self.pool).await,
+            paused(&self.pool).await,
+        ) {
+            (Ok(sites), Ok(paused)) => (sites, paused),
+            (Err(error), _) | (_, Err(error)) => {
+                tracing::warn!(%error, "watching without the database");
+                (Vec::new(), BTreeSet::new())
+            }
+        };
+        let mut names: Vec<String> = units::CRITICAL.iter().map(|&n| n.to_owned()).collect();
+        let critical = names.len();
+        names.extend(applications(&self.layout, &sites));
+        let Some(found) = self.show(&names).await else {
+            return alerts;
+        };
+        let socket_names: Vec<String> = found
+            .iter()
+            .flat_map(|unit| unit.sockets.iter().cloned())
+            .collect();
+        let Some(sockets) = self.show(&socket_names).await else {
+            return alerts;
+        };
+
+        let mut seen = BTreeSet::new();
+        for (index, unit) in found.iter().enumerate() {
+            // An alias answers with the name of the unit it stands for.
+            if unit.id.is_empty() || !seen.insert(unit.id.clone()) {
+                continue;
+            }
+            let class = units::classify(unit, index < critical);
+            let Some(healthy) = units::healthy(unit, class, &sockets) else {
+                continue;
+            };
+            if paused.contains(&unit.id) {
+                if !healthy {
+                    continue;
+                }
+                // Someone started it again: watch it again.
+                paused.remove(&unit.id);
+                if let Err(error) = set_paused(&self.pool, &unit.id, false).await {
+                    tracing::warn!(%error, "cannot resume watching");
+                }
+            }
+            // The daemon cannot restart itself; systemd does that.
+            let can_restart = class != Class::OnDemand && unit.id != SELF;
+            let tracker = self.trackers.entry(unit.id.clone()).or_default();
+            let step = tracker.observe(healthy, can_restart, now);
+            if step.restart {
+                self.restart(unit, class, &sockets).await;
+            }
+            if let Some(change) = step.change {
+                alerts.push(Alert {
+                    severity: match change {
+                        Change::Down => Severity::Warning,
+                        Change::Critical => Severity::Critical,
+                        Change::Recovered => Severity::Info,
+                    },
+                    source: unit.id.clone(),
+                    message: match change {
+                        Change::Down => format!("{} is down; restarting it", unit.id),
+                        Change::Critical if can_restart => format!(
+                            "{} is still down after {} restarts: somebody has to look",
+                            unit.id,
+                            tracker::MAX_ATTEMPTS
+                        ),
+                        Change::Critical => format!(
+                            "{} failed (exit status {}); it is not restarted",
+                            unit.id, unit.exit_status
+                        ),
+                        Change::Recovered => format!("{} is running again", unit.id),
+                    },
+                    announce: step.announce,
+                });
+            }
+        }
+        // Deleted sites are forgotten.
+        self.trackers.retain(|name, _| seen.contains(name));
+        alerts
+    }
+
+    async fn restart(&self, unit: &Unit, class: Class, sockets: &[Unit]) {
+        let name = unit.id.as_str();
+        // After repeated crashes systemd refuses until told to forget them.
+        self.systemctl(&["reset-failed", name]).await;
+        if class == Class::SocketActivated {
+            // The socket starts the service at the next connection.
+            for socket in sockets.iter().filter(|s| unit.sockets.contains(&s.id)) {
+                if socket.active != "active" && socket.file_state != "disabled" {
+                    self.systemctl(&["reset-failed", &socket.id]).await;
+                    self.systemctl(&["restart", "--no-block", &socket.id]).await;
+                }
+            }
+        } else {
+            // Not waited for: the next round sees how it went.
+            self.systemctl(&["restart", "--no-block", name]).await;
+        }
+    }
+
+    fn read(&self, path: &str) -> String {
+        std::fs::read_to_string(self.layout.root.join(path)).unwrap_or_default()
+    }
+
+    async fn failed_units(&self) -> Option<BTreeSet<String>> {
+        let args = [
+            "list-units",
+            "--state=failed",
+            "--plain",
+            "--no-legend",
+            "--no-pager",
+        ];
+        let output = self.runner.run("systemctl", &args).await.ok()?;
+        output.success.then(|| {
+            output
+                .stdout
+                .lines()
+                .filter_map(|line| line.split_whitespace().next())
+                .map(str::to_owned)
+                .collect()
+        })
+    }
+
+    pub async fn check_health(&mut self, now: u64) -> Vec<Alert> {
+        let (total, used) = system::disk_space(&self.layout.root);
+        let load = parse::loadavg(&self.read("proc/loadavg"));
+        let memory = parse::meminfo(&self.read("proc/meminfo"));
+        let pct = disk::used_pct(total, used);
+        let failed = self.failed_units().await;
+        tracing::info!(
+            disk_pct = pct,
+            load = f64::from(load[0]),
+            memory_pct = f64::from(memory.used_pct()),
+            failed_units = failed.as_ref().map_or(0, BTreeSet::len),
+            "health"
+        );
+        let mut alerts = self.judge_disk(pct, now).await;
+        if let Some(failed) = failed {
+            let new: Vec<&str> = failed
+                .difference(&self.failed)
+                .map(String::as_str)
+                .collect();
+            if !new.is_empty() {
+                alerts.push(Alert {
+                    severity: Severity::Warning,
+                    source: "systemd".into(),
+                    message: format!("{} failed unit(s): {}", failed.len(), new.join(", ")),
+                    announce: true,
+                });
+            }
+            self.failed = failed;
+        }
+        if !self.quota_told
+            && !cage::quotas_active(&self.layout)
+            && panel::list_sites(&self.pool)
+                .await
+                .is_ok_and(|sites| !sites.is_empty())
+        {
+            self.quota_told = true;
+            alerts.push(Alert {
+                severity: Severity::Warning,
+                source: "disk".into(),
+                message: "site disk limits are not enforced: /home has no user quotas".into(),
+                announce: true,
+            });
+        }
+        alerts
+    }
+
+    async fn judge_disk(&mut self, pct: u64, now: u64) -> Vec<Alert> {
+        let level = disk::level(pct);
+        let mut alerts = Vec::new();
+        if level != self.disk {
+            let emergency = level == Level::Emergency;
+            if let Err(error) = config::set_setting(
+                &self.pool,
+                EMERGENCY_SETTING,
+                if emergency { "1" } else { "" },
+            )
+            .await
+            {
+                tracing::warn!(%error, "cannot note the disk state");
+            }
+            self.disk = level;
+        }
+        // Two thresholds, each announced on its own cooldown.
+        let steps = [
+            (
+                self.disk_full.observe(level < Level::Emergency, false, now),
+                Severity::Critical,
+                format!(
+                    "the disk is {pct}% full: old temporary files and logs are removed, backups pause"
+                ),
+            ),
+            (
+                self.disk_warned.observe(level < Level::Warning, false, now),
+                Severity::Warning,
+                format!("the disk is {pct}% full"),
+            ),
+        ];
+        let mut told_recovery = false;
+        for (step, severity, full) in steps {
+            let Some(change) = step.change else { continue };
+            let recovered = change == Change::Recovered;
+            // Falling below both thresholds at once is one piece of news.
+            let repeated = recovered && std::mem::replace(&mut told_recovery, step.announce);
+            alerts.push(Alert {
+                severity: if recovered { Severity::Info } else { severity },
+                source: "disk".into(),
+                message: if recovered {
+                    format!("the disk is down to {pct}%")
+                } else {
+                    full
+                },
+                // In an emergency the warning would say the same twice.
+                announce: step.announce
+                    && !repeated
+                    && !(severity == Severity::Warning && level == Level::Emergency),
+            });
+        }
+        let cleanup_due = self
+            .cleaned_at
+            .is_none_or(|at| now.saturating_sub(at) >= HOUR);
+        if level == Level::Emergency && cleanup_due {
+            self.cleaned_at = Some(now);
+            self.clean().await;
+        }
+        alerts
+    }
+
+    /// Inside a site's directories everything is done as the site's user; the
+    /// logs OpenResty writes sit where only root can, and are removed directly.
+    async fn clean(&self) {
+        let Ok(sites) = panel::list_sites(&self.pool).await else {
+            return;
+        };
+        // A site that was never set up may carry somebody else's name.
+        let set_up = sites
+            .into_iter()
+            .filter(|site| matches!(site.status, SiteStatus::Active | SiteStatus::Suspended));
+        for site in set_up {
+            let user = site.site_user.as_str();
+            let dir = self.layout.site_dir(&site.site_user);
+            let (tmp, logs) = (format!("{dir}/tmp"), format!("{dir}/logs"));
+            // `-type f` leaves links and sockets; `-xdev` stays on this disk.
+            let old_tmp = [
+                "-u",
+                user,
+                "--",
+                "find",
+                &tmp,
+                "-xdev",
+                "-mindepth",
+                "1",
+                "-type",
+                "f",
+                "-mmin",
+                "+1440",
+                "-delete",
+            ];
+            let old_logs = [
+                "-u",
+                user,
+                "--",
+                "find",
+                &logs,
+                "-xdev",
+                "-mindepth",
+                "1",
+                "-type",
+                "f",
+                "-name",
+                "*.gz",
+                "-mtime",
+                "+7",
+                "-delete",
+            ];
+            for args in [old_tmp.as_slice(), old_logs.as_slice()] {
+                if let Err(error) = self.runner.run("runuser", args).await {
+                    tracing::warn!(site_id = %site.id, %error, "cleanup failed");
+                }
+            }
+            let web_logs = PathBuf::from(self.layout.web_log_dir(site.id));
+            match disk::remove_old_logs(&web_logs, SystemTime::now()) {
+                Ok(count) => tracing::info!(site_id = %site.id, count, "old web logs removed"),
+                Err(error) => tracing::debug!(site_id = %site.id, %error, "no web logs to remove"),
+            }
+        }
+    }
+
+    /// Once in every clock hour, and at the start if there is no copy yet.
+    /// Not while the disk is nearly full.
+    async fn back_up(&mut self, now: u64) {
+        let hour = now / HOUR;
+        let missing = !self.backup_dir.join(backup::FILE).exists();
+        let due = self.backed_up.is_some_and(|last| hour > last);
+        if self.backed_up.is_none() && !missing {
+            self.backed_up = Some(hour);
+            return;
+        }
+        if self.disk == Level::Emergency || !(due || missing) {
+            return;
+        }
+        match backup::take(&self.pool, &self.backup_dir).await {
+            Ok(()) => self.backed_up = Some(hour),
+            Err(error) => tracing::error!(%error, "state.db could not be backed up"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use acpalius_core::validation::SiteId;
+use acpalius_core::validation::{DomainName, SiteId, SiteUser};
 
 #[derive(Debug, Clone)]
 pub struct Layout {
@@ -23,6 +23,10 @@ pub struct Layout {
     pub base_dir: PathBuf,
     /// Password files of the sites' Basic Auth.
     pub access_dir: PathBuf,
+    /// Generated user quota markers, keyed by the site's Linux account.
+    pub quota_dir: PathBuf,
+    /// OpenResty's host map for sites over their monthly transfer limit.
+    pub site_limits_map: PathBuf,
     pub varnishd: PathBuf,
     pub varnish_vcl: PathBuf,
     pub varnish_dropin: PathBuf,
@@ -38,6 +42,8 @@ pub struct Layout {
     pub nft_conf: PathBuf,
     /// The key that encrypts tokens in `state.db`.
     pub secret_key: PathBuf,
+    /// Where the hourly copy of `state.db` goes; only root may look.
+    pub backup_dir: PathBuf,
     /// Where `/proc`, `/sys`, `/etc` and `/usr` are read from.
     pub root: PathBuf,
 }
@@ -45,7 +51,7 @@ pub struct Layout {
 impl Default for Layout {
     fn default() -> Self {
         Self {
-            sites_root: "/srv/sites".into(),
+            sites_root: "/home".into(),
             log_root: "/var/log/acpalius".into(),
             run_root: "/run/acpalius".into(),
             web_user: "www-data".into(),
@@ -58,6 +64,8 @@ impl Default for Layout {
             redis_dir: "/etc/acpalius/redis".into(),
             base_dir: "/etc/acpalius/openresty/base".into(),
             access_dir: "/etc/acpalius/openresty/access".into(),
+            quota_dir: "/etc/acpalius/quotas".into(),
+            site_limits_map: "/etc/acpalius/openresty/site-limits.map".into(),
             varnishd: "/usr/sbin/varnishd".into(),
             varnish_vcl: "/etc/acpalius/varnish/acpalius.vcl".into(),
             varnish_dropin: "/etc/systemd/system/varnish.service.d/acpalius.conf".into(),
@@ -69,20 +77,26 @@ impl Default for Layout {
             web_dropin: "/etc/systemd/system/acpalius-web.service.d/listen.conf".into(),
             nft_conf: "/etc/acpalius/nftables.conf".into(),
             secret_key: "/etc/acpalius/secret.key".into(),
+            backup_dir: "/var/lib/acpalius-backup".into(),
             root: "/".into(),
         }
     }
 }
 
 impl Layout {
-    pub fn site_dir(&self, id: SiteId) -> String {
-        format!("{}/{}", self.sites_root, id.user_name())
+    /// `/home/{site_user}` — chroot home; root:root, 0755.
+    pub fn site_dir(&self, user: &SiteUser) -> String {
+        format!("{}/{}", self.sites_root, user.as_str())
     }
 
-    /// Root-owned on purpose: OpenResty opens its logs as root, so they must
-    /// not sit in a directory where the site user could plant a symlink.
+    /// Application directory below the site's SFTP chroot.
+    pub fn site_project_dir(&self, user: &SiteUser, domain: &DomainName) -> String {
+        format!("{}/htdocs/{}", self.site_dir(user), domain.as_str())
+    }
+
+    /// Root-owned OpenResty logs, outside the site user's chroot.
     pub fn web_log_dir(&self, id: SiteId) -> String {
-        format!("{}/{}", self.log_root, id.user_name())
+        format!("{}/{}", self.log_root, id.file_stem())
     }
 
     /// Where Varnish listens for OpenResty.
@@ -96,10 +110,10 @@ impl Layout {
     }
 
     pub fn password_file(&self, id: SiteId) -> PathBuf {
-        self.access_dir.join(format!("{}.htpasswd", id.user_name()))
+        self.access_dir.join(format!("{}.htpasswd", id.file_stem()))
     }
 
-    pub fn fpm_socket(&self, id: SiteId) -> String {
-        format!("{}/{}/fpm.sock", self.run_root, id.user_name())
+    pub fn fpm_socket(&self, user: &SiteUser) -> String {
+        format!("{}/{}/fpm.sock", self.run_root, user.as_str())
     }
 }

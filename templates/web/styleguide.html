@@ -1,0 +1,68 @@
+{% extends "web/layout_main.html" %}
+{% import "web/components/ui.html" as ui %}
+
+{% block title %}Styleguide · ACpalius{% endblock %}
+
+{# The values here are examples and no button sends anything. #}
+{% block content %}
+{% call ui::page_header("Styleguide") %}<button type="button" class="btn btn-md btn-primary">btn-primary</button>{% endcall %}
+
+<div class="acp-strip">
+  <div><div class="acp-strip-label">{{ t.domain }}</div><h1 class="acp-strip-title">example.com</h1></div>
+  <div><div class="acp-strip-label">{{ t.site_user }}</div>{% call ui::copy("site_1", t.copied) %}{% endcall %}</div>
+  <div><div class="acp-strip-label">{{ t.runtime }}</div><div>PHP 8.4 · Laravel</div></div>
+  <div><div class="acp-strip-label">{{ t.live_usage }}</div><div class="acp-usage">{% call ui::badge("info", "RAM 96 / 512 MB") %}{% endcall %} {% call ui::badge("info", "CPU 3.5 / 100%") %}{% endcall %}</div></div>
+</div>
+
+<nav class="acp-tabs" aria-label="{{ t.menu }}">
+  <a href="#tab-one" class="active" aria-current="page">{{ t.settings }}</a>
+  <a href="#tab-two">{{ t.databases }}</a>
+  <a href="#tab-three">{{ t.cache }}</a>
+</nav>
+
+<div class="card">
+  {% call ui::card_header("Card Header") %}
+    {% call ui::badge("ok", t.on) %}{% endcall %}
+    <button type="button" class="btn btn-md btn-gray ms-auto">{{ t.flush_cache }}</button>
+    <div class="acp-card-meta">meta</div>
+  {% endcall %}
+  <div class="card-body row g-3">
+    <div class="col-md-6">
+      {% call ui::field(t.domain, "sg_domain", "help text") %}<input class="form-control" id="sg_domain" value="example.com">{% endcall %}
+    </div>
+    <div class="col-md-6">
+      {% call ui::field(t.role, "sg_role", "") %}<select class="form-select" id="sg_role"><option>{{ t.role_admin }}</option></select>{% endcall %}
+    </div>
+    <div class="col-md-6">
+      {% call ui::field(t.password, "sg_password", "") %}<input class="form-control" type="password" id="sg_password">
+      {% call ui::generate("sg_password", "", t.generate_password) %}{% endcall %}{% endcall %}
+    </div>
+    <div class="col-12 acp-actions">
+      <button type="button" class="btn btn-lg btn-primary">btn-lg</button>
+      <button type="button" class="btn btn-md btn-white">btn-md</button>
+      <button type="button" class="btn btn-sm btn-gray">btn-sm</button>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  {% call ui::card_header("card-table") %}{% endcall %}
+  <div class="table-responsive">
+    <table class="table table-vcenter card-table">
+      <thead><tr><th>{{ t.domain }}</th><th>{{ t.process_state }}</th><th class="text-end">{{ t.actions }}</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>example.com</td>
+          <td>{% call ui::badge("ok", "ok") %}{% endcall %} {% call ui::badge("warn", "warn") %}{% endcall %} {% call ui::badge("err", "err") %}{% endcall %} {% call ui::badge("info", "info") %}{% endcall %} {% call ui::badge("brand", "brand") %}{% endcall %} {% call ui::badge("off", "off") %}{% endcall %}</td>
+          <td class="text-end">
+            <form method="dialog" class="acp-actions">
+              <input type="hidden" name="confirm" value="">
+              <button class="btn btn-sm btn-danger" data-confirm="{{ t.delete_warning }}" data-title="{{ t.delete }}" data-expect="example.com">{{ t.delete }}</button>
+            </form>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -7,14 +7,18 @@ mod daemon {
     use std::io;
     use std::path::Path;
     use std::sync::Arc;
+    use std::time::{SystemTime, UNIX_EPOCH};
 
+    use acpalius_core::db::events::Severity;
     use acpalius_core::db::{self, DbError};
     use acpalius_core::ipc::DaemonRequest;
     use acpalius_core::statefile::{GROUP, STATE_DB, group_id, prepare};
     use acpalius_daemon::dispatch::Dispatcher;
     use acpalius_daemon::ipc_server::{Handler, bind, serve};
     use acpalius_daemon::layout::Layout;
-    use acpalius_daemon::system::SystemRunner;
+    use acpalius_daemon::system::{CommandRunner, SystemRunner};
+    use acpalius_daemon::watchdog::backup::{self, BackupError, Recovery};
+    use acpalius_daemon::watchdog::notify::{Alert, Notifier};
     use tokio::signal::unix::{SignalKind, signal};
     use tokio::sync::watch;
 
@@ -26,6 +30,8 @@ mod daemon {
         Db(#[from] DbError),
         #[error(transparent)]
         Io(#[from] io::Error),
+        #[error(transparent)]
+        Backup(#[from] BackupError),
         #[error("system group '{GROUP}' does not exist")]
         MissingGroup,
     }
@@ -38,9 +44,37 @@ mod daemon {
 
         let groups = std::fs::read_to_string("/etc/group")?;
         let gid = group_id(&groups, GROUP).ok_or(DaemonError::MissingGroup)?;
+        // Before anything opens the database, including `prepare`, which
+        // would create an empty one in the place of a lost one.
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_secs());
+        let recovery = backup::recover(Path::new(STATE_DB), &layout.backup_dir, now).await?;
         prepare(Path::new(STATE_DB), gid)?;
         let pool = db::connect(Path::new(STATE_DB)).await?;
         let listener = bind(Path::new(SOCKET), gid)?;
+        if let Recovery::Restored { aside } = &recovery {
+            let alert = Alert {
+                severity: Severity::Critical,
+                source: "state.db".into(),
+                message: format!(
+                    "state.db was damaged or gone and was restored from the last backup{}",
+                    aside
+                        .as_ref()
+                        .map(|path| format!("; the damaged file is {}", path.display()))
+                        .unwrap_or_default()
+                ),
+                announce: true,
+            };
+            Notifier::new(pool.clone(), layout.secret_key.clone())
+                .deliver(&alert)
+                .await;
+            // The panel may still hold the file that was moved away.
+            let restart = ["try-restart", "--no-block", "acpalius-web.service"];
+            if let Err(error) = SystemRunner::default().run("systemctl", &restart).await {
+                tracing::error!(%error, "cannot restart the panel");
+            }
+        }
 
         let mut terminate = signal(SignalKind::terminate())?;
         let mut interrupt = signal(SignalKind::interrupt())?;
@@ -62,10 +96,15 @@ mod daemon {
         // Jobs need the server wide configuration in place; safe to repeat.
         // A failure is logged by the dispatcher and does not stop the daemon.
         dispatcher.handle(DaemonRequest::ApplyServerConfig).await;
+        if let Err(error) = dispatcher.restore_php_config().await {
+            tracing::error!(%error, "PHP configuration restore failed");
+        }
+        dispatcher.heal().await;
         tokio::join!(
             serve(listener, dispatcher.clone(), shutdown(stopped.clone())),
             dispatcher.sample(shutdown(stopped.clone())),
-            dispatcher.work(shutdown(stopped)),
+            dispatcher.work(shutdown(stopped.clone())),
+            dispatcher.watch(shutdown(stopped)),
         );
         tracing::info!("acpalius-daemon stopped");
         Ok(())

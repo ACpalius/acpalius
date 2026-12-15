@@ -97,7 +97,7 @@ impl Committed {
     pub fn rollback(self) -> io::Result<()> {
         match &self.backup {
             Some(backup) => fs::rename(backup, &self.target)?,
-            None => fs::remove_file(&self.target)?,
+            None => remove_if_exists(&self.target)?,
         }
         sync_parent(&self.target)
     }
@@ -108,6 +108,13 @@ pub(crate) fn remove_if_exists(path: &Path) -> io::Result<()> {
     match fs::remove_file(path) {
         Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
         _ => Ok(()),
+    }
+}
+
+pub(crate) fn remove_and_sync(path: &Path) -> io::Result<()> {
+    match fs::remove_file(path) {
+        Err(error) => Err(error),
+        Ok(()) => sync_parent(path),
     }
 }
 

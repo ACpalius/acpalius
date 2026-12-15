@@ -33,6 +33,17 @@ pub trait CommandRunner: Send + Sync + 'static {
     ) -> impl Future<Output = io::Result<CommandOutput>> + Send;
 }
 
+/// A `Command` for `program`. The kernel spares the daemon when memory runs
+/// out; what it runs as a site user must not inherit that.
+pub(crate) fn command(program: &str) -> Command {
+    if program != "runuser" {
+        return Command::new(program);
+    }
+    let mut command = Command::new("choom");
+    command.args(["-n", "0", "--", program]);
+    command
+}
+
 /// Runs real programs with a time limit.
 #[derive(Debug, Clone, Copy)]
 pub struct SystemRunner {
@@ -73,7 +84,7 @@ impl SystemRunner {
             Some(_) => Stdio::piped(),
             None => Stdio::null(),
         };
-        let mut child = Command::new(program)
+        let mut child = command(program)
             .args(args)
             .stdin(stdin)
             .stdout(Stdio::piped())

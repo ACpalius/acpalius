@@ -58,13 +58,13 @@ pub fn known(layout: &Layout, sites: &[Site]) -> Vec<(ServiceRef, String)> {
     let php = sites.iter().map(|site| {
         (
             ServiceRef::PhpFpm { site_id: site.id },
-            cage::unit_name(site.id),
+            cage::unit_name(&site.site_user),
         )
     });
     let redis = sites.iter().filter(|site| site.redis_enabled).map(|site| {
         (
             ServiceRef::Redis { site_id: site.id },
-            cache::unit_name(site.id),
+            cache::unit_name(&site.site_user),
         )
     });
     list.extend(php.chain(redis).take(MAX_SITE_UNITS));

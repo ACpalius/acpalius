@@ -5,12 +5,14 @@
 use std::fmt::Write as _;
 use std::net::{IpAddr, SocketAddr};
 
+use acpalius_core::validation::SiteUser;
 use axum::extract::{ConnectInfo, Request, State};
 use axum::http::StatusCode;
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 
-const SITE_USER_PREFIX: &str = "site_";
+/// Accounts of sites made before they carried a comment.
+const OLD_SITE_PREFIX: &str = "site_";
 /// The account of the OpenResty workers, which proxy the panel's public name.
 const PROXY_USER: &str = "www-data";
 
@@ -71,8 +73,11 @@ pub fn is_site_user(passwd: &str, uid: u32) -> bool {
     passwd.lines().any(|line| {
         let mut fields = line.split(':');
         let name = fields.next().unwrap_or_default();
-        name.starts_with(SITE_USER_PREFIX)
-            && fields.nth(1).and_then(|id| id.parse().ok()) == Some(uid)
+        let id = fields.nth(1).and_then(|id| id.parse().ok());
+        // `gid` comes between the id and the comment.
+        let comment = fields.nth(1).unwrap_or_default();
+        id == Some(uid)
+            && (comment == SiteUser::ACCOUNT_COMMENT || name.starts_with(OLD_SITE_PREFIX))
     })
 }
 

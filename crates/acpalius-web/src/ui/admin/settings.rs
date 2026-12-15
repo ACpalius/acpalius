@@ -5,8 +5,8 @@ use std::fs;
 use std::net::IpAddr;
 
 use acpalius_core::admin::{
-    CLOUDFLARE_SETTING, Certificate, Channel, HookUrl, Hostname, NotifyTarget,
-    PANEL_DOMAIN_SETTING, PANEL_PORT_SETTING, PanelAccess, Secret, Timezone,
+    CLOUDFLARE_SETTING, Certificate, Channel, Credential, EmailAddress, HookUrl, Hostname,
+    NotifyTarget, PANEL_DOMAIN_SETTING, PANEL_PORT_SETTING, PanelAccess, Secret, Timezone,
 };
 use acpalius_core::db::config;
 use acpalius_core::ipc::DaemonRequest;
@@ -257,6 +257,18 @@ pub(super) struct NotifyForm {
     chat: String,
     #[serde(default)]
     url: String,
+    #[serde(default)]
+    host: String,
+    #[serde(default)]
+    port: String,
+    #[serde(default)]
+    username: String,
+    #[serde(default)]
+    password: String,
+    #[serde(default)]
+    from: String,
+    #[serde(default)]
+    to: String,
 }
 
 impl NotifyForm {
@@ -269,6 +281,15 @@ impl NotifyForm {
             },
             Channel::Discord => NotifyTarget::Discord { url: url()? },
             Channel::Webhook => NotifyTarget::Webhook { url: url()? },
+            Channel::Email => NotifyTarget::Email {
+                host: DomainName::parse(self.host.trim()).ok()?,
+                port: self.port.trim().parse().ok().filter(|port| *port > 0)?,
+                username: Credential::parse(self.username.trim()).ok()?,
+                // Spaces can be part of a password.
+                password: Credential::parse(&self.password).ok()?,
+                from: EmailAddress::parse(self.from.trim()).ok()?,
+                to: EmailAddress::parse(self.to.trim()).ok()?,
+            },
         })
     }
 }

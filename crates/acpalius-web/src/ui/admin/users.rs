@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use acpalius_core::db::accounts::{self, Account};
 use acpalius_core::db::{DbError, panel};
-use acpalius_core::models::{Role, Site};
+use acpalius_core::models::{Role, Site, SiteCountLimit};
 use acpalius_core::validation::{SiteId, Username};
 use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
@@ -67,6 +67,7 @@ async fn chosen_sites(
 pub(super) struct NewUserForm {
     username: String,
     new_password: String,
+    max_sites: String,
     /// The administrator's own.
     password: String,
     #[serde(default)]
@@ -88,6 +89,15 @@ pub(super) async fn create(State(state): State<AppState>, request: Protected<New
     let (Ok(username), Ok(role)) = (Username::parse(form.username.trim()), role) else {
         return redirect("/admin/users?error=invalid");
     };
+    let Some(max_sites) = form
+        .max_sites
+        .trim()
+        .parse::<u32>()
+        .ok()
+        .and_then(|value| SiteCountLimit::new(value).ok())
+    else {
+        return redirect("/admin/users?error=invalid");
+    };
     if let Err(reason) = reauthenticate(&state, &user, form.password, Some(&form.code)).await? {
         return denied("/admin/users", &reason);
     }
@@ -95,13 +105,14 @@ pub(super) async fn create(State(state): State<AppState>, request: Protected<New
         return redirect("/admin/users?error=password_length");
     };
     let sites = chosen_sites(&state, &form.rest).await?;
-    match accounts::create_account(&state.pool, &username, &hash, role, &sites).await {
+    match accounts::create_account(&state.pool, &username, &hash, role, &sites, max_sites).await {
         Ok(_) => {
             let detail = format!("{username} ({})", role.as_str());
             audit::record(&state, user.username.as_str(), "user.create", &detail, true).await;
             redirect("/admin/users?done=1")
         }
         Err(DbError::Conflict) => redirect("/admin/users?error=exists"),
+        Err(DbError::LimitExceeded) => redirect("/admin/users?error=site_limit"),
         Err(error) => Err(error.into()),
     }
 }
@@ -116,6 +127,7 @@ pub(super) struct AccessForm {
     /// Empty keeps the account's password.
     #[serde(default)]
     new_password: String,
+    max_sites: String,
     #[serde(flatten)]
     rest: HashMap<String, String>,
 }
@@ -127,6 +139,15 @@ pub(super) async fn change_access(
 ) -> Page {
     let (user, form) = (request.user, request.form);
     let Ok(role) = Role::parse(&form.role) else {
+        return redirect("/admin/users?error=invalid");
+    };
+    let Some(max_sites) = form
+        .max_sites
+        .trim()
+        .parse::<u32>()
+        .ok()
+        .and_then(|value| SiteCountLimit::new(value).ok())
+    else {
         return redirect("/admin/users?error=invalid");
     };
     let own = match reauthenticate(&state, &user, form.password, Some(&form.code)).await? {
@@ -145,10 +166,11 @@ pub(super) async fn change_access(
         }
     };
     let sites = chosen_sites(&state, &form.rest).await?;
-    match accounts::set_access(&state.pool, id, role, &sites).await {
+    match accounts::set_access(&state.pool, id, role, &sites, max_sites).await {
         Ok(()) => {}
         Err(DbError::NotFound) => return not_found(),
         Err(DbError::Conflict) => return redirect("/admin/users?error=last_admin"),
+        Err(DbError::LimitExceeded) => return redirect("/admin/users?error=site_limit"),
         Err(error) => return Err(error.into()),
     }
     if let Some(hash) = &hash {

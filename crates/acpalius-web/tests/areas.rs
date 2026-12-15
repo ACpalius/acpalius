@@ -104,7 +104,7 @@ async fn every_site_tab_opens_under_the_same_summary() {
             assert!(reply.body.contains(&link), "{tab} lacks {link}");
         }
         assert!(
-            reply.body.contains("example.com") && reply.body.contains("site_1"),
+            reply.body.contains("example.com") && reply.body.contains("data-copy=\"example\""),
             "{tab}"
         );
     }
@@ -123,7 +123,7 @@ async fn the_server_address_can_be_set_by_hand() {
         .await;
     assert_eq!(reply.header("location"), "/admin/settings?done=1");
     let page = app.get(&format!("/sites/{id}"), Some(&login)).await.body;
-    assert!(page.contains("sftp site_1@203.0.113.7"));
+    assert!(page.contains("sftp example@203.0.113.7"));
 
     let reply = app
         .submit("/admin/settings", &login, &[("server_ip", "<b>")])
@@ -207,8 +207,8 @@ async fn the_root_directory_stays_inside_the_site() {
 const VHOST: &str = "server {
     listen 80;
     server_name example.com;
-    root /srv/sites/site_1/current/public;
-    disable_symlinks if_not_owner from=/srv/sites/site_1;
+    root /home/example/htdocs/example.com/public;
+    disable_symlinks if_not_owner from=/home/example;
 }
 ";
 
@@ -369,6 +369,7 @@ async fn administrators_are_added_and_removed_only_with_a_fresh_proof() {
         [
             ("username", name),
             ("new_password", new),
+            ("max_sites", "2"),
             ("password", proof),
         ]
     };
@@ -400,6 +401,16 @@ async fn administrators_are_added_and_removed_only_with_a_fresh_proof() {
             .unwrap()
             .id
     };
+    let second = users
+        .iter()
+        .find(|user| user.username.as_str() == "second")
+        .unwrap();
+    assert_eq!(second.max_sites.get(), 2);
+    let page = app.get("/admin/users", Some(&login)).await.body;
+    assert!(page.contains("data-max-sites=\"2\""));
+    // The panel's Content-Security-Policy runs no script written into a page.
+    assert!(!page.contains("<script>"));
+    assert!(page.contains("0 / 2"));
     let own = format!("/admin/users/{}/delete", id_of("admin"));
     let reply = app.submit(&own, &login, &[("password", PASSWORD)]).await;
     assert_eq!(reply.header("location"), "/admin/users?error=self");
@@ -457,4 +468,20 @@ async fn changing_the_password_needs_the_old_one_and_the_code() {
     // This session goes on.
     assert_eq!(app.get("/", Some(&login)).await.status, StatusCode::OK);
     assert!(panel::list_sites(&app.pool).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn no_page_carries_a_script_the_browser_would_block() {
+    let (app, login, id) = with_site().await;
+    for path in [
+        "/".to_owned(),
+        "/sites".to_owned(),
+        format!("/sites/{id}"),
+        "/admin/users".to_owned(),
+        "/admin/settings".to_owned(),
+        "/admin/php".to_owned(),
+    ] {
+        let page = app.get(&path, Some(&login)).await.body;
+        assert!(!page.contains("<script>"), "{path}");
+    }
 }

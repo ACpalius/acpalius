@@ -3,7 +3,7 @@
 use std::net::IpAddr;
 
 use acpalius_core::models::{CageLimits, Framework, NewSite, PhpVersion, RuntimeMode};
-use acpalius_core::validation::{DomainName, ValidationError};
+use acpalius_core::validation::{DomainName, SiteUser, ValidationError};
 
 /// Redis and Varnish arrive in a later phase, so they are always off.
 pub fn new_site(
@@ -13,12 +13,39 @@ pub fn new_site(
     memory_limit_mb: u32,
     cpu_quota_pct: u32,
 ) -> Result<NewSite, ValidationError> {
+    new_site_with_limits(
+        domain,
+        framework,
+        php_version,
+        memory_limit_mb,
+        cpu_quota_pct,
+        CageLimits::DEFAULT_DISK_GB,
+        CageLimits::DEFAULT_MONTHLY_TRANSFER_GB,
+    )
+}
+
+pub fn new_site_with_limits(
+    domain: &str,
+    framework: &str,
+    php_version: &str,
+    memory_limit_mb: u32,
+    cpu_quota_pct: u32,
+    disk_limit_gb: u32,
+    monthly_transfer_gb: u32,
+) -> Result<NewSite, ValidationError> {
+    let domain = DomainName::parse(domain)?;
     Ok(NewSite {
-        domain: DomainName::parse(domain)?,
+        site_user: SiteUser::suggest(&domain),
+        domain,
         framework: Framework::parse(framework)?,
         php_version: PhpVersion::parse(php_version)?,
         runtime_mode: RuntimeMode::Fpm,
-        limits: CageLimits::new(memory_limit_mb, cpu_quota_pct)?,
+        limits: CageLimits::with_quotas(
+            memory_limit_mb,
+            cpu_quota_pct,
+            disk_limit_gb,
+            monthly_transfer_gb,
+        )?,
         redis_enabled: false,
         varnish_enabled: false,
     })

@@ -8,6 +8,8 @@ use std::sync::Arc;
 use askama::Template;
 use tokio::sync::Mutex;
 
+use acpalius_core::validation::SiteUser;
+
 use crate::atomic::StagedFile;
 use crate::layout::Layout;
 use crate::system::CommandRunner;
@@ -24,6 +26,7 @@ struct OpenRestyTemplate<'a> {
     log_root: &'a str,
     vhost_dir: &'a str,
     panel_dir: &'a str,
+    site_limits_map: &'a str,
 }
 
 #[derive(Template)]
@@ -31,6 +34,7 @@ struct OpenRestyTemplate<'a> {
 struct SshdTemplate<'a> {
     sites_root: &'a str,
     ssh_keys_dir: &'a str,
+    site_users: &'a str,
 }
 
 #[derive(Template)]
@@ -43,14 +47,21 @@ pub fn render_openresty(layout: &Layout) -> Result<String, ApplyError> {
         log_root: &layout.log_root,
         vhost_dir: &layout.vhost_dir.display().to_string(),
         panel_dir: &layout.panel_dir.display().to_string(),
+        site_limits_map: &layout.site_limits_map.display().to_string(),
     }
     .render()?)
 }
 
-pub fn render_sshd(layout: &Layout) -> Result<String, ApplyError> {
+pub fn render_sshd(layout: &Layout, users: &[SiteUser]) -> Result<String, ApplyError> {
+    let site_users = users
+        .iter()
+        .map(SiteUser::as_str)
+        .collect::<Vec<_>>()
+        .join(",");
     Ok(SshdTemplate {
         sites_root: &layout.sites_root,
         ssh_keys_dir: &layout.ssh_keys_dir.display().to_string(),
+        site_users: &site_users,
     }
     .render()?)
 }
@@ -87,12 +98,17 @@ impl<R: CommandRunner> ServerConfigurator<R> {
 
     /// Each file is tested and swapped in on its own; a failure stops there
     /// and leaves that service on its previous configuration.
-    pub async fn apply(&self) -> Result<(), ApplyError> {
+    pub async fn apply(&self, users: &[SiteUser]) -> Result<(), ApplyError> {
         let _guard = self.lock.lock().await;
         self.directories().await?;
         self.notify_unit().await?;
         self.openresty().await?;
-        self.sshd().await
+        self.sshd(users).await
+    }
+
+    pub async fn apply_site_users(&self, users: &[SiteUser]) -> Result<(), ApplyError> {
+        let _guard = self.lock.lock().await;
+        self.sshd(users).await
     }
 
     async fn directories(&self) -> Result<(), ApplyError> {
@@ -104,18 +120,32 @@ impl<R: CommandRunner> ServerConfigurator<R> {
             &layout.base_dir,
             &layout.access_dir,
             &layout.panel_dir,
+            &layout.quota_dir,
         ] {
             fs::create_dir_all(dir)?;
+        }
+        if let Some(parent) = layout.site_limits_map.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        if !layout.site_limits_map.try_exists()? {
+            StagedFile::write(
+                layout.site_limits_map.clone(),
+                staged_path(&layout.site_limits_map),
+                "",
+            )?
+            .commit()?
+            .discard()?;
         }
         fs::create_dir_all(&layout.log_root)?;
 
         let pool_dir = layout.pool_dir.display().to_string();
         let keys_dir = layout.ssh_keys_dir.display().to_string();
-        // Site users may enter the sites root but not list it, and must not
-        // read each other's web logs.
+        let quota_dir = layout.quota_dir.display().to_string();
+        // The sites root is the system's `/home` and keeps its mode. Site users
+        // must not read each other's web logs.
         for (mode, dirs) in [
-            ("0711", vec![layout.sites_root.as_str()]),
             ("0755", vec![pool_dir.as_str(), keys_dir.as_str()]),
+            ("0750", vec![quota_dir.as_str()]),
             ("0750", vec![layout.log_root.as_str()]),
         ] {
             let mut args = vec!["-d", "-o", "root", "-g", "root", "-m", mode];
@@ -169,8 +199,8 @@ impl<R: CommandRunner> ServerConfigurator<R> {
         .await
     }
 
-    async fn sshd(&self) -> Result<(), ApplyError> {
-        let text = render_sshd(&self.layout)?;
+    async fn sshd(&self, users: &[SiteUser]) -> Result<(), ApplyError> {
+        let text = render_sshd(&self.layout, users)?;
         let target = self.layout.sshd_dropin.clone();
         if let Some(parent) = target.parent() {
             fs::create_dir_all(parent)?;

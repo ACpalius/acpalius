@@ -1,0 +1,139 @@
+//! What the daemon saw happen, and which of it still waits to be read.
+
+use sqlx::sqlite::SqlitePool;
+
+use super::DbError;
+
+/// Older events are dropped, so a flapping service cannot fill the disk.
+const KEPT: i64 = 5_000;
+const MAX_TEXT: usize = 500;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Severity {
+    Info,
+    Warning,
+    Critical,
+}
+
+impl Severity {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Info => "info",
+            Self::Warning => "warning",
+            Self::Critical => "critical",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Event {
+    pub at: String,
+    pub severity: String,
+    pub source: String,
+    pub message: String,
+    /// It rang the bell and nobody has read it yet.
+    pub unread: bool,
+}
+
+fn clip(text: &str) -> String {
+    text.chars().take(MAX_TEXT).collect()
+}
+
+/// Notes an event. With `ring` it also counts towards the bell.
+pub async fn record(
+    pool: &SqlitePool,
+    severity: Severity,
+    source: &str,
+    message: &str,
+    ring: bool,
+) -> Result<(), DbError> {
+    let (severity, source, message) = (severity.as_str(), clip(source), clip(message));
+    let mut tx = pool.begin().await?;
+    let id = sqlx::query!(
+        "INSERT INTO events (severity, source, message) VALUES (?, ?, ?)",
+        severity,
+        source,
+        message
+    )
+    .execute(&mut *tx)
+    .await?
+    .last_insert_rowid();
+    if ring {
+        sqlx::query!("INSERT INTO notifications (event_id) VALUES (?)", id)
+            .execute(&mut *tx)
+            .await?;
+    }
+    let cutoff = id - KEPT;
+    sqlx::query!("DELETE FROM events WHERE id <= ?", cutoff)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Newest first.
+pub async fn latest(pool: &SqlitePool, limit: i64) -> Result<Vec<Event>, DbError> {
+    Ok(sqlx::query_as!(
+        Event,
+        r#"SELECT e.at, e.severity, e.source, e.message,
+                  EXISTS(SELECT 1 FROM notifications n
+                         WHERE n.event_id = e.id AND n.read_at IS NULL) AS "unread!: bool"
+           FROM events e ORDER BY e.id DESC LIMIT ?"#,
+        limit
+    )
+    .fetch_all(pool)
+    .await?)
+}
+
+pub async fn unread(pool: &SqlitePool) -> Result<i64, DbError> {
+    Ok(
+        sqlx::query_scalar!("SELECT COUNT(*) FROM notifications WHERE read_at IS NULL")
+            .fetch_one(pool)
+            .await?,
+    )
+}
+
+pub async fn mark_all_read(pool: &SqlitePool) -> Result<(), DbError> {
+    sqlx::query!(
+        "UPDATE notifications SET read_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+         WHERE read_at IS NULL"
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn only_ringing_events_count_until_they_are_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let pool = crate::db::connect(&dir.path().join("state.db"))
+            .await
+            .unwrap();
+        record(&pool, Severity::Info, "openresty", "quiet", false)
+            .await
+            .unwrap();
+        record(
+            &pool,
+            Severity::Critical,
+            "openresty",
+            &"x".repeat(900),
+            true,
+        )
+        .await
+        .unwrap();
+        assert_eq!(unread(&pool).await.unwrap(), 1);
+        let events = latest(&pool, 10).await.unwrap();
+        assert_eq!(events[0].severity, "critical");
+        assert_eq!(events[0].message.len(), MAX_TEXT);
+        assert!(events[0].unread);
+        assert!(!events[1].unread);
+
+        mark_all_read(&pool).await.unwrap();
+        assert_eq!(unread(&pool).await.unwrap(), 0);
+        assert!(!latest(&pool, 10).await.unwrap()[0].unread);
+    }
+}

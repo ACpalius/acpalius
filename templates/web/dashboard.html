@@ -1,14 +1,13 @@
 {% extends "web/layout_main.html" %}
+{% import "web/components/ui.html" as ui %}
 
 {% block on_dashboard %} active{% endblock %}
 {% block scripts %}<script src="/assets/dashboard.js" defer></script>{% endblock %}
 
 {% block content %}
-<div class="page-header mb-3">
-  <h1 class="page-title">{{ t.dashboard }}</h1>
-</div>
-<div class="card mb-3">
-  <div class="card-header"><h2 class="card-title">{{ t.system_summary }}</h2></div>
+{% call ui::page_header(t.dashboard) %}{% endcall %}
+<div class="card">
+  {% call ui::card_header(t.system_summary) %}{% endcall %}
   <div class="card-body">
     {% if let Some(server) = system %}
     <div class="datagrid">

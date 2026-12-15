@@ -1,0 +1,100 @@
+{% extends "web/layout_admin.html" %}
+{% import "web/components/ui.html" as ui %}
+
+{% block section %}
+<div class="card">
+  {% call ui::card_header(t.php_server_settings) %}{% endcall %}
+  <div class="card-body">
+    <p class="text-secondary">{{ t.php_ini_untouched }}</p>
+    <form method="get" action="/admin/php" class="row g-3 align-items-end">
+      <div class="col-sm-6 col-lg-4 acp-field">
+        <label class="form-label" for="php-version">{{ t.php_version }}</label>
+        <select class="form-select" id="php-version" name="version">
+          {% for version in versions %}
+          <option value="{{ version.as_str() }}"{% if *version == selected_version %} selected{% endif %}>PHP {{ version.as_str() }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-auto">
+        <button class="btn btn-white">{{ t.apply }}</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% if let Some(configuration) = configuration %}
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="card">
+      <div class="card-header acp-card-header">
+        <h2 class="card-title">{{ t.php_settings }}</h2>
+        {% if custom_active %}{% call ui::badge("brand", t.php_custom_active) %}{% endcall %}{% else %}{% call ui::badge("off", t.php_default_active) %}{% endcall %}{% endif %}
+      </div>
+      <div class="card-body">
+        <form method="post" action="/admin/php/custom">
+          {% call ui::csrf_field(csrf) %}{% endcall %}
+          <input type="hidden" name="version" value="{{ selected_version.as_str() }}">
+          <div class="acp-field">
+            <label class="form-label" for="custom-php-ini">PHP {{ selected_version.as_str() }} · php.ini override</label>
+            <textarea class="form-control font-monospace" id="custom-php-ini" name="custom_ini" rows="15" maxlength="16384" aria-describedby="php-ini-hint">{{ custom_ini }}</textarea>
+            <span class="form-hint" id="php-ini-hint">{{ t.php_ini_editor_hint }}</span>
+            <details class="mt-2">
+              <summary>{{ t.php_supported_directives }}</summary>
+              <p class="small text-secondary mt-2 mb-0">memory_limit · max_execution_time · max_input_time · max_input_vars · max_input_nesting_level · post_max_size · upload_max_filesize · max_file_uploads · default_socket_timeout · date.timezone · error_reporting · display_errors · display_startup_errors · log_errors · expose_php · allow_url_fopen · zlib.output_compression · session.gc_maxlifetime · session.cookie_secure · session.cookie_httponly · session.use_strict_mode · opcache.enable · opcache.enable_cli · opcache.memory_consumption · opcache.interned_strings_buffer · opcache.max_accelerated_files · opcache.validate_timestamps · opcache.revalidate_freq · opcache.jit · opcache.jit_buffer_size</p>
+            </details>
+          </div>
+          <div class="acp-actions mt-3">
+            <button class="btn btn-primary">{{ t.php_save_custom }}</button>
+          </div>
+        </form>
+        <form method="post" action="/admin/php/reset" class="mt-3">
+          {% call ui::csrf_field(csrf) %}{% endcall %}
+          <input type="hidden" name="version" value="{{ selected_version.as_str() }}">
+          <button class="btn btn-white" data-confirm="{{ t.php_reset_confirm }}" data-title="{{ t.php_reset_custom }}"{% if !custom_active %} disabled{% endif %}>{{ t.php_reset_custom }}</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="card">
+      {% call ui::card_header(t.php_extensions) %}{% endcall %}
+      <div class="card-body">
+        <p class="text-secondary">{{ t.php_extensions_hint }}</p>
+        <div class="table-responsive">
+          <table class="table table-vcenter card-table">
+            <thead>
+              <tr><th>{{ t.service }}</th><th>{{ t.process_state }}</th><th class="text-end">{{ t.actions }}</th></tr>
+            </thead>
+            <tbody>
+              {% for module in configuration.extensions %}
+              <tr>
+                <td><strong>{{ t.php_extension_name(module.extension) }}</strong></td>
+                <td>
+                  {% if !module.installed %}{% call ui::badge("warn", t.php_extension_missing) %}{% endcall %}
+                  {% elif module.enabled %}{% call ui::badge("ok", t.php_extension_enabled) %}{% endcall %}
+                  {% else %}{% call ui::badge("off", t.php_extension_disabled) %}{% endcall %}{% endif %}
+                </td>
+                <td class="text-end">
+                  <form method="post" action="/admin/php/extension" class="d-inline">
+                    {% call ui::csrf_field(csrf) %}{% endcall %}
+                    <input type="hidden" name="version" value="{{ selected_version.as_str() }}">
+                    <input type="hidden" name="extension" value="{{ module.extension.as_str() }}">
+                    <button class="btn btn-sm btn-white" name="enabled" value="{% if module.enabled %}false{% else %}true{% endif %}"{% if !module.installed %} disabled{% endif %}>
+                      {% if module.enabled %}{{ t.php_disable }}{% else %}{{ t.php_enable }}{% endif %}
+                    </button>
+                  </form>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% else %}
+<div class="alert alert-warning" role="status">{{ t.php_configuration_unavailable }}</div>
+{% endif %}
+{% endblock %}

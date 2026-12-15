@@ -1,34 +1,35 @@
-<div class="card mb-3">
-  <div class="card-header"><h2 class="card-title">{{ t.cache }} (Redis)</h2></div>
+<div class="card">
+  {% call ui::card_header("Redis Cache") %}
+    {% if site.redis_enabled %}
+    <form method="post" action="/sites/{{ site.id }}/cache/flush" class="ms-auto">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <input type="hidden" name="back" value="{{ tab }}">
+      <button class="btn btn-md btn-gray" title="{{ t.flush_hint }}">{{ t.flush_cache }}</button>
+    </form>
+    <div class="acp-card-meta">{{ t.redis_socket }}: {% call ui::copy(redis_socket, t.copied) %}{% endcall %}</div>
+    {% endif %}
+  {% endcall %}
   <div class="card-body">
     <p class="text-secondary">{{ t.redis_intro }}</p>
     {% if !installed.redis && !site.redis_enabled %}
     <p class="mb-0">{{ t.error_not_installed }}</p>
     {% else %}
-    {% if site.redis_enabled %}
-    <p>{{ t.redis_socket }}: <code class="text-break">{{ redis_socket }}</code></p>
-    {% endif %}
-    <form method="post" action="/sites/{{ site.id }}/cache">
-      {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
+    <form method="post" action="/sites/{{ site.id }}/cache" class="row g-3">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
       <input type="hidden" name="back" value="{{ tab }}">
-      <label class="form-check form-switch mb-3">
-        <input class="form-check-input" type="checkbox" name="enabled" value="yes"{% if site.redis_enabled %} checked{% endif %}>
-        <span class="form-check-label">{{ t.redis_enable }}</span>
-      </label>
-      <div class="mb-3 col-sm-4">
-        <label class="form-label" for="memory_mb">{{ t.redis_memory }}</label>
-        <input class="form-control" type="number" id="memory_mb" name="memory_mb" value="{{ redis_memory_mb }}" min="16" max="4096" required>
+      <div class="col-12">
+        <label class="form-check form-switch mb-0">
+          <input class="form-check-input" type="checkbox" name="enabled" value="yes"{% if site.redis_enabled %} checked{% endif %}>
+          <span class="form-check-label">{{ t.redis_enable }}</span>
+        </label>
       </div>
-      <button class="btn btn-primary">{{ t.save }}</button>
+      <div class="col-md-6">
+        {% call ui::field(t.redis_memory, "memory_mb", "") %}
+          <input class="form-control" type="number" id="memory_mb" name="memory_mb" value="{{ redis_memory_mb }}" min="16" max="4096" required>
+        {% endcall %}
+      </div>
+      <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.save }}</button></div>
     </form>
-    {% if site.redis_enabled %}
-    <form method="post" action="/sites/{{ site.id }}/cache/flush" class="mt-3">
-      {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
-      <input type="hidden" name="back" value="{{ tab }}">
-      <button class="btn btn-outline-danger">{{ t.flush_cache }}</button>
-      <small class="form-hint">{{ t.flush_hint }}</small>
-    </form>
-    {% endif %}
     {% endif %}
   </div>
 </div>

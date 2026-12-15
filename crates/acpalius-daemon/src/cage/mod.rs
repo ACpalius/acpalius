@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use acpalius_core::models::{RuntimeMode, Site};
 use acpalius_core::php::{PhpSettings, PhpValues};
-use acpalius_core::validation::SiteId;
+use acpalius_core::validation::{SiteId, SiteUser};
 use askama::Template;
 use tokio::sync::Mutex;
 
@@ -25,6 +25,7 @@ struct UnitTemplate<'a> {
     php_version: &'a str,
     pool_file: &'a str,
     site_dir: &'a str,
+    memory_high_mb: u32,
     memory_limit_mb: u32,
     cpu_quota_pct: u32,
 }
@@ -41,12 +42,41 @@ struct PoolTemplate<'a> {
     directives: &'a [(String, String)],
 }
 
-pub fn unit_name(id: SiteId) -> String {
-    format!("acpalius-fpm-{}.service", id.user_name())
+/// Where the kernel starts to reclaim from a cage, before its hard limit.
+pub fn memory_high(limit_mb: u32) -> u32 {
+    limit_mb - limit_mb / 10
 }
 
-fn pool_file(layout: &Layout, id: SiteId) -> String {
-    format!("{}/{}.conf", layout.pool_dir.display(), id.user_name())
+pub fn unit_name(user: &SiteUser) -> String {
+    format!("acpalius-fpm-{}.service", user.as_str())
+}
+
+fn pool_file(layout: &Layout, user: &SiteUser) -> String {
+    format!("{}/{}.conf", layout.pool_dir.display(), user.as_str())
+}
+
+fn quota_marker(layout: &Layout, user: &SiteUser) -> std::path::PathBuf {
+    layout.quota_dir.join(user.as_str())
+}
+
+/// Whether the filesystem that holds the sites enforces user quotas.
+pub fn quotas_active(layout: &Layout) -> bool {
+    let mounts = fs::read_to_string(layout.root.join("proc/mounts")).unwrap_or_default();
+    let sites = std::path::Path::new(&layout.sites_root);
+    mounts
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.split_whitespace();
+            let (point, options) = (fields.nth(1)?, fields.nth(1)?);
+            sites.starts_with(point).then_some((point.len(), options))
+        })
+        // The mount nearest to the sites; of two on one point, the later one.
+        .max_by_key(|(length, _)| *length)
+        .is_some_and(|(_, options)| {
+            options.split(',').any(|option| {
+                matches!(option, "usrquota" | "uquota") || option.starts_with("usrjquota=")
+            })
+        })
 }
 
 fn require_fpm(site: &Site) -> Result<(), ApplyError> {
@@ -59,10 +89,11 @@ fn require_fpm(site: &Site) -> Result<(), ApplyError> {
 pub fn render_unit(layout: &Layout, site: &Site) -> Result<String, ApplyError> {
     require_fpm(site)?;
     Ok(UnitTemplate {
-        user: &site.id.user_name(),
+        user: site.site_user.as_str(),
         php_version: site.php_version.as_str(),
-        pool_file: &pool_file(layout, site.id),
-        site_dir: &layout.site_dir(site.id),
+        pool_file: &pool_file(layout, &site.site_user),
+        site_dir: &layout.site_dir(&site.site_user),
+        memory_high_mb: crate::cage::memory_high(site.limits.memory_limit_mb()),
         memory_limit_mb: site.limits.memory_limit_mb(),
         cpu_quota_pct: site.limits.cpu_quota_pct(),
     }
@@ -74,10 +105,10 @@ pub fn render_pool(layout: &Layout, site: &Site, php: &PhpSettings) -> Result<St
     // Roughly 64 MB per worker, kept below the unit's TasksMax=64.
     let max_children = (site.limits.memory_limit_mb() / 64).clamp(2, 48);
     Ok(PoolTemplate {
-        user: &site.id.user_name(),
+        user: site.site_user.as_str(),
         web_user: &layout.web_user,
-        site_dir: &layout.site_dir(site.id),
-        fpm_socket: &layout.fpm_socket(site.id),
+        site_dir: &layout.site_dir(&site.site_user),
+        fpm_socket: &layout.fpm_socket(&site.site_user),
         max_children,
         php: php.values(),
         directives: php.directives().pairs(),
@@ -100,6 +131,24 @@ impl<R: CommandRunner> CageProvisioner<R> {
         }
     }
 
+    /// Whether the installed pool and unit are what would be written now.
+    pub fn is_current(&self, site: &Site, php: &PhpSettings) -> Result<bool, ApplyError> {
+        let same = |path: std::path::PathBuf, text: String| {
+            fs::read_to_string(path).is_ok_and(|found| found == text)
+        };
+        let user = site.site_user.as_str();
+        Ok(same(
+            self.layout.pool_dir.join(format!("{user}.conf")),
+            render_pool(&self.layout, site, php)?,
+        ) && same(
+            self.layout.unit_dir.join(unit_name(&site.site_user)),
+            render_unit(&self.layout, site)?,
+        ) && same(
+            quota_marker(&self.layout, &site.site_user),
+            format!("{}\n", site.limits.disk_limit_gb()),
+        ))
+    }
+
     /// Ensures account and directories, installs pool and unit, then enables
     /// and restarts the service. A failure restores the previous files.
     pub async fn apply(&self, site: &Site, php: &PhpSettings) -> Result<(), ApplyError> {
@@ -108,8 +157,8 @@ impl<R: CommandRunner> CageProvisioner<R> {
         let _guard = self.lock.lock().await;
         account::ensure(self.runner.as_ref(), &self.layout, site).await?;
 
-        let user = site.id.user_name();
-        let unit = unit_name(site.id);
+        let user = site.site_user.as_str();
+        let unit = unit_name(&site.site_user);
         // `systemd-analyze` insists on the real unit name, so the unit is
         // staged in a subdirectory, which systemd does not load units from.
         let stage_dir = self.layout.unit_dir.join(".acpalius-stage");
@@ -128,7 +177,7 @@ impl<R: CommandRunner> CageProvisioner<R> {
         check(
             self.runner.as_ref(),
             "runuser",
-            &["-u", &user, "--", &fpm, "-t", "--fpm-config", &pool_path],
+            &["-u", user, "--", &fpm, "-t", "--fpm-config", &pool_path],
         )
         .await?;
 
@@ -145,6 +194,38 @@ impl<R: CommandRunner> CageProvisioner<R> {
         )
         .await?;
 
+        let blocks = (u64::from(site.limits.disk_limit_gb()) * 1_048_576).to_string();
+        if quotas_active(&self.layout) {
+            check(
+                self.runner.as_ref(),
+                "setquota",
+                &[
+                    "-u",
+                    user,
+                    &blocks,
+                    &blocks,
+                    "0",
+                    "0",
+                    &self.layout.sites_root,
+                ],
+            )
+            .await?;
+        } else {
+            // The watchdog tells the administrator.
+            tracing::warn!(site_id = %site.id, "no user quotas; the disk limit is not enforced");
+        }
+        fs::create_dir_all(&self.layout.quota_dir)?;
+        let marker = quota_marker(&self.layout, &site.site_user);
+        let mut marker_tmp = marker.clone().into_os_string();
+        marker_tmp.push(".tmp");
+        StagedFile::write(
+            marker,
+            marker_tmp.into(),
+            &format!("{}\n", site.limits.disk_limit_gb()),
+        )?
+        .commit()?
+        .discard()?;
+
         systemd::install(
             self.runner.as_ref(),
             &self.layout,
@@ -157,13 +238,25 @@ impl<R: CommandRunner> CageProvisioner<R> {
 
     /// Stops the service and removes the unit, pool, directories and account.
     /// Safe to repeat after a failure.
-    pub async fn remove(&self, id: SiteId) -> Result<(), ApplyError> {
+    pub async fn remove(&self, _id: SiteId, site_user: &SiteUser) -> Result<(), ApplyError> {
         let _guard = self.lock.lock().await;
-        let user = id.user_name();
-        let unit = unit_name(id);
+        let user = site_user.as_str();
+        let unit = unit_name(site_user);
+        let marker = quota_marker(&self.layout, site_user);
+        if marker.try_exists()? {
+            if quotas_active(&self.layout) {
+                check(
+                    self.runner.as_ref(),
+                    "setquota",
+                    &["-u", user, "0", "0", "0", "0", &self.layout.sites_root],
+                )
+                .await?;
+            }
+            crate::atomic::remove_if_exists(&marker)?;
+        }
         let pool_file = self.layout.pool_dir.join(format!("{user}.conf"));
         systemd::uninstall(self.runner.as_ref(), &self.layout, &unit, &pool_file).await?;
-        account::remove(self.runner.as_ref(), &self.layout, id).await
+        account::remove(self.runner.as_ref(), &self.layout, _id, site_user).await
     }
 }
 

@@ -74,7 +74,7 @@ fn directives_cannot_rewrite_the_pool_or_leave_the_site() {
         "zend_extension=evil.so",
         "extension_dir = /tmp",
         "error_log = /tmp/x",
-        "upload_tmp_dir = /srv/sites/site_2",
+        "upload_tmp_dir = /home/site2/tmp",
         "sys_temp_dir = /tmp",
         "memory_limit = 1G",
         "post_max_size = 1G",
@@ -92,14 +92,16 @@ fn directives_cannot_rewrite_the_pool_or_leave_the_site() {
 }
 
 #[test]
-fn the_web_root_stays_below_current() {
+fn the_web_root_stays_below_the_project_root() {
     assert_eq!(
-        WebRoot::parse("").unwrap().below("/s/current"),
-        "/s/current"
+        WebRoot::parse("").unwrap().below("/s/htdocs/example.com"),
+        "/s/htdocs/example.com"
     );
     assert_eq!(
-        WebRoot::parse("public").unwrap().below("/s/current"),
-        "/s/current/public"
+        WebRoot::parse("public")
+            .unwrap()
+            .below("/s/htdocs/example.com"),
+        "/s/htdocs/example.com/public"
     );
     assert_eq!(
         WebRoot::parse("/web/public/").unwrap().as_str(),

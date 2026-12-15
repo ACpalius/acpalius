@@ -23,6 +23,7 @@ mod backups;
 mod databases;
 mod events;
 mod instance;
+mod php;
 mod security;
 mod settings;
 mod users;
@@ -42,6 +43,10 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/admin/instance/processes", get(instance::processes))
         .route("/admin/instance/service", post(instance::control))
         .route("/admin/instance/signal", post(instance::signal))
+        .route("/admin/php", get(php::page))
+        .route("/admin/php/custom", post(php::save_custom))
+        .route("/admin/php/reset", post(php::reset_custom))
+        .route("/admin/php/extension", post(php::set_extension))
         .route("/admin/databases", get(databases::page))
         .route("/admin/databases/service", post(databases::control))
         .route("/admin/databases/profile", post(databases::apply_profile))
@@ -53,6 +58,7 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/admin/security/firewall", post(security::firewall))
         .route("/admin/security/unban", post(security::unban))
         .route("/admin/events", get(events::page))
+        .route("/admin/events/read", post(events::mark_read))
         .route("/admin/backups", get(backups::page))
         .route(
             "/admin/settings",
@@ -93,6 +99,8 @@ struct Frame {
     server: Option<Band>,
     /// Background jobs waiting or running.
     jobs: i64,
+    /// Notifications nobody has read.
+    unread: i64,
 }
 
 #[derive(Default, serde::Deserialize)]
@@ -135,6 +143,12 @@ impl Frame {
                     tracing::error!(%error, "cannot count the jobs");
                     0
                 }),
+            unread: acpalius_core::db::events::unread(&state.pool)
+                .await
+                .unwrap_or_else(|error| {
+                    tracing::error!(%error, "cannot count the notifications");
+                    0
+                }),
         }
     }
 }
@@ -156,6 +170,7 @@ macro_rules! page {
             installed: $crate::installed::Installed,
             server: Option<super::Band>,
             jobs: i64,
+            unread: i64,
             section: &'static str,
             $($field: $type),*
         }
@@ -174,6 +189,7 @@ macro_rules! page {
                     installed: frame.installed,
                     server: frame.server,
                     jobs: frame.jobs,
+                    unread: frame.unread,
                     section,
                     $($field),*
                 }
@@ -202,6 +218,7 @@ fn error_code(code: ErrorCode) -> &'static str {
         ErrorCode::Refused => "refused",
         ErrorCode::Conflict => "taken",
         ErrorCode::ConfigRejected => "certificate",
+        ErrorCode::PhpConfigRejected => "php_config",
         ErrorCode::Rejected => "rejected",
         ErrorCode::Unsupported => "unsupported",
         ErrorCode::BadRequest => "invalid",

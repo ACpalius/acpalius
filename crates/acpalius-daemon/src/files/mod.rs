@@ -11,7 +11,7 @@ use acpalius_core::files::FileAction;
 use acpalius_core::ipc::{
     DaemonRequest, DaemonResponse, ErrorCode, MAX_FRAME_BYTES, read_message, write_message,
 };
-use acpalius_core::validation::SiteId;
+use acpalius_core::validation::{SiteId, SiteUser};
 use tokio::io::{AsyncRead, AsyncReadExt, BufReader};
 use tokio::process::{Child, Command};
 
@@ -63,11 +63,11 @@ impl<R: AsyncRead + Unpin> AsyncRead for FromHelper<R> {
 }
 
 impl Helper {
-    fn command(&self, site_id: SiteId, site_dir: &str) -> Command {
+    fn command(&self, site_user: &SiteUser, site_dir: &str) -> Command {
         let mut command = if self.as_site_user {
-            let mut command = Command::new("runuser");
+            let mut command = crate::system::command("runuser");
             command
-                .args(["-u", &site_id.user_name(), "--"])
+                .args(["-u", site_user.as_str(), "--"])
                 .arg(&self.program);
             command
         } else {
@@ -88,12 +88,13 @@ impl Helper {
     pub async fn run(
         &self,
         site_id: SiteId,
+        site_user: &SiteUser,
         site_dir: &str,
         action: FileAction,
         body: &mut (dyn AsyncRead + Unpin + Send),
         body_len: u64,
     ) -> FileReply {
-        let mut child = match self.command(site_id, site_dir).spawn() {
+        let mut child = match self.command(site_user, site_dir).spawn() {
             Ok(child) => child,
             Err(error) => return internal("could not start", error),
         };

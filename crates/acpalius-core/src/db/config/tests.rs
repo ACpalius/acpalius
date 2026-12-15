@@ -2,13 +2,14 @@ use super::*;
 use crate::db::{self, panel};
 use crate::models::{CageLimits, Framework, NewSite, PhpVersion, RuntimeMode};
 use crate::php::PhpValues;
-use crate::validation::DomainName;
+use crate::validation::{DomainName, SiteUser};
 
 async fn site(framework: Framework) -> (tempfile::TempDir, SqlitePool, SiteId) {
     let dir = tempfile::tempdir().unwrap();
     let pool = db::connect(&dir.path().join("state.db")).await.unwrap();
     let new = NewSite {
         domain: DomainName::parse("app.example.com").unwrap(),
+        site_user: SiteUser::parse("s1").unwrap(),
         framework,
         php_version: PhpVersion::Php83,
         runtime_mode: RuntimeMode::Fpm,

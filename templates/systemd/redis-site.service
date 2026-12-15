@@ -20,12 +20,14 @@ WorkingDirectory=/run/acpalius-redis/{{ user }}
 ProtectSystem=strict
 PrivateTmp=true
 NoNewPrivileges=true
-ProtectHome=true
+ProtectHome=tmpfs
+BindPaths={{ site_dir }}
 PrivateDevices=true
 PrivateNetwork=true
 SystemCallFilter=@system-service
 RestrictAddressFamilies=AF_UNIX
 
+MemoryHigh={{ memory_high_mb }}M
 MemoryMax={{ memory_max_mb }}M
 CPUQuota={{ cpu_quota_pct }}%
 TasksMax=32

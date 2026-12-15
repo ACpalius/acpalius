@@ -27,6 +27,23 @@ fn section<'a>(text: &'a str, name: &str) -> &'a str {
     &rest[..rest.find("\n[").unwrap_or(rest.len())]
 }
 
+/// The account of the test site as `getent` shows it.
+fn account(layout: &Layout) -> String {
+    format!(
+        "site_1:x:998:998:ACpalius site:{}/site_1:/usr/sbin/nologin\n",
+        layout.sites_root
+    )
+}
+
+fn with_quotas(layout: &Layout) {
+    std::fs::create_dir_all(layout.root.join("proc")).unwrap();
+    std::fs::write(
+        layout.root.join("proc/mounts"),
+        "/dev/sda1 / ext4 rw,relatime,usrquota 0 0\n",
+    )
+    .unwrap();
+}
+
 #[test]
 fn unit_contains_every_mandatory_cage_directive() {
     let text = render_unit(&Layout::default(), &site(Framework::Laravel)).unwrap();
@@ -37,11 +54,13 @@ fn unit_contains_every_mandatory_cage_directive() {
         "ProtectSystem=strict",
         "PrivateTmp=true",
         "NoNewPrivileges=true",
-        "ProtectHome=true",
+        "ProtectHome=tmpfs",
+        "BindPaths=/home/site_1",
         "PrivateDevices=true",
-        "ReadWritePaths=/srv/sites/site_1/shared /srv/sites/site_1/tmp /srv/sites/site_1/logs",
+        "ReadWritePaths=/home/site_1/htdocs /home/site_1/tmp /home/site_1/logs",
         "SystemCallFilter=@system-service",
         "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6",
+        "MemoryHigh=461M",
         "MemoryMax=512M",
         "CPUQuota=150%",
         "TasksMax=64",
@@ -77,7 +96,7 @@ fn pool_is_private_to_the_site() {
         "listen.acl_users = www-data",
         "pm = ondemand",
         "pm.max_children = 8",
-        "php_admin_value[open_basedir] = /srv/sites/site_1/",
+        "php_admin_value[open_basedir] = /home/site_1/",
     ] {
         has_line(&text, line);
     }
@@ -94,24 +113,35 @@ fn frankenphp_is_refused_for_now() {
 #[tokio::test]
 async fn apply_tests_both_files_then_reloads_systemd() {
     let (_dir, layout) = layout();
+    with_quotas(&layout);
     let (cage, runner) = provisioner(&layout, MockRunner::default());
 
     cage.apply(&site(Framework::Laravel), &Default::default())
         .await
         .unwrap();
 
-    let calls = runner.calls();
-    assert_eq!(calls[0], "id -u site_1", "the account comes first");
-    let calls = &calls[calls.len() - 6..];
+    let all_calls = runner.calls();
+    assert_eq!(
+        all_calls[0], "getent passwd site_1",
+        "the account comes first"
+    );
+    assert!(all_calls.iter().any(|call| {
+        call == &format!(
+            "setquota -u site_1 10485760 10485760 0 0 {}",
+            layout.sites_root
+        )
+    }));
+    let calls = &all_calls[all_calls.len() - 7..];
     // As the site user: as root, the test would open logs the user controls.
     assert!(calls[0].starts_with("runuser -u site_1 -- /usr/sbin/php-fpm8.3 -t --fpm-config "));
     assert!(calls[0].ends_with("site_1.conf.tmp"));
     assert!(calls[1].starts_with("systemd-analyze verify --recursive-errors=no "));
     assert!(calls[1].ends_with("acpalius-fpm-site_1.service"));
+    assert!(calls[2].starts_with("setquota -u site_1 "));
     // Enabled so that the site is back after a reboot, restarted so that
     // changed sandbox settings take effect.
     assert_eq!(
-        calls[2..],
+        calls[3..],
         [
             "systemctl daemon-reload",
             "systemctl enable acpalius-fpm-site_1.service",
@@ -119,11 +149,48 @@ async fn apply_tests_both_files_then_reloads_systemd() {
             "systemctl restart acpalius-fpm-site_1.service",
         ]
     );
-
     let unit = layout.unit_dir.join("acpalius-fpm-site_1.service");
     let unit = std::fs::read_to_string(unit).unwrap();
     assert!(unit.contains("MemoryMax=512M"));
     assert!(layout.pool_dir.join("site_1.conf").exists());
+    assert_eq!(
+        std::fs::read_to_string(layout.quota_dir.join("site_1")).unwrap(),
+        "10\n"
+    );
+}
+
+#[tokio::test]
+async fn unavailable_disk_quotas_refuse_to_start_the_site() {
+    let (_dir, layout) = layout();
+    with_quotas(&layout);
+    let (cage, runner) = provisioner(&layout, MockRunner::failing("setquota"));
+
+    let result = cage
+        .apply(&site(Framework::Generic), &Default::default())
+        .await;
+
+    assert!(matches!(result, Err(ApplyError::Rejected { .. })));
+    assert!(!layout.unit_dir.join("acpalius-fpm-site_1.service").exists());
+    assert!(!layout.quota_dir.join("site_1").exists());
+    assert!(
+        !runner
+            .calls()
+            .iter()
+            .any(|call| call.contains("systemctl enable"))
+    );
+}
+
+#[tokio::test]
+async fn a_filesystem_without_quotas_still_hosts_sites() {
+    let (_dir, layout) = layout();
+    let (cage, runner) = provisioner(&layout, MockRunner::default());
+
+    cage.apply(&site(Framework::Generic), &Default::default())
+        .await
+        .unwrap();
+
+    assert!(!runner.calls().iter().any(|c| c.starts_with("setquota")));
+    assert!(!quotas_active(&layout));
 }
 
 #[tokio::test]
@@ -217,8 +284,9 @@ async fn a_failed_restart_brings_the_previous_service_back() {
 
 /// The directories a site has, with one file planted in the user's area.
 fn site_tree(layout: &Layout) -> String {
-    let root = layout.site_dir(site(Framework::Generic).id);
-    for dir in ["releases", "shared", "logs", "tmp"] {
+    let site = site(Framework::Generic);
+    let root = layout.site_dir(&site.site_user);
+    for dir in ["htdocs", "logs", "tmp"] {
         std::fs::create_dir_all(format!("{root}/{dir}")).unwrap();
     }
     root
@@ -230,12 +298,12 @@ async fn removal_empties_user_directories_as_the_site_user() {
     let root = site_tree(&layout);
     std::fs::write(layout.unit_dir.join("acpalius-fpm-site_1.service"), "unit").unwrap();
     std::fs::write(layout.pool_dir.join("site_1.conf"), "pool").unwrap();
-    let (provisioner, runner) = provisioner(&layout, MockRunner::default());
+    let line = account(&layout);
+    let answers = [("getent passwd site_1", line.as_str())];
+    let (provisioner, runner) = provisioner(&layout, MockRunner::answering(&answers));
 
-    provisioner
-        .remove(site(Framework::Generic).id)
-        .await
-        .unwrap();
+    let site = site(Framework::Generic);
+    provisioner.remove(site.id, &site.site_user).await.unwrap();
 
     let calls = runner.calls();
     let index = |line: &str| {
@@ -247,7 +315,7 @@ async fn removal_empties_user_directories_as_the_site_user() {
     let stop = index("systemctl disable --now acpalius-fpm-site_1.service");
     let kill = index("pkill -KILL -u site_1");
     let delete = index(&format!(
-        "runuser -u site_1 -- find {root}/shared -mindepth 1 -delete"
+        "runuser -u site_1 -- find {root}/htdocs -mindepth 1 -delete"
     ));
     let account = index("userdel site_1");
     assert!(stop < kill && kill < delete && delete < account);
@@ -266,15 +334,14 @@ async fn removal_empties_user_directories_as_the_site_user() {
 async fn removal_stops_when_the_user_directories_cannot_be_emptied() {
     let (_dir, layout) = layout();
     let root = site_tree(&layout);
-    let line = format!("runuser -u site_1 -- find {root}/releases -mindepth 1 -delete");
-    let (provisioner, runner) = provisioner(&layout, MockRunner::failing_exactly(&line));
+    let line = format!("runuser -u site_1 -- find {root}/htdocs -mindepth 1 -delete");
+    let account = account(&layout);
+    let answers = [("getent passwd site_1", account.as_str())];
+    let runner = MockRunner::answering(&answers).and_failing(&line);
+    let (provisioner, runner) = provisioner(&layout, runner);
+    let site = site(Framework::Generic);
 
-    assert!(
-        provisioner
-            .remove(site(Framework::Generic).id)
-            .await
-            .is_err()
-    );
+    assert!(provisioner.remove(site.id, &site.site_user).await.is_err());
 
     assert!(
         !runner
@@ -288,12 +355,10 @@ async fn removal_stops_when_the_user_directories_cannot_be_emptied() {
 #[tokio::test]
 async fn removal_of_a_site_that_never_existed_succeeds() {
     let (_dir, layout) = layout();
-    let (provisioner, runner) = provisioner(&layout, MockRunner::failing_exactly("id -u site_1"));
+    let (provisioner, runner) = provisioner(&layout, MockRunner::default());
 
-    provisioner
-        .remove(site(Framework::Generic).id)
-        .await
-        .unwrap();
+    let site = site(Framework::Generic);
+    provisioner.remove(site.id, &site.site_user).await.unwrap();
 
     let calls = runner.calls();
     assert!(!calls.iter().any(|call| {

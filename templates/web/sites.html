@@ -1,67 +1,200 @@
 {% extends "web/layout_main.html" %}
+{% import "web/components/ui.html" as ui %}
 
 {% block title %}{{ t.sites }} · ACpalius{% endblock %}
 {% block on_sites %} active{% endblock %}
 
 {% block content %}
-<div class="page-header mb-3">
-  <h1 class="page-title">{{ t.sites }}</h1>
-</div>
+{% call ui::page_header(t.sites) %}
+  <button class="btn btn-primary ms-auto" type="button" data-bs-toggle="modal" data-bs-target="#modal-new-site">
+    {{ t.add_site }}
+  </button>
+{% endcall %}
 {% if let Some(message) = error %}<div class="alert alert-danger" role="alert">{{ message }}</div>{% endif %}
 
-<div class="card mb-3">
-  {% if sites.is_empty() %}
-  <div class="card-body text-secondary">{% if admin %}{{ t.no_sites }}{% else %}{{ t.no_assigned_sites }}{% endif %}</div>
-  {% else %}
-  <div class="list-group list-group-flush">
-    {% for site in sites %}
-    <a class="list-group-item list-group-item-action d-flex flex-wrap align-items-center gap-2" href="/sites/{{ site.id }}">
-      <strong class="text-break">{{ site.domain }}</strong>
-      <span class="badge {% if site.status.as_str() == "active" %}bg-green-lt{% elif site.status.as_str() == "failed" %}bg-red-lt{% else %}bg-yellow-lt{% endif %}">{{ t.site_status(site.status) }}</span>
-      <span class="text-secondary ms-auto">{{ t.framework_name(site.framework) }}, PHP {{ site.php_version.as_str() }}, {{ site.limits.memory_limit_mb() }} MB, {{ site.limits.cpu_quota_pct() }}%</span>
-    </a>
-    {% endfor %}
-  </div>
-  {% endif %}
-</div>
-
-{% if admin %}
-<div class="card">
-  <div class="card-header"><h2 class="card-title">{{ t.new_site }}</h2></div>
-  <div class="card-body">
-    <form method="post" action="/sites" class="row g-3 align-items-end">
-      {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
-      <div class="col-12">
-        <label class="form-label" for="domain">{{ t.domain }}</label>
-        <input class="form-control" id="domain" name="domain" placeholder="example.com" autocapitalize="none" spellcheck="false" required>
+<section class="card" data-site-list aria-label="{{ t.site_filters }}">
+  <div class="card-header">
+    <div class="row g-2 align-items-end w-100">
+      <div class="col-12 col-md-4">
+        <label class="form-label" for="site-filter-search">{{ t.search_domain_site_user }}</label>
+        <input class="form-control" id="site-filter-search" type="search" data-site-filter="search" placeholder="example.com">
       </div>
-      <div class="col-sm-6 col-lg-3">
-        <label class="form-label" for="framework">{{ t.framework }}</label>
-        <select class="form-select" id="framework" name="framework">
+      {% if admin %}
+      <div class="col-12 col-sm-6 col-md-3">
+        <label class="form-label" for="site-filter-user">{{ t.assigned_user }}</label>
+        <select class="form-select" id="site-filter-user" data-site-filter="user">
+          <option value="">{{ t.all_users }}</option>
+          <option value="__unassigned__">{{ t.unassigned }}</option>
+          {% for manager in managers %}
+          <option value="{{ manager.username.as_str() }}">{{ manager.username }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      {% endif %}
+      <div class="col-6 col-sm-6 col-md-2">
+        <label class="form-label" for="site-filter-status">{{ t.process_state }}</label>
+        <select class="form-select" id="site-filter-status" data-site-filter="status">
+          <option value="">{{ t.all_statuses }}</option>
+          <option value="pending">{{ t.status_pending }}</option>
+          <option value="active">{{ t.status_active }}</option>
+          <option value="suspended">{{ t.status_suspended }}</option>
+          <option value="failed">{{ t.status_failed }}</option>
+        </select>
+      </div>
+      <div class="col-6 col-sm-6 col-md-2">
+        <label class="form-label" for="site-filter-framework">{{ t.framework }}</label>
+        <select class="form-select" id="site-filter-framework" data-site-filter="framework">
+          <option value="">{{ t.all_applications }}</option>
           {% for framework in frameworks %}
           <option value="{{ framework.as_str() }}">{{ t.framework_name(framework) }}</option>
           {% endfor %}
         </select>
       </div>
-      <div class="col-sm-6 col-lg-3">
-        <label class="form-label" for="php_version">{{ t.php_version }}</label>
-        <select class="form-select" id="php_version" name="php_version">
-          {% for version in versions %}
-          <option value="{{ version.as_str() }}">{{ version.as_str() }}</option>
-          {% endfor %}
-        </select>
+      <div class="col-auto ms-md-auto">
+        <button class="btn btn-outline-secondary" type="button" data-site-reset>{{ t.clear_filters }}</button>
       </div>
-      <div class="col-sm-6 col-lg-3">
-        <label class="form-label" for="memory_limit_mb">{{ t.memory }}</label>
-        <input class="form-control" type="number" id="memory_limit_mb" name="memory_limit_mb" value="512" min="64" max="65536" required>
-      </div>
-      <div class="col-sm-6 col-lg-3">
-        <label class="form-label" for="cpu_quota_pct">{{ t.cpu }}</label>
-        <input class="form-control" type="number" id="cpu_quota_pct" name="cpu_quota_pct" value="100" min="5" max="6400" required>
-      </div>
-      <div class="col-12"><button class="btn btn-primary">{{ t.create_site }}</button></div>
-    </form>
+    </div>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-vcenter card-table" data-site-table>
+      <thead>
+        <tr>
+          <th>{{ t.domain }}</th>
+          <th>{{ t.assigned_user }}</th>
+          <th>{{ t.site_user }}</th>
+          <th>{{ t.runtime }}</th>
+          <th>{{ t.resources }}</th>
+          <th>{{ t.process_state }}</th>
+          <th class="text-end">{{ t.actions }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in sites %}
+        <tr data-site-row
+            data-search="{{ row.site.domain }} {{ row.site.site_user.as_str() }}"
+            data-user="{{ row.filter_users }}"
+            data-status="{{ row.site.status.as_str() }}"
+            data-framework="{{ row.site.framework.as_str() }}">
+          <td><a href="/sites/{{ row.site.id }}" class="text-break">{{ row.site.domain }}</a></td>
+          <td class="text-nowrap">
+            {% if row.assigned_users.is_empty() %}
+              <span class="text-secondary">{{ t.unassigned }}</span>
+            {% else %}
+              {% for assigned_user in row.assigned_users %}<span class="badge acp-badge acp-badge-info me-1">{{ assigned_user }}</span>{% endfor %}
+            {% endif %}
+          </td>
+          <td><code>{{ row.site.site_user.as_str() }}</code></td>
+          <td>{{ t.framework_name(row.site.framework) }}, PHP {{ row.site.php_version.as_str() }}</td>
+          <td class="text-nowrap">{{ row.site.limits.memory_limit_mb() }} MB · {{ row.site.limits.cpu_quota_pct() }}% · {{ row.site.limits.disk_limit_gb() }} GiB · {{ row.site.limits.monthly_transfer_gb() }} GiB/mo</td>
+          <td>{% if row.site.status.as_str() == "active" %}{% call ui::badge("ok", t.site_status(row.site.status)) %}{% endcall %}{% elif row.site.status.as_str() == "failed" %}{% call ui::badge("err", t.site_status(row.site.status)) %}{% endcall %}{% else %}{% call ui::badge("warn", t.site_status(row.site.status)) %}{% endcall %}{% endif %}</td>
+          <td class="text-end"><a class="btn btn-sm btn-white" href="/sites/{{ row.site.id }}">{{ t.manage }}</a></td>
+        </tr>
+        {% endfor %}
+        <tr data-site-no-results{% if !sites.is_empty() %} hidden{% endif %}><td colspan="7" class="text-center text-secondary py-4">{% if sites.is_empty() %}{% if admin %}{{ t.no_sites }}{% else %}{{ t.no_assigned_sites }}{% endif %}{% else %}{{ t.no_filter_results }}{% endif %}</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="card-footer d-flex flex-wrap align-items-center gap-3">
+    <span class="text-secondary me-auto" aria-live="polite">
+      {{ t.showing }} <span data-site-from>0</span>–<span data-site-to>0</span> {{ t.of }}
+      <span data-site-total>{{ sites.len() }}</span> {{ t.site_count_label }}
+    </span>
+    <label class="d-flex align-items-center gap-2 text-secondary" for="site-page-size">
+      {{ t.rows_per_page }}
+      <select class="form-select form-select-sm w-auto" id="site-page-size" data-site-page-size>
+        <option value="10">10</option>
+        <option value="25" selected>25</option>
+        <option value="50">50</option>
+        <option value="100">100</option>
+      </select>
+    </label>
+    <div class="btn-list" aria-label="{{ t.pagination }}">
+      <button class="btn btn-sm btn-outline-secondary" type="button" data-site-prev disabled>{{ t.previous }}</button>
+      <span class="btn btn-sm btn-outline-secondary disabled" data-site-page aria-live="polite"></span>
+      <button class="btn btn-sm btn-outline-secondary" type="button" data-site-next disabled>{{ t.next }}</button>
+    </div>
+  </div>
+</section>
+
+<div class="modal modal-blur fade" id="modal-new-site" tabindex="-1" aria-labelledby="modal-new-site-title" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <form method="post" action="/sites">
+        {% call ui::csrf_field(csrf) %}{% endcall %}
+        <div class="modal-header">
+          <h2 class="modal-title fs-3" id="modal-new-site-title">{{ t.new_site }}</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ t.close }}"></button>
+        </div>
+        <div class="modal-body">
+          <div class="row g-3">
+            <div class="col-12">
+              <label class="form-label" for="new-site-domain">{{ t.domain }}</label>
+              <input class="form-control" id="new-site-domain" name="domain" placeholder="example.com" autocapitalize="none" spellcheck="false" required>
+            </div>
+            <div class="col-12">
+              <label class="form-label" for="new-site-user">{{ t.site_user }}</label>
+              <input class="form-control" id="new-site-user" name="site_user" placeholder="cayci"
+                     pattern="[a-z][a-z0-9_\-]{1,31}" maxlength="32"
+                     autocapitalize="none" spellcheck="false">
+              <small class="form-hint">{{ t.site_user_hint }}</small>
+            </div>
+            {% if admin %}
+            <div class="col-12">
+              <label class="form-label" for="new-site-owner">{{ t.assign_to_user }}</label>
+              <select class="form-select" id="new-site-owner" name="owner_user_id">
+                <option value="">{{ t.no_user_assignment }}</option>
+                {% for manager in managers %}
+                <option value="{{ manager.id }}">{{ manager.username }}</option>
+                {% endfor %}
+              </select>
+              <small class="form-hint">{{ t.assign_user_hint }}</small>
+            </div>
+            {% endif %}
+            <div class="col-sm-6">
+              <label class="form-label" for="new-site-framework">{{ t.framework }}</label>
+              <select class="form-select" id="new-site-framework" name="framework">
+                {% for framework in frameworks %}
+                <option value="{{ framework.as_str() }}">{{ t.framework_name(framework) }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-sm-6">
+              <label class="form-label" for="new-site-php-version">{{ t.php_version }}</label>
+              <select class="form-select" id="new-site-php-version" name="php_version">
+                {% for version in versions %}
+                <option value="{{ version.as_str() }}">{{ version.as_str() }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            {% if admin %}
+            <div class="col-sm-6 col-lg-3">
+              <label class="form-label" for="new-site-memory">{{ t.memory }}</label>
+              <input class="form-control" type="number" id="new-site-memory" name="memory_limit_mb" value="512" min="64" max="65536" required>
+            </div>
+            <div class="col-sm-6 col-lg-3">
+              <label class="form-label" for="new-site-cpu">{{ t.cpu }}</label>
+              <input class="form-control" type="number" id="new-site-cpu" name="cpu_quota_pct" value="100" min="5" max="6400" required>
+            </div>
+            <div class="col-sm-6 col-lg-3">
+              <label class="form-label" for="new-site-disk">{{ t.disk_limit }}</label>
+              <input class="form-control" type="number" id="new-site-disk" name="disk_limit_gb" value="10" min="1" max="1048576" required>
+              <small class="form-hint">{{ t.disk_limit_hint }}</small>
+            </div>
+            <div class="col-sm-6 col-lg-3">
+              <label class="form-label" for="new-site-transfer">{{ t.monthly_transfer }}</label>
+              <input class="form-control" type="number" id="new-site-transfer" name="monthly_transfer_gb" value="100" min="1" max="1048576" required>
+              <small class="form-hint">{{ t.monthly_transfer_hint }}</small>
+            </div>
+            {% endif %}
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-outline-secondary me-auto" type="button" data-bs-dismiss="modal">{{ t.cancel }}</button>
+          <button class="btn btn-primary" type="submit">{{ t.create_site }}</button>
+        </div>
+      </form>
+    </div>
   </div>
 </div>
-{% endif %}
+
 {% endblock %}

@@ -1,19 +1,20 @@
 {% extends "web/layout_admin.html" %}
+{% import "web/components/ui.html" as ui %}
 
 {% block section %}
-<div class="card mb-3" id="identity">
-  <div class="card-header"><h2 class="card-title">{{ t.server_identity }}</h2></div>
+<div class="card" id="identity">
+  {% call ui::card_header(t.server_identity) %}{% endcall %}
   <div class="card-body">
     <form method="post" action="/admin/settings/hostname" class="row g-2 align-items-end mb-3">
-      {% if let Some(value) = csrf %}<input type="hidden" name="_csrf" value="{{ value }}">{% endif %}
+      {% call ui::csrf_field(csrf) %}{% endcall %}
       <div class="col-sm-6">
         <label class="form-label" for="hostname">{{ t.hostname }}</label>
         <input class="form-control" id="hostname" name="hostname" maxlength="64" value="{% if let Some(band) = server %}{{ band.info.hostname }}{% endif %}" autocapitalize="none" spellcheck="false" required>
       </div>
-      <div class="col-auto"><button class="btn btn-primary">{{ t.change }}</button></div>
+      <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.change }}</button></div>
     </form>
     <form method="post" action="/admin/settings/timezone" class="row g-2 align-items-end">
-      {% if let Some(value) = csrf %}<input type="hidden" name="_csrf" value="{{ value }}">{% endif %}
+      {% call ui::csrf_field(csrf) %}{% endcall %}
       <div class="col-sm-6">
         <label class="form-label" for="timezone">{{ t.timezone }}</label>
         <select class="form-select" id="timezone" name="timezone">
@@ -22,17 +23,17 @@
           {% endfor %}
         </select>
       </div>
-      <div class="col-auto"><button class="btn btn-primary">{{ t.change }}</button></div>
+      <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.change }}</button></div>
     </form>
   </div>
 </div>
 
-<div class="card mb-3" id="panel">
-  <div class="card-header"><h2 class="card-title">{{ t.panel_access }}</h2></div>
+<div class="card" id="panel">
+  {% call ui::card_header(t.panel_access) %}{% endcall %}
   <div class="card-body">
     <p class="text-secondary">{{ t.panel_access_hint }}</p>
     <form method="post" action="/admin/settings/panel" class="row g-3">
-      {% if let Some(value) = csrf %}<input type="hidden" name="_csrf" value="{{ value }}">{% endif %}
+      {% call ui::csrf_field(csrf) %}{% endcall %}
       <div class="col-sm-3">
         <label class="form-label" for="panel_port">{{ t.port }}</label>
         <input class="form-control" id="panel_port" name="port" type="number" min="1024" max="65535" value="{{ panel_port }}" required>
@@ -57,68 +58,74 @@
         <label class="form-label" for="key">{{ t.cert_key }}</label>
         <textarea class="form-control font-monospace" id="key" name="key" rows="3" spellcheck="false" autocomplete="off"></textarea>
       </div>
-      <div class="col-12"><button class="btn btn-primary">{{ t.save }}</button></div>
+      <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.save }}</button></div>
     </form>
   </div>
 </div>
 
-<div class="card mb-3" id="cloudflare">
-  <div class="card-header d-flex gap-2">
-    <h2 class="card-title">Cloudflare</h2>
-    <span class="badge {% if cloudflare %}bg-green-lt{% else %}bg-secondary-lt{% endif %}">{% if cloudflare %}{{ t.saved }}{% else %}{{ t.not_set }}{% endif %}</span>
-  </div>
+<div class="card" id="cloudflare">
+  {% call ui::card_header("Cloudflare") %}
+    {% if cloudflare %}{% call ui::badge("ok", t.saved) %}{% endcall %}{% else %}{% call ui::badge("off", t.not_set) %}{% endcall %}{% endif %}
+  {% endcall %}
   <div class="card-body">
     <form method="post" action="/admin/settings/cloudflare" class="row g-2 align-items-end">
-      {% if let Some(value) = csrf %}<input type="hidden" name="_csrf" value="{{ value }}">{% endif %}
+      {% call ui::csrf_field(csrf) %}{% endcall %}
       <div class="col-sm-8">
         <label class="form-label" for="cf_token">{{ t.api_token }}</label>
         <input class="form-control" type="password" id="cf_token" name="token" autocomplete="off" required>
         <small class="form-hint">{{ t.cloudflare_hint }}</small>
       </div>
-      <div class="col-auto"><button class="btn btn-primary">{{ t.verify_and_save }}</button></div>
+      <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.verify_and_save }}</button></div>
     </form>
     {% if cloudflare %}
     <form method="post" action="/admin/settings/cloudflare" class="mt-2">
-      {% if let Some(value) = csrf %}<input type="hidden" name="_csrf" value="{{ value }}">{% endif %}
+      {% call ui::csrf_field(csrf) %}{% endcall %}
       <input type="hidden" name="remove" value="1">
-      <button class="btn btn-sm btn-outline-danger">{{ t.remove }}</button>
+      <button class="btn btn-sm btn-white">{{ t.remove }}</button>
     </form>
     {% endif %}
   </div>
 </div>
 
-<div class="card mb-3" id="notifications">
-  <div class="card-header"><h2 class="card-title">{{ t.notifications }}</h2></div>
+<div class="card" id="notifications">
+  {% call ui::card_header(t.notifications) %}{% endcall %}
   <div class="card-body text-secondary py-2">{{ t.notifications_hint }}</div>
   <div class="list-group list-group-flush">
     {% for entry in channels %}
     <div class="list-group-item">
       <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-        <strong>{% if entry.channel.as_str() == "telegram" %}Telegram{% elif entry.channel.as_str() == "discord" %}Discord{% else %}Webhook{% endif %}</strong>
-        <span class="badge {% if entry.saved %}bg-green-lt{% else %}bg-secondary-lt{% endif %}">{% if entry.saved %}{{ t.saved }}{% else %}{{ t.not_set }}{% endif %}</span>
+        <strong>{% if entry.channel.as_str() == "telegram" %}Telegram{% elif entry.channel.as_str() == "discord" %}Discord{% elif entry.channel.as_str() == "email" %}{{ t.email }}{% else %}Webhook{% endif %}</strong>
+        {% if entry.saved %}{% call ui::badge("ok", t.saved) %}{% endcall %}{% else %}{% call ui::badge("off", t.not_set) %}{% endcall %}{% endif %}
         {% if entry.saved %}
         <form method="post" action="/admin/settings/notify/test" class="ms-auto">
-          {% if let Some(value) = csrf %}<input type="hidden" name="_csrf" value="{{ value }}">{% endif %}
+          {% call ui::csrf_field(csrf) %}{% endcall %}
           <input type="hidden" name="channel" value="{{ entry.channel.as_str() }}">
-          <button class="btn btn-sm btn-outline-primary">{{ t.send_test }}</button>
+          <button class="btn btn-sm btn-white">{{ t.send_test }}</button>
         </form>
         <form method="post" action="/admin/settings/notify/remove">
-          {% if let Some(value) = csrf %}<input type="hidden" name="_csrf" value="{{ value }}">{% endif %}
+          {% call ui::csrf_field(csrf) %}{% endcall %}
           <input type="hidden" name="channel" value="{{ entry.channel.as_str() }}">
-          <button class="btn btn-sm btn-outline-danger">{{ t.remove }}</button>
+          <button class="btn btn-sm btn-white">{{ t.remove }}</button>
         </form>
         {% endif %}
       </div>
       <form method="post" action="/admin/settings/notify" class="row g-2 align-items-end">
-        {% if let Some(value) = csrf %}<input type="hidden" name="_csrf" value="{{ value }}">{% endif %}
+        {% call ui::csrf_field(csrf) %}{% endcall %}
         <input type="hidden" name="channel" value="{{ entry.channel.as_str() }}">
         {% if entry.channel.as_str() == "telegram" %}
         <div class="col-sm-6"><input class="form-control" type="password" name="token" aria-label="Bot token" placeholder="Bot token" autocomplete="off" required></div>
         <div class="col-sm-4"><input class="form-control" name="chat" aria-label="Chat ID" placeholder="Chat ID" autocomplete="off" required></div>
+        {% elif entry.channel.as_str() == "email" %}
+        <div class="col-sm-9"><input class="form-control" name="host" aria-label="{{ t.mail_server }}" placeholder="{{ t.mail_server }}" autocomplete="off" spellcheck="false" required></div>
+        <div class="col-sm-3"><input class="form-control" type="number" name="port" min="1" max="65535" value="587" aria-label="{{ t.mail_port }}" required></div>
+        <div class="col-sm-6"><input class="form-control" name="username" aria-label="{{ t.mail_user }}" placeholder="{{ t.mail_user }}" autocomplete="off" required></div>
+        <div class="col-sm-6"><input class="form-control" type="password" name="password" aria-label="{{ t.mail_password }}" placeholder="{{ t.mail_password }}" autocomplete="new-password" required></div>
+        <div class="col-sm-6"><input class="form-control" type="email" name="from" aria-label="{{ t.mail_from }}" placeholder="{{ t.mail_from }}" autocomplete="off" required></div>
+        <div class="col-sm-6"><input class="form-control" type="email" name="to" aria-label="{{ t.mail_to }}" placeholder="{{ t.mail_to }}" autocomplete="off" required></div>
         {% else %}
         <div class="col-sm-10"><input class="form-control" type="password" name="url" aria-label="Webhook URL" placeholder="https://…" autocomplete="off" required></div>
         {% endif %}
-        <div class="col-auto"><button class="btn btn-primary">{{ t.save }}</button></div>
+        <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.save }}</button></div>
       </form>
     </div>
     {% endfor %}
@@ -126,15 +133,15 @@
 </div>
 
 <div class="card" id="address">
-  <div class="card-header"><h2 class="card-title">{{ t.server_ip }}</h2></div>
+  {% call ui::card_header(t.server_ip) %}{% endcall %}
   <div class="card-body">
     <form method="post" action="/admin/settings" class="row g-2 align-items-end">
-      {% if let Some(value) = csrf %}<input type="hidden" name="_csrf" value="{{ value }}">{% endif %}
+      {% call ui::csrf_field(csrf) %}{% endcall %}
       <div class="col-sm-6">
         <label class="form-label" for="server_ip">{{ t.server_ip }}</label>
         <input class="form-control" id="server_ip" name="server_ip" value="{{ server_ip }}" placeholder="{{ detected_ip }}" autocomplete="off" spellcheck="false">
       </div>
-      <div class="col-auto"><button class="btn btn-primary">{{ t.save }}</button></div>
+      <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.save }}</button></div>
       <div class="col-12 form-hint">{{ t.server_ip_hint }}</div>
     </form>
   </div>

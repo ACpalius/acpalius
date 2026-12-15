@@ -180,7 +180,7 @@ async fn redis_is_turned_on_with_a_memory_limit() {
         128
     );
     let page = app.get("/sites/1/cache", Some(&login)).await.body;
-    assert!(page.contains("/run/acpalius-redis/site_1/redis.sock"));
+    assert!(page.contains("/run/acpalius-redis/example/redis.sock"));
 
     let reply = app
         .submit(

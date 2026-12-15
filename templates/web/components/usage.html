@@ -1,0 +1,8 @@
+<div class="acp-usage" data-usage="{% if usage.is_some() %}live{% else %}none{% endif %}" hx-get="/sites/{{ site.id }}/usage" hx-trigger="every 5s" hx-swap="outerHTML">
+  {% if let Some(now) = usage %}
+  <span class="badge acp-badge acp-badge-info">RAM {{ "{:.0}"|format(now.memory_mb) }} / {{ site.limits.memory_limit_mb() }} MB</span>
+  <span class="badge acp-badge acp-badge-info">CPU {{ "{:.1}"|format(now.cpu_pct) }} / {{ site.limits.cpu_quota_pct() }}%</span>
+  {% else %}
+  <span class="text-secondary">{{ t.no_data_yet }}</span>
+  {% endif %}
+</div>

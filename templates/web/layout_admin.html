@@ -1,4 +1,5 @@
 {% extends "web/layout.html" %}
+{% import "web/components/ui.html" as ui %}
 
 {% block title %}{{ t.admin_area }} · ACpalius{% endblock %}
 
@@ -20,9 +21,10 @@
     {% endif %}
   </div>
   <div class="app-header-right">
-    <a class="app-header-item" href="/admin/events" title="{{ t.jobs_active }}">
-      {% include "web/icons/bell.svg" %}<span class="visually-hidden">{{ t.jobs_active }}</span>
-      <span class="badge {% if jobs > 0 %}bg-primary text-white{% else %}bg-secondary-lt{% endif %}">{{ jobs }}</span>
+    <a class="app-header-item" href="/admin/events#notifications" title="{{ t.unread_notifications }}: {{ unread }} · {{ t.jobs_active }}: {{ jobs }}">
+      {% include "web/icons/bell.svg" %}<span class="visually-hidden">{{ t.unread_notifications }}</span>
+      <span class="badge {% if unread > 0 %}bg-primary text-white{% else %}bg-secondary-lt{% endif %}" data-unread>{{ unread }}</span>
+      {% if jobs > 0 %}<span class="badge bg-secondary-lt" title="{{ t.jobs_active }}">⟳ {{ jobs }}</span>{% endif %}
     </a>
     {% include "web/parts/language.html" %}
     {% include "web/parts/user_menu.html" %}
@@ -35,6 +37,7 @@
       <nav class="app-menu">
         <a class="app-back" href="/sites">‹ {{ t.back_to_sites }}</a>
         <a{% if section == "instance" %} class="active" aria-current="page"{% endif %} href="/admin/instance">{{ t.instance }}</a>
+        <a{% if section == "php" %} class="active" aria-current="page"{% endif %} href="/admin/php">{{ t.php_settings }}</a>
         <a{% if section == "databases" %} class="active" aria-current="page"{% endif %} href="/admin/databases">{{ t.database_engines }}</a>
         <a{% if section == "users" %} class="active" aria-current="page"{% endif %} href="/admin/users">{{ t.users }}</a>
         <a{% if section == "events" %} class="active" aria-current="page"{% endif %} href="/admin/events">{{ t.events }}</a>
@@ -45,7 +48,9 @@
     </div>
   </aside>
   <main class="app-content">
-    <h1 class="app-page-title">{% if section == "instance" %}{{ t.instance }}{% elif section == "databases" %}{{ t.database_engines }}{% elif section == "users" %}{{ t.users }}{% elif section == "events" %}{{ t.events }}{% elif section == "backups" %}{{ t.backups }}{% elif section == "security" %}{{ t.security }}{% elif section == "settings" %}{{ t.settings }}{% endif %}</h1>
+    <div class="acp-page-header">
+      <h1 class="app-page-title">{% if section == "instance" %}{{ t.instance }}{% elif section == "php" %}{{ t.php_settings }}{% elif section == "databases" %}{{ t.database_engines }}{% elif section == "users" %}{{ t.users }}{% elif section == "events" %}{{ t.events }}{% elif section == "backups" %}{{ t.backups }}{% elif section == "security" %}{{ t.security }}{% elif section == "settings" %}{{ t.settings }}{% endif %}</h1>
+    </div>
     {% if let Some(message) = error %}<div class="alert alert-danger" role="alert">{{ message }}</div>{% endif %}
     {% if done %}<div class="alert alert-success" role="status">{{ t.change_done }}</div>{% endif %}
     {% block section %}{% endblock %}

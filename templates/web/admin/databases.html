@@ -1,8 +1,9 @@
 {% extends "web/layout_admin.html" %}
+{% import "web/components/ui.html" as ui %}
 
 {% block section %}
-<div class="card mb-3">
-  <div class="card-header"><h2 class="card-title">{{ t.database_engines }}</h2></div>
+<div class="card">
+  {% call ui::card_header(t.database_engines) %}{% endcall %}
   {% if let Some(rows) = engines %}
   <div class="table-responsive">
   <table class="table table-vcenter card-table">
@@ -13,16 +14,16 @@
       {% for row in rows %}
       <tr data-service="{{ row.code }}">
         <td><strong>{{ row.name }}</strong><div class="text-secondary small">{{ row.detail.unit }}</div></td>
-        <td><span class="badge {% if row.detail.running() %}bg-green-lt{% elif row.detail.state == "failed" %}bg-red-lt{% else %}bg-secondary-lt{% endif %}">{% if row.detail.running() %}{{ t.engine_running }}{% elif row.detail.state == "failed" %}{{ t.status_failed }}{% else %}{{ t.engine_stopped }}{% endif %}</span></td>
+        <td>{% if row.detail.running() %}{% call ui::badge("ok", t.engine_running) %}{% endcall %}{% elif row.detail.state == "failed" %}{% call ui::badge("err", t.status_failed) %}{% endcall %}{% else %}{% call ui::badge("off", t.engine_stopped) %}{% endcall %}{% endif %}</td>
         <td>{% if row.detail.pid > 0 %}{{ row.detail.pid }}{% else %}–{% endif %}</td>
         <td class="text-nowrap">{{ row.memory }}</td>
         <td class="text-nowrap">{{ row.uptime }}</td>
         <td class="text-end">
           <form method="post" action="/admin/databases/service" class="d-inline-flex gap-1">
-            {% if let Some(value) = csrf %}<input type="hidden" name="_csrf" value="{{ value }}">{% endif %}
+            {% call ui::csrf_field(csrf) %}{% endcall %}
             <input type="hidden" name="service" value="{{ row.code }}">
             {% for action in crate::ui::admin_actions() %}
-            <button class="btn btn-sm btn-outline-primary" name="action" value="{{ action.as_str() }}"{% if !row.detail.actions.contains(*action) %} disabled{% endif %}>{{ t.action_name(action) }}</button>
+            <button class="btn btn-sm btn-white" name="action" value="{{ action.as_str() }}"{% if !row.detail.actions.contains(*action) %} disabled{% endif %}{% if action.as_str() == "stop" || action.as_str() == "restart" %} data-confirm="{{ t.stop_service_warning }}" data-title="{{ t.action_name(action) }}: {{ row.name }}"{% endif %}>{{ t.action_name(action) }}</button>
             {% endfor %}
           </form>
         </td>
@@ -38,7 +39,7 @@
 </div>
 
 <div class="card">
-  <div class="card-header"><h2 class="card-title">{{ t.performance_profile }}</h2></div>
+  {% call ui::card_header(t.performance_profile) %}{% endcall %}
   <div class="card-body">
     {% if profiles.is_empty() %}
     <p class="text-secondary mb-0">{{ t.daemon_silent }}</p>
@@ -47,12 +48,11 @@
     <div class="row g-3">
       {% for proposal in profiles %}
       <div class="col-lg-4">
-        <div class="card h-100{% if proposal.current %} border-primary{% endif %}">
-          <div class="card-body d-flex flex-column">
+        <div class="acp-option h-100 d-flex flex-column{% if proposal.current %} acp-current{% endif %}">
             <h3 class="card-title mb-1">{{ t.profile_name(proposal.profile) }}</h3>
             <div class="mb-2">
-              {% if proposal.recommended %}<span class="badge bg-green-lt">{{ t.recommended }}</span>{% endif %}
-              {% if proposal.current %}<span class="badge bg-red-lt">{{ t.current_profile }}</span>{% endif %}
+              {% if proposal.recommended %}{% call ui::badge("ok", t.recommended) %}{% endcall %}{% endif %}
+              {% if proposal.current %}{% call ui::badge("brand", t.current_profile) %}{% endcall %}{% endif %}
             </div>
             <dl class="row small mb-3">
               <dt class="col-8 fw-normal">max_connections</dt><dd class="col-4 text-end">{{ proposal.tuning.max_connections }}</dd>
@@ -65,11 +65,10 @@
               {% endif %}
             </dl>
             <form method="post" action="/admin/databases/profile" class="mt-auto">
-              {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
+              {% call ui::csrf_field(csrf) %}{% endcall %}
               <input type="hidden" name="profile" value="{{ proposal.profile.as_str() }}">
-              <button class="btn btn-primary w-100">{{ t.apply }}</button>
+              <button class="btn btn-md btn-primary w-100">{{ t.apply }}</button>
             </form>
-          </div>
         </div>
       </div>
       {% endfor %}

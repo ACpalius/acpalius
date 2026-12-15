@@ -3,9 +3,10 @@ use super::*;
 fn rules() -> VhostRules {
     VhostRules {
         domain: "app.example.com".into(),
-        site_dir: "/srv/sites/site_1".into(),
-        log_dir: "/var/log/acpalius/site_1".into(),
-        fpm_socket: "/run/acpalius/site_1/fpm.sock".into(),
+        site_dir: "/home/cayci/htdocs/app.example.com".into(),
+        home_dir: "/home/cayci".into(),
+        log_dir: "/home/cayci/logs".into(),
+        fpm_socket: "/run/acpalius/cayci/fpm.sock".into(),
     }
 }
 
@@ -13,8 +14,8 @@ fn rules() -> VhostRules {
 fn with(extra: &str) -> String {
     format!(
         "server {{\n    listen 80;\n    listen [::]:80;\n    server_name app.example.com;\n    \
-         root /srv/sites/site_1/current/public;\n    \
-         disable_symlinks if_not_owner from=/srv/sites/site_1;\n    {extra}\n}}\n"
+         root /home/cayci/htdocs/app.example.com/public;\n    \
+         disable_symlinks if_not_owner from=/home/cayci;\n    {extra}\n}}\n"
     )
 }
 
@@ -34,15 +35,15 @@ fn ordinary_site_configuration_is_accepted() {
     accepted(&with(
         r#"
     index index.php index.html;
-    access_log /var/log/acpalius/site_1/access.log;
-    error_log /var/log/acpalius/site_1/error.log warn;
+    access_log /home/cayci/logs/access.log;
+    error_log /home/cayci/logs/error.log warn;
     client_max_body_size 64m;
     error_page 404 /404.html;
     add_header X-Frame-Options "SAMEORIGIN" always;
     # a comment with { braces } ; and semicolons
     location / { try_files $uri $uri/ /index.php?$query_string; }
     location ~ /\.(?!well-known/) { return 404; }
-    location ~* \.(png|css)$ { expires 30d; access_log off; }
+    location ~* \.(png|css)$ { expires 30d; }
     location /old/ { rewrite ^/old/(.*)$ /new/$1 permanent; }
     if ($request_method = TRACE) { return 405; }
     set $limit 10;
@@ -51,7 +52,7 @@ fn ordinary_site_configuration_is_accepted() {
         fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
         fastcgi_param HTTP_PROXY "";
         fastcgi_read_timeout 90s;
-        fastcgi_pass unix:/run/acpalius/site_1/fpm.sock;
+        fastcgi_pass unix:/run/acpalius/cayci/fpm.sock;
     }
 "#,
     ));
@@ -77,7 +78,7 @@ fn anything_that_runs_code_or_leaves_the_server_block_is_refused() {
         "uwsgi_pass 127.0.0.1:1;",
         "grpc_pass 127.0.0.1:1;",
         "include /etc/passwd;",
-        "include /srv/sites/site_1/current/evil.conf;",
+        "include /home/cayci/htdocs/app.example.com/evil.conf;",
         "ssl_certificate_key /etc/shadow;",
         "auth_basic_user_file /etc/shadow;",
         "fastcgi_store on;",
@@ -102,7 +103,6 @@ fn anything_that_runs_code_or_leaves_the_server_block_is_refused() {
 
 #[test]
 fn a_block_cannot_be_closed_early_to_smuggle_directives() {
-    // Quoting and comments must be read the way nginx reads them.
     for extra in [
         "add_header X \"}\"; } init_by_lua_block { } server {",
         "set $a ${b}; } user root; server {",
@@ -141,43 +141,44 @@ fn a_site_can_only_name_and_serve_itself() {
         ("listen 80;", "listen 127.0.0.1:8870;"),
         ("listen 80;", "listen 443 ssl;"),
         (
-            "root /srv/sites/site_1/current/public;",
-            "root /srv/sites/site_2/current;",
+            "root /home/cayci/htdocs/app.example.com/public;",
+            "root /home/other/htdocs/app.example.com/public;",
         ),
         (
-            "root /srv/sites/site_1/current/public;",
-            "root /srv/sites/site_1/current/../..;",
+            "root /home/cayci/htdocs/app.example.com/public;",
+            "root /home/cayci/htdocs/app.example.com/../..;",
         ),
         (
-            "root /srv/sites/site_1/current/public;",
-            "root /srv/sites/site_1/current/$arg_d;",
+            "root /home/cayci/htdocs/app.example.com/public;",
+            "root /home/cayci/htdocs/app.example.com/$arg_d;",
         ),
         (
-            "root /srv/sites/site_1/current/public;",
-            "root /srv/sites/site_1/currentx;",
+            "root /home/cayci/htdocs/app.example.com/public;",
+            "root /home/cayci/htdocsx/app.example.com;",
         ),
-        ("root /srv/sites/site_1/current/public;", "root /;"),
-        ("root /srv/sites/site_1/current/public;", ""),
-        ("disable_symlinks if_not_owner from=/srv/sites/site_1;", ""),
+        ("root /home/cayci/htdocs/app.example.com/public;", "root /;"),
+        ("root /home/cayci/htdocs/app.example.com/public;", ""),
+        ("disable_symlinks if_not_owner from=/home/cayci;", ""),
         (
-            "disable_symlinks if_not_owner from=/srv/sites/site_1;",
+            "disable_symlinks if_not_owner from=/home/cayci;",
             "disable_symlinks off;",
         ),
         (
-            "disable_symlinks if_not_owner from=/srv/sites/site_1;",
+            "disable_symlinks if_not_owner from=/home/cayci;",
             "disable_symlinks if_not_owner from=$document_root;",
         ),
     ] {
         refused(&base.replace(from, to));
     }
     for extra in [
-        "location /x { root /srv/sites/site_2/current; }",
+        "location /x { root /home/other/htdocs/app.example.com; }",
         "location /x { disable_symlinks off; }",
-        "access_log /var/log/acpalius/site_2/access.log;",
+        "access_log /home/other/logs/access.log;",
         "access_log /etc/cron.d/x;",
         "error_log /etc/cron.d/x;",
-        "access_log /var/log/acpalius/site_1/access.log;\n    error_log /var/log/acpalius/site_1/../x.log;",
-        "location ~ \\.php$ { fastcgi_pass unix:/run/acpalius/site_2/fpm.sock; }",
+        "location ~ \\.css$ { access_log off; }",
+        "access_log /home/cayci/logs/access.log;\n    error_log /home/cayci/logs/../x.log;",
+        "location ~ \\.php$ { fastcgi_pass unix:/run/acpalius/other/fpm.sock; }",
         "location ~ \\.php$ { fastcgi_pass 127.0.0.1:9000; }",
         "location ~ \\.php$ { fastcgi_pass $arg_backend; }",
     ] {
@@ -197,9 +198,9 @@ fn errors_name_the_line() {
 #[test]
 fn a_dot_dot_is_refused_wherever_it_stands() {
     for extra in [
-        "location / { try_files /../../../site_2/current/secret.txt =404; }",
-        "rewrite ^ /../../../site_2/current/secret.txt break;",
-        "location / { index ../../site_2/current/index.php; }",
+        "location / { try_files /../../../home/other/htdocs/secret.txt =404; }",
+        "rewrite ^ /../../../home/other/htdocs/secret.txt break;",
+        "location / { index ../../other/htdocs/index.php; }",
         "error_page 404 /..%2f;",
         "set $up \"..\";",
         "location /a/.. { return 404; }",
@@ -233,4 +234,22 @@ fn what_the_panel_manages_is_added_to_each_server_block() {
         "{moved}"
     );
     assert!(moved.contains("server_name a.test; # ü"), "{moved}");
+}
+
+#[test]
+fn access_log_off_cannot_disable_managed_logging() {
+    let text = with("access_log off;");
+    accepted(&text);
+
+    let kept = compose(
+        &text,
+        &["access_log /home/cayci/logs/quota.log acpalius_quota;".to_owned()],
+        None,
+    )
+    .unwrap();
+    assert!(!kept.contains("access_log off;"), "{kept}");
+    assert!(
+        kept.contains("access_log /home/cayci/logs/quota.log acpalius_quota;"),
+        "{kept}"
+    );
 }

@@ -4,10 +4,10 @@
 use sqlx::sqlite::{SqliteConnection, SqlitePool};
 
 use super::{DbError, JobRow, SiteRow, conflict_on_duplicate};
-use crate::models::{Job, JobKind, JobPayload, NewSite, Site, SiteStatus};
+use crate::models::{CageLimits, Job, JobKind, JobPayload, NewSite, Site, SiteStatus};
 use crate::php::WebRoot;
 use crate::ssh::SshPublicKey;
-use crate::validation::{Label, SiteId};
+use crate::validation::{DomainName, Label, SiteId, SiteUser};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SshKey {
@@ -21,8 +21,9 @@ pub struct SshKey {
 pub async fn list_sites(pool: &SqlitePool) -> Result<Vec<Site>, DbError> {
     let rows = sqlx::query_as!(
         SiteRow,
-        r#"SELECT id, domain, framework, php_version, runtime_mode, memory_limit_mb,
-                  cpu_quota_pct, redis_enabled AS "redis_enabled: bool",
+        r#"SELECT id, domain, site_user, framework, php_version, runtime_mode, memory_limit_mb,
+                  cpu_quota_pct, disk_limit_gb, monthly_transfer_gb,
+                  redis_enabled AS "redis_enabled: bool",
                   varnish_enabled AS "varnish_enabled: bool", cf_zone_id, status
            FROM sites ORDER BY id"#
     )
@@ -33,24 +34,68 @@ pub async fn list_sites(pool: &SqlitePool) -> Result<Vec<Site>, DbError> {
 
 /// Inserts the site and queues its provisioning in one transaction.
 pub async fn create_site(pool: &SqlitePool, site: &NewSite) -> Result<(SiteId, i64), DbError> {
+    create_site_with_owner(pool, site, None).await
+}
+
+/// The name suggested for the domain, numbered when a site has it already.
+pub async fn free_site_user(pool: &SqlitePool, domain: &DomainName) -> Result<SiteUser, DbError> {
+    let taken: Vec<String> = list_sites(pool)
+        .await?
+        .into_iter()
+        .map(|site| site.site_user.as_str().to_owned())
+        .collect();
+    let base = SiteUser::suggest(domain);
+    let mut name = base.clone();
+    let mut number = 1_u32;
+    while taken.iter().any(|other| other == name.as_str()) {
+        number += 1;
+        let suffix = number.to_string();
+        let kept = base.as_str().len().min(32 - suffix.len());
+        name = SiteUser::parse(&format!("{}{suffix}", &base.as_str()[..kept]))?;
+    }
+    Ok(name)
+}
+
+/// Creates a site and optionally assigns it to a panel user in the same
+/// transaction as its provisioning job.
+pub async fn create_site_for_user(
+    pool: &SqlitePool,
+    site: &NewSite,
+    user_id: i64,
+) -> Result<(SiteId, i64), DbError> {
+    create_site_with_owner(pool, site, Some(user_id)).await
+}
+
+async fn create_site_with_owner(
+    pool: &SqlitePool,
+    site: &NewSite,
+    owner_user_id: Option<i64>,
+) -> Result<(SiteId, i64), DbError> {
     let domain = site.domain.as_str();
+    let site_user = site.site_user.as_str();
     let framework = site.framework.as_str();
     let php_version = site.php_version.as_str();
     let runtime_mode = site.runtime_mode.as_str();
     let memory = i64::from(site.limits.memory_limit_mb());
     let cpu = i64::from(site.limits.cpu_quota_pct());
+    let disk = i64::from(site.limits.disk_limit_gb());
+    let transfer = i64::from(site.limits.monthly_transfer_gb());
 
     let mut tx = pool.begin().await?;
     let inserted = sqlx::query!(
-        "INSERT INTO sites (domain, framework, php_version, runtime_mode,
-             memory_limit_mb, cpu_quota_pct, redis_enabled, varnish_enabled)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO sites (domain, site_user, framework, php_version, runtime_mode,
+             memory_limit_mb, cpu_quota_pct, disk_limit_gb, monthly_transfer_gb,
+             redis_enabled, varnish_enabled)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         domain,
+        site_user,
         framework,
         php_version,
         runtime_mode,
         memory,
         cpu,
+        disk,
+        transfer,
         site.redis_enabled,
         site.varnish_enabled,
     )
@@ -64,9 +109,59 @@ pub async fn create_site(pool: &SqlitePool, site: &NewSite) -> Result<(SiteId, i
             .execute(&mut *tx)
             .await?;
     }
+    if let Some(user_id) = owner_user_id {
+        let account = sqlx::query!("SELECT role, max_sites FROM users WHERE id = ?", user_id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or(DbError::NotFound)?;
+        if account.role == "site_manager" {
+            let assigned = sqlx::query_scalar!(
+                r#"SELECT COUNT(*) AS "count!: i64" FROM user_sites WHERE user_id = ?"#,
+                user_id
+            )
+            .fetch_one(&mut *tx)
+            .await?;
+            if assigned >= account.max_sites {
+                return Err(DbError::LimitExceeded);
+            }
+        }
+        sqlx::query!(
+            "INSERT INTO user_sites (user_id, site_id) VALUES (?, ?)",
+            user_id,
+            id.get()
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(conflict_on_duplicate)?;
+    }
     let job = queue(&mut tx, id, JobKind::ProvisionSite).await?;
     tx.commit().await?;
     Ok((id, job))
+}
+
+/// Updates the site's resource limits and queues their application atomically.
+pub async fn set_site_limits(
+    pool: &SqlitePool,
+    id: SiteId,
+    limits: CageLimits,
+) -> Result<i64, DbError> {
+    let mut tx = pool.begin().await?;
+    ensure_site_accepts(&mut tx, id, JobKind::ApplySite).await?;
+    let key = id.get();
+    sqlx::query!(
+        "UPDATE sites SET memory_limit_mb = ?, cpu_quota_pct = ?, disk_limit_gb = ?,
+             monthly_transfer_gb = ? WHERE id = ?",
+        i64::from(limits.memory_limit_mb()),
+        i64::from(limits.cpu_quota_pct()),
+        i64::from(limits.disk_limit_gb()),
+        i64::from(limits.monthly_transfer_gb()),
+        key,
+    )
+    .execute(&mut *tx)
+    .await?;
+    let job = queue(&mut tx, id, JobKind::ApplySite).await?;
+    tx.commit().await?;
+    Ok(job)
 }
 
 /// Queues `kind` for an existing site. An identical job that has not started

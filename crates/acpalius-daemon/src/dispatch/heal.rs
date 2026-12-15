@@ -1,0 +1,83 @@
+//! At the start: what `state.db` says an active site has is compared with what
+//! is on disk, and rebuilt where it is missing or different. Healthy sites are
+//! not touched, so starting the daemon restarts nothing.
+
+use acpalius_core::db::events::Severity;
+use acpalius_core::db::{self, config, panel, services};
+use acpalius_core::models::SiteStatus;
+use acpalius_core::validation::SiteId;
+
+use super::{Dispatcher, Failure};
+use crate::system::CommandRunner;
+use crate::watchdog::notify::Alert;
+
+impl<R: CommandRunner> Dispatcher<R> {
+    /// The vhost, pool and units as they should be, and whether they are.
+    async fn is_current(&self, id: SiteId) -> Result<bool, Failure> {
+        let site = db::get_site(&self.pool, id).await?;
+        let config = config::site_config(&self.pool, id).await?;
+        let redis = match site.redis_enabled {
+            true => {
+                let memory = services::redis_memory_mb(&self.pool, id).await?;
+                self.redis.is_current(&site, memory)?
+            }
+            false => true,
+        };
+        Ok(redis
+            && self.cages.is_current(&site, &config.php)?
+            && self.vhosts.is_current(&site, &config)?)
+    }
+
+    async fn heal_site(&self, id: SiteId) -> Result<bool, Failure> {
+        let _gate = self.gate.lock().await;
+        // A vhost that cannot be rendered counts as broken; applying says why.
+        if self.is_current(id).await.unwrap_or(false) {
+            return Ok(false);
+        }
+        self.apply_site(id).await?;
+        self.sync_redis(id).await?;
+        Ok(true)
+    }
+
+    /// Returns how many sites were rebuilt.
+    pub async fn heal(&self) -> usize {
+        let sites = match panel::list_sites(&self.pool).await {
+            Ok(sites) => sites,
+            Err(error) => {
+                tracing::error!(%error, "cannot check the sites");
+                return 0;
+            }
+        };
+        let mut healed = 0;
+        for site in sites
+            .iter()
+            .filter(|site| site.status == SiteStatus::Active)
+        {
+            let (severity, message) = match self.heal_site(site.id).await {
+                Ok(false) => continue,
+                Ok(true) => {
+                    healed += 1;
+                    (
+                        Severity::Warning,
+                        "configuration was missing or changed; rebuilt from state.db".to_owned(),
+                    )
+                }
+                Err(error) => {
+                    tracing::error!(site_id = %site.id, %error, "cannot rebuild the site");
+                    (
+                        Severity::Critical,
+                        format!("configuration could not be rebuilt: {}", error.public().1),
+                    )
+                }
+            };
+            let alert = Alert {
+                severity,
+                source: site.site_user.as_str().to_owned(),
+                message,
+                announce: true,
+            };
+            self.notifier().deliver(&alert).await;
+        }
+        healed
+    }
+}

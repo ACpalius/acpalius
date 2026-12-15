@@ -6,7 +6,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use acpalius_core::db::{self, DbError, config, panel};
 use acpalius_core::files::FileAction;
 use acpalius_core::ipc::{DaemonRequest, DaemonResponse, ErrorCode};
-use acpalius_core::validation::SiteId;
+use acpalius_core::models::SiteStatus;
+use acpalius_core::validation::{SiteId, SiteUser};
 use sqlx::sqlite::SqlitePool;
 use tokio::io::AsyncRead;
 use tokio::sync::Mutex;
@@ -20,6 +21,8 @@ use crate::metrics::{INTERVAL_SECS, Sampler};
 use crate::server::ServerConfigurator;
 use crate::system::CommandRunner;
 use crate::varnish::Varnish;
+use crate::watchdog::Watchdog;
+use crate::watchdog::notify::Notifier;
 use crate::webserver::{ApplyError, VhostWriter};
 
 #[derive(Debug, thiserror::Error)]
@@ -116,6 +119,17 @@ impl<R: CommandRunner> Dispatcher<R> {
         self
     }
 
+    fn notifier(&self) -> Notifier {
+        Notifier::new(self.pool.clone(), self.server.layout().secret_key.clone())
+    }
+
+    /// Watches services and disk until `shutdown` resolves.
+    pub async fn watch(&self, shutdown: impl Future<Output = ()>) {
+        Watchdog::new(self.pool.clone(), self.layout.clone(), self.runner.clone())
+            .run(&self.gate, shutdown)
+            .await;
+    }
+
     async fn run(&self, target: Target, site_id: SiteId) -> Result<(), Failure> {
         let _gate = self.gate.lock().await;
         let site = db::get_site(&self.pool, site_id).await?;
@@ -141,7 +155,10 @@ impl<R: CommandRunner> Dispatcher<R> {
                 _ = ticker.tick() => {}
             }
             let sites = match panel::list_sites(&self.pool).await {
-                Ok(sites) => sites.iter().map(|site| site.id).collect::<Vec<_>>(),
+                Ok(sites) => sites
+                    .into_iter()
+                    .map(|site| (site.id, site.site_user))
+                    .collect::<Vec<_>>(),
                 Err(error) => {
                     tracing::warn!(%error, "sampling without the site list");
                     Vec::new()
@@ -170,7 +187,16 @@ impl<R: CommandRunner> Dispatcher<R> {
         if let Err(error) = self.varnish.prepare().await {
             tracing::error!(%error, "Varnish could not be set up");
         }
-        match self.server.apply().await {
+
+        let users = match self.site_users(None).await {
+            Ok(users) => users,
+            Err(error) => {
+                tracing::error!(%error, "cannot read site users for sshd");
+                let (code, message) = error.public();
+                return DaemonResponse::Error { code, message };
+            }
+        };
+        match self.server.apply(&users).await {
             Ok(()) => {
                 self.restore_panel_vhost().await;
                 self.restore_firewall().await;
@@ -185,6 +211,11 @@ impl<R: CommandRunner> Dispatcher<R> {
         }
     }
 
+    pub async fn restore_php_config(&self) -> Result<(), crate::php_config::PhpConfigError> {
+        let _gate = self.gate.lock().await;
+        crate::php_config::restore(&self.pool, &self.layout, self.runner.as_ref()).await
+    }
+
     async fn apply(&self, target: Target, site_id: SiteId) -> DaemonResponse {
         match self.run(target, site_id).await {
             Ok(()) => {
@@ -197,6 +228,24 @@ impl<R: CommandRunner> Dispatcher<R> {
                 DaemonResponse::Error { code, message }
             }
         }
+    }
+
+    async fn site_users(&self, excluding: Option<SiteId>) -> Result<Vec<SiteUser>, Failure> {
+        Ok(panel::list_sites(&self.pool)
+            .await?
+            .into_iter()
+            .filter(|site| {
+                Some(site.id) != excluding
+                    && matches!(site.status, SiteStatus::Active | SiteStatus::Suspended)
+            })
+            .map(|site| site.site_user)
+            .collect())
+    }
+
+    async fn sync_site_users(&self, excluding: Option<SiteId>) -> Result<(), Failure> {
+        let users = self.site_users(excluding).await?;
+        self.server.apply_site_users(&users).await?;
+        Ok(())
     }
 }
 
@@ -215,6 +264,11 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
             DaemonRequest::Metrics { range } => self.measured(|sampler| DaemonResponse::Metrics {
                 metrics: sampler.metrics(range, unix_now()),
             }),
+            DaemonRequest::SiteUsage { site_id } => {
+                self.measured(|sampler| DaemonResponse::SiteUsage {
+                    usage: sampler.site_usage(site_id),
+                })
+            }
             DaemonRequest::Processes => self.measured(|sampler| DaemonResponse::Processes {
                 processes: sampler.processes(),
             }),
@@ -226,6 +280,18 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
                 answer(self.signal_process(pid, started))
             }
             DaemonRequest::ApplyDbProfile { profile } => answer(self.apply_profile(profile).await),
+            DaemonRequest::PhpConfiguration { version } => {
+                answer(self.php_configuration(version).await)
+            }
+            DaemonRequest::SetPhpCustomIni {
+                version,
+                custom_ini,
+            } => answer(self.set_php_custom_ini(version, custom_ini).await),
+            DaemonRequest::SetPhpExtension {
+                version,
+                extension,
+                enabled,
+            } => answer(self.set_php_extension(version, extension, enabled).await),
             DaemonRequest::SetHostname { hostname } => answer(self.set_hostname(hostname).await),
             DaemonRequest::SetTimezone { timezone } => answer(self.set_timezone(timezone).await),
             DaemonRequest::FirewallStatus => answer(self.firewall_status().await),
@@ -261,17 +327,27 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
         body_len: u64,
     ) -> FileReply {
         // No gate: a long upload must not hold back the other sites' jobs.
-        if let Err(error) = db::get_site(&self.pool, site_id).await {
-            tracing::warn!(%site_id, %error, "file request refused");
-            let (code, message) = Failure::from(error).public();
-            return FileReply::Failed { code, message };
+        let site = match db::get_site(&self.pool, site_id).await {
+            Ok(site) => site,
+            Err(error) => {
+                tracing::warn!(%site_id, %error, "file request refused");
+                let (code, message) = Failure::from(error).public();
+                return FileReply::Failed { code, message };
+            }
+        };
+        // Before that the name may be somebody else's account.
+        if !matches!(site.status, SiteStatus::Active | SiteStatus::Suspended) {
+            return FileReply::Failed {
+                code: ErrorCode::Refused,
+                message: "the site is not set up".into(),
+            };
         }
         if !action.reads_only() {
             tracing::info!(%site_id, ?action, "file change");
         }
-        let site_dir = self.layout.site_dir(site_id);
+        let site_dir = self.layout.site_dir(&site.site_user);
         self.helper
-            .run(site_id, &site_dir, action, body, body_len)
+            .run(site_id, &site.site_user, &site_dir, action, body, body_len)
             .await
     }
 }
@@ -288,6 +364,7 @@ fn answer(outcome: Result<DaemonResponse, (ErrorCode, String)>) -> DaemonRespons
 }
 
 mod admin;
+mod heal;
 mod jobs;
 
 #[cfg(test)]

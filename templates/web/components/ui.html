@@ -1,0 +1,36 @@
+{# The hidden field every changing form carries. #}
+{% macro csrf_field(token) %}{% if let Some(value) = token %}<input type="hidden" name="_csrf" value="{{ value }}">{% endif %}{% endmacro %}
+
+{# The title of a page; the body is the action on its right, if any. #}
+{% macro page_header(title) %}
+<div class="acp-page-header">
+  <h1>{{ title }}</h1>
+  {{ caller() }}
+</div>
+{% endmacro %}
+
+{# The head of a card; the body is a badge, a meta line or a button. #}
+{% macro card_header(title) %}
+<div class="card-header acp-card-header">
+  <h2 class="card-title">{{ title }}</h2>
+  {{ caller() }}
+</div>
+{% endmacro %}
+
+{# A label, the control given as the body, and a hint under it. #}
+{% macro field(label, id, hint) %}
+<div class="acp-field">
+  <label class="form-label" for="{{ id }}">{{ label }}</label>
+  {{ caller() }}
+  {% if !hint.is_empty() %}<small class="form-hint">{{ hint }}</small>{% endif %}
+</div>
+{% endmacro %}
+
+{# `tone` is ok, warn, err, off, brand or info. #}
+{% macro badge(tone, label) %}<span class="badge acp-badge acp-badge-{{ tone }}">{{ label }}</span>{% endmacro %}
+
+{# Under a password field: fills it, and `also` if the form asks twice. #}
+{% macro generate(target, also, label) %}<button type="button" class="acp-link" data-generate="{{ target }}" data-also="{{ also }}">{{ label }}</button>{% endmacro %}
+
+{# A value that is copied with one click. #}
+{% macro copy(value, copied) %}<button type="button" class="acp-copy" data-copy="{{ value }}" data-copied="{{ copied }}"><code class="text-break">{{ value }}</code></button>{% endmacro %}

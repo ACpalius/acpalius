@@ -17,6 +17,7 @@ pub mod metrics;
 pub mod optimizer;
 pub mod outbound;
 pub mod panel_access;
+pub mod php_config;
 pub mod secrets;
 pub mod server;
 pub mod services;
@@ -24,6 +25,7 @@ pub mod ssh_keys;
 pub mod system;
 pub mod systemd;
 pub mod varnish;
+pub mod watchdog;
 pub mod webserver;
 
 #[cfg(test)]

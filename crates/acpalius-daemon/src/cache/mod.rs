@@ -5,7 +5,7 @@ use std::fs;
 use std::sync::Arc;
 
 use acpalius_core::models::{RedisMemory, Site};
-use acpalius_core::validation::SiteId;
+use acpalius_core::validation::SiteUser;
 use askama::Template;
 use tokio::sync::Mutex;
 
@@ -28,18 +28,20 @@ struct ConfigTemplate<'a> {
 struct UnitTemplate<'a> {
     user: &'a str,
     config_file: &'a str,
+    site_dir: &'a str,
+    memory_high_mb: u32,
     memory_max_mb: u32,
     cpu_quota_pct: u32,
 }
 
-pub fn unit_name(id: SiteId) -> String {
-    format!("acpalius-redis-{}.service", id.user_name())
+pub fn unit_name(site_user: &SiteUser) -> String {
+    format!("acpalius-redis-{}.service", site_user.as_str())
 }
 
 pub fn render_config(site: &Site, memory: RedisMemory) -> Result<String, ApplyError> {
     Ok(ConfigTemplate {
-        user: &site.id.user_name(),
-        socket: &site.id.redis_socket(),
+        user: site.site_user.as_str(),
+        socket: &site.id.redis_socket(&site.site_user),
         memory_mb: memory.get(),
     }
     .render()?)
@@ -52,12 +54,15 @@ pub fn render_unit(
 ) -> Result<String, ApplyError> {
     let config = layout
         .redis_dir
-        .join(format!("{}.conf", site.id.user_name()));
+        .join(format!("{}.conf", site.site_user.as_str()));
+    // `maxmemory` bounds the data only; the server needs room of its own.
+    let memory_max_mb = memory.get() * 3 / 2 + 32;
     Ok(UnitTemplate {
-        user: &site.id.user_name(),
+        user: site.site_user.as_str(),
         config_file: &config.display().to_string(),
-        // `maxmemory` bounds the data only; the server needs room of its own.
-        memory_max_mb: memory.get() * 3 / 2 + 32,
+        site_dir: &layout.site_dir(&site.site_user),
+        memory_high_mb: crate::cage::memory_high(memory_max_mb),
+        memory_max_mb,
         cpu_quota_pct: site.limits.cpu_quota_pct(),
     }
     .render()?)
@@ -78,14 +83,30 @@ impl<R: CommandRunner> RedisProvisioner<R> {
         }
     }
 
+    /// Whether the installed config and unit are what would be written now.
+    pub fn is_current(&self, site: &Site, memory: RedisMemory) -> Result<bool, ApplyError> {
+        let same = |path: std::path::PathBuf, text: String| {
+            fs::read_to_string(path).is_ok_and(|found| found == text)
+        };
+        let config = self
+            .layout
+            .redis_dir
+            .join(format!("{}.conf", site.site_user.as_str()));
+        Ok(same(config, render_config(site, memory)?)
+            && same(
+                self.layout.unit_dir.join(unit_name(&site.site_user)),
+                render_unit(&self.layout, site, memory)?,
+            ))
+    }
+
     /// Redis has no config test of its own, so a config it cannot start with
     /// is caught by the restart and rolled back.
     pub async fn apply(&self, site: &Site, memory: RedisMemory) -> Result<(), ApplyError> {
         let config_text = render_config(site, memory)?;
         let unit_text = render_unit(&self.layout, site, memory)?;
         let _guard = self.lock.lock().await;
-        let user = site.id.user_name();
-        let unit = unit_name(site.id);
+        let user = site.site_user.as_str();
+        let unit = unit_name(&site.site_user);
         let stage_dir = self.layout.unit_dir.join(".acpalius-stage");
         fs::create_dir_all(&stage_dir)?;
         fs::create_dir_all(&self.layout.redis_dir)?;
@@ -117,13 +138,13 @@ impl<R: CommandRunner> RedisProvisioner<R> {
         .await
     }
 
-    pub async fn remove(&self, id: SiteId) -> Result<(), ApplyError> {
+    pub async fn remove(&self, site_user: &SiteUser) -> Result<(), ApplyError> {
         let _guard = self.lock.lock().await;
-        let unit = unit_name(id);
+        let unit = unit_name(site_user);
         let config = self
             .layout
             .redis_dir
-            .join(format!("{}.conf", id.user_name()));
+            .join(format!("{}.conf", site_user.as_str()));
         // Nothing installed: a server without Redis must not be asked about it.
         if !self.layout.unit_dir.join(&unit).try_exists()? && !config.try_exists()? {
             return Ok(());

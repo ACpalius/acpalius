@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use acpalius_core::models::{Framework, RedisMemory};
-use acpalius_core::validation::SiteId;
 
 use super::*;
 use crate::testutil::{MockRunner, layout, site};
@@ -108,14 +107,11 @@ async fn removing_stops_the_service_and_is_safe_to_repeat() {
     let layout = Arc::new(layout);
     let runner = Arc::new(MockRunner::default());
     let redis = RedisProvisioner::new(layout.clone(), runner.clone());
-    let id = SiteId::new(1).unwrap();
-    redis
-        .apply(&site(Framework::Generic), memory())
-        .await
-        .unwrap();
+    let site = site(Framework::Generic);
+    redis.apply(&site, memory()).await.unwrap();
 
-    redis.remove(id).await.unwrap();
-    redis.remove(id).await.unwrap();
+    redis.remove(&site.site_user).await.unwrap();
+    redis.remove(&site.site_user).await.unwrap();
 
     assert!(!layout.redis_dir.join("site_1.conf").exists());
     let disables = runner

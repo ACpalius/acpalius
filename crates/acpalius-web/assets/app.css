@@ -3,30 +3,6 @@
 
 .acp-qr svg { display: block; width: 200px; height: 200px; }
 
-/* Site tabs sit under the summary and scroll sideways on narrow screens. */
-.acp-tabs {
-  display: flex;
-  gap: 0.25rem;
-  overflow-x: auto;
-  padding: 0 0.75rem;
-}
-
-.acp-tabs a {
-  padding: 0.75rem 0.6rem;
-  color: var(--tblr-secondary);
-  border-bottom: 2px solid transparent;
-  white-space: nowrap;
-  text-decoration: none;
-}
-
-.acp-tabs a:hover { color: var(--tblr-body-color); }
-
-.acp-tabs a.active {
-  color: var(--tblr-primary);
-  border-bottom-color: var(--tblr-primary);
-  font-weight: 600;
-}
-
 /* Editor */
 .CodeMirror {
   border: 1px solid var(--tblr-border-color);
@@ -38,17 +14,7 @@
 
 .acp-editor .CodeMirror { height: 70vh; }
 
-.acp-dialog {
-  width: min(28rem, 92vw);
-  padding: 1.25rem;
-  border: 1px solid var(--tblr-border-color);
-  border-top: 4px solid var(--tblr-primary);
-  border-radius: 6px;
-}
-
 .acp-dialog.acp-editor { width: min(70rem, 96vw); }
-
-.acp-dialog::backdrop { background: var(--backdrop); }
 
 /* File manager */
 .acp-files { min-height: 22rem; }
@@ -154,3 +120,5 @@
   font-family: var(--tblr-font-monospace);
   font-size: 0.75rem;
 }
+
+.acp-unread td { font-weight: 600; }

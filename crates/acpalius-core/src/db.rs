@@ -4,9 +4,11 @@ pub mod access;
 pub mod accounts;
 pub mod audit;
 pub mod config;
+pub mod events;
 pub mod firewall;
 pub mod panel;
 pub mod services;
+pub mod traffic;
 
 use std::path::Path;
 use std::time::Duration;
@@ -17,7 +19,7 @@ use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
 use crate::models::{
     CageLimits, Framework, Job, JobStatus, NewSite, PhpVersion, RuntimeMode, Site, SiteStatus,
 };
-use crate::validation::{DomainName, SiteId, ValidationError};
+use crate::validation::{DomainName, SiteId, SiteUser, ValidationError};
 
 #[derive(Debug, thiserror::Error)]
 pub enum DbError {
@@ -31,6 +33,10 @@ pub enum DbError {
     NotFound,
     #[error("record already exists or the change is not allowed now")]
     Conflict,
+    #[error("stored site is missing its Linux user")]
+    MissingSiteUser,
+    #[error("site assignments exceed the account limit")]
+    LimitExceeded,
 }
 
 /// Unique constraint violations are the caller's mistake, not a failed query.
@@ -69,21 +75,28 @@ pub async fn connect(path: &Path) -> Result<SqlitePool, DbError> {
 
 pub async fn insert_site(pool: &SqlitePool, site: &NewSite) -> Result<SiteId, DbError> {
     let domain = site.domain.as_str();
+    let site_user = site.site_user.as_str();
     let framework = site.framework.as_str();
     let php_version = site.php_version.as_str();
     let runtime_mode = site.runtime_mode.as_str();
     let memory = i64::from(site.limits.memory_limit_mb());
     let cpu = i64::from(site.limits.cpu_quota_pct());
+    let disk = i64::from(site.limits.disk_limit_gb());
+    let transfer = i64::from(site.limits.monthly_transfer_gb());
     let result = sqlx::query!(
-        "INSERT INTO sites (domain, framework, php_version, runtime_mode,
-             memory_limit_mb, cpu_quota_pct, redis_enabled, varnish_enabled)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO sites (domain, site_user, framework, php_version, runtime_mode,
+             memory_limit_mb, cpu_quota_pct, disk_limit_gb, monthly_transfer_gb,
+             redis_enabled, varnish_enabled)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         domain,
+        site_user,
         framework,
         php_version,
         runtime_mode,
         memory,
         cpu,
+        disk,
+        transfer,
         site.redis_enabled,
         site.varnish_enabled,
     )
@@ -95,11 +108,14 @@ pub async fn insert_site(pool: &SqlitePool, site: &NewSite) -> Result<SiteId, Db
 struct SiteRow {
     id: i64,
     domain: String,
+    site_user: Option<String>,
     framework: String,
     php_version: String,
     runtime_mode: String,
     memory_limit_mb: i64,
     cpu_quota_pct: i64,
+    disk_limit_gb: i64,
+    monthly_transfer_gb: i64,
     redis_enabled: bool,
     varnish_enabled: bool,
     cf_zone_id: Option<String>,
@@ -111,15 +127,19 @@ impl TryFrom<SiteRow> for Site {
     type Error = DbError;
 
     fn try_from(row: SiteRow) -> Result<Self, Self::Error> {
+        let site_user = row.site_user.ok_or(DbError::MissingSiteUser)?;
         Ok(Site {
             id: SiteId::new(row.id)?,
             domain: DomainName::parse(&row.domain)?,
+            site_user: SiteUser::parse(&site_user)?,
             framework: Framework::parse(&row.framework)?,
             php_version: PhpVersion::parse(&row.php_version)?,
             runtime_mode: RuntimeMode::parse(&row.runtime_mode)?,
-            limits: CageLimits::new(
+            limits: CageLimits::with_quotas(
                 u32::try_from(row.memory_limit_mb).unwrap_or(0),
                 u32::try_from(row.cpu_quota_pct).unwrap_or(0),
+                u32::try_from(row.disk_limit_gb).unwrap_or(0),
+                u32::try_from(row.monthly_transfer_gb).unwrap_or(0),
             )?,
             redis_enabled: row.redis_enabled,
             varnish_enabled: row.varnish_enabled,
@@ -133,8 +153,9 @@ pub async fn get_site(pool: &SqlitePool, id: SiteId) -> Result<Site, DbError> {
     let key = id.get();
     sqlx::query_as!(
         SiteRow,
-        r#"SELECT id, domain, framework, php_version, runtime_mode, memory_limit_mb,
-                  cpu_quota_pct, redis_enabled AS "redis_enabled: bool",
+        r#"SELECT id, domain, site_user, framework, php_version, runtime_mode, memory_limit_mb,
+                  cpu_quota_pct, disk_limit_gb, monthly_transfer_gb,
+                  redis_enabled AS "redis_enabled: bool",
                   varnish_enabled AS "varnish_enabled: bool", cf_zone_id, status
            FROM sites WHERE id = ?"#,
         key
@@ -283,6 +304,7 @@ mod tests {
     fn new_site(domain: &str) -> NewSite {
         NewSite {
             domain: DomainName::parse(domain).unwrap(),
+            site_user: SiteUser::parse("testsite").unwrap(),
             framework: Framework::Laravel,
             php_version: PhpVersion::Php83,
             runtime_mode: RuntimeMode::Fpm,
@@ -349,12 +371,7 @@ mod tests {
         assert_eq!((site.redis_enabled, site.varnish_enabled), (true, false));
         assert_eq!(site.status, SiteStatus::Pending);
         assert_eq!(site.cf_zone_id, None);
-
-        let user: String = sqlx::query_scalar("SELECT user_name FROM sites")
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-        assert_eq!(user, id.user_name());
+        assert_eq!(site.site_user.as_str(), "testsite");
     }
 
     #[tokio::test]

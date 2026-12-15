@@ -4,10 +4,11 @@
 
 use std::net::SocketAddr;
 
-use acpalius_core::admin::ServiceAction;
+use acpalius_core::admin::{PANEL_DOMAIN_SETTING, ServiceAction};
+use acpalius_core::db::accounts::Account;
 use acpalius_core::db::{self, DbError, accounts, config, panel};
-use acpalius_core::models::{Framework, Job, JobStatus, PhpVersion, Site};
-use acpalius_core::validation::SiteId;
+use acpalius_core::models::{CageLimits, Framework, Job, JobStatus, PhpVersion, Role, Site};
+use acpalius_core::validation::{SiteId, SiteUser};
 use askama::Template;
 use axum::Router;
 use axum::extract::{ConnectInfo, Form, Path, Query, State};
@@ -32,6 +33,7 @@ mod files;
 mod protection;
 mod services;
 mod site;
+mod styleguide;
 
 type Page = Result<Response, AppError>;
 
@@ -52,6 +54,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .merge(services::routes())
         .merge(files::routes())
         .merge(admin::routes())
+        .merge(styleguide::routes())
 }
 
 #[derive(Template)]
@@ -72,9 +75,16 @@ struct SitesTemplate {
     account: String,
     admin: bool,
     error: Option<&'static str>,
-    sites: Vec<Site>,
+    sites: Vec<SiteListRow>,
+    managers: Vec<Account>,
     frameworks: &'static [Framework],
     versions: Vec<PhpVersion>,
+}
+
+struct SiteListRow {
+    site: Site,
+    assigned_users: Vec<String>,
+    filter_users: String,
 }
 
 /// The latest task of a site, refreshed by htmx while it is open.
@@ -199,17 +209,45 @@ async fn sites(
 ) -> Page {
     let t = i18n::from_request(&headers);
     let mut listed = panel::list_sites(&state.pool).await?;
-    if !user.is_admin() {
+    let managers: Vec<Account> = if user.is_admin() {
+        accounts::list_users(&state.pool)
+            .await?
+            .into_iter()
+            .filter(|account| account.role == Role::SiteManager)
+            .collect()
+    } else {
         let assigned = accounts::assigned_sites(&state.pool, user.id).await?;
         listed.retain(|site| assigned.contains(&site.id));
-    }
+        Vec::new()
+    };
+    let sites = listed
+        .into_iter()
+        .map(|site| {
+            let assigned_users = if user.is_admin() {
+                managers
+                    .iter()
+                    .filter(|manager| manager.sites.contains(&site.id))
+                    .map(|manager| manager.username.as_str().to_owned())
+                    .collect()
+            } else {
+                vec![user.username.as_str().to_owned()]
+            };
+            let filter_users = assigned_users.join(" ");
+            SiteListRow {
+                site,
+                assigned_users,
+                filter_users,
+            }
+        })
+        .collect();
     render(&SitesTemplate {
         t,
         account: user.username.as_str().to_owned(),
         admin: user.is_admin(),
         csrf: Some(user.csrf),
         error: t.error(&query.error),
-        sites: listed,
+        sites,
+        managers,
         frameworks: Framework::ALL,
         versions: state.installed.php_versions(),
     })
@@ -218,33 +256,105 @@ async fn sites(
 #[derive(Deserialize)]
 struct SiteForm {
     domain: String,
+    /// Empty derives it from the domain.
+    #[serde(default)]
+    site_user: String,
     framework: String,
     php_version: String,
+    /// The limits are the administrator's to choose.
+    #[serde(default)]
     memory_limit_mb: String,
+    #[serde(default)]
     cpu_quota_pct: String,
+    #[serde(default = "default_disk_limit_gb")]
+    disk_limit_gb: String,
+    #[serde(default = "default_monthly_transfer_gb")]
+    monthly_transfer_gb: String,
+    #[serde(default)]
+    owner_user_id: String,
 }
 
+fn default_disk_limit_gb() -> String {
+    CageLimits::DEFAULT_DISK_GB.to_string()
+}
+
+fn default_monthly_transfer_gb() -> String {
+    CageLimits::DEFAULT_MONTHLY_TRANSFER_GB.to_string()
+}
+
+/// What a site created by a site manager may take.
+const MANAGER_MEMORY_MB: u32 = 512;
+const MANAGER_CPU_PCT: u32 = 100;
+
 async fn create_site(State(state): State<AppState>, request: Protected<SiteForm>) -> Page {
-    let form = request.form;
-    // Unparsable numbers become 0, which the limits reject.
+    let (user, form) = (request.user, request.form);
     let number = |text: &str| text.trim().parse().unwrap_or(0);
-    let Ok(site) = forms::new_site(
+    // Whatever a site manager sends, their sites get the standard limits.
+    let limits = if user.is_admin() {
+        (
+            number(&form.memory_limit_mb),
+            number(&form.cpu_quota_pct),
+            number(&form.disk_limit_gb),
+            number(&form.monthly_transfer_gb),
+        )
+    } else {
+        (
+            MANAGER_MEMORY_MB,
+            MANAGER_CPU_PCT,
+            CageLimits::DEFAULT_DISK_GB,
+            CageLimits::DEFAULT_MONTHLY_TRANSFER_GB,
+        )
+    };
+    let Ok(mut site) = forms::new_site_with_limits(
         &form.domain.trim().to_ascii_lowercase(),
         &form.framework,
         &form.php_version,
-        number(&form.memory_limit_mb),
-        number(&form.cpu_quota_pct),
+        limits.0,
+        limits.1,
+        limits.2,
+        limits.3,
     ) else {
         return redirect("/sites?error=invalid");
     };
-    match panel::create_site(&state.pool, &site).await {
+    if form.site_user.trim().is_empty() {
+        site.site_user = panel::free_site_user(&state.pool, &site.domain).await?;
+    } else {
+        match SiteUser::parse(form.site_user.trim()) {
+            Ok(chosen) => site.site_user = chosen,
+            Err(_) => return redirect("/sites?error=invalid"),
+        }
+    }
+    // The panel's own name is not a site's to take.
+    let panel = config::setting(&state.pool, PANEL_DOMAIN_SETTING).await?;
+    if panel.as_deref() == Some(site.domain.as_str()) {
+        return redirect("/sites?error=exists");
+    }
+    let owner_user_id = if user.is_admin() {
+        if form.owner_user_id.trim().is_empty() {
+            None
+        } else {
+            match form.owner_user_id.trim().parse::<i64>() {
+                Ok(id) if id > 0 => Some(id),
+                _ => return redirect("/sites?error=invalid"),
+            }
+        }
+    } else {
+        Some(user.id)
+    };
+    let result = match owner_user_id {
+        Some(owner) => panel::create_site_for_user(&state.pool, &site, owner).await,
+        None => panel::create_site(&state.pool, &site).await,
+    };
+    match result {
         Ok((id, _)) => {
-            let actor = request.user.username.as_str();
+            let actor = user.username.as_str();
             let domain = site.domain.as_str();
             audit::record(&state, actor, "site.create", domain, true).await;
             redirect(&format!("/sites/{id}"))
         }
         Err(DbError::Conflict) => redirect("/sites?error=exists"),
+        Err(DbError::LimitExceeded) => redirect("/sites?error=limit"),
+        Err(DbError::NotFound) => redirect("/sites?error=invalid"),
         Err(error) => Err(error.into()),
     }
 }

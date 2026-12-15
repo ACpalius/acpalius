@@ -5,7 +5,7 @@ use std::net::IpAddr;
 use sqlx::sqlite::{SqliteConnection, SqlitePool};
 
 use super::{DbError, conflict_on_duplicate};
-use crate::models::{ApiScope, Role};
+use crate::models::{ApiScope, Role, SiteCountLimit};
 use crate::validation::{Label, SiteId, Username, ValidationError};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -86,6 +86,7 @@ pub struct Account {
     pub two_factor: bool,
     pub created_at: String,
     pub role: Role,
+    pub max_sites: SiteCountLimit,
     /// Assigned sites; only a site manager is limited to them.
     pub sites: Vec<SiteId>,
 }
@@ -99,7 +100,7 @@ impl Account {
 pub async fn list_users(pool: &SqlitePool) -> Result<Vec<Account>, DbError> {
     let rows = sqlx::query!(
         r#"SELECT id AS "id!", username, totp_secret != '' AS "two_factor!: bool", created_at,
-                  role
+                  role, max_sites
            FROM users ORDER BY username"#
     )
     .fetch_all(pool)
@@ -112,6 +113,7 @@ pub async fn list_users(pool: &SqlitePool) -> Result<Vec<Account>, DbError> {
             two_factor: row.two_factor,
             created_at: row.created_at,
             role: Role::parse(&row.role)?,
+            max_sites: SiteCountLimit::new(u32::try_from(row.max_sites).unwrap_or(0))?,
             sites: assigned_sites(pool, row.id).await?,
         });
     }
@@ -170,21 +172,26 @@ pub async fn create_account(
     password_hash: &str,
     role: Role,
     sites: &[SiteId],
+    max_sites: SiteCountLimit,
 ) -> Result<i64, DbError> {
     let username = username.as_str();
-    let role = role.as_str();
+    let role_text = role.as_str();
+    let max_sites = i64::from(max_sites.get());
     let mut tx = pool.begin().await?;
     let id = sqlx::query!(
-        "INSERT INTO users (username, password_hash, totp_secret, role) VALUES (?, ?, '', ?)",
+        "INSERT INTO users (username, password_hash, totp_secret, role, max_sites)
+         VALUES (?, ?, '', ?, ?)",
         username,
         password_hash,
-        role
+        role_text,
+        max_sites
     )
     .execute(&mut *tx)
     .await
     .map_err(conflict_on_duplicate)?
     .last_insert_rowid();
     replace_sites(&mut tx, id, sites).await?;
+    require_site_quota(&mut tx, id, role, max_sites).await?;
     tx.commit().await?;
     Ok(id)
 }
@@ -195,15 +202,18 @@ pub async fn set_access(
     user_id: i64,
     role: Role,
     sites: &[SiteId],
+    max_sites: SiteCountLimit,
 ) -> Result<(), DbError> {
     let role_text = role.as_str();
+    let max_sites_db = i64::from(max_sites.get());
     let mut tx = pool.begin().await?;
     let changed = sqlx::query!(
-        "UPDATE users SET role = ?1 WHERE id = ?2
+        "UPDATE users SET role = ?1, max_sites = ?3 WHERE id = ?2
          AND (?1 = 'admin'
               OR EXISTS (SELECT 1 FROM users WHERE role = 'admin' AND id != ?2))",
         role_text,
-        user_id
+        user_id,
+        max_sites_db
     )
     .execute(&mut *tx)
     .await?;
@@ -221,8 +231,31 @@ pub async fn set_access(
         });
     }
     replace_sites(&mut tx, user_id, sites).await?;
+    require_site_quota(&mut tx, user_id, role, max_sites_db).await?;
     tx.commit().await?;
     Ok(())
+}
+
+async fn require_site_quota(
+    conn: &mut SqliteConnection,
+    user_id: i64,
+    role: Role,
+    max_sites: i64,
+) -> Result<(), DbError> {
+    if role == Role::Admin {
+        return Ok(());
+    }
+    let assigned = sqlx::query_scalar!(
+        r#"SELECT COUNT(*) AS "count!: i64" FROM user_sites WHERE user_id = ?"#,
+        user_id
+    )
+    .fetch_one(&mut *conn)
+    .await?;
+    if assigned > max_sites {
+        Err(DbError::LimitExceeded)
+    } else {
+        Ok(())
+    }
 }
 
 /// Removes an account and its sessions. The last administrator stays, so the

@@ -1,45 +1,57 @@
-<div class="card mb-3">
-  <div class="card-header"><h2 class="card-title">{{ t.site_user_settings }}</h2></div>
+<div class="card">
+  {% call ui::card_header(t.site_user_settings) %}{% endcall %}
   <div class="card-body">
     <dl class="row mb-0">
-      <dt class="col-sm-3">{{ t.site_user }}</dt><dd class="col-sm-9"><code>{{ site_user }}</code></dd>
-      <dt class="col-sm-3">{{ t.host }}</dt><dd class="col-sm-9"><code>{{ ip }}</code></dd>
+      <dt class="col-sm-3">{{ t.site_user }}</dt><dd class="col-sm-9">{% call ui::copy(site_user, t.copied) %}{% endcall %}</dd>
+      <dt class="col-sm-3">{{ t.host }}</dt><dd class="col-sm-9">{% call ui::copy(ip, t.copied) %}{% endcall %}</dd>
       <dt class="col-sm-3">{{ t.port }}</dt><dd class="col-sm-9"><code>22</code></dd>
       <dt class="col-sm-3">{{ t.sftp_command }}</dt><dd class="col-sm-9 mb-0"><code class="text-break">sftp {{ site_user }}@{{ ip }}</code></dd>
     </dl>
     <p class="text-secondary mt-3 mb-0">{{ t.sftp_hint }}</p>
   </div>
-  <div class="card-header border-top"><h3 class="card-title">{{ t.ssh_keys }}</h3></div>
+</div>
+
+<div class="card">
+  {% call ui::card_header(t.ssh_keys) %}{% endcall %}
   {% if keys.is_empty() %}
   <div class="card-body text-secondary">{{ t.no_keys }}</div>
   {% else %}
-  <div class="list-group list-group-flush">
-    {% for key in keys %}
-    <div class="list-group-item d-flex flex-wrap align-items-center gap-2">
-      <strong>{{ key.name }}</strong>
-      <code class="text-break">{{ key.key.fingerprint() }}</code>
-      <form method="post" action="/sites/{{ site.id }}/ssh-keys/{{ key.id }}/delete" class="ms-auto">
-        {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
-        <input type="hidden" name="back" value="{{ tab }}">
-        <button class="btn btn-sm btn-outline-danger">{{ t.remove }}</button>
-      </form>
-    </div>
-    {% endfor %}
+  <div class="table-responsive">
+    <table class="table table-vcenter card-table">
+      <thead><tr><th>{{ t.key_name }}</th><th>{{ t.public_key }}</th><th class="text-end">{{ t.actions }}</th></tr></thead>
+      <tbody>
+        {% for key in keys %}
+        <tr>
+          <td>{{ key.name }}</td>
+          <td><code class="text-break">{{ key.key.fingerprint() }}</code></td>
+          <td class="text-end">
+            <form method="post" action="/sites/{{ site.id }}/ssh-keys/{{ key.id }}/delete">
+              {% call ui::csrf_field(csrf) %}{% endcall %}
+              <input type="hidden" name="back" value="{{ tab }}">
+              <button class="btn btn-sm btn-white">{{ t.remove }}</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
   </div>
   {% endif %}
-  <div class="card-footer">
+  <div class="card-body border-top">
     <form method="post" action="/sites/{{ site.id }}/ssh-keys" class="row g-3">
-      {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
+      {% call ui::csrf_field(csrf) %}{% endcall %}
       <input type="hidden" name="back" value="{{ tab }}">
       <div class="col-md-4">
-        <label class="form-label" for="key_name">{{ t.key_name }}</label>
-        <input class="form-control" id="key_name" name="name" maxlength="64" required>
+        {% call ui::field(t.key_name, "key_name", "") %}
+          <input class="form-control" id="key_name" name="name" maxlength="64" required>
+        {% endcall %}
       </div>
       <div class="col-md-8">
-        <label class="form-label" for="public_key">{{ t.public_key }}</label>
-        <textarea class="form-control font-monospace" id="public_key" name="public_key" rows="2" spellcheck="false" placeholder="ssh-ed25519 AAAA…" required></textarea>
+        {% call ui::field(t.public_key, "public_key", "") %}
+          <textarea class="form-control font-monospace" id="public_key" name="public_key" rows="2" spellcheck="false" placeholder="ssh-ed25519 AAAA…" required></textarea>
+        {% endcall %}
       </div>
-      <div class="col-12"><button class="btn btn-primary">{{ t.add_key }}</button></div>
+      <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.add_key }}</button></div>
     </form>
   </div>
 </div>

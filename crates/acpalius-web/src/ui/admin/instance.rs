@@ -1,5 +1,7 @@
 //! Services of the server and what runs on it.
 
+use std::collections::BTreeSet;
+
 use acpalius_core::admin::{ServiceAction, ServiceDetail, ServiceRef};
 use acpalius_core::db::panel;
 use acpalius_core::ipc::{DaemonRequest, DaemonResponse};
@@ -78,10 +80,8 @@ pub(super) async fn rows(state: &AppState, t: &Texts) -> Result<Option<Vec<Row>>
 }
 
 /// Which processes are listed.
-fn wanted(filter: &str, user: &str) -> bool {
-    let site = user
-        .strip_prefix("site_")
-        .is_some_and(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()));
+fn wanted(filter: &str, user: &str, site_users: &BTreeSet<String>) -> bool {
+    let site = site_users.contains(user);
     match filter {
         "sites" => site,
         "system" => !site,
@@ -100,7 +100,16 @@ fn filter_name(filter: &str) -> &'static str {
 async fn listed(state: &AppState, filter: &str) -> Option<Vec<Process>> {
     match ask(state, DaemonRequest::Processes).await? {
         DaemonResponse::Processes { mut processes } => {
-            processes.retain(|process| wanted(filter, &process.user));
+            let site_users: BTreeSet<String> = panel::list_sites(&state.pool)
+                .await
+                .unwrap_or_else(|error| {
+                    tracing::error!(%error, "cannot tell which processes are sites'");
+                    Vec::new()
+                })
+                .into_iter()
+                .map(|site| site.site_user.as_str().to_owned())
+                .collect();
+            processes.retain(|process| wanted(filter, &process.user, &site_users));
             Some(processes)
         }
         _ => None,
@@ -222,15 +231,16 @@ mod tests {
 
     #[test]
     fn site_processes_and_system_processes_are_told_apart() {
+        let sites = BTreeSet::from(["cayci".to_owned()]);
         for (filter, user, listed) in [
-            ("sites", "site_1", true),
+            ("sites", "cayci", true),
             ("sites", "root", false),
-            ("sites", "site_x", false),
+            ("sites", "site_1", false),
             ("system", "root", true),
-            ("system", "site_12", false),
-            ("all", "site_1", true),
+            ("system", "cayci", false),
+            ("all", "cayci", true),
         ] {
-            assert_eq!(wanted(filter, user), listed, "{filter} {user}");
+            assert_eq!(wanted(filter, user, &sites), listed, "{filter} {user}");
         }
     }
 }

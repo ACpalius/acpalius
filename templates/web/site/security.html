@@ -1,69 +1,103 @@
-<div class="card mb-3">
-  <div class="card-header"><h2 class="card-title">{{ t.basic_auth }}</h2></div>
+<div class="card">
+  {% call ui::card_header(t.basic_auth) %}{% endcall %}
   <div class="card-body">
     <p class="text-secondary">{{ t.basic_auth_intro }}</p>
-    <form method="post" action="/sites/{{ site.id }}/security/auth" class="mb-3">
-      {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
-      <label class="form-check form-switch">
-        <input class="form-check-input" type="checkbox" name="enabled" value="yes"{% if access.auth_enabled %} checked{% endif %}{% if access.users.is_empty() %} disabled{% endif %}>
-        <span class="form-check-label">{{ t.basic_auth_enable }}</span>
-      </label>
-      {% if access.users.is_empty() %}<small class="form-hint">{{ t.auth_needs_user }}</small>{% else %}<button class="btn btn-primary mt-2">{{ t.save }}</button>{% endif %}
+    <form method="post" action="/sites/{{ site.id }}/security/auth" class="row g-3">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <div class="col-12">
+        <label class="form-check form-switch mb-0">
+          <input class="form-check-input" type="checkbox" name="enabled" value="yes"{% if access.auth_enabled %} checked{% endif %}{% if access.users.is_empty() %} disabled{% endif %}>
+          <span class="form-check-label">{{ t.basic_auth_enable }}</span>
+        </label>
+        {% if access.users.is_empty() %}<small class="form-hint">{{ t.auth_needs_user }}</small>{% endif %}
+      </div>
+      {% if !access.users.is_empty() %}<div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.save }}</button></div>{% endif %}
     </form>
-    {% for user in access.users %}
-    <div class="d-flex align-items-center gap-2 border-top py-2">
-      <code>{{ user.name.as_str() }}</code>
-      <form method="post" action="/sites/{{ site.id }}/security/users/{{ user.id }}/delete" class="ms-auto">
-        {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
-        <button class="btn btn-sm btn-outline-danger">{{ t.remove }}</button>
-      </form>
-    </div>
-    {% endfor %}
-    <form method="post" action="/sites/{{ site.id }}/security/users" class="row g-2 align-items-end border-top pt-3">
-      {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
-      <div class="col-sm-4">
-        <label class="form-label" for="auth_name">{{ t.username }}</label>
-        <input class="form-control" id="auth_name" name="name" maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+  </div>
+  {% if !access.users.is_empty() %}
+  <div class="table-responsive border-top">
+    <table class="table table-vcenter card-table">
+      <thead><tr><th>{{ t.username }}</th><th class="text-end">{{ t.actions }}</th></tr></thead>
+      <tbody>
+        {% for user in access.users %}
+        <tr>
+          <td><code>{{ user.name.as_str() }}</code></td>
+          <td class="text-end">
+            <form method="post" action="/sites/{{ site.id }}/security/users/{{ user.id }}/delete">
+              {% call ui::csrf_field(csrf) %}{% endcall %}
+              <button class="btn btn-sm btn-white">{{ t.remove }}</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+  <div class="card-body border-top">
+    <form method="post" action="/sites/{{ site.id }}/security/users" class="row g-3">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <div class="col-md-6">
+        {% call ui::field(t.username, "auth_name", "") %}
+          <input class="form-control" id="auth_name" name="name" maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+        {% endcall %}
       </div>
-      <div class="col-sm-4">
-        <label class="form-label" for="auth_password">{{ t.password }}</label>
-        <input class="form-control" type="password" id="auth_password" name="new_password" autocomplete="new-password" minlength="8" maxlength="128" required>
+      <div class="col-md-6">
+        {% call ui::field(t.password, "auth_password", "") %}
+          <input class="form-control" type="password" id="auth_password" name="new_password" autocomplete="new-password" minlength="8" maxlength="128" required>
+          {% call ui::generate("auth_password", "", t.generate_password) %}{% endcall %}
+        {% endcall %}
       </div>
-      <div class="col-auto"><button class="btn btn-outline-primary">{{ t.add }}</button></div>
+      <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.add }}</button></div>
     </form>
   </div>
 </div>
 
-<div class="card mb-3">
-  <div class="card-header"><h2 class="card-title">{{ t.ip_rules }}</h2></div>
+<div class="card">
+  {% call ui::card_header(t.ip_rules) %}{% endcall %}
   <div class="card-body">
-    <p class="text-secondary">{{ t.ip_rules_intro }}</p>
-    {% for rule in access.rules %}
-    <div class="d-flex align-items-center gap-2 border-top py-2">
-      <span class="badge {% if rule.action.as_str() == "allow" %}bg-green-lt{% else %}bg-red-lt{% endif %}">{% if rule.action.as_str() == "allow" %}{{ t.allow }}{% else %}{{ t.block }}{% endif %}</span>
-      <code>{{ rule.network }}</code>
-      <form method="post" action="/sites/{{ site.id }}/security/ip/{{ rule.id }}/delete" class="ms-auto">
-        {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
-        <button class="btn btn-sm btn-outline-danger">{{ t.remove }}</button>
-      </form>
-    </div>
-    {% else %}
-    <p class="border-top py-2 mb-0">{{ t.no_rules }}</p>
-    {% endfor %}
-    <form method="post" action="/sites/{{ site.id }}/security/ip" class="row g-2 align-items-end border-top pt-3">
-      {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
-      <div class="col-sm-3">
-        <label class="form-label" for="action">{{ t.rule }}</label>
-        <select class="form-select" id="action" name="action">
-          <option value="deny">{{ t.block }}</option>
-          <option value="allow">{{ t.allow }}</option>
-        </select>
+    <p class="text-secondary mb-0">{{ t.ip_rules_intro }}</p>
+  </div>
+  {% if access.rules.is_empty() %}
+  <div class="card-body border-top text-secondary">{{ t.no_rules }}</div>
+  {% else %}
+  <div class="table-responsive border-top">
+    <table class="table table-vcenter card-table">
+      <thead><tr><th>{{ t.rule }}</th><th>{{ t.network }}</th><th class="text-end">{{ t.actions }}</th></tr></thead>
+      <tbody>
+        {% for rule in access.rules %}
+        <tr>
+          <td>{% if rule.action.as_str() == "allow" %}{% call ui::badge("ok", t.allow) %}{% endcall %}{% else %}{% call ui::badge("err", t.block) %}{% endcall %}{% endif %}</td>
+          <td><code>{{ rule.network }}</code></td>
+          <td class="text-end">
+            <form method="post" action="/sites/{{ site.id }}/security/ip/{{ rule.id }}/delete">
+              {% call ui::csrf_field(csrf) %}{% endcall %}
+              <button class="btn btn-sm btn-white">{{ t.remove }}</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+  <div class="card-body border-top">
+    <form method="post" action="/sites/{{ site.id }}/security/ip" class="row g-3">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <div class="col-md-4">
+        {% call ui::field(t.rule, "action", "") %}
+          <select class="form-select" id="action" name="action">
+            <option value="deny">{{ t.block }}</option>
+            <option value="allow">{{ t.allow }}</option>
+          </select>
+        {% endcall %}
       </div>
-      <div class="col-sm-5">
-        <label class="form-label" for="network">{{ t.network }}</label>
-        <input class="form-control" id="network" name="network" maxlength="49" placeholder="203.0.113.0/24" autocomplete="off" spellcheck="false" required>
+      <div class="col-md-8">
+        {% call ui::field(t.network, "network", "") %}
+          <input class="form-control" id="network" name="network" maxlength="49" placeholder="203.0.113.0/24" autocomplete="off" spellcheck="false" required>
+        {% endcall %}
       </div>
-      <div class="col-auto"><button class="btn btn-outline-primary">{{ t.add }}</button></div>
+      <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.add }}</button></div>
     </form>
   </div>
 </div>

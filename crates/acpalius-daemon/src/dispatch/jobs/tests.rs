@@ -7,7 +7,7 @@ use acpalius_core::models::{
     RedisMemory, RuntimeMode, SiteStatus,
 };
 use acpalius_core::ssh::SshPublicKey;
-use acpalius_core::validation::{DbName, DomainName, Label, SiteId};
+use acpalius_core::validation::{DbName, DomainName, Label, SiteId, SiteUser};
 
 use sqlx::sqlite::SqlitePool;
 
@@ -28,10 +28,17 @@ struct Fixture {
 }
 
 async fn fixture(runner: MockRunner) -> Fixture {
+    fixture_with(|_| runner).await
+}
+
+/// For a runner that has to know where the sites are.
+async fn fixture_with(runner: impl FnOnce(&Layout) -> MockRunner) -> Fixture {
     let (dir, layout) = layout();
+    let runner = runner(&layout);
     let pool = db::connect(&dir.path().join("state.db")).await.unwrap();
     let site = NewSite {
         domain: DomainName::parse("example.com").unwrap(),
+        site_user: SiteUser::parse("site_1").unwrap(),
         framework: Framework::Generic,
         php_version: PhpVersion::Php83,
         runtime_mode: RuntimeMode::Fpm,
@@ -137,7 +144,14 @@ async fn deletion_removes_every_trace_of_the_site() {
 
 #[tokio::test]
 async fn a_failed_deletion_keeps_the_record_so_it_can_be_retried() {
-    let f = fixture(MockRunner::failing_exactly("userdel site_1")).await;
+    let f = fixture_with(|layout| {
+        let account = format!(
+            "site_1:x:998:998:ACpalius site:{}/site_1:/usr/sbin/nologin\n",
+            layout.sites_root
+        );
+        MockRunner::answering(&[("getent passwd site_1", &account)]).and_failing("userdel site_1")
+    })
+    .await;
     run_all(&f).await;
     let job = panel::request_site_job(&f.pool, f.id, JobKind::DeleteSite)
         .await
@@ -309,4 +323,38 @@ async fn a_database_that_cannot_be_dropped_keeps_the_site_record() {
         services::list_databases(&f.pool, f.id).await.unwrap().len(),
         1
     );
+}
+
+#[tokio::test]
+async fn a_site_that_was_never_set_up_gets_no_redis_service() {
+    let f = fixture(MockRunner::failing("openresty -t")).await;
+    run_all(&f).await;
+    let memory = RedisMemory::new(64).unwrap();
+    services::set_redis(&f.pool, f.id, true, memory)
+        .await
+        .unwrap();
+
+    run_all(&f).await;
+
+    let unit = f.layout.unit_dir.join("acpalius-redis-site_1.service");
+    assert!(!unit.exists());
+}
+
+#[tokio::test]
+async fn a_lost_configuration_is_rebuilt_at_the_start_and_a_sound_one_left_alone() {
+    let f = fixture(MockRunner::default()).await;
+    run_all(&f).await;
+    assert_eq!(f.dispatcher.heal().await, 0);
+
+    let vhost = f.layout.vhost_dir.join("site_1.conf");
+    let unit = f.layout.unit_dir.join("acpalius-fpm-site_1.service");
+    let was = std::fs::read_to_string(&vhost).unwrap();
+    std::fs::remove_file(&vhost).unwrap();
+    std::fs::write(&unit, "half a unit").unwrap();
+
+    assert_eq!(f.dispatcher.heal().await, 1);
+    assert_eq!(std::fs::read_to_string(&vhost).unwrap(), was);
+    let text = std::fs::read_to_string(&unit).unwrap();
+    assert!(text.contains("MemoryHigh=") && text.contains("MemoryMax="));
+    assert_eq!(f.dispatcher.heal().await, 0);
 }

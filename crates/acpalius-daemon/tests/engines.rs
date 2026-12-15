@@ -23,7 +23,7 @@ use acpalius_core::models::{
     CageLimits, DatabaseStatus, DbEngine, Framework, PhpVersion, RedisMemory, RuntimeMode, Site,
     SiteStatus,
 };
-use acpalius_core::validation::{DbName, DomainName, SiteId};
+use acpalius_core::validation::{DbName, DomainName, SiteId, SiteUser};
 use acpalius_daemon::system::{CommandOutput, CommandRunner};
 use acpalius_daemon::{cache, database};
 
@@ -255,6 +255,7 @@ fn redis_accepts_the_config_and_is_private() {
     let socket = directory.path().join("redis.sock");
     let site = Site {
         id: SiteId::new(1).unwrap(),
+        site_user: SiteUser::parse("testsite").unwrap(),
         domain: DomainName::parse("app.example.com").unwrap(),
         framework: Framework::Generic,
         php_version: PhpVersion::Php83,
@@ -267,7 +268,10 @@ fn redis_accepts_the_config_and_is_private() {
     };
     let config = cache::render_config(&site, RedisMemory::new(32).unwrap())
         .unwrap()
-        .replace(&site.id.redis_socket(), socket.to_str().unwrap());
+        .replace(
+            &site.id.redis_socket(&site.site_user),
+            socket.to_str().unwrap(),
+        );
     let config_path = directory.path().join("redis.conf");
     std::fs::write(&config_path, config).unwrap();
 

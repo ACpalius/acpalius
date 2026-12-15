@@ -1,7 +1,7 @@
 use super::*;
 use crate::db::{claim_next_job, connect, finish_job, get_site};
 use crate::models::{CageLimits, Framework, PhpVersion, RuntimeMode};
-use crate::validation::DomainName;
+use crate::validation::{DomainName, SiteUser};
 
 const KEY: &str =
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAQtLgrE26OJTz5p6hC/Ysl9wfyWuNOA+ti4leqDfu5v";
@@ -15,6 +15,7 @@ async fn open() -> (tempfile::TempDir, SqlitePool) {
 fn new_site(domain: &str) -> NewSite {
     NewSite {
         domain: DomainName::parse(domain).unwrap(),
+        site_user: SiteUser::suggest(&DomainName::parse(domain).unwrap()),
         framework: Framework::Generic,
         php_version: PhpVersion::Php83,
         runtime_mode: RuntimeMode::Fpm,
@@ -56,6 +57,21 @@ async fn creating_a_site_queues_its_provisioning() {
         create_site(&pool, &new_site("example.com")).await,
         Err(DbError::Conflict)
     ));
+}
+
+#[tokio::test]
+async fn changing_site_limits_persists_values_and_queues_application() {
+    let (_dir, pool) = open().await;
+    let (id, _) = create_site(&pool, &new_site("example.com")).await.unwrap();
+    drain(&pool).await;
+    let limits = CageLimits::with_quotas(768, 150, 25, 300).unwrap();
+
+    let job = set_site_limits(&pool, id, limits).await.unwrap();
+
+    let saved = get_site(&pool, id).await.unwrap();
+    assert_eq!(saved.limits, limits);
+    let queued = latest_job_for_site(&pool, id).await.unwrap().unwrap();
+    assert_eq!((queued.id, queued.job_type.as_str()), (job, "apply_site"));
 }
 
 #[tokio::test]
@@ -189,4 +205,17 @@ async fn interrupted_jobs_are_queued_again() {
 
     assert_eq!(requeue_running_jobs(&pool).await.unwrap(), 1);
     assert!(claim_next_job(&pool).await.unwrap().is_some());
+}
+
+#[tokio::test]
+async fn two_domains_with_one_first_label_get_different_users() {
+    let (_dir, pool) = open().await;
+    create_site(&pool, &new_site("shop.example.com"))
+        .await
+        .unwrap();
+    let domain = DomainName::parse("shop.example.net").unwrap();
+
+    let user = free_site_user(&pool, &domain).await.unwrap();
+
+    assert_eq!(user.as_str(), "shop2");
 }

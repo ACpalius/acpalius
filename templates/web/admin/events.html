@@ -1,8 +1,39 @@
 {% extends "web/layout_admin.html" %}
+{% import "web/components/ui.html" as ui %}
 
 {% block section %}
-<div class="card mb-3">
-  <div class="card-header"><h2 class="card-title">{{ t.audit_log }}</h2></div>
+<div class="card" id="notifications">
+  {% call ui::card_header(t.system_events) %}
+  {% if unread > 0 %}
+  <form method="post" action="/admin/events/read" class="ms-auto">
+    {% call ui::csrf_field(csrf) %}{% endcall %}
+    <button class="btn btn-sm btn-white">{{ t.mark_all_read }}</button>
+  </form>
+  {% endif %}
+  {% endcall %}
+  {% if happened.is_empty() %}
+  <div class="card-body text-secondary">{{ t.no_events }}</div>
+  {% else %}
+  <div class="table-responsive acp-processes">
+    <table class="table table-sm table-vcenter card-table">
+      <thead><tr><th>{{ t.when }}</th><th>{{ t.severity }}</th><th>{{ t.source }}</th><th>{{ t.detail }}</th></tr></thead>
+      <tbody>
+        {% for event in happened %}
+        <tr{% if event.unread %} class="acp-unread"{% endif %}>
+          <td class="text-nowrap">{{ event.at }}</td>
+          <td>{% if event.severity == "critical" %}{% call ui::badge("err", t.severity_critical) %}{% endcall %}{% elif event.severity == "warning" %}{% call ui::badge("warn", t.severity_warning) %}{% endcall %}{% else %}{% call ui::badge("info", t.severity_info) %}{% endcall %}{% endif %}</td>
+          <td><code>{{ event.source }}</code></td>
+          <td class="text-break">{{ event.message }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</div>
+
+<div class="card">
+  {% call ui::card_header(t.audit_log) %}{% endcall %}
   {% if entries.is_empty() %}
   <div class="card-body text-secondary">{{ t.no_events }}</div>
   {% else %}
@@ -16,7 +47,7 @@
           <td>{{ entry.actor }}</td>
           <td><code>{{ entry.action }}</code></td>
           <td class="text-break">{{ entry.detail }}</td>
-          <td><span class="badge {% if entry.success %}bg-green-lt{% else %}bg-red-lt{% endif %}">{% if entry.success %}{{ t.succeeded }}{% else %}{{ t.status_failed }}{% endif %}</span></td>
+          <td>{% if entry.success %}{% call ui::badge("ok", t.succeeded) %}{% endcall %}{% else %}{% call ui::badge("err", t.status_failed) %}{% endcall %}{% endif %}</td>
         </tr>
         {% endfor %}
       </tbody>
@@ -26,7 +57,7 @@
 </div>
 
 <div class="card">
-  <div class="card-header"><h2 class="card-title">{{ t.job_history }}</h2></div>
+  {% call ui::card_header(t.job_history) %}{% endcall %}
   {% if tasks.is_empty() %}
   <div class="card-body text-secondary">{{ t.no_events }}</div>
   {% else %}
@@ -40,7 +71,7 @@
           <td class="text-nowrap">{{ task.job.created_at }}</td>
           <td>{{ t.job_kind(&task.job.job_type) }}</td>
           <td>{{ task.site }}</td>
-          <td><span class="badge {% if task.failed %}bg-red-lt{% else %}bg-secondary-lt{% endif %}">{{ t.job_status(&task.job.status) }}</span></td>
+          <td>{% if task.failed %}{% call ui::badge("err", t.job_status(&task.job.status)) %}{% endcall %}{% else %}{% call ui::badge("off", t.job_status(&task.job.status)) %}{% endcall %}{% endif %}</td>
           <td class="text-break">{{ task.job.log_output }}</td>
         </tr>
         {% endfor %}

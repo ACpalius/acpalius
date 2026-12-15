@@ -4,7 +4,7 @@ use super::*;
 use crate::db::{connect, get_site, panel};
 use crate::dbauth::new_credential;
 use crate::models::{CageLimits, Framework, NewSite, PhpVersion, RuntimeMode};
-use crate::validation::{DbName, DomainName};
+use crate::validation::{DbName, DomainName, SiteUser};
 
 async fn open() -> (tempfile::TempDir, SqlitePool, SiteId) {
     let dir = tempfile::tempdir().unwrap();
@@ -16,6 +16,7 @@ async fn open() -> (tempfile::TempDir, SqlitePool, SiteId) {
 async fn site(pool: &SqlitePool, domain: &str) -> SiteId {
     let new = NewSite {
         domain: DomainName::parse(domain).unwrap(),
+        site_user: SiteUser::suggest(&DomainName::parse(domain).unwrap()),
         framework: Framework::Generic,
         php_version: PhpVersion::Php83,
         runtime_mode: RuntimeMode::Fpm,

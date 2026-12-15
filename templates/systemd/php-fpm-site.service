@@ -20,12 +20,15 @@ RuntimeDirectoryMode=0755
 ProtectSystem=strict
 PrivateTmp=true
 NoNewPrivileges=true
-ProtectHome=true
+# tmpfs over /home hides all other sites; only this site's directory is visible.
+ProtectHome=tmpfs
+BindPaths={{ site_dir }}
 PrivateDevices=true
-ReadWritePaths={{ site_dir }}/shared {{ site_dir }}/tmp {{ site_dir }}/logs
+ReadWritePaths={{ site_dir }}/htdocs {{ site_dir }}/tmp {{ site_dir }}/logs
 SystemCallFilter=@system-service
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 
+MemoryHigh={{ memory_high_mb }}M
 MemoryMax={{ memory_limit_mb }}M
 CPUQuota={{ cpu_quota_pct }}%
 TasksMax=64

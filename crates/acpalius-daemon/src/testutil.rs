@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use acpalius_core::models::{CageLimits, Framework, PhpVersion, RuntimeMode, Site, SiteStatus};
-use acpalius_core::validation::{DomainName, SiteId};
+use acpalius_core::validation::{DomainName, SiteId, SiteUser};
 
 use crate::layout::Layout;
 use crate::system::{CommandOutput, CommandRunner};
@@ -47,6 +47,12 @@ impl MockRunner {
                 .collect(),
             ..Self::default()
         }
+    }
+
+    /// Also fails the call whose whole command line is `line`.
+    pub fn and_failing(mut self, line: &str) -> Self {
+        self.fail_exactly = Some(line.to_owned());
+        self
     }
 
     pub fn calls(&self) -> Vec<String> {
@@ -113,7 +119,7 @@ pub fn layout() -> (tempfile::TempDir, Layout) {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     let layout = Layout {
-        sites_root: root.join("srv").display().to_string(),
+        sites_root: root.join("home").display().to_string(),
         log_root: root.join("log").display().to_string(),
         sshd_dropin: root.join("sshd_config.d/acpalius-sftp.conf"),
         ssh_keys_dir: root.join("keys"),
@@ -124,6 +130,8 @@ pub fn layout() -> (tempfile::TempDir, Layout) {
         redis_dir: root.join("redis"),
         base_dir: root.join("base"),
         access_dir: root.join("access"),
+        quota_dir: root.join("quotas"),
+        site_limits_map: root.join("site-limits.map"),
         varnishd: root.join("varnishd"),
         varnish_vcl: root.join("varnish/acpalius.vcl"),
         varnish_dropin: root.join("varnish.service.d/acpalius.conf"),
@@ -135,6 +143,7 @@ pub fn layout() -> (tempfile::TempDir, Layout) {
         web_dropin: root.join("acpalius-web.service.d/listen.conf"),
         nft_conf: root.join("nftables.conf"),
         secret_key: root.join("secret.key"),
+        backup_dir: root.join("backup"),
         root: root.join("fs"),
         ..Layout::default()
     };
@@ -145,7 +154,8 @@ pub fn layout() -> (tempfile::TempDir, Layout) {
     std::fs::write(
         &layout.openresty_conf,
         format!(
-            "events {{}}\nhttp {{\n    include {}/*.conf;\n}}\n",
+            "events {{}}\nhttp {{\n    map $host $acpalius_over_quota {{\n        default 0;\n        include {};\n    }}\n    include {}/*.conf;\n}}\n",
+            layout.site_limits_map.display(),
             layout.vhost_dir.display()
         ),
     )
@@ -156,6 +166,7 @@ pub fn layout() -> (tempfile::TempDir, Layout) {
 pub fn site(framework: Framework) -> Site {
     Site {
         id: SiteId::new(1).unwrap(),
+        site_user: SiteUser::parse("site_1").unwrap(),
         domain: DomainName::parse("app.example.com").unwrap(),
         framework,
         php_version: PhpVersion::Php83,

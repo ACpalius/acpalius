@@ -1,95 +1,257 @@
 {% extends "web/layout_admin.html" %}
+{% import "web/components/ui.html" as ui %}
 
 {% block section %}
-<div class="card mb-3">
-  <div class="card-header"><h2 class="card-title">{{ t.users }}</h2></div>
-  <div class="list-group list-group-flush">
-    {% for user in users %}
-    <div class="list-group-item">
-      <div class="d-flex flex-wrap align-items-center gap-2">
-        <strong>{{ user.username }}</strong>
-        <span class="badge {% if user.role.as_str() == "admin" %}bg-red-lt{% else %}bg-blue-lt{% endif %}">{% if user.role.as_str() == "admin" %}{{ t.role_admin }}{% else %}{{ t.role_manager }} ({{ user.sites.len() }}){% endif %}</span>
-        <span class="badge {% if user.two_factor %}bg-green-lt{% else %}bg-secondary-lt{% endif %}">2FA {% if user.two_factor %}{{ t.on }}{% else %}{{ t.off }}{% endif %}</span>
-        <span class="text-secondary ms-auto">{{ user.created_at }}</span>
-      </div>
-      {% if user.username.as_str() != account.as_str() %}
-      <details class="mt-2">
-        <summary>{{ t.edit_access }}</summary>
-        <form method="post" action="/admin/users/{{ user.id }}/access" class="row g-2 mt-1">
-          {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
-          <div class="col-sm-4">
-            <select class="form-select form-select-sm" name="role" aria-label="{{ t.role }}">
-              <option value="site_manager"{% if user.role.as_str() == "site_manager" %} selected{% endif %}>{{ t.role_manager }}</option>
-              <option value="admin"{% if user.role.as_str() == "admin" %} selected{% endif %}>{{ t.role_admin }}</option>
-            </select>
-          </div>
-          <div class="col-12">
-            {% for site in sites %}
-            <label class="form-check form-check-inline">
-              <input class="form-check-input" type="checkbox" name="site_{{ site.id }}" value="on"{% if user.manages(&site.id) %} checked{% endif %}>
-              <span class="form-check-label">{{ site.domain }}</span>
-            </label>
-            {% endfor %}
-          </div>
-          <div class="col-12"><input class="form-control form-control-sm" type="password" name="new_password" autocomplete="new-password" minlength="12" maxlength="256" aria-label="{{ t.new_password_optional }}" placeholder="{{ t.new_password_optional }}"></div>
-          <div class="col-sm-4"><input class="form-control form-control-sm" type="password" name="password" autocomplete="current-password" aria-label="{{ t.current_password }}" placeholder="{{ t.current_password }}" required></div>
-          <div class="col-sm-4"><input class="form-control form-control-sm" name="code" inputmode="numeric" autocomplete="one-time-code" aria-label="{{ t.code }}" placeholder="2FA"></div>
-          <div class="col-auto"><button class="btn btn-sm btn-primary">{{ t.save }}</button></div>
-        </form>
-      </details>
-      <form method="post" action="/admin/users/{{ user.id }}/delete" class="row g-2 mt-1">
-        {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
-        <div class="col-sm-4"><input class="form-control form-control-sm" type="password" name="password" autocomplete="current-password" aria-label="{{ t.current_password }}" placeholder="{{ t.current_password }}" required></div>
-        <div class="col-sm-4"><input class="form-control form-control-sm" name="code" inputmode="numeric" autocomplete="one-time-code" aria-label="{{ t.code }}" placeholder="2FA"></div>
-        <div class="col-auto"><button class="btn btn-sm btn-outline-danger">{{ t.remove }}</button></div>
-      </form>
-      {% endif %}
-    </div>
-    {% endfor %}
+{# ── Kullanıcı Listesi ─────────────────────────────────────────── #}
+<div class="card">
+  {% call ui::card_header(t.users) %}
+    <button class="btn btn-primary btn-sm ms-auto"
+            data-bs-toggle="modal" data-bs-target="#modal-new-user">
+      + {{ t.add_user }}
+    </button>
+  {% endcall %}
+  <div class="table-responsive">
+    <table class="table table-vcenter card-table">
+      <thead>
+        <tr>
+          <th>{{ t.username }}</th>
+          <th>{{ t.role }}</th>
+          <th>{{ t.sites }}</th>
+          <th>2FA</th>
+          <th class="text-end">{{ t.when }}</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for user in users %}
+        <tr>
+          <td><strong>{{ user.username }}</strong></td>
+          <td>
+            {% if user.role.as_str() == "admin" %}
+              {% call ui::badge("brand", t.role_admin) %}{% endcall %}
+            {% else %}
+              {% call ui::badge("info", t.role_manager) %}{% endcall %}
+            {% endif %}
+          </td>
+          <td class="text-nowrap">
+            {% if user.role.as_str() == "admin" %}
+              {{ t.unlimited }}
+            {% else %}
+              {{ user.sites.len() }} / {{ user.max_sites.get() }}
+            {% endif %}
+          </td>
+          <td>
+            {% if user.two_factor %}
+              {% call ui::badge("ok", t.on) %}{% endcall %}
+            {% else %}
+              {% call ui::badge("off", t.off) %}{% endcall %}
+            {% endif %}
+          </td>
+          <td class="text-end text-secondary">{{ user.created_at }}</td>
+          <td class="text-end">
+            {% if user.username.as_str() != account.as_str() %}
+            <button class="btn btn-sm btn-ghost-secondary"
+                    data-bs-toggle="modal"
+                    data-bs-target="#modal-edit-user"
+                    data-user-id="{{ user.id }}"
+                    data-username="{{ user.username }}"
+                    data-role="{{ user.role.as_str() }}"
+                    data-max-sites="{{ user.max_sites.get() }}"
+                    data-sites="{% for s in user.sites %}{{ s.get() }},{% endfor %}">
+              {{ t.edit_access }}
+            </button>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
   </div>
 </div>
 
-<div class="card mb-3">
-  <div class="card-header"><h2 class="card-title">{{ t.new_user }}</h2></div>
-  <div class="card-body">
-    <form method="post" action="/admin/users" class="row g-3">
-      {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
-      <div class="col-sm-6">
-        <label class="form-label" for="username">{{ t.username }}</label>
-        <input class="form-control" id="username" name="username" maxlength="32" autocomplete="off" autocapitalize="none" spellcheck="false" required>
-      </div>
-      <div class="col-sm-6">
-        <label class="form-label" for="new_user_password">{{ t.password }}</label>
-        <input class="form-control" type="password" id="new_user_password" name="new_password" autocomplete="new-password" minlength="12" maxlength="256" required>
-      </div>
-      <div class="col-sm-6">
-        <label class="form-label" for="role">{{ t.role }}</label>
-        <select class="form-select" id="role" name="role">
-          <option value="site_manager">{{ t.role_manager }}</option>
-          <option value="admin">{{ t.role_admin }}</option>
-        </select>
-        <small class="form-hint">{{ t.role_hint }}</small>
-      </div>
-      <div class="col-sm-6">
-        <div class="form-label">{{ t.sites }}</div>
-        {% for site in sites %}
-        <label class="form-check">
-          <input class="form-check-input" type="checkbox" name="site_{{ site.id }}" value="on">
-          <span class="form-check-label">{{ site.domain }}</span>
-        </label>
-        {% endfor %}
-      </div>
-      <div class="col-sm-6">
-        <label class="form-label" for="proof_password">{{ t.current_password }}</label>
-        <input class="form-control" type="password" id="proof_password" name="password" autocomplete="current-password" required>
-      </div>
-      <div class="col-sm-6">
-        <label class="form-label" for="proof_code">{{ t.code }}</label>
-        <input class="form-control" id="proof_code" name="code" inputmode="numeric" autocomplete="one-time-code">
-        <small class="form-hint">{{ t.code_if_on }}</small>
-      </div>
-      <div class="col-12"><button class="btn btn-primary">{{ t.add_user }}</button></div>
-    </form>
+{# ── Yeni Kullanıcı Modal ──────────────────────────────────────── #}
+<div class="modal modal-blur fade" id="modal-new-user" tabindex="-1" role="dialog" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered" role="document">
+    <div class="modal-content">
+      <form method="post" action="/admin/users">
+        {% call ui::csrf_field(csrf) %}{% endcall %}
+        <div class="modal-header">
+          <h5 class="modal-title">{{ t.new_user }}</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ t.close }}"></button>
+        </div>
+        <div class="modal-body">
+          <div class="row g-3">
+            <div class="col-sm-6">
+              <label class="form-label" for="nu-username">{{ t.username }}</label>
+              <input class="form-control" id="nu-username" name="username"
+                     maxlength="32" autocomplete="off" autocapitalize="none"
+                     spellcheck="false" required>
+            </div>
+            <div class="col-sm-6">
+              <label class="form-label" for="nu-password">{{ t.password }}</label>
+              <input class="form-control" type="password" id="nu-password"
+                     name="new_password" autocomplete="new-password"
+                     minlength="12" maxlength="256" required>
+              {% call ui::generate("nu-password", "", t.generate_password) %}{% endcall %}
+            </div>
+            <div class="col-sm-6">
+              <label class="form-label" for="nu-role">{{ t.role }}</label>
+              <select class="form-select" id="nu-role" name="role">
+                <option value="site_manager">{{ t.role_manager }}</option>
+                <option value="admin">{{ t.role_admin }}</option>
+              </select>
+              <small class="form-hint">{{ t.role_hint }}</small>
+            </div>
+            <div class="col-sm-6">
+              <label class="form-label" for="nu-max-sites">{{ t.max_sites }}</label>
+              <input class="form-control" type="number" id="nu-max-sites"
+                     name="max_sites" value="10" min="1" max="4294967295" required>
+              <small class="form-hint">{{ t.max_sites_hint }}</small>
+            </div>
+            {% if !sites.is_empty() %}
+            <div class="col-12">
+              <div class="form-label">{{ t.sites }}</div>
+              <div class="row g-2">
+                {% for site in sites %}
+                <div class="col-auto">
+                  <label class="form-check">
+                    <input class="form-check-input" type="checkbox"
+                           name="site_{{ site.id }}" value="on">
+                    <span class="form-check-label">{{ site.domain }}</span>
+                  </label>
+                </div>
+                {% endfor %}
+              </div>
+            </div>
+            {% endif %}
+            <div class="col-12"><hr class="my-1"></div>
+            <div class="col-sm-6">
+              <label class="form-label" for="nu-proof-password">{{ t.current_password }}</label>
+              <input class="form-control" type="password" id="nu-proof-password"
+                     name="password" autocomplete="current-password" required>
+            </div>
+            <div class="col-sm-6">
+              <label class="form-label" for="nu-proof-code">{{ t.code }}</label>
+              <input class="form-control" id="nu-proof-code" name="code"
+                     inputmode="numeric" autocomplete="one-time-code">
+              <small class="form-hint">{{ t.code_if_on }}</small>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost-secondary me-auto"
+                  data-bs-dismiss="modal">{{ t.cancel }}</button>
+          <button type="submit" class="btn btn-primary">{{ t.add_user }}</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+{# ── Kullanıcı Düzenle Modal ───────────────────────────────────── #}
+<div class="modal modal-blur fade" id="modal-edit-user" tabindex="-1" role="dialog" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered" role="document">
+    <div class="modal-content">
+      <form method="post" id="edit-user-form" action="/admin/users/0/access">
+        {% call ui::csrf_field(csrf) %}{% endcall %}
+        <div class="modal-header">
+          <h5 class="modal-title" id="edit-user-title">{{ t.edit_access }}</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ t.close }}"></button>
+        </div>
+        <div class="modal-body">
+          <div class="row g-3">
+            <div class="col-sm-6">
+              <label class="form-label" for="eu-role">{{ t.role }}</label>
+              <select class="form-select" id="eu-role" name="role">
+                <option value="site_manager">{{ t.role_manager }}</option>
+                <option value="admin">{{ t.role_admin }}</option>
+              </select>
+            </div>
+            <div class="col-sm-6">
+              <label class="form-label" for="eu-max-sites">{{ t.max_sites }}</label>
+              <input class="form-control" type="number" id="eu-max-sites"
+                     name="max_sites" min="1" max="4294967295" required>
+              <small class="form-hint">{{ t.max_sites_hint }}</small>
+            </div>
+            {% if !sites.is_empty() %}
+            <div class="col-12">
+              <div class="form-label">{{ t.sites }}</div>
+              <div class="row g-2" id="eu-sites">
+                {% for site in sites %}
+                <div class="col-auto">
+                  <label class="form-check">
+                    <input class="form-check-input eu-site-cb" type="checkbox"
+                           name="site_{{ site.id }}" value="on"
+                           data-site-id="{{ site.id }}">
+                    <span class="form-check-label">{{ site.domain }}</span>
+                  </label>
+                </div>
+                {% endfor %}
+              </div>
+            </div>
+            {% endif %}
+            <div class="col-sm-6">
+              <label class="form-label" for="eu-new-password">{{ t.new_password_optional }}</label>
+              <input class="form-control" type="password" id="eu-new-password"
+                     name="new_password" autocomplete="new-password"
+                     minlength="12" maxlength="256">
+              {% call ui::generate("eu-new-password", "", t.generate_password) %}{% endcall %}
+            </div>
+            <div class="col-12"><hr class="my-1"></div>
+            <div class="col-sm-6">
+              <label class="form-label" for="eu-proof-password">{{ t.current_password }}</label>
+              <input class="form-control" type="password" id="eu-proof-password"
+                     name="password" autocomplete="current-password" required>
+            </div>
+            <div class="col-sm-6">
+              <label class="form-label" for="eu-proof-code">{{ t.code }}</label>
+              <input class="form-control" id="eu-proof-code" name="code"
+                     inputmode="numeric" autocomplete="one-time-code">
+              <small class="form-hint">{{ t.code_if_on }}</small>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost-danger me-auto" id="btn-delete-user"
+                  data-bs-toggle="modal" data-bs-target="#modal-delete-user">{{ t.remove }}</button>
+          <button type="button" class="btn btn-ghost-secondary"
+                  data-bs-dismiss="modal">{{ t.cancel }}</button>
+          <button type="submit" class="btn btn-primary">{{ t.save }}</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+{# ── Silme Onay Modal ──────────────────────────────────────────── #}
+<div class="modal modal-blur fade" id="modal-delete-user" tabindex="-1" role="dialog" aria-hidden="true">
+  <div class="modal-dialog modal-sm modal-dialog-centered" role="document">
+    <div class="modal-content">
+      <form method="post" id="delete-user-form" action="/admin/users/0/delete">
+        {% call ui::csrf_field(csrf) %}{% endcall %}
+        <div class="modal-header">
+          <h5 class="modal-title">{{ t.remove }}: <span id="delete-user-name"></span></h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ t.close }}"></button>
+        </div>
+        <div class="modal-body">
+          <p class="text-secondary mb-3">{{ t.delete_user_warning }}</p>
+          <div class="mb-2">
+            <input class="form-control" type="password" name="password"
+                   autocomplete="current-password"
+                   placeholder="{{ t.current_password }}" required>
+          </div>
+          <div>
+            <input class="form-control" name="code" inputmode="numeric"
+                   autocomplete="one-time-code" placeholder="2FA">
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost-secondary me-auto"
+                  data-bs-dismiss="modal">{{ t.cancel }}</button>
+          <button type="submit" class="btn btn-danger">{{ t.remove }}</button>
+        </div>
+      </form>
+    </div>
   </div>
 </div>
 

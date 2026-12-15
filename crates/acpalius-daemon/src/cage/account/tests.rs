@@ -3,14 +3,32 @@ use acpalius_core::models::Framework;
 use super::*;
 use crate::testutil::{MockRunner, layout, site};
 
-/// Commands with the temporary sites root shortened to `/srv/sites`.
-async fn run(framework: Framework, runner: MockRunner, layout: &Layout) -> Vec<String> {
-    ensure(&runner, layout, &site(framework)).await.unwrap();
+/// What `getent` prints for an account of the test site.
+fn passwd(layout: &Layout, comment: &str, shell: &str) -> String {
+    format!(
+        "site_1:x:998:998:{comment}:{}/site_1:{shell}\n",
+        layout.sites_root
+    )
+}
+
+/// A server where the account of the test site is there already.
+fn existing(layout: &Layout) -> MockRunner {
+    let line = passwd(layout, "ACpalius site", NOLOGIN);
+    MockRunner::answering(&[("getent passwd site_1", &line)])
+}
+
+/// Commands with the temporary sites root shortened to `/home`.
+fn shortened(runner: &MockRunner, layout: &Layout) -> Vec<String> {
     runner
         .calls()
         .iter()
-        .map(|call| call.replace(&layout.sites_root, "/srv/sites"))
+        .map(|call| call.replace(&layout.sites_root, "/home"))
         .collect()
+}
+
+async fn ensured(framework: Framework, runner: MockRunner, layout: &Layout) -> Vec<String> {
+    ensure(&runner, layout, &site(framework)).await.unwrap();
+    shortened(&runner, layout)
 }
 
 fn has(calls: &[String], call: &str) {
@@ -21,23 +39,15 @@ fn has(calls: &[String], call: &str) {
 }
 
 #[tokio::test]
-async fn creates_a_shell_less_system_account_when_missing() {
+async fn creates_a_marked_shell_less_account_when_missing() {
     let (_dir, layout) = layout();
-    let calls = run(Framework::Generic, MockRunner::failing("id -u"), &layout).await;
-    assert_eq!(calls[0], "id -u site_1");
+    let calls = ensured(Framework::Generic, MockRunner::default(), &layout).await;
+    assert_eq!(calls[0], "getent passwd site_1");
     assert_eq!(
         calls[1],
-        "useradd --system --user-group --no-create-home --home-dir /srv/sites/site_1 \
-         --shell /usr/sbin/nologin site_1"
+        "useradd --system --user-group --no-create-home --home-dir /home/site_1 \
+         --shell /usr/sbin/nologin --comment ACpalius site site_1"
     );
-}
-
-#[tokio::test]
-async fn an_existing_account_is_forced_back_to_nologin() {
-    let (_dir, layout) = layout();
-    let calls = run(Framework::Generic, MockRunner::default(), &layout).await;
-    assert_eq!(calls[1], "usermod --shell /usr/sbin/nologin site_1");
-    assert!(!calls.iter().any(|c| c.starts_with("useradd")));
     // No shared group: that would break the isolation between sites.
     assert!(
         !calls
@@ -47,44 +57,93 @@ async fn an_existing_account_is_forced_back_to_nologin() {
 }
 
 #[tokio::test]
+async fn an_account_that_is_not_ours_is_never_taken_over() {
+    let (_dir, layout) = layout();
+    for line in [
+        passwd(&layout, "Ali", NOLOGIN),
+        passwd(&layout, "ACpalius site", "/bin/bash"),
+        "site_1:x:1000:1000:ACpalius site:/root:/usr/sbin/nologin\n".to_owned(),
+    ] {
+        let runner = MockRunner::answering(&[("getent passwd site_1", &line)]);
+        let result = ensure(&runner, &layout, &site(Framework::Generic)).await;
+        assert!(
+            matches!(result, Err(ApplyError::CommandFailed { .. })),
+            "{line}"
+        );
+        assert_eq!(runner.calls(), ["getent passwd site_1"], "{line}");
+    }
+}
+
+#[tokio::test]
+async fn deleting_a_site_leaves_another_persons_account_and_files_alone() {
+    let (_dir, layout) = layout();
+    let line = passwd(&layout, "Ali", "/bin/bash");
+    let runner = MockRunner::answering(&[("getent passwd site_1", &line)]);
+    let home = std::path::PathBuf::from(format!("{}/site_1", layout.sites_root));
+    std::fs::create_dir_all(home.join("tmp")).unwrap();
+    let site = site(Framework::Generic);
+
+    remove(&runner, &layout, site.id, &site.site_user)
+        .await
+        .unwrap();
+
+    assert_eq!(runner.calls(), ["getent passwd site_1"]);
+    assert!(home.join("tmp").exists());
+}
+
+#[tokio::test]
+async fn deleting_a_site_from_before_the_move_keeps_its_files() {
+    let (_dir, layout) = layout();
+    let line = "site_1:x:998:998::/srv/sites/site_1:/usr/sbin/nologin\n";
+    let runner = MockRunner::answering(&[("getent passwd site_1", line)]);
+    let site = site(Framework::Generic);
+
+    remove(&runner, &layout, site.id, &site.site_user)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        runner.calls(),
+        [
+            "getent passwd site_1",
+            "pkill -KILL -u site_1",
+            "userdel site_1"
+        ]
+    );
+}
+
+#[tokio::test]
 async fn the_chroot_is_root_owned_and_the_contents_belong_to_the_site() {
     let (_dir, layout) = layout();
-    let calls = run(Framework::Generic, MockRunner::default(), &layout).await;
+    let calls = ensured(Framework::Generic, existing(&layout), &layout).await;
+    assert!(!calls.iter().any(|c| c.starts_with("useradd")));
+    has(&calls, "install -d -o root -g root -m 0755 /home/site_1");
     has(
         &calls,
-        "install -d -o root -g site_1 -m 0750 /srv/sites/site_1",
+        "install -d -o site_1 -g site_1 -m 0750 /home/site_1/htdocs /home/site_1/tmp \
+         /home/site_1/logs",
     );
     has(
         &calls,
-        "install -d -o site_1 -g site_1 -m 0750 /srv/sites/site_1/releases \
-         /srv/sites/site_1/shared /srv/sites/site_1/logs",
+        "runuser -u site_1 -- install -d -m 0750 /home/site_1/htdocs/app.example.com",
     );
     has(
         &calls,
-        "install -d -o site_1 -g site_1 -m 0700 /srv/sites/site_1/tmp",
+        "runuser -u site_1 -- setfacl -m u:www-data:x /home/site_1/htdocs",
     );
     has(
         &calls,
-        "setfacl -m u:www-data:x /srv/sites/site_1 /srv/sites/site_1/shared",
+        "runuser -u site_1 -- setfacl -m u:www-data:rx,d:u:www-data:rx \
+         /home/site_1/htdocs/app.example.com",
     );
-    has(
-        &calls,
-        "setfacl -m u:www-data:rx,d:u:www-data:rx /srv/sites/site_1/releases",
-    );
-    has(
-        &calls,
-        "ln -s -n releases/initial /srv/sites/site_1/current",
-    );
-    // The web server follows this link only if its owner matches the target's.
-    has(&calls, "chown -h site_1:site_1 /srv/sites/site_1/current");
 }
 
 #[tokio::test]
 async fn root_never_works_below_a_directory_the_site_user_controls() {
     let (_dir, layout) = layout();
-    let calls = run(Framework::Laravel, MockRunner::default(), &layout).await;
+    let calls = ensured(Framework::Laravel, existing(&layout), &layout).await;
     for call in &calls {
-        let nested = ["/releases/", "/shared/", "/tmp/", "/logs/"]
+        let nested = ["/htdocs/", "/tmp/", "/logs/"]
             .iter()
             .any(|part| call.contains(part));
         assert!(
@@ -94,30 +153,20 @@ async fn root_never_works_below_a_directory_the_site_user_controls() {
     }
     has(
         &calls,
-        "runuser -u site_1 -- install -d -m 0750 /srv/sites/site_1/releases/initial \
-         /srv/sites/site_1/releases/initial/public",
-    );
-    has(
-        &calls,
-        "runuser -u site_1 -- setfacl -m u:www-data:rx,d:u:www-data:rx \
-         /srv/sites/site_1/shared/storage/app/public",
+        "runuser -u site_1 -- tee /home/site_1/htdocs/app.example.com/public/index.php",
     );
 }
 
 #[tokio::test]
-async fn an_existing_release_link_is_left_alone() {
+async fn a_project_with_files_gets_no_welcome_page() {
     let (_dir, layout) = layout();
-    let site_dir = std::path::PathBuf::from(format!("{}/site_1", layout.sites_root));
-    std::fs::create_dir_all(&site_dir).unwrap();
-    std::fs::write(site_dir.join("current"), "a deployed release").unwrap();
-
-    let calls = run(Framework::Laravel, MockRunner::default(), &layout).await;
-
-    assert!(
-        !calls
-            .iter()
-            .any(|c| c.starts_with("ln ") || c.contains("releases/initial"))
-    );
+    let line = passwd(&layout, "ACpalius site", NOLOGIN);
+    let runner = MockRunner::answering(&[
+        ("getent passwd site_1", line.as_str()),
+        ("-print -quit", "something\n"),
+    ]);
+    let calls = ensured(Framework::Generic, runner, &layout).await;
+    assert!(!calls.iter().any(|c| c.contains(" tee ")));
 }
 
 #[tokio::test]
@@ -126,5 +175,5 @@ async fn a_failing_command_stops_provisioning() {
     let runner = MockRunner::failing("setfacl");
     let result = ensure(&runner, &layout, &site(Framework::Generic)).await;
     assert!(matches!(result, Err(ApplyError::CommandFailed { .. })));
-    assert!(!runner.calls().iter().any(|c| c.starts_with("ln ")));
+    assert!(!runner.calls().iter().any(|c| c.contains(" tee ")));
 }

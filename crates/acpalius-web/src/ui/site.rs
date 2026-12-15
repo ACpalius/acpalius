@@ -1,11 +1,14 @@
 //! The area of one site: the summary on top and the tabs below it. Databases
 //! and Cache are filled in by [`super::services`].
 
+use std::time::Duration;
+
 use acpalius_core::db::access::Access;
 use acpalius_core::db::panel::{self, SshKey};
 use acpalius_core::db::services::{self as store, Database};
-use acpalius_core::db::{DbError, config};
-use acpalius_core::models::{DbEngine, JobKind, PhpVersion, Site};
+use acpalius_core::db::{DbError, config, traffic};
+use acpalius_core::ipc::{DaemonRequest, DaemonResponse};
+use acpalius_core::models::{CageLimits, DbEngine, JobKind, PhpVersion, Site};
 use acpalius_core::php::{PhpSettings, PhpValues, WebRoot};
 use acpalius_core::ssh::SshPublicKey;
 use acpalius_core::validation::{Label, SiteId, ValidationError};
@@ -25,6 +28,7 @@ use crate::auth::session::{CurrentUser, Protected};
 use crate::error::AppError;
 use crate::i18n::{self, Texts};
 use crate::installed::Installed;
+use crate::ipc_client;
 use crate::state::AppState;
 
 /// A vhost of the largest accepted size, form encoded.
@@ -37,9 +41,11 @@ pub(super) fn routes() -> Router<AppState> {
     let mut router = Router::new()
         .route("/sites/{id}", get(settings_tab))
         .route("/sites/{id}/status", get(status))
+        .route("/sites/{id}/usage", get(usage))
         .route("/sites/{id}/retry", post(retry))
         .route("/sites/{id}/delete", post(delete))
         .route("/sites/{id}/domain", post(save_web_root))
+        .route("/sites/{id}/limits", post(save_limits))
         .route("/sites/{id}/php", post(save_php))
         .route(
             "/sites/{id}/vhost",
@@ -93,6 +99,51 @@ pub(super) struct Shown {
     pub port: Option<u16>,
 }
 
+/// What the cage of a site takes right now.
+pub(super) struct Usage {
+    pub memory_mb: f32,
+    pub cpu_pct: f32,
+}
+
+/// The daemon samples every few seconds; a page does not wait long for it.
+const USAGE_WAIT: Duration = Duration::from_secs(2);
+
+async fn live_usage(state: &AppState, id: SiteId) -> Option<Usage> {
+    let request = DaemonRequest::SiteUsage { site_id: id };
+    match ipc_client::request(&state.daemon_socket, request, USAGE_WAIT).await? {
+        DaemonResponse::SiteUsage { usage } => usage.map(|usage| Usage {
+            memory_mb: usage.memory_mb,
+            cpu_pct: usage.cpu_pct,
+        }),
+        _ => None,
+    }
+}
+
+/// The figure of the strip, asked again by htmx.
+#[derive(Template)]
+#[template(path = "web/components/usage.html")]
+struct UsageTemplate {
+    t: &'static Texts,
+    site: Site,
+    usage: Option<Usage>,
+}
+
+async fn usage(
+    _: CurrentUser,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Page {
+    let Some(site) = find_site(&state, &id).await? else {
+        return not_found();
+    };
+    render(&UsageTemplate {
+        t: i18n::from_request(&headers),
+        usage: live_usage(&state, site.id).await,
+        site,
+    })
+}
+
 /// Every tab is this page; each handler fills what its tab shows.
 #[derive(Template)]
 #[template(path = "web/site.html")]
@@ -123,6 +174,8 @@ pub(super) struct SiteTemplate {
     pub access: Access,
     pub exclusions: String,
     pub phase: &'static str,
+    usage: Option<Usage>,
+    transfer_used_mb: i64,
 }
 
 impl SiteTemplate {
@@ -147,7 +200,7 @@ impl SiteTemplate {
             task: panel::latest_job_for_site(&state.pool, site.id)
                 .await?
                 .map(Task::from),
-            site_user: site.id.user_name(),
+            site_user: site.site_user.as_str().to_owned(),
             ip: server_ip(state).await?,
             web_root: String::new(),
             php: PhpForm::default(),
@@ -158,10 +211,12 @@ impl SiteTemplate {
             engines: Vec::new(),
             shown: None,
             redis_memory_mb: 0,
-            redis_socket: site.id.redis_socket(),
+            redis_socket: site.id.redis_socket(&site.site_user),
             access: Access::default(),
             exclusions: String::new(),
             phase: "",
+            usage: live_usage(state, site.id).await,
+            transfer_used_mb: 0,
             site,
         })
     }
@@ -186,6 +241,11 @@ impl SiteTemplate {
         self.versions = state.installed.php_versions();
         self.keys = panel::list_ssh_keys(&state.pool, id).await?;
         self.redis_memory_mb = store::redis_memory_mb(&state.pool, id).await?.get();
+        if self.admin {
+            self.transfer_used_mb = traffic::usage_state(&state.pool, id)
+                .await?
+                .map_or(0, |usage| usage.bytes_used.max(0) / 1_048_576);
+        }
         Ok(())
     }
 }
@@ -348,6 +408,40 @@ async fn save_web_root(
 }
 
 #[derive(Deserialize)]
+struct ResourceLimitsForm {
+    memory_limit_mb: String,
+    cpu_quota_pct: String,
+    disk_limit_gb: String,
+    monthly_transfer_gb: String,
+}
+
+async fn save_limits(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    request: Protected<ResourceLimitsForm>,
+) -> Page {
+    let Some(site) = find_site(&state, &id).await? else {
+        return not_found();
+    };
+    if !request.user.is_admin() {
+        return not_found();
+    }
+
+    let number = |text: &str| text.trim().parse().unwrap_or(0);
+    let Ok(limits) = CageLimits::with_quotas(
+        number(&request.form.memory_limit_mb),
+        number(&request.form.cpu_quota_pct),
+        number(&request.form.disk_limit_gb),
+        number(&request.form.monthly_transfer_gb),
+    ) else {
+        return redirect(&format!("/sites/{}?error=invalid", site.id));
+    };
+    tracing::info!(user = %request.user.username, site_id = %site.id, "site resource limits changed");
+    let result = panel::set_site_limits(&state.pool, site.id, limits).await;
+    after_change(&format!("/sites/{}", site.id), result.map(drop))
+}
+
+#[derive(Deserialize)]
 struct PhpFields {
     php_version: String,
     memory_limit_mb: String,
@@ -432,7 +526,7 @@ async fn vhost_tab(
     let custom = config::site_config(&state.pool, site.id).await?.vhost;
     let file = state
         .vhost_dir
-        .join(format!("{}.conf", site.id.user_name()));
+        .join(format!("{}.conf", site.id.file_stem()));
     let mut page = SiteTemplate::new(&state, user, &headers, site, "vhost", &query.error).await?;
     page.vhost = match custom {
         Some(text) => VhostView {
@@ -472,7 +566,7 @@ async fn save_vhost(
     // Textareas send CRLF.
     let text = request.form.vhost.replace("\r\n", "\n");
     // The daemon checks again; this answer comes while the text is on screen.
-    let rules = VhostRules::standard(id, &site.domain);
+    let rules = VhostRules::standard(site.id, &site.site_user, &site.domain);
     match vhost::validate(&text, &rules) {
         Ok(()) => {
             tracing::info!(user = %request.user.username, site_id = %id, "vhost edited");

@@ -237,7 +237,125 @@ impl fmt::Display for DbName {
     }
 }
 
-/// Database id of a site. Linux user, directory and socket names derive from it.
+/// Linux user name owned by a site.
+///
+/// Pattern: `^[a-z][a-z0-9_-]{1,31}$` — starts with a letter, 2–32 chars.
+/// A fixed deny-list of OS accounts and a live /etc/passwd check at creation
+/// time are enforced by the daemon; the type only checks the shape.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct SiteUser(String);
+
+impl SiteUser {
+    /// Comment of every account ACpalius creates. Site accounts are told apart
+    /// from all others by it, whatever their names.
+    pub const ACCOUNT_COMMENT: &'static str = "ACpalius site";
+
+    /// System accounts that may never be used as a site user.
+    pub const DENIED: &'static [&'static str] = &[
+        "root",
+        "ubuntu",
+        "daemon",
+        "bin",
+        "sys",
+        "sync",
+        "games",
+        "man",
+        "lp",
+        "mail",
+        "news",
+        "uucp",
+        "proxy",
+        "www-data",
+        "backup",
+        "list",
+        "irc",
+        "nobody",
+        "acpalius",
+        "acpalius-web",
+        "acpalius-daemon",
+        "postgres",
+        "mysql",
+        "mariadb",
+        "redis",
+        "varnish",
+        "crowdsec",
+        "sshd",
+        "systemd-network",
+        "systemd-resolve",
+        "messagebus",
+        "pollinate",
+        "syslog",
+        "uuidd",
+        "tcpdump",
+        "landscape",
+        "fwupd-refresh",
+    ];
+
+    pub fn parse(input: &str) -> Result<Self, ValidationError> {
+        let fail = |reason| Err(ValidationError::Username(reason));
+        if !(2..=32).contains(&input.len()) {
+            return fail("length must be 2-32 characters");
+        }
+        if !input.starts_with(|c: char| c.is_ascii_lowercase()) {
+            return fail("must start with a-z");
+        }
+        if !input
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-'))
+        {
+            return fail("only a-z, 0-9, '_' and '-' are allowed");
+        }
+        if Self::DENIED.contains(&input) {
+            return fail("this name is reserved for system accounts");
+        }
+        Ok(Self(input.to_owned()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    /// Suggests a site user name from a domain. Takes the leftmost label,
+    /// strips everything after and including the first dot, lowercases,
+    /// replaces `-` with `_`, drops other non-alphanumeric chars.
+    /// Falls back to `"site"` if the result would be too short.
+    pub fn suggest(domain: &DomainName) -> Self {
+        let raw = domain.as_str().split('.').next().unwrap_or("");
+        let slug: String = raw
+            .chars()
+            .filter_map(|c| {
+                if c.is_ascii_lowercase() || c.is_ascii_digit() {
+                    Some(c)
+                } else if c == '-' {
+                    Some('_')
+                } else {
+                    None
+                }
+            })
+            .take(32)
+            .collect();
+        // Ensure it starts with a letter and is long enough.
+        let slug = if slug.starts_with(|c: char| c.is_ascii_lowercase()) && slug.len() >= 2 {
+            slug
+        } else {
+            format!("s{slug}")
+        };
+        // If still too short or denied, append the id hint.
+        let slug = if slug.len() >= 2 && !Self::DENIED.contains(&slug.as_str()) {
+            slug
+        } else {
+            format!("site_{slug}")
+        };
+        // Safe: we built it ourselves — unwrap is fine.
+        Self::parse(&slug).unwrap_or_else(|_| Self("site".into()))
+    }
+}
+
+string_newtype!(SiteUser);
+
+/// Database id of a site. Socket names derive from it; directories use
+/// `site_user` instead.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(try_from = "i64", into = "i64")]
 pub struct SiteId(u32);
@@ -254,14 +372,15 @@ impl SiteId {
         i64::from(self.0)
     }
 
-    pub fn user_name(self) -> String {
+    /// Stable filesystem/config key that is distinct from the Linux account.
+    pub fn file_stem(self) -> String {
         format!("site_{}", self.0)
     }
 
     /// The socket of the site's Redis; its directory is the unit's
     /// `RuntimeDirectory` under `/run`.
-    pub fn redis_socket(self) -> String {
-        format!("/run/acpalius-redis/{}/redis.sock", self.user_name())
+    pub fn redis_socket(self, site_user: &SiteUser) -> String {
+        format!("/run/acpalius-redis/{}/redis.sock", site_user.as_str())
     }
 }
 
@@ -460,10 +579,10 @@ mod tests {
 
     #[test]
     fn accepts_relative_paths_below_a_base() {
-        let path = RelativePath::parse("current/public").unwrap();
+        let path = RelativePath::parse("public").unwrap();
         assert_eq!(
-            path.under("/srv/sites/site_1"),
-            "/srv/sites/site_1/current/public"
+            path.under("/home/cayci/htdocs/cayci.net"),
+            "/home/cayci/htdocs/cayci.net/public"
         );
         assert!(RelativePath::parse("shared/.env").is_ok());
     }
@@ -493,11 +612,31 @@ mod tests {
     }
 
     #[test]
-    fn site_id_must_be_positive_and_names_the_user() {
+    fn site_id_must_be_positive() {
         assert!(SiteId::new(0).is_err());
         assert!(SiteId::new(-1).is_err());
         assert!(SiteId::new(i64::from(u32::MAX) + 1).is_err());
-        assert_eq!(SiteId::new(7).unwrap().user_name(), "site_7");
+        assert!(SiteId::new(7).is_ok());
+    }
+
+    #[test]
+    fn site_user_accepts_valid_names_and_rejects_bad_ones() {
+        for ok in ["cayci", "sl2", "my-site", "my_site"] {
+            assert_eq!(SiteUser::parse(ok).unwrap().as_str(), ok, "rejected {ok}");
+        }
+        for bad in [
+            "", "a", "Root", "1abc", "-abc", "root", "www-data", "nobody",
+        ] {
+            assert!(SiteUser::parse(bad).is_err(), "accepted {bad:?}");
+        }
+    }
+
+    #[test]
+    fn site_user_suggest_works() {
+        let d = DomainName::parse("cayci.net").unwrap();
+        assert_eq!(SiteUser::suggest(&d).as_str(), "cayci");
+        let d2 = DomainName::parse("emlak.slw.net.tr").unwrap();
+        assert_eq!(SiteUser::suggest(&d2).as_str(), "emlak");
     }
 
     #[test]

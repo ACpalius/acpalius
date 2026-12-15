@@ -6,7 +6,7 @@
 //! would hand the panel root. So only listed directives are accepted, with the
 //! arguments that could reach outside the site fixed to the site's own.
 
-use crate::validation::{DomainName, SiteId};
+use crate::validation::{DomainName, SiteId, SiteUser};
 
 /// Largest vhost accepted.
 pub const MAX_VHOST_BYTES: usize = 32 * 1024;
@@ -16,7 +16,11 @@ const MAX_DEPTH: usize = 6;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VhostRules {
     pub domain: String,
+    /// The project folder: the web root stays in it.
     pub site_dir: String,
+    /// The root-owned home above it, where the symlink check starts. Every
+    /// folder below is the site user's to replace.
+    pub home_dir: String,
     pub log_dir: String,
     pub fpm_socket: String,
 }
@@ -24,12 +28,13 @@ pub struct VhostRules {
 impl VhostRules {
     /// The paths of an installed server, for the panel's early answer. The
     /// daemon builds its own from its layout and has the last word.
-    pub fn standard(site: SiteId, domain: &DomainName) -> Self {
-        let user = site.user_name();
+    pub fn standard(site_id: SiteId, site_user: &SiteUser, domain: &DomainName) -> Self {
+        let user = site_user.as_str();
         Self {
             domain: domain.as_str().to_owned(),
-            site_dir: format!("/srv/sites/{user}"),
-            log_dir: format!("/var/log/acpalius/{user}"),
+            site_dir: format!("/home/{user}/htdocs/{}", domain.as_str()),
+            home_dir: format!("/home/{user}"),
+            log_dir: format!("/var/log/acpalius/{}", site_id.file_stem()),
             fpm_socket: format!("/run/acpalius/{user}/fpm.sock"),
         }
     }
@@ -267,12 +272,12 @@ enum Context {
     LimitExcept,
 }
 
-fn under_current(path: &str, rules: &VhostRules) -> bool {
-    let current = format!("{}/current", rules.site_dir);
+fn under_project_root(path: &str, rules: &VhostRules) -> bool {
+    // The web root must stay at the project root or below it.
     let plain = path
         .bytes()
         .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-' | b'/'));
-    let inside = path == current || path.starts_with(&format!("{current}/"));
+    let inside = path == rules.site_dir || path.starts_with(&format!("{}/", rules.site_dir));
     plain && inside && !path.split('/').any(|part| part == "..")
 }
 
@@ -313,15 +318,16 @@ fn check(directive: &Directive, context: Context, rules: &VhostRules) -> Result<
     let ok = match name {
         "listen" => context == Context::Server && matches!(args[..], ["80"] | ["[::]:80"]),
         "server_name" => context == Context::Server && args == [rules.domain.as_str()],
-        "root" => matches!(args[..], [path] if under_current(path, rules)),
-        "disable_symlinks" => args == ["if_not_owner", &format!("from={}", rules.site_dir)],
+        "root" => matches!(args[..], [path] if under_project_root(path, rules)),
+        "disable_symlinks" => args == ["if_not_owner", &format!("from={}", rules.home_dir)],
         "access_log" => {
             let own = format!("{}/access.log", rules.log_dir);
-            match args[..] {
-                ["off"] => true,
-                [path] | [path, "combined"] => path == own,
-                _ => false,
-            }
+            context == Context::Server
+                && match args[..] {
+                    ["off"] => true,
+                    [path] | [path, "combined"] => path == own,
+                    _ => false,
+                }
         }
         "error_log" => {
             let own = format!("{}/error.log", rules.log_dir);
@@ -383,8 +389,24 @@ pub fn validate(text: &str, rules: &VhostRules) -> Result<(), VhostError> {
 /// Adds what the panel manages to every `server` block: `lines` right after its
 /// `{`, and with `listen`, that address instead of the block's own.
 pub fn compose(text: &str, lines: &[String], listen: Option<&str>) -> Result<String, VhostError> {
-    let servers = parse(&mut tokenize(text)?.into_iter(), 0)?;
     let mut result = text.to_owned();
+
+    let servers = parse(&mut tokenize(text)?.into_iter(), 0)?;
+    for server in servers
+        .iter()
+        .rev()
+        .filter(|server| server.name == "server")
+    {
+        for child in server.block.iter().flatten().rev() {
+            if (child.name == "access_log" && child.args == ["off"])
+                || (listen.is_some() && child.name == "listen")
+            {
+                result.replace_range(child.start..child.end, "");
+            }
+        }
+    }
+
+    let servers = parse(&mut tokenize(&result)?.into_iter(), 0)?;
     // Last block first, so earlier byte positions stay true.
     for server in servers
         .iter()
@@ -393,11 +415,6 @@ pub fn compose(text: &str, lines: &[String], listen: Option<&str>) -> Result<Str
     {
         let mut added: String = lines.iter().map(|line| format!("\n    {line}")).collect();
         if let Some(address) = listen {
-            for child in server.block.iter().flatten().rev() {
-                if child.name == "listen" {
-                    result.replace_range(child.start..child.end, "");
-                }
-            }
             added = format!("\n    listen {address};{added}");
         }
         result.insert_str(server.end, &added);

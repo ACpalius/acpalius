@@ -6,6 +6,8 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use crate::models::PhpVersion;
+use crate::php::PhpIni;
 use crate::validation::{DomainName, IpNetwork, SiteId, ValidationError};
 
 /// The name of this server: RFC 1123 labels, at most the 64 bytes Linux keeps.
@@ -93,6 +95,54 @@ macro_rules! string_conversions {
 }
 
 string_conversions!(Hostname, Timezone);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PhpExtension {
+    Zip,
+    #[serde(rename = "ioncube")]
+    IonCube,
+}
+
+impl PhpExtension {
+    pub const ALL: [Self; 2] = [Self::Zip, Self::IonCube];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Zip => "zip",
+            Self::IonCube => "ioncube",
+        }
+    }
+
+    pub fn parse(input: &str) -> Result<Self, ValidationError> {
+        match input {
+            "zip" => Ok(Self::Zip),
+            "ioncube" => Ok(Self::IonCube),
+            _ => Err(ValidationError::Unsupported("PHP extension")),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PhpServerSettings {
+    pub custom_ini: Option<PhpIni>,
+    pub enabled_extensions: Vec<PhpExtension>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PhpExtensionStatus {
+    pub extension: PhpExtension,
+    pub installed: bool,
+    pub enabled: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PhpConfiguration {
+    pub version: PhpVersion,
+    pub custom_ini: Option<PhpIni>,
+    pub extensions: Vec<PhpExtensionStatus>,
+}
 
 /// A service the panel may control. There is no free unit name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -392,7 +442,54 @@ macro_rules! hidden_conversions {
     )+};
 }
 
-hidden_conversions!(Secret, HookUrl);
+/// A login or password of a mail server: anything without control characters.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct Credential(String);
+
+impl Credential {
+    pub fn parse(input: &str) -> Result<Self, ValidationError> {
+        if input.is_empty() || input.len() > 256 || input.chars().any(char::is_control) {
+            return Err(ValidationError::Unsupported("mail credential"));
+        }
+        Ok(Self(input.to_owned()))
+    }
+
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+/// A plain `local@domain` address, without names, quotes or comments.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct EmailAddress(String);
+
+impl EmailAddress {
+    pub fn parse(input: &str) -> Result<Self, ValidationError> {
+        let ok = input.split_once('@').is_some_and(|(local, domain)| {
+            (1..=64).contains(&local.len())
+                && local
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"._%+-".contains(&b))
+                && !local.starts_with('.')
+                && !local.ends_with('.')
+                && !local.contains("..")
+                && DomainName::parse(domain).is_ok()
+        });
+        if !ok {
+            return Err(ValidationError::Unsupported("e-mail address"));
+        }
+        Ok(Self(input.to_owned()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+string_conversions!(EmailAddress);
+hidden_conversions!(Secret, HookUrl, Credential);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -400,16 +497,18 @@ pub enum Channel {
     Telegram,
     Discord,
     Webhook,
+    Email,
 }
 
 impl Channel {
-    pub const ALL: [Self; 3] = [Self::Telegram, Self::Discord, Self::Webhook];
+    pub const ALL: [Self; 4] = [Self::Telegram, Self::Discord, Self::Webhook, Self::Email];
 
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Telegram => "telegram",
             Self::Discord => "discord",
             Self::Webhook => "webhook",
+            Self::Email => "email",
         }
     }
 
@@ -426,6 +525,7 @@ impl Channel {
             Self::Telegram => "notify_telegram",
             Self::Discord => "notify_discord",
             Self::Webhook => "notify_webhook",
+            Self::Email => "notify_email",
         }
     }
 }
@@ -433,9 +533,25 @@ impl Channel {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "channel", rename_all = "snake_case", deny_unknown_fields)]
 pub enum NotifyTarget {
-    Telegram { token: Secret, chat: Secret },
-    Discord { url: HookUrl },
-    Webhook { url: HookUrl },
+    Telegram {
+        token: Secret,
+        chat: Secret,
+    },
+    Discord {
+        url: HookUrl,
+    },
+    Webhook {
+        url: HookUrl,
+    },
+    /// Sent to the mail server itself, always over TLS.
+    Email {
+        host: DomainName,
+        port: u16,
+        username: Credential,
+        password: Credential,
+        from: EmailAddress,
+        to: EmailAddress,
+    },
 }
 
 impl NotifyTarget {
@@ -444,6 +560,7 @@ impl NotifyTarget {
             Self::Telegram { .. } => Channel::Telegram,
             Self::Discord { .. } => Channel::Discord,
             Self::Webhook { .. } => Channel::Webhook,
+            Self::Email { .. } => Channel::Email,
         }
     }
 }
@@ -460,6 +577,30 @@ pub const FIREWALL_SETTING: &str = "firewall_enabled";
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mail_values_are_strict() {
+        for good in ["ops@example.com", "a.b+c@mail.example.com"] {
+            assert!(EmailAddress::parse(good).is_ok(), "{good}");
+        }
+        for bad in [
+            "",
+            "ops",
+            "@example.com",
+            "a b@example.com",
+            "a@b@example.com",
+            ".a@example.com",
+            "Ops <ops@example.com>",
+            "ops@example.com\r\nBcc: x@example.com",
+        ] {
+            assert!(EmailAddress::parse(bad).is_err(), "{bad:?}");
+        }
+        assert!(Credential::parse("p ass \"word\" @!").is_ok());
+        assert!(Credential::parse("").is_err());
+        assert!(Credential::parse("a\nb").is_err());
+        let secret = Credential::parse("hunter2hunter2").unwrap();
+        assert!(!format!("{secret:?}").contains("hunter2"));
+    }
 
     #[test]
     fn host_names_and_zones_are_strict() {

@@ -64,9 +64,10 @@ impl CurrentUser {
 
 /// Parts of a site a site manager may use. Anything not named is refused, so
 /// a new page is closed to them until it is added here.
-const MANAGER_AREAS: [&str; 13] = [
+const MANAGER_AREAS: [&str; 14] = [
     "",
     "status",
+    "usage",
     "retry",
     "domain",
     "php",
@@ -99,6 +100,7 @@ fn manager_target(method: &Method, path: &str) -> Target {
         "security" if method == Method::POST => Target::Own,
         "sites" => match parts.next() {
             None | Some("") if method == Method::GET => Target::Own,
+            None | Some("") if method == Method::POST => Target::Own,
             None | Some("") => Target::Denied,
             Some(id) => {
                 let area = parts.next().unwrap_or_default();
@@ -161,7 +163,7 @@ impl FromRequestParts<AppState> for CurrentUser {
     }
 }
 
-/// A form posted by a logged in administrator, with a matching CSRF token.
+/// A form posted by a logged in user, with a matching CSRF token.
 /// Every state changing page takes its input through this.
 pub struct Protected<T> {
     pub user: CurrentUser,

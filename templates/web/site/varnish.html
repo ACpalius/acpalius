@@ -1,28 +1,32 @@
-<div class="card mb-3">
-  <div class="card-header"><h2 class="card-title">{{ t.varnish }}</h2></div>
+<div class="card">
+  {% call ui::card_header(t.varnish) %}
+    {% if site.varnish_enabled %}
+    <form method="post" action="/sites/{{ site.id }}/cache/purge" class="ms-auto">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <button class="btn btn-md btn-gray">{{ t.purge_cache }}</button>
+    </form>
+    {% endif %}
+  {% endcall %}
   <div class="card-body">
     <p class="text-secondary">{{ t.varnish_intro }}</p>
     {% if !installed.varnish && !site.varnish_enabled %}
     <p class="mb-0">{{ t.error_not_installed }}</p>
     {% else %}
-    <form method="post" action="/sites/{{ site.id }}/cache/varnish">
-      {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
-      <label class="form-check form-switch mb-3">
-        <input class="form-check-input" type="checkbox" name="enabled" value="yes"{% if site.varnish_enabled %} checked{% endif %}>
-        <span class="form-check-label">{{ t.varnish_enable }}</span>
-      </label>
-      <div class="mb-3">
-        <label class="form-label" for="exclusions">{{ t.varnish_exclude }}</label>
-        <textarea class="form-control font-monospace" id="exclusions" name="exclusions" rows="4" placeholder="/admin&#10;/cart" spellcheck="false">{{ exclusions }}</textarea>
+    <form method="post" action="/sites/{{ site.id }}/cache/varnish" class="row g-3">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <div class="col-12">
+        <label class="form-check form-switch mb-0">
+          <input class="form-check-input" type="checkbox" name="enabled" value="yes"{% if site.varnish_enabled %} checked{% endif %}>
+          <span class="form-check-label">{{ t.varnish_enable }}</span>
+        </label>
       </div>
-      <button class="btn btn-primary">{{ t.save }}</button>
+      <div class="col-12">
+        {% call ui::field(t.varnish_exclude, "exclusions", "") %}
+          <textarea class="form-control font-monospace" id="exclusions" name="exclusions" rows="4" placeholder="/admin&#10;/cart" spellcheck="false">{{ exclusions }}</textarea>
+        {% endcall %}
+      </div>
+      <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.save }}</button></div>
     </form>
-    {% if site.varnish_enabled %}
-    <form method="post" action="/sites/{{ site.id }}/cache/purge" class="mt-3">
-      {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
-      <button class="btn btn-outline-danger">{{ t.purge_cache }}</button>
-    </form>
-    {% endif %}
     {% endif %}
   </div>
 </div>

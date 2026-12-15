@@ -15,11 +15,13 @@ use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt, AsyncWrite, AsyncWr
 
 use crate::admin::{
     Banned, Channel, CrowdsecStatus, FirewallChange, FirewallStatus, Hostname, NotifyTarget,
-    PanelAccess, Secret, ServiceAction, ServiceDetail, ServiceRef, Timezone,
+    PanelAccess, PhpConfiguration, PhpExtension, Secret, ServiceAction, ServiceDetail, ServiceRef,
+    Timezone,
 };
 use crate::files::FileAction;
-use crate::metrics::{MetricRange, Metrics, Process, SystemInfo};
+use crate::metrics::{MetricRange, Metrics, Process, SiteUsage, SystemInfo};
 use crate::models::Profile;
+use crate::php::PhpIni;
 use crate::validation::SiteId;
 
 /// Upper bound of one frame, newline included.
@@ -46,6 +48,10 @@ pub enum DaemonRequest {
     Metrics {
         range: MetricRange,
     },
+    /// What one site takes right now.
+    SiteUsage {
+        site_id: SiteId,
+    },
     /// What runs right now.
     Processes,
     /// The services the panel can control, with their state.
@@ -64,6 +70,21 @@ pub enum DaemonRequest {
     /// Write and activate the database settings of a profile.
     ApplyDbProfile {
         profile: Profile,
+    },
+    /// Read the server-wide settings for one supported PHP version.
+    PhpConfiguration {
+        version: crate::models::PhpVersion,
+    },
+    /// Replace or reset ACpalius' PHP INI overlay; the package php.ini is untouched.
+    SetPhpCustomIni {
+        version: crate::models::PhpVersion,
+        custom_ini: Option<PhpIni>,
+    },
+    /// Enable or disable an installed, supported PHP extension for FPM.
+    SetPhpExtension {
+        version: crate::models::PhpVersion,
+        extension: PhpExtension,
+        enabled: bool,
     },
     SetHostname {
         hostname: Hostname,
@@ -112,6 +133,7 @@ pub enum ErrorCode {
     NotFound,
     Unsupported,
     ConfigRejected,
+    PhpConfigRejected,
     /// The name or port is already taken.
     Conflict,
     /// Another service did not accept what was sent to it.
@@ -142,8 +164,15 @@ pub enum DaemonResponse {
     Processes {
         processes: Vec<Process>,
     },
+    /// Empty until two samples have been taken.
+    SiteUsage {
+        usage: Option<SiteUsage>,
+    },
     Services {
         services: Vec<ServiceDetail>,
+    },
+    PhpConfiguration {
+        configuration: PhpConfiguration,
     },
     Firewall {
         status: FirewallStatus,

@@ -10,8 +10,8 @@ use std::time::Duration;
 use acpalius_core::db::{self, panel};
 use acpalius_core::files::{FileAction, FilePath};
 use acpalius_core::ipc::{DaemonRequest, DaemonResponse, ErrorCode, read_message, write_message};
-use acpalius_core::models::{CageLimits, Framework, NewSite, PhpVersion, RuntimeMode};
-use acpalius_core::validation::{DomainName, SiteId};
+use acpalius_core::models::{CageLimits, Framework, NewSite, PhpVersion, RuntimeMode, SiteStatus};
+use acpalius_core::validation::{DomainName, SiteId, SiteUser};
 use acpalius_daemon::dispatch::Dispatcher;
 use acpalius_daemon::files::Helper;
 use acpalius_daemon::ipc_server::serve_connection;
@@ -30,6 +30,7 @@ async fn daemon() -> Daemon {
     let pool = db::connect(&dir.path().join("state.db")).await.unwrap();
     let new = NewSite {
         domain: DomainName::parse("app.example.com").unwrap(),
+        site_user: SiteUser::parse("site_1").unwrap(),
         framework: Framework::Generic,
         php_version: PhpVersion::Php83,
         runtime_mode: RuntimeMode::Fpm,
@@ -38,11 +39,14 @@ async fn daemon() -> Daemon {
         varnish_enabled: false,
     };
     let (site, _) = panel::create_site(&pool, &new).await.unwrap();
+    panel::set_site_status(&pool, site, SiteStatus::Active)
+        .await
+        .unwrap();
     let layout = Layout {
         sites_root: dir.path().display().to_string(),
         ..Layout::default()
     };
-    std::fs::create_dir(dir.path().join(site.user_name())).unwrap();
+    std::fs::create_dir(dir.path().join("site_1")).unwrap();
     let helper = Helper {
         program: env!("CARGO_BIN_EXE_acpalius-daemon").into(),
         as_site_user: false,

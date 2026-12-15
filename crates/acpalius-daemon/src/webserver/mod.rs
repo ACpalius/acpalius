@@ -81,7 +81,7 @@ macro_rules! vhost_template {
             document_root: &'a str,
             log_dir: &'a str,
             fpm_socket: &'a str,
-            site_dir: &'a str,
+            home_dir: &'a str,
             max_body_mb: u32,
             read_timeout: u32,
         }
@@ -108,9 +108,10 @@ vhost_template!(SymfonyVhost, "openresty/symfony.conf");
 pub fn vhost_rules(layout: &Layout, site: &Site) -> VhostRules {
     VhostRules {
         domain: site.domain.as_str().to_owned(),
-        site_dir: layout.site_dir(site.id),
+        site_dir: layout.site_project_dir(&site.site_user, &site.domain),
+        home_dir: layout.site_dir(&site.site_user),
         log_dir: layout.web_log_dir(site.id),
-        fpm_socket: layout.fpm_socket(site.id),
+        fpm_socket: layout.fpm_socket(&site.site_user),
     }
 }
 
@@ -129,10 +130,11 @@ pub fn render_vhost(
         return Ok(edited.clone());
     }
     let domain = site.domain.as_str();
-    let site_dir = &layout.site_dir(site.id);
-    let document_root = &config.web_root.below(&format!("{site_dir}/current"));
+    let site_dir = layout.site_project_dir(&site.site_user, &site.domain);
+    let document_root = config.web_root.below(&site_dir);
+    let home_dir = &layout.site_dir(&site.site_user);
     let log_dir = &layout.web_log_dir(site.id);
-    let fpm_socket = &layout.fpm_socket(site.id);
+    let fpm_socket = &layout.fpm_socket(&site.site_user);
     let values = config.php.values();
     let max_body_mb = values.post_max_size_mb;
     // PHP gives up first, so its error is the one that shows.
@@ -142,10 +144,10 @@ pub fn render_vhost(
         ($template:ident) => {
             $template {
                 domain,
-                document_root,
+                document_root: &document_root,
                 log_dir,
                 fpm_socket,
-                site_dir,
+                home_dir,
                 max_body_mb,
                 read_timeout,
             }
@@ -193,11 +195,16 @@ pub fn compose_vhost(
     config: &SiteConfig,
     base: &str,
 ) -> Result<String, ApplyError> {
-    let access = access_lines(layout, site, &config.access);
+    let mut access = access_lines(layout, site, &config.access);
     if !site.varnish_enabled {
-        if access.is_empty() {
-            return Ok(base.to_owned());
-        }
+        access.insert(
+            0,
+            format!(
+                "access_log {}/quota.log acpalius_quota;",
+                layout.web_log_dir(site.id)
+            ),
+        );
+        access.insert(0, "if ($acpalius_over_quota) { return 509; }".into());
         return Ok(vhost::compose(base, &access, None)?);
     }
     let values = config.php.values();
@@ -213,6 +220,7 @@ pub fn compose_vhost(
     .render()?;
     // The visitor's address, as the public block saw it.
     let real_ip = [
+        "if ($acpalius_over_quota) { return 509; }".to_owned(),
         "set_real_ip_from unix:;".to_owned(),
         "real_ip_header X-Real-IP;".to_owned(),
     ];
@@ -257,6 +265,25 @@ fn test_config(layout: &Layout, name: &str, candidate: &Path) -> Result<String, 
         .collect())
 }
 
+fn test_site_limits_map_config(layout: &Layout, candidate: &Path) -> Result<String, ApplyError> {
+    let main = fs::read_to_string(&layout.openresty_conf)?;
+    let include = format!("include {};", layout.site_limits_map.display());
+    if !main.lines().any(|line| line.trim() == include) {
+        return Err(ApplyError::MissingInclude(layout.site_limits_map.clone()));
+    }
+    let candidate_include = format!("include \"{}\";", candidate.display());
+    Ok(main
+        .lines()
+        .map(|line| {
+            if line.trim() == include {
+                format!("        {candidate_include}\n")
+            } else {
+                format!("{line}\n")
+            }
+        })
+        .collect())
+}
+
 pub struct VhostWriter<R> {
     layout: Arc<Layout>,
     runner: Arc<R>,
@@ -272,6 +299,56 @@ impl<R: CommandRunner> VhostWriter<R> {
         }
     }
 
+    /// Whether the served vhost is what would be written now.
+    pub fn is_current(&self, site: &Site, config: &SiteConfig) -> Result<bool, ApplyError> {
+        let base = render_vhost(&self.layout, site, config)?;
+        let text = compose_vhost(&self.layout, site, config, &base)?;
+        let file = self
+            .layout
+            .vhost_dir
+            .join(format!("{}.conf", site.id.file_stem()));
+        Ok(fs::read_to_string(file).is_ok_and(|found| found == text))
+    }
+
+    /// Atomically changes the host map used to block sites over their
+    /// monthly transfer limit.
+    pub async fn apply_site_limits_map(&self, content: &str) -> Result<(), ApplyError> {
+        let _guard = self.lock.lock().await;
+        if fs::read_to_string(&self.layout.site_limits_map).is_ok_and(|found| found == content) {
+            return Ok(());
+        }
+
+        let mut candidate = self.layout.site_limits_map.clone().into_os_string();
+        candidate.push(".tmp");
+        let candidate = PathBuf::from(candidate);
+        let staged = StagedFile::write(
+            self.layout.site_limits_map.clone(),
+            candidate.clone(),
+            content,
+        )?;
+        let harness_text = test_site_limits_map_config(&self.layout, &candidate)?;
+        let mut harness_path = self.layout.openresty_conf.clone().into_os_string();
+        harness_path.push(".acpalius-test");
+        let harness_path = PathBuf::from(harness_path);
+        let harness = StagedFile::write(harness_path.clone(), harness_path, &harness_text)?;
+        let harness_arg = harness.path().display().to_string();
+        check(
+            self.runner.as_ref(),
+            "openresty",
+            &["-t", "-c", &harness_arg],
+        )
+        .await?;
+        drop(harness);
+
+        let committed = staged.commit()?;
+        activate(
+            self.runner.as_ref(),
+            &["reload", "openresty"],
+            vec![committed],
+        )
+        .await
+    }
+
     /// Returns the path of the active vhost file.
     pub async fn apply(&self, site: &Site, config: &SiteConfig) -> Result<PathBuf, ApplyError> {
         let base = render_vhost(&self.layout, site, config)?;
@@ -279,12 +356,20 @@ impl<R: CommandRunner> VhostWriter<R> {
         // One writer at a time: the test config must match what gets committed.
         let _guard = self.lock.lock().await;
 
-        let name = format!("{}.conf", site.id.user_name());
+        let name = format!("{}.conf", site.id.file_stem());
         let target = self.layout.vhost_dir.join(&name);
         let candidate = self.layout.vhost_dir.join(format!("{name}.tmp"));
         let harness_text = test_config(&self.layout, &name, &candidate)?;
 
-        fs::create_dir_all(self.layout.web_log_dir(site.id))?;
+        let log_dir = self.layout.web_log_dir(site.id);
+        check(
+            self.runner.as_ref(),
+            "install",
+            &["-d", "-o", "root", "-g", "root", "-m", "0750", &log_dir],
+        )
+        .await?;
+        let pass = format!("u:{}:x", self.layout.web_user);
+        check(self.runner.as_ref(), "setfacl", &["-m", &pass, &log_dir]).await?;
         // Before the vhost that names it.
         self.write_password_file(site.id, &config.access).await?;
         let staged = StagedFile::write(target.clone(), candidate, &text)?;
@@ -353,7 +438,7 @@ impl<R: CommandRunner> VhostWriter<R> {
     /// the configuration without it or cannot reload.
     pub async fn remove(&self, id: SiteId) -> Result<(), ApplyError> {
         let _guard = self.lock.lock().await;
-        let name = format!("{}.conf", id.user_name());
+        let name = format!("{}.conf", id.file_stem());
         let target = self.layout.vhost_dir.join(&name);
         remove_if_exists(&self.layout.vhost_dir.join(format!("{name}.bak")))?;
         remove_if_exists(&self.layout.base_dir.join(&name))?;

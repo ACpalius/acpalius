@@ -7,19 +7,23 @@ use std::net::IpAddr;
 
 use acpalius_core::admin::{
     Banned, CLOUDFLARE_SETTING, Channel, FIREWALL_SETTING, FirewallChange, FirewallStatus,
-    Hostname, NotifyTarget, PANEL_DOMAIN_SETTING, PANEL_PORT_SETTING, PanelAccess, Secret,
-    ServiceAction, ServiceRef, Timezone,
+    Hostname, NotifyTarget, PANEL_DOMAIN_SETTING, PANEL_PORT_SETTING, PanelAccess, PhpExtension,
+    Secret, ServiceAction, ServiceRef, Timezone,
 };
+use acpalius_core::db::events::Severity;
 use acpalius_core::db::{DbError, config, firewall as rules, panel};
 use acpalius_core::ipc::{DaemonResponse, ErrorCode};
 use acpalius_core::models::Profile;
+use acpalius_core::php::PhpIni;
 use acpalius_core::validation::DomainName;
 
 use super::Dispatcher;
 use crate::control::{self, ControlError};
+use crate::outbound::Notice;
 use crate::panel_access::{self, DEFAULT_PORT, PanelError};
+use crate::php_config::{self, PhpConfigError};
 use crate::system::CommandRunner;
-use crate::{crowdsec, firewall, host, optimizer, outbound, secrets};
+use crate::{crowdsec, firewall, host, optimizer, outbound, secrets, watchdog};
 
 /// What a request came to: the answer, or why it was refused.
 type Outcome = Result<DaemonResponse, (ErrorCode, String)>;
@@ -35,6 +39,19 @@ fn internal(what: &str) -> impl Fn(&dyn Display) -> (ErrorCode, String) + '_ {
 fn refused(code: ErrorCode, what: &str, error: &dyn Display) -> (ErrorCode, String) {
     tracing::warn!(%error, "{what} refused");
     (code, error.to_string())
+}
+
+fn php_failure(what: &str, error: PhpConfigError) -> (ErrorCode, String) {
+    tracing::error!(%error, "{what} failed");
+    match error {
+        PhpConfigError::NotInstalled(_) | PhpConfigError::ExtensionNotInstalled => (
+            ErrorCode::Unsupported,
+            "PHP or the selected extension is not installed".into(),
+        ),
+        PhpConfigError::Rejected(message) => (ErrorCode::PhpConfigRejected, message),
+        PhpConfigError::Validation(_) => (ErrorCode::BadRequest, "invalid PHP setting".into()),
+        _ => (ErrorCode::Internal, "internal daemon error".into()),
+    }
 }
 
 fn controlled(what: &str, error: ControlError) -> (ErrorCode, String) {
@@ -116,6 +133,17 @@ impl<R: CommandRunner> Dispatcher<R> {
         control::control(runner, layout, &sites, named, service, action)
             .await
             .map_err(|error| controlled("service control", error))?;
+        // A service stopped here is meant to stay stopped.
+        let stop = action == ServiceAction::Stop;
+        if (stop || matches!(action, ServiceAction::Start | ServiceAction::Restart))
+            && let Some((_, unit)) = control::known(layout, &sites)
+                .into_iter()
+                .find(|(known, _)| *known == service)
+        {
+            watchdog::set_paused(&self.pool, &unit, stop)
+                .await
+                .map_err(|e| fail(&e))?;
+        }
         tracing::info!(
             service = service.code(),
             action = action.as_str(),
@@ -145,6 +173,65 @@ impl<R: CommandRunner> Dispatcher<R> {
             .map_err(|e| internal("profile")(&e))?;
         tracing::info!(profile = profile.as_str(), "database settings applied");
         Ok(DaemonResponse::Done)
+    }
+
+    pub(super) async fn php_configuration(
+        &self,
+        version: acpalius_core::models::PhpVersion,
+    ) -> Outcome {
+        php_config::configuration(&self.pool, self.server.layout(), version)
+            .await
+            .map(|configuration| DaemonResponse::PhpConfiguration { configuration })
+            .map_err(|error| php_failure("PHP configuration read", error))
+    }
+
+    pub(super) async fn set_php_custom_ini(
+        &self,
+        version: acpalius_core::models::PhpVersion,
+        custom_ini: Option<PhpIni>,
+    ) -> Outcome {
+        let _gate = self.gate.lock().await;
+        php_config::set_custom_ini(
+            &self.pool,
+            self.server.layout(),
+            self.runner.as_ref(),
+            version,
+            custom_ini,
+        )
+        .await
+        .map(|()| {
+            tracing::info!(php_version = version.as_str(), "PHP custom INI updated");
+            DaemonResponse::Done
+        })
+        .map_err(|error| php_failure("PHP custom INI update", error))
+    }
+
+    pub(super) async fn set_php_extension(
+        &self,
+        version: acpalius_core::models::PhpVersion,
+        extension: PhpExtension,
+        enabled: bool,
+    ) -> Outcome {
+        let _gate = self.gate.lock().await;
+        php_config::set_extension(
+            &self.pool,
+            self.server.layout(),
+            self.runner.as_ref(),
+            version,
+            extension,
+            enabled,
+        )
+        .await
+        .map(|()| {
+            tracing::info!(
+                php_version = version.as_str(),
+                extension = extension.as_str(),
+                enabled,
+                "PHP extension state updated"
+            );
+            DaemonResponse::Done
+        })
+        .map_err(|error| php_failure("PHP extension update", error))
     }
 
     pub(super) async fn set_hostname(&self, hostname: Hostname) -> Outcome {
@@ -330,12 +417,6 @@ impl<R: CommandRunner> Dispatcher<R> {
         Ok(DaemonResponse::Done)
     }
 
-    async fn target(&self, channel: Channel) -> Option<NotifyTarget> {
-        let stored = self.setting(channel.setting()).await.ok()??;
-        let text = secrets::open(&self.server.layout().secret_key, &stored).ok()?;
-        serde_json::from_str(&text).ok()
-    }
-
     pub(super) async fn set_notification(&self, target: NotifyTarget) -> Outcome {
         let fail = internal("notification");
         let text = serde_json::to_string(&target).map_err(|e| fail(&e))?;
@@ -356,24 +437,19 @@ impl<R: CommandRunner> Dispatcher<R> {
 
     pub(super) async fn test_notification(&self, channel: Channel) -> Outcome {
         let target = self
+            .notifier()
             .target(channel)
             .await
             .ok_or((ErrorCode::NotFound, "that channel is not set up".into()))?;
-        outbound::notify(&target, "ACpalius: test message")
+        let notice = Notice {
+            severity: Severity::Info,
+            title: "ACpalius: test".into(),
+            text: "This is a test message from the panel.".into(),
+        };
+        outbound::notify(&target, &notice)
             .await
             .map_err(|error| refused(ErrorCode::Rejected, "test message", &error))?;
         Ok(DaemonResponse::Done)
-    }
-
-    /// Tells every channel that is set up. A failure is only logged.
-    pub(super) async fn notify_all(&self, text: &str) {
-        for channel in Channel::ALL {
-            if let Some(target) = self.target(channel).await
-                && let Err(error) = outbound::notify(&target, text).await
-            {
-                tracing::warn!(channel = channel.as_str(), %error, "notification not sent");
-            }
-        }
     }
 }
 

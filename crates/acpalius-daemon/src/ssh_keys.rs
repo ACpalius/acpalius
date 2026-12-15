@@ -4,15 +4,15 @@ use std::fs;
 use std::io;
 
 use acpalius_core::db::panel::SshKey;
-use acpalius_core::validation::SiteId;
+use acpalius_core::validation::SiteUser;
 
 use crate::atomic::{StagedFile, remove_if_exists};
 use crate::layout::Layout;
 
 /// Replaces the key file with exactly `keys`. Their names are not written, so
 /// no free text ever reaches a file sshd reads.
-pub fn write(layout: &Layout, id: SiteId, keys: &[SshKey]) -> io::Result<()> {
-    let user = id.user_name();
+pub fn write(layout: &Layout, site_user: &SiteUser, keys: &[SshKey]) -> io::Result<()> {
+    let user = site_user.as_str();
     let mut text = String::from("# Managed by ACpalius. Manual changes are overwritten.\n");
     for key in keys {
         text.push_str(key.key.as_str());
@@ -20,7 +20,7 @@ pub fn write(layout: &Layout, id: SiteId, keys: &[SshKey]) -> io::Result<()> {
     }
     fs::create_dir_all(&layout.ssh_keys_dir)?;
     let staged = StagedFile::write(
-        layout.ssh_keys_dir.join(&user),
+        layout.ssh_keys_dir.join(user),
         layout.ssh_keys_dir.join(format!(".{user}.tmp")),
         &text,
     )?;
@@ -33,8 +33,8 @@ pub fn write(layout: &Layout, id: SiteId, keys: &[SshKey]) -> io::Result<()> {
     staged.commit()?.discard()
 }
 
-pub fn remove(layout: &Layout, id: SiteId) -> io::Result<()> {
-    remove_if_exists(&layout.ssh_keys_dir.join(id.user_name()))
+pub fn remove(layout: &Layout, site_user: &SiteUser) -> io::Result<()> {
+    remove_if_exists(&layout.ssh_keys_dir.join(site_user.as_str()))
 }
 
 #[cfg(test)]

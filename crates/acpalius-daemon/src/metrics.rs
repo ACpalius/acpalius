@@ -10,7 +10,7 @@ use acpalius_core::metrics::{
     MAX_COMMAND_BYTES, MAX_POINTS, MAX_PROCESSES, MetricRange, Metrics, Process, Series, SiteUsage,
     SystemInfo,
 };
-use acpalius_core::validation::SiteId;
+use acpalius_core::validation::{SiteId, SiteUser};
 
 pub(crate) mod parse;
 pub mod system;
@@ -52,6 +52,7 @@ pub struct Sampler {
     previous: Option<Counters>,
     processes: Vec<Process>,
     sites: Vec<SiteUsage>,
+    site_users: HashMap<SiteId, String>,
     disk_used_pct: f32,
 }
 
@@ -84,7 +85,7 @@ impl Sampler {
 
     /// Takes one sample. `now` is Unix seconds, `at_ms` a monotonic clock, and
     /// `sites` the sites whose cgroups are read.
-    pub fn sample(&mut self, now: u64, at_ms: u64, sites: &[SiteId]) {
+    pub fn sample(&mut self, now: u64, at_ms: u64, sites: &[(SiteId, SiteUser)]) {
         let users = parse::users(&self.read("etc/passwd"));
         let disks = self.disks();
         let mut counters = Counters {
@@ -101,8 +102,12 @@ impl Sampler {
             counters.processes.insert(process.pid, process.ticks);
         }
         let mut site_memory = HashMap::new();
-        for &id in sites {
-            let user = id.user_name();
+        self.site_users = sites
+            .iter()
+            .map(|(id, user)| (*id, user.as_str().to_owned()))
+            .collect();
+        for (_, site_user) in sites {
+            let user = site_user.as_str().to_owned();
             let mut usage = 0;
             let mut memory = 0;
             for unit in ["acpalius-fpm", "acpalius-redis"] {
@@ -176,7 +181,6 @@ impl Sampler {
                     .total_cmp(&a.memory_mb)
                     .then(b.cpu_pct.total_cmp(&a.cpu_pct))
             });
-            self.sites.truncate(SITES_SHOWN);
 
             let sample = Sample {
                 time: now,
@@ -330,8 +334,14 @@ impl Sampler {
                 series("15m", &|s| s.load[2]),
             ],
             disk_used_pct: self.disk_used_pct,
-            sites: self.sites.clone(),
+            sites: self.sites.iter().take(SITES_SHOWN).cloned().collect(),
         }
+    }
+
+    /// One site, whether or not it is among the busiest.
+    pub fn site_usage(&self, id: SiteId) -> Option<SiteUsage> {
+        let user = self.site_users.get(&id)?;
+        self.sites.iter().find(|site| &site.user == user).cloned()
     }
 
     pub fn processes(&self) -> Vec<Process> {

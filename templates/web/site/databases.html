@@ -6,62 +6,76 @@
     {% if let Some(port) = new.port %}<dt class="col-sm-3">{{ t.port }}</dt><dd class="col-sm-9"><code>{{ port }}</code></dd>{% endif %}
     <dt class="col-sm-3">{{ t.database_name }}</dt><dd class="col-sm-9"><code>{{ new.name }}</code></dd>
     <dt class="col-sm-3">{{ t.database_user }}</dt><dd class="col-sm-9"><code>{{ new.name }}</code></dd>
-    <dt class="col-sm-3">{{ t.password }}</dt><dd class="col-sm-9 mb-0"><code class="text-break" data-password="{{ new.password }}">{{ new.password }}</code></dd>
+    <dt class="col-sm-3">{{ t.password }}</dt><dd class="col-sm-9 mb-0"><button type="button" class="acp-copy" data-copy="{{ new.password }}" data-copied="{{ t.copied }}"><code class="text-break" data-password="{{ new.password }}">{{ new.password }}</code></button></dd>
   </dl>
 </div>
 {% endif %}
 
 <div class="card">
-  <div class="card-header"><h2 class="card-title">{{ t.databases }}</h2></div>
+  {% call ui::card_header(t.databases) %}{% endcall %}
   {% if databases.is_empty() %}
   <div class="card-body text-secondary">{{ t.no_databases }}</div>
   {% else %}
-  <div class="list-group list-group-flush">
-    {% for database in databases %}
-    <div class="list-group-item">
-      <div class="d-flex flex-wrap align-items-center gap-2">
-        <strong class="text-break">{{ database.name }}</strong>
-        <span class="badge bg-secondary-lt">{% if database.engine().as_str() == "mariadb" %}MariaDB{% else %}PostgreSQL{% endif %}</span>
-        <span class="badge {% if database.status.as_str() == "active" %}bg-green-lt{% elif database.status.as_str() == "failed" %}bg-red-lt{% else %}bg-yellow-lt{% endif %}">{{ t.database_status(database.status) }}</span>
-        <form method="post" action="/sites/{{ site.id }}/databases/{{ database.id }}/password" class="ms-auto">
-          {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
-          <button class="btn btn-sm">{{ t.new_password }}</button>
-        </form>
-      </div>
-      <form method="post" action="/sites/{{ site.id }}/databases/{{ database.id }}/delete" class="row g-2 mt-1" x-data="confirmDomain" data-domain="{{ database.name }}">
-        {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
-        <div class="col-sm-6 col-lg-4">
-          <input class="form-control form-control-sm" name="confirm" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="{{ t.type_name }}" placeholder="{{ t.type_name }}" required x-on:input="update">
-        </div>
-        <div class="col-auto"><button class="btn btn-sm btn-outline-danger" x-bind:disabled="blocked">{{ t.delete }}</button></div>
-      </form>
-    </div>
-    {% endfor %}
+  <div class="table-responsive">
+    <table class="table table-vcenter card-table">
+      <thead><tr><th>{{ t.database_name }}</th><th>{{ t.database_engine }}</th><th>{{ t.process_state }}</th><th class="text-end">{{ t.actions }}</th></tr></thead>
+      <tbody>
+        {% for database in databases %}
+        <tr>
+          <td><strong class="text-break">{{ database.name }}</strong></td>
+          <td>{% if database.engine().as_str() == "mariadb" %}MariaDB{% else %}PostgreSQL{% endif %}</td>
+          <td>
+            {% if database.status.as_str() == "active" %}{% call ui::badge("ok", t.database_status(database.status)) %}{% endcall %}
+            {% elif database.status.as_str() == "failed" %}{% call ui::badge("err", t.database_status(database.status)) %}{% endcall %}
+            {% else %}{% call ui::badge("warn", t.database_status(database.status)) %}{% endcall %}{% endif %}
+          </td>
+          <td class="text-end">
+            <div class="acp-actions">
+              <form method="post" action="/sites/{{ site.id }}/databases/{{ database.id }}/password">
+                {% call ui::csrf_field(csrf) %}{% endcall %}
+                <button class="btn btn-sm btn-white">{{ t.new_password }}</button>
+              </form>
+              <form method="post" action="/sites/{{ site.id }}/databases/{{ database.id }}/delete">
+                {% call ui::csrf_field(csrf) %}{% endcall %}
+                <input type="hidden" name="confirm" value="">
+                <button class="btn btn-sm btn-danger" data-confirm="{{ t.delete_database_warning }}" data-title="{{ t.delete }}" data-expect="{{ database.name }}">{{ t.delete }}</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
   </div>
   {% endif %}
-  <div class="card-footer">
+</div>
+
+<div class="card">
+  {% call ui::card_header(t.create_database) %}{% endcall %}
+  <div class="card-body">
     {% if engines.is_empty() %}
     <span class="text-secondary">{{ t.error_not_installed }}</span>
     {% else %}
     <form method="post" action="/sites/{{ site.id }}/databases" class="row g-3">
-      {% if let Some(token) = csrf %}<input type="hidden" name="_csrf" value="{{ token }}">{% endif %}
-      <div class="col-sm-4">
-        <label class="form-label" for="engine">{{ t.database_engine }}</label>
-        <select class="form-select" id="engine" name="engine">
-          {% for engine in engines %}
-          <option value="{{ engine.as_str() }}">{% if engine.as_str() == "mariadb" %}MariaDB{% else %}PostgreSQL{% endif %}</option>
-          {% endfor %}
-        </select>
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <div class="col-md-6">
+        {% call ui::field(t.database_engine, "engine", "") %}
+          <select class="form-select" id="engine" name="engine">
+            {% for engine in engines %}
+            <option value="{{ engine.as_str() }}">{% if engine.as_str() == "mariadb" %}MariaDB{% else %}PostgreSQL{% endif %}</option>
+            {% endfor %}
+          </select>
+        {% endcall %}
       </div>
-      <div class="col-sm-8">
-        <label class="form-label" for="name">{{ t.database_name }}</label>
-        <div class="input-group">
-          <span class="input-group-text">s{{ site.id }}_</span>
-          <input class="form-control" id="name" name="name" maxlength="20" pattern="[a-z][a-z0-9_]*" autocapitalize="none" spellcheck="false" required>
-        </div>
-        <small class="form-hint">{{ t.database_name_hint }}</small>
+      <div class="col-md-6">
+        {% call ui::field(t.database_name, "name", t.database_name_hint) %}
+          <div class="input-group">
+            <span class="input-group-text">s{{ site.id }}_</span>
+            <input class="form-control" id="name" name="name" maxlength="20" pattern="[a-z][a-z0-9_]*" autocapitalize="none" spellcheck="false" required>
+          </div>
+        {% endcall %}
       </div>
-      <div class="col-12"><button class="btn btn-primary">{{ t.create_database }}</button></div>
+      <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.create_database }}</button></div>
     </form>
     {% endif %}
   </div>

@@ -1,7 +1,7 @@
 //! Turkish and English. Templates only ever write `t.<key>`, and a missing
 //! translation is a compile error.
 
-use acpalius_core::admin::ServiceAction;
+use acpalius_core::admin::{PhpExtension, ServiceAction};
 use acpalius_core::models::{DatabaseStatus, Framework, JobStatus, Profile, SiteStatus};
 use axum::http::{HeaderMap, header};
 
@@ -13,6 +13,15 @@ macro_rules! texts {
         pub struct Texts {
             pub code_tag: &'static str,
             $(pub $key: &'static str,)+
+        }
+
+        impl Texts {
+            pub fn php_extension_name(&self, extension: &PhpExtension) -> &'static str {
+                match *extension {
+                    PhpExtension::Zip => "ZIP",
+                    PhpExtension::IonCube => "ionCube Loader",
+                }
+            }
         }
 
         pub const EN: Texts = Texts { code_tag: "en", $($key: $en,)+ };
@@ -49,20 +58,66 @@ texts! {
         "Doğrulama uygulamanızla okutun, ardından gösterdiği kodu girin.";
     manual_secret: "Or type this secret into the app", "Ya da bu anahtarı uygulamaya elle girin";
     confirm: "Confirm", "Onayla";
+    type_to_confirm: "To confirm, type:", "Onaylamak için şunu yazın:";
+    copy: "Copy", "Kopyala";
+    copied: "Copied!", "Kopyalandı!";
+    generate_password: "Generate a strong password", "Güçlü parola üret";
+    runtime: "Runtime", "Çalışma ortamı";
+    manage: "Manage", "Yönet";
+    live_usage: "Live cage usage", "Kafesin anlık kullanımı";
+    delete_database_warning: "The database, its user and everything in it are deleted.",
+        "Veritabanı, kullanıcısı ve içindeki her şey silinir.";
+    delete_user_warning: "This person can no longer log in to the panel.",
+        "Bu kişi artık panele giriş yapamaz.";
+    cancel: "Cancel", "Vazgeç";
+    close: "Close", "Kapat";
+    stop_service_warning: "Whatever depends on this service stops working until it runs again.",
+        "Bu servise bağlı her şey, servis yeniden çalışana dek durur.";
     login_failed: "User name, password or code is wrong.", "Kullanıcı adı, parola veya kod hatalı.";
     login_limited: "Too many attempts. Wait 15 minutes and try again.",
         "Çok fazla deneme yapıldı. 15 dakika bekleyip yeniden deneyin.";
     sites: "Sites", "Siteler";
     api_keys: "API keys", "API anahtarları";
-    no_sites: "No sites yet. Create the first one below.",
-        "Henüz site yok. İlkini aşağıdan oluşturun.";
+    no_sites: "No sites yet. Create the first one with New site.",
+        "Henüz site yok. İlk siteyi Yeni site düğmesiyle oluşturun.";
     new_site: "New site", "Yeni site";
+    add_site: "New site", "Yeni site";
+    assigned_user: "Assigned user", "Atanan kullanıcı";
+    all_users: "All users", "Tüm kullanıcılar";
+    assign_to_user: "Assign to a site manager (optional)", "Site yöneticisine ata (isteğe bağlı)";
+    no_user_assignment: "Do not assign a user", "Atama yapma";
+    assign_user_hint: "Leave blank to keep this site visible to administrators only.",
+        "Siteyi yalnızca yöneticilerin görebilmesi için boş bırakın.";
+    site_filters: "Filter sites", "Siteleri filtrele";
+    search_domain_site_user: "Search domain or site user", "Alan adı veya site kullanıcısında ara";
+    all_statuses: "All statuses", "Tüm durumlar";
+    all_applications: "All applications", "Tüm uygulamalar";
+    clear_filters: "Clear filters", "Filtreleri temizle";
+    unassigned: "Unassigned", "Atanmamış";
+    no_filter_results: "No sites match these filters.", "Filtrelerle eşleşen site yok.";
+    rows_per_page: "Rows per page", "Sayfa başına satır";
+    pagination: "Site list pages", "Site listesi sayfaları";
+    previous: "Previous", "Önceki";
+    next: "Next", "Sonraki";
+    showing: "Showing", "Gösterilen";
+    of: "of", "/";
+    site_count_label: "sites", "site";
     domain: "Domain", "Alan adı";
     framework: "Application", "Uygulama";
     framework_generic: "Plain PHP", "Düz PHP";
     php_version: "PHP version", "PHP sürümü";
     memory: "Memory limit (MB)", "Bellek sınırı (MB)";
     cpu: "CPU limit (%, 100 is one core)", "İşlemci sınırı (%, 100 bir çekirdek)";
+    resources: "RAM / CPU / Disk / Transfer", "RAM / CPU / Disk / Aktarım";
+    disk_limit: "Site disk limit (GiB)", "Site disk sınırı (GiB)";
+    disk_limit_hint: "Limits files under this site's /home directory.",
+        "Bu sitenin /home altındaki dosyalarını sınırlar.";
+    monthly_transfer: "Monthly transfer limit (GiB)", "Aylık aktarım sınırı (GiB)";
+    monthly_transfer_hint: "HTTP request and response bytes are measured every 15 seconds. Once the limit is observed, web requests return 509 until next month; in-flight requests may finish.",
+        "HTTP istek ve yanıt baytları 15 saniyede bir ölçülür. Sınır görüldüğünde web istekleri sonraki aya kadar 509 yanıtı alır; sürmekte olanlar tamamlanabilir.";
+    monthly_transfer_usage: "Collected this month (checked every 15 seconds):",
+        "Bu ay toplanan (15 saniyede bir denetlenir):";
+    resource_limits: "Site resource limits", "Site kaynak sınırları";
     create_site: "Create site", "Siteyi oluştur";
     status_pending: "Setting up", "Kuruluyor";
     status_active: "Running", "Çalışıyor";
@@ -154,16 +209,36 @@ texts! {
     admin_area: "Admin Area", "Yönetim Alanı";
     services: "Installed services", "Kurulu hizmetler";
     site_user: "Site user", "Site kullanıcısı";
+    site_user_hint: "Linux user for this site, e.g. cayci. Letters, digits, _ and - only.",
+        "Bu sitenin Linux kullanıcısı, örn. cayci. Harf, rakam, _ ve - kullanılabilir.";
     ip_address: "IP address", "IP adresi";
     file_manager: "File Manager", "Dosya Yöneticisi";
     cron_jobs: "Cron Jobs", "Zamanlanmış Görevler";
     logs: "Logs", "Günlükler";
     domain_settings: "Domain settings", "Alan adı ayarları";
     root_directory: "Root directory", "Kök dizin";
-    root_directory_hint: "The folder the web server serves. Empty serves current/ itself.", "Web sunucusunun yayınladığı klasör. Boş bırakılırsa current/ yayınlanır.";
+    root_directory_hint: "The folder the web server serves. Empty serves the site\'s own folder.", "Web sunucusunun yayınladığı klasör. Boş bırakılırsa sitenin kendi klasörü yayınlanır.";
     site_user_settings: "Site user settings", "Site kullanıcısı ayarları";
     sftp_command: "Command", "Komut";
     php_settings: "PHP settings", "PHP ayarları";
+    php_server_settings: "Server-wide PHP configuration", "Sunucu geneli PHP yapılandırması";
+    php_ini_untouched: "The distribution's php.ini is never changed. Custom values live in a separate ACpalius override for this PHP version.", "Dağıtımın php.ini dosyası değiştirilmez. Özel değerler bu PHP sürümüne ait ayrı bir ACpalius dosyasında tutulur.";
+    php_ini_editor_hint: "Use one directive = value per line. Other validated scalar directives are accepted; comments, file paths, module loading and file-executing directives are rejected.", "Her satıra bir yönerge = değer yazın. Doğrulanan diğer basit değerli yönergeler kabul edilir; yorumlar, dosya yolları, modül yükleme ve dosya çalıştıran yönergeler reddedilir.";
+    php_supported_directives: "Examples", "Örnekler";
+    php_custom_active: "Custom override active", "Özel ayar etkin";
+    php_default_active: "Package defaults active", "Paket varsayılanları etkin";
+    php_save_custom: "Save custom PHP settings", "Özel PHP ayarlarını kaydet";
+    php_reset_custom: "Reset to package defaults", "Paket varsayılanlarına dön";
+    php_reset_confirm: "This removes the ACpalius override for this version and restarts its active site PHP-FPM services.", "Bu sürümün ACpalius özel ayar dosyasını kaldırır ve etkin site PHP-FPM servislerini yeniden başlatır.";
+    php_extensions: "PHP-FPM extensions", "PHP-FPM modülleri";
+    php_extensions_hint: "Only extensions installed by the project can be toggled. Changes restart active site PHP-FPM services for this version.", "Yalnızca proje tarafından kurulmuş modüller açılıp kapatılabilir. Değişiklik bu sürümün etkin site PHP-FPM servislerini yeniden başlatır.";
+    php_extension_installed: "Installed", "Kurulu";
+    php_extension_missing: "Not installed", "Kurulu değil";
+    php_extension_enabled: "Enabled", "Etkin";
+    php_extension_disabled: "Disabled", "Kapalı";
+    php_enable: "Enable", "Aç";
+    php_disable: "Disable", "Kapat";
+    php_configuration_unavailable: "PHP configuration could not be read. The daemon may be unavailable or the selected version may not be installed.", "PHP yapılandırması okunamadı. Daemon yanıt vermiyor veya seçilen sürüm kurulu olmayabilir.";
     directives: "Additional configuration directives", "Ek yapılandırma yönergeleri";
     directives_hint: "One name = value per line. Settings the panel manages, and ones that load code or move files outside the site, are refused.", "Her satıra bir ad = değer. Panelin yönettiği ayarlar ile kod yükleyen veya dosyaları site dışına taşıyanlar kabul edilmez.";
     flush_cache: "Flush cache", "Önbelleği temizle";
@@ -185,8 +260,8 @@ texts! {
     system_settings: "System settings", "Sistem ayarları";
     on: "on", "açık";
     off: "off", "kapalı";
-    new_user: "New administrator", "Yeni yönetici";
-    add_user: "Add administrator", "Yönetici ekle";
+    new_user: "New user", "Yeni kullanıcı";
+    add_user: "Add user", "Kullanıcı ekle";
     change_password: "Change password", "Parolayı değiştir";
     repeat_password: "New password again", "Yeni parola (tekrar)";
     server_ip: "Server IP address", "Sunucu IP adresi";
@@ -239,6 +314,14 @@ texts! {
     role_manager: "Site manager", "Site yöneticisi";
     role_hint: "A site manager sees only the ticked sites, without their vhost and without deleting them.",
         "Site yöneticisi yalnızca işaretli siteleri görür; vhost'larını düzenleyemez ve siteyi silemez.";
+    max_sites: "Maximum number of sites", "En fazla site sayısı";
+    max_sites_hint: "Applies to Site Managers. Administrators have no site limit.",
+        "Site yöneticileri için geçerlidir. Yöneticilerin site sınırı yoktur.";
+    unlimited: "Unlimited", "Sınırsız";
+    error_site_limit: "The selected sites exceed this user's maximum site count.",
+        "Seçilen siteler kullanıcının site sınırını aşıyor.";
+    error_limit: "The user has reached their site limit. Choose another user or adjust their limit.",
+        "Kullanıcı site sınırına ulaştı. Başka kullanıcı seçin veya site sınırını artırın.";
     edit_access: "Change access", "Yetkiyi değiştir";
     error_last_admin: "The last administrator cannot be changed.", "Son yönetici değiştirilemez.";
     error_conflict: "Add a user first, or this entry is already there.",
@@ -370,12 +453,28 @@ texts! {
     cloudflare_hint: "Checked with Cloudflare before it is stored. Stored encrypted and never shown again.", "Kaydedilmeden önce Cloudflare ile doğrulanır. Şifreli saklanır, bir daha gösterilmez.";
     verify_and_save: "Verify and save", "Doğrula ve kaydet";
     notifications: "Notifications", "Bildirimler";
-    notifications_hint: "A message is sent when a background task fails.", "Bir arka plan işi başarısız olunca mesaj gönderilir.";
+    notifications_hint: "A message is sent when a task fails, a service stops or the disk fills up.", "Bir iş başarısız olunca, bir servis durunca veya disk dolunca mesaj gönderilir.";
+    email: "Email", "E-posta";
+    mail_server: "SMTP server", "SMTP sunucusu";
+    mail_port: "SMTP port", "SMTP portu";
+    mail_user: "SMTP username", "SMTP kullanıcı adı";
+    mail_password: "SMTP password", "SMTP parolası";
+    mail_from: "From address", "Gönderen adresi";
+    mail_to: "To address", "Alıcı adresi";
+    system_events: "System events", "Sistem olayları";
+    mark_all_read: "Mark all as read", "Tümünü okundu işaretle";
+    unread_notifications: "Unread notifications", "Okunmamış bildirimler";
+    severity: "Severity", "Önem";
+    severity_info: "Info", "Bilgi";
+    severity_warning: "Warning", "Uyarı";
+    severity_critical: "Critical", "Kritik";
+    source: "Source", "Kaynak";
     send_test: "Send test", "Test gönder";
     error_gone: "It is no longer there.", "Artık mevcut değil.";
     error_refused: "That is not allowed.", "Bu işleme izin verilmiyor.";
     error_taken: "The port, name or rule is already in use.", "Port, ad ya da kural zaten kullanımda.";
     error_certificate: "The certificate or key is not usable for this name. Nothing changed.", "Sertifika ya da anahtar bu alan adı için kullanılamıyor. Hiçbir şey değişmedi.";
+    error_php_config: "PHP rejected the proposed settings. The previous configuration remains active.", "PHP önerilen ayarları kabul etmedi. Önceki yapılandırma etkin kalmaya devam ediyor.";
     error_rejected: "The other service did not accept it. Check the value and the connection.", "Karşı servis kabul etmedi. Değeri ve bağlantıyı kontrol edin.";
     error_unsupported: "This server does not support that.", "Sunucu bunu desteklemiyor.";
 }
@@ -477,12 +576,15 @@ impl Texts {
             "self" => Some(self.error_self),
             "repeat" => Some(self.error_repeat),
             "last_admin" => Some(self.error_last_admin),
+            "site_limit" => Some(self.error_site_limit),
+            "limit" => Some(self.error_limit),
             "conflict" => Some(self.error_conflict),
             "daemon" => Some(self.error_daemon),
             "gone" => Some(self.error_gone),
             "refused" => Some(self.error_refused),
             "taken" => Some(self.error_taken),
             "certificate" => Some(self.error_certificate),
+            "php_config" => Some(self.error_php_config),
             "rejected" => Some(self.error_rejected),
             "unsupported" => Some(self.error_unsupported),
             "short_password" => Some(self.error_short_password),

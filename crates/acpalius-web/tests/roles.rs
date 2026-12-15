@@ -5,9 +5,10 @@
 
 mod common;
 
+use acpalius_core::admin::PANEL_DOMAIN_SETTING;
 use acpalius_core::auth;
-use acpalius_core::db::{self, access, accounts};
-use acpalius_core::models::Role;
+use acpalius_core::db::{self, access, accounts, config};
+use acpalius_core::models::{Role, SiteCountLimit};
 use acpalius_core::validation::{SiteId, Username};
 use acpalius_web::installed::Installed;
 use axum::http::StatusCode;
@@ -51,9 +52,16 @@ async fn with_manager() -> (App, Login, Login) {
     finish_jobs(&app).await;
     let hash = auth::hash_password(PASSWORD).unwrap();
     let name = Username::parse("helper").unwrap();
-    accounts::create_account(&app.pool, &name, &hash, Role::SiteManager, &[site(1)])
-        .await
-        .unwrap();
+    accounts::create_account(
+        &app.pool,
+        &name,
+        &hash,
+        Role::SiteManager,
+        &[site(1)],
+        SiteCountLimit::new(10).unwrap(),
+    )
+    .await
+    .unwrap();
     let manager = manager_login(&app).await;
     (app, admin, manager)
 }
@@ -93,12 +101,22 @@ async fn a_manager_sees_their_site_and_nothing_of_the_server() {
     assert!(list.body.contains("mine.example.com"));
     assert!(!list.body.contains("other.example.com"));
     assert!(!list.body.contains("href=\"/admin\""));
-    assert!(!list.body.contains("action=\"/sites\""));
+    // A manager may add sites, but neither size them nor hand them on.
+    assert!(list.body.contains("action=\"/sites\""));
+    for field in [
+        "memory_limit_mb",
+        "cpu_quota_pct",
+        "disk_limit_gb",
+        "owner_user_id",
+    ] {
+        assert!(!list.body.contains(&format!("name=\"{field}\"")), "{field}");
+    }
 
     let own = app.get("/sites/1", Some(&manager)).await;
     assert_eq!(own.status, StatusCode::OK);
     assert!(!own.body.contains("/sites/1/vhost"));
     assert!(!own.body.contains("action=\"/sites/1/delete\""));
+    assert!(!own.body.contains("action=\"/sites/1/limits\""));
     for tab in ["databases", "cache", "security", "ssh", "files"] {
         let page = app.get(&format!("/sites/1/{tab}"), Some(&manager)).await;
         assert_eq!(page.status, StatusCode::OK, "{tab}");
@@ -130,11 +148,11 @@ async fn a_manager_is_refused_by_address_too() {
         assert_eq!(reply.status, StatusCode::FORBIDDEN, "GET {uri}");
     }
     for uri in [
-        "/sites",
         "/sites/2/retry",
         "/sites/2/security/users",
         "/sites/1/vhost",
         "/sites/1/vhost/reset",
+        "/sites/1/limits",
         "/sites/1/delete",
         "/admin/instance/service",
         "/admin/instance/signal",
@@ -158,6 +176,56 @@ async fn a_manager_is_refused_by_address_too() {
         let reply = app.submit(uri, &manager, &[]).await;
         assert_eq!(reply.status, StatusCode::FORBIDDEN, "POST {uri}");
     }
+}
+
+#[tokio::test]
+async fn a_site_a_manager_adds_is_theirs_and_of_the_standard_size() {
+    let (app, _, manager) = with_manager().await;
+    let fields = [
+        ("domain", "new.example.com"),
+        ("framework", "generic"),
+        ("php_version", "8.3"),
+        // Not theirs to choose.
+        ("memory_limit_mb", "65536"),
+        ("cpu_quota_pct", "6400"),
+        ("disk_limit_gb", "1000"),
+        ("monthly_transfer_gb", "1000"),
+        ("owner_user_id", "1"),
+    ];
+
+    let reply = app.submit("/sites", &manager, &fields).await;
+
+    assert_eq!(reply.header("location"), "/sites/3", "{}", reply.body);
+    let added = db::get_site(&app.pool, site(3)).await.unwrap();
+    assert_eq!(added.site_user.as_str(), "new");
+    assert_eq!(
+        (
+            added.limits.memory_limit_mb(),
+            added.limits.cpu_quota_pct(),
+            added.limits.disk_limit_gb(),
+            added.limits.monthly_transfer_gb(),
+        ),
+        (512, 100, 10, 100)
+    );
+    let own = app.get("/sites/3", Some(&manager)).await;
+    assert_eq!(own.status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn the_panel_domain_cannot_become_a_site() {
+    let (app, _, manager) = with_manager().await;
+    config::set_setting(&app.pool, PANEL_DOMAIN_SETTING, "panel.example.com")
+        .await
+        .unwrap();
+    let fields = [
+        ("domain", "panel.example.com"),
+        ("framework", "generic"),
+        ("php_version", "8.3"),
+    ];
+
+    let reply = app.submit("/sites", &manager, &fields).await;
+
+    assert_eq!(reply.header("location"), "/sites?error=exists");
 }
 
 #[tokio::test]
@@ -188,6 +256,7 @@ async fn taking_a_site_away_takes_effect_at_once() {
     let fields = [
         ("role", "site_manager"),
         ("site_2", "on"),
+        ("max_sites", "10"),
         ("password", PASSWORD),
         ("code", code.as_str()),
     ];
@@ -199,6 +268,39 @@ async fn taking_a_site_away_takes_effect_at_once() {
         old.status,
         StatusCode::FORBIDDEN | StatusCode::SEE_OTHER
     ));
+}
+
+#[tokio::test]
+async fn a_manager_cannot_be_assigned_more_sites_than_their_limit() {
+    let (app, admin, _) = with_manager().await;
+    let helper = accounts::list_users(&app.pool)
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|user| user.username.as_str() == "helper")
+        .unwrap();
+    let code = auth::totp_code(&app.secret, common::now() + 30).unwrap();
+    let uri = format!("/admin/users/{}/access", helper.id);
+    let fields = [
+        ("role", "site_manager"),
+        ("site_1", "on"),
+        ("site_2", "on"),
+        ("max_sites", "1"),
+        ("password", PASSWORD),
+        ("code", code.as_str()),
+    ];
+
+    let reply = app.submit(&uri, &admin, &fields).await;
+
+    assert_eq!(reply.header("location"), "/admin/users?error=site_limit");
+    let unchanged = accounts::list_users(&app.pool)
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|user| user.id == helper.id)
+        .unwrap();
+    assert_eq!(unchanged.sites, [site(1)]);
+    assert_eq!(unchanged.max_sites.get(), 10);
 }
 
 #[tokio::test]

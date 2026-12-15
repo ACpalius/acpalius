@@ -1,6 +1,6 @@
 use acpalius_core::db::panel::SshKey;
 use acpalius_core::ssh::SshPublicKey;
-use acpalius_core::validation::{Label, SiteId};
+use acpalius_core::validation::{Label, SiteId, SiteUser};
 
 use super::*;
 use crate::testutil::layout;
@@ -21,16 +21,16 @@ fn key() -> SshKey {
 #[test]
 fn key_file_holds_exactly_the_stored_keys() {
     let (_dir, layout) = layout();
-    let id = SiteId::new(1).unwrap();
+    let user = SiteUser::parse("site_1").unwrap();
     let path = layout.ssh_keys_dir.join("site_1");
 
-    write(&layout, id, &[key()]).unwrap();
+    write(&layout, &user, &[key()]).unwrap();
     let text = std::fs::read_to_string(&path).unwrap();
     let keys: Vec<&str> = text.lines().filter(|line| !line.starts_with('#')).collect();
     assert_eq!(keys, [KEY]);
 
     // Revoking must not leave the old key in a backup file.
-    write(&layout, id, &[]).unwrap();
+    write(&layout, &user, &[]).unwrap();
     assert!(
         !std::fs::read_to_string(&path)
             .unwrap()
@@ -38,8 +38,8 @@ fn key_file_holds_exactly_the_stored_keys() {
     );
     assert_eq!(std::fs::read_dir(&layout.ssh_keys_dir).unwrap().count(), 1);
 
-    remove(&layout, id).unwrap();
-    remove(&layout, id).unwrap();
+    remove(&layout, &user).unwrap();
+    remove(&layout, &user).unwrap();
     assert!(!path.exists());
 }
 
@@ -49,7 +49,7 @@ fn key_file_is_readable_by_sshd_but_writable_only_by_root() {
     use std::os::unix::fs::PermissionsExt;
 
     let (_dir, layout) = layout();
-    write(&layout, SiteId::new(1).unwrap(), &[key()]).unwrap();
+    write(&layout, &SiteUser::parse("site_1").unwrap(), &[key()]).unwrap();
     let mode = std::fs::metadata(layout.ssh_keys_dir.join("site_1"))
         .unwrap()
         .permissions()
