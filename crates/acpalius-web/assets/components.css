@@ -388,12 +388,15 @@ select.form-select {
 }
 
 .acp-tabs a {
-  padding: 12px 12px;
+  flex: 1 1 auto;
+  padding: 11px 8px;
+  font-size: 12px;
+  text-align: center;
   border-bottom: 3px solid transparent;
   color: var(--cp-text-secondary);
   font-family: var(--cp-font-heading);
   font-weight: 700;
-  letter-spacing: 1px;
+  letter-spacing: 0.3px;
   text-transform: uppercase;
   white-space: nowrap;
 }
@@ -486,7 +489,7 @@ body.modal-open { overflow: hidden; }
 /* ---------- Site information strip: dark, compact ---------- */
 .acp-strip {
   display: grid;
-  grid-template-columns: 2fr 1fr 2fr 1fr 1.4fr;
+  grid-template-columns: 2fr 1fr 2fr 1.6fr 1fr 1.4fr;
   gap: 1rem;
   margin: 0 0 16px;
   padding: 14px 20px;
@@ -621,7 +624,16 @@ body.modal-open { overflow: hidden; }
 .acp-w-6 { width: 6rem; }
 .acp-w-12 { width: 12rem; }
 .acp-mono { font-family: var(--cp-font-mono); font-size: var(--fs-sm); }
+.acp-fm-table { min-width: 56rem; table-layout: fixed; }
 .acp-fm-table td { vertical-align: middle; }
+.acp-fm-table th:nth-child(1) { width: 2.75rem; }
+.acp-fm-table th:nth-child(3) { width: 6rem; }
+.acp-fm-table th:nth-child(4) { width: 10rem; }
+.acp-fm-table th:nth-child(5) { width: 9rem; }
+.acp-fm-table th:nth-child(6) { width: 11rem; }
+.acp-fm-table th:nth-child(7) { width: 8.5rem; }
+.acp-fm-table td:nth-child(2) { overflow-wrap: anywhere; }
+.acp-fm-table td { overflow: hidden; text-overflow: ellipsis; }
 .acp-sort { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-transform: inherit; letter-spacing: inherit; cursor: pointer; }
 
 /* The right-click menu of a file. */
@@ -756,3 +768,6 @@ body.modal-open { overflow: hidden; }
 
 .acp-picker-chip button { border: 0; background: none; line-height: 1; padding: 2px 6px; color: var(--cp-text-muted); }
 .acp-picker-chip button:hover { color: var(--cp-danger); }
+
+.acp-keys { --tblr-table-bg: transparent; }
+.acp-keys td { padding-left: 0; }

@@ -139,13 +139,47 @@ async fn find_site(state: &AppState, id: &str) -> Result<Option<Site>, AppError>
     }
 }
 
-/// The address shown for this server: what the administrator set, else the one
-/// it reaches the internet from.
-async fn server_ip(state: &AppState) -> Result<String, AppError> {
+/// The addresses of this server as people typed them, one per line or
+/// separated by commas or blanks. `None` when any of them is not an address a
+/// visitor could use.
+pub(crate) fn parse_addresses(text: &str) -> Option<Vec<std::net::IpAddr>> {
+    let mut found: Vec<std::net::IpAddr> = Vec::new();
+    for token in text
+        .split(|c: char| c.is_whitespace() || c == ',' || c == ';')
+        .filter(|token| !token.is_empty())
+    {
+        let address: std::net::IpAddr = token.parse().ok()?;
+        if address.is_loopback() || address.is_unspecified() || address.is_multicast() {
+            return None;
+        }
+        if !found.contains(&address) {
+            found.push(address);
+        }
+    }
+    (found.len() <= 16).then_some(found)
+}
+
+/// The addresses shown for this server, IPv4 first: what the administrator
+/// set, else the ones it reaches the internet from.
+async fn server_ips(state: &AppState) -> Result<Vec<String>, AppError> {
     let set = config::setting(&state.pool, "server_ip").await?;
-    Ok(set
-        .or_else(|| state.detected_ip.map(|ip| ip.to_string()))
-        .unwrap_or_else(|| "127.0.0.1".to_owned()))
+    let mut found = set
+        .as_deref()
+        .and_then(parse_addresses)
+        .filter(|list| !list.is_empty())
+        .unwrap_or_else(|| state.detected_ips.clone());
+    found.sort_by_key(std::net::IpAddr::is_ipv6);
+    let list: Vec<String> = found.iter().map(ToString::to_string).collect();
+    Ok(if list.is_empty() {
+        vec!["127.0.0.1".to_owned()]
+    } else {
+        list
+    })
+}
+
+/// The first of them, for one-line uses such as the SFTP command.
+async fn server_ip(state: &AppState) -> Result<String, AppError> {
+    Ok(server_ips(state).await?.swap_remove(0))
 }
 
 #[derive(Deserialize)]
@@ -370,5 +404,35 @@ fn after_change(page: &str, result: Result<(), DbError>) -> Page {
         Err(DbError::Conflict) => redirect(&format!("{page}?error=exists")),
         Err(DbError::NotFound) => not_found(),
         Err(error) => Err(error.into()),
+    }
+}
+
+#[cfg(test)]
+mod address_tests {
+    use super::parse_addresses;
+
+    #[test]
+    fn accepts_ipv4_and_ipv6_in_any_separator() {
+        let list = parse_addresses("203.0.113.7\n2001:db8::7, 203.0.113.8").expect("valid");
+        assert_eq!(list.len(), 3);
+        assert!(list[1].is_ipv6());
+    }
+
+    #[test]
+    fn drops_duplicates_and_accepts_empty() {
+        assert_eq!(
+            parse_addresses("203.0.113.7 203.0.113.7").map(|l| l.len()),
+            Some(1)
+        );
+        assert_eq!(parse_addresses("  ").map(|l| l.len()), Some(0));
+    }
+
+    #[test]
+    fn rejects_markup_loopback_and_unspecified() {
+        assert!(parse_addresses("<b>").is_none());
+        assert!(parse_addresses("127.0.0.1").is_none());
+        assert!(parse_addresses("::1").is_none());
+        assert!(parse_addresses("0.0.0.0").is_none());
+        assert!(parse_addresses("203.0.113.7 nope").is_none());
     }
 }

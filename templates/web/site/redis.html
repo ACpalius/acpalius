@@ -9,7 +9,9 @@
     <div class="acp-card-meta">{{ t.redis_socket }}: {% call ui::copy(redis_socket, t.copied) %}{% endcall %}</div>
     {% endif %}
   {% endcall %}
-  {% if site.redis_enabled %}
+  {% if !site.redis_enabled %}
+  <div class="card-body pb-0"><div class="alert alert-info mb-0">{{ t.redis_when_enabled }}</div></div>
+  {% endif %}
   <div class="table-responsive">
     <table class="table card-table acp-kv">
       <caption class="acp-kv-caption">{{ t.redis_connect_title }} {% call ui::help("help-redis", t.redis_connect_title, t.close) %}{{ t.redis_connect_hint }}{% endcall %}</caption>
@@ -24,8 +26,7 @@
       </tbody>
     </table>
   </div>
-  {% endif %}
-  <div class="card-body{% if site.redis_enabled %} border-top{% endif %}">
+  <div class="card-body border-top">
     <p class="text-secondary">{{ t.redis_intro }}</p>
     {% if !installed.redis && !site.redis_enabled %}
     <p class="mb-0">{{ t.error_not_installed }}</p>

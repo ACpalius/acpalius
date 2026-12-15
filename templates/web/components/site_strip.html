@@ -17,6 +17,10 @@
     {% call ui::copy(site_root, t.copied) %}{% endcall %}
   </div>
   <div>
+    <div class="acp-strip-label">{{ t.host }}</div>
+    {% for address in ips %}{% call ui::copy(address, t.copied) %}{% endcall %} {% endfor %}
+  </div>
+  <div>
     <div class="acp-strip-label">{{ t.runtime }}</div>
     <div class="acp-strip-value">PHP {{ site.php_version.as_str() }} · {{ t.framework_name(site.framework) }}</div>
   </div>

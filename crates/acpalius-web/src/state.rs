@@ -18,8 +18,9 @@ pub struct AppState {
     pub daemon_socket: PathBuf,
     /// What the server can offer; the panel hides the rest.
     pub installed: Installed,
-    /// The address the server reaches the internet from, if it has one.
-    pub detected_ip: Option<IpAddr>,
+    /// The addresses the server reaches the internet from: one IPv4 and one
+    /// public IPv6 at most, as far as it has them.
+    pub detected_ips: Vec<IpAddr>,
     /// Where the daemon writes the vhosts it built, before anything is added
     /// around them for the cache.
     pub vhost_dir: PathBuf,
@@ -45,7 +46,7 @@ impl AppState {
             pool,
             daemon_socket,
             installed: Installed::default(),
-            detected_ip: detect_ip(),
+            detected_ips: detect_ips(),
             vhost_dir: "/etc/acpalius/openresty/base".into(),
             auth: Arc::new(Guards {
                 logins: RateLimiter::new(5, Duration::from_secs(15 * 60)),
@@ -70,10 +71,32 @@ impl AppState {
 
 /// Connecting a UDP socket sends nothing; it only picks the source address the
 /// routing table would use.
-fn detect_ip() -> Option<IpAddr> {
-    let socket = UdpSocket::bind("0.0.0.0:0").ok()?;
+/// Where a connection to the outside would start from, for one family.
+fn outbound(bind: &str, target: &str) -> Option<IpAddr> {
+    let socket = UdpSocket::bind(bind).ok()?;
     // A documentation address: nothing is ever sent to it.
-    socket.connect("192.0.2.1:9").ok()?;
+    socket.connect(target).ok()?;
     let address = socket.local_addr().ok()?.ip();
-    (!address.is_loopback() && !address.is_unspecified()).then_some(address)
+    let usable = match address {
+        IpAddr::V4(v4) => !v4.is_loopback() && !v4.is_unspecified() && !v4.is_link_local(),
+        IpAddr::V6(v6) => {
+            let first = v6.segments()[0];
+            // Not loopback, not link-local (fe80::/10), not unique local (fc00::/7).
+            !v6.is_loopback()
+                && !v6.is_unspecified()
+                && (first & 0xffc0) != 0xfe80
+                && (first & 0xfe00) != 0xfc00
+        }
+    };
+    usable.then_some(address)
+}
+
+fn detect_ips() -> Vec<IpAddr> {
+    [
+        outbound("0.0.0.0:0", "192.0.2.1:9"),
+        outbound("[::]:0", "[2001:db8::1]:9"),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }

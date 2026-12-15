@@ -4,42 +4,34 @@
     <table class="table card-table acp-kv">
       <tbody>
         <tr><th scope="row">{{ t.site_user }}</th><td>{% call ui::copy(site_user, t.copied) %}{% endcall %}</td></tr>
-        <tr><th scope="row">{{ t.host }}</th><td>{% call ui::copy(ip, t.copied) %}{% endcall %}</td></tr>
+        <tr><th scope="row">{{ t.host }}</th><td>{% for address in ips %}{% call ui::copy(address, t.copied) %}{% endcall %} {% endfor %}</td></tr>
         <tr><th scope="row">{{ t.port }}</th><td><code>22</code></td></tr>
         <tr><th scope="row">{{ t.sftp_command }}</th><td><code class="text-break">sftp {{ site_user }}@{{ ip }}</code></td></tr>
+        <tr><th scope="row">{{ t.ssh_keys }}</th><td>
+          {% if keys.is_empty() %}<span class="text-secondary">{{ t.no_keys }}</span>{% else %}
+          <table class="table table-sm mb-0 acp-keys"><tbody>
+            {% for key in keys %}
+            <tr>
+              <td class="fw-medium">{{ key.name }}</td>
+              <td><code class="text-break">{{ key.key.fingerprint() }}</code></td>
+              <td class="text-end text-nowrap">
+                <form method="post" action="/sites/{{ site.id }}/ssh-keys/{{ key.id }}/delete">
+                  {% call ui::csrf_field(csrf) %}{% endcall %}
+                  <input type="hidden" name="back" value="{{ tab }}">
+                  <button class="btn btn-sm btn-white">{{ t.remove }}</button>
+                </form>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody></table>
+          {% endif %}
+        </td></tr>
       </tbody>
     </table>
   </div>
-  <div class="card-body border-top"><p class="text-secondary mb-0">{{ t.sftp_hint }}</p></div>
-</div>
 
-<div class="card">
-  {% call ui::card_header(t.ssh_keys) %}{% endcall %}
-  {% if keys.is_empty() %}
-  <div class="card-body text-secondary">{{ t.no_keys }}</div>
-  {% else %}
-  <div class="table-responsive">
-    <table class="table table-vcenter card-table">
-      <thead><tr><th>{{ t.key_name }}</th><th>{{ t.public_key }}</th><th class="text-end">{{ t.actions }}</th></tr></thead>
-      <tbody>
-        {% for key in keys %}
-        <tr>
-          <td>{{ key.name }}</td>
-          <td><code class="text-break">{{ key.key.fingerprint() }}</code></td>
-          <td class="text-end">
-            <form method="post" action="/sites/{{ site.id }}/ssh-keys/{{ key.id }}/delete">
-              {% call ui::csrf_field(csrf) %}{% endcall %}
-              <input type="hidden" name="back" value="{{ tab }}">
-              <button class="btn btn-sm btn-white">{{ t.remove }}</button>
-            </form>
-          </td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-  {% endif %}
   <div class="card-body border-top">
+    <p class="text-secondary">{{ t.sftp_hint }}</p>
     <form method="post" action="/sites/{{ site.id }}/ssh-keys" class="row g-3">
       {% call ui::csrf_field(csrf) %}{% endcall %}
       <input type="hidden" name="back" value="{{ tab }}">

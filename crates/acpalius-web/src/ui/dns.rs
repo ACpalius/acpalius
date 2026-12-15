@@ -15,7 +15,7 @@ use axum::routing::{get, post};
 use serde::Deserialize;
 
 use super::site::SiteTemplate;
-use super::{Page, find_site, not_found, parse_site_id, redirect, render, server_ip};
+use super::{Page, find_site, not_found, parse_site_id, redirect, render, server_ips};
 use crate::audit;
 use crate::auth::session::{CurrentUser, Protected};
 use crate::i18n;
@@ -149,11 +149,12 @@ async fn tab(
         Some(DaemonResponse::Dns { view }) => {
             dns.state = "ok";
             dns.zone = view.zone.name.clone();
-            let ip = server_ip(&state).await?;
-            dns.points_here = view
-                .records
-                .iter()
-                .any(|r| r.kind == "A" && r.name == site.domain.as_str() && r.content == ip);
+            let ips = server_ips(&state).await?;
+            dns.points_here = view.records.iter().any(|r| {
+                matches!(r.kind.as_str(), "A" | "AAAA")
+                    && r.name == site.domain.as_str()
+                    && ips.contains(&r.content)
+            });
             if let Some(found) = view.records.iter().find(|r| r.id.as_str() == query.edit)
                 && found.editable()
             {

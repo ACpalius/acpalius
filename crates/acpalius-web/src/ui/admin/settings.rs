@@ -2,7 +2,6 @@
 //! services.
 
 use std::fs;
-use std::net::IpAddr;
 
 use acpalius_core::acme::ACME_STAGING_SETTING;
 use acpalius_core::admin::{
@@ -64,10 +63,13 @@ pub(super) async fn page(
 ) -> Page {
     let read = async |name: &str| config::setting(&state.pool, name).await;
     let server_ip = read("server_ip").await?.unwrap_or_default();
+    let server_ip = server_ip.split_whitespace().collect::<Vec<_>>().join("\n");
     let detected_ip = state
-        .detected_ip
-        .map(|ip| ip.to_string())
-        .unwrap_or_default();
+        .detected_ips
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join(", ");
     let panel_domain = read(PANEL_DOMAIN_SETTING).await?.unwrap_or_default();
     let panel_port = read(PANEL_PORT_SETTING)
         .await?
@@ -128,21 +130,31 @@ pub(super) struct AddressForm {
     server_ip: String,
 }
 
-/// The address shown to people; nothing on the server depends on it.
+/// The addresses shown to people, IPv4 and IPv6, one per line; nothing on the
+/// server depends on them.
 pub(super) async fn save_address(
     State(state): State<AppState>,
     request: Protected<AddressForm>,
 ) -> Page {
-    let text = request.form.server_ip.trim();
-    // Stored in the parsed form; empty goes back to the detected address.
-    let value = match text.parse::<IpAddr>() {
-        Ok(ip) => ip.to_string(),
-        Err(_) if text.is_empty() => String::new(),
-        Err(_) => return redirect("/admin/settings?error=invalid"),
+    // Stored in the parsed form; empty goes back to the detected addresses.
+    let Some(list) = crate::ui::parse_addresses(&request.form.server_ip) else {
+        return redirect("/admin/settings?error=invalid");
     };
+    let value = list
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join("\n");
     config::set_setting(&state.pool, "server_ip", &value).await?;
     let actor = request.user.username.as_str();
-    audit::record(&state, actor, "settings.address", &value, true).await;
+    audit::record(
+        &state,
+        actor,
+        "settings.address",
+        &value.replace('\n', ", "),
+        true,
+    )
+    .await;
     redirect("/admin/settings?done=1")
 }
 

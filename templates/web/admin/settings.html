@@ -130,9 +130,9 @@
   <div class="card-body">
     <form method="post" action="/admin/settings" class="row g-2 align-items-end">
       {% call ui::csrf_field(csrf) %}{% endcall %}
-      <div class="col-sm-6">
+      <div class="col-sm-8">
         <label class="form-label" for="server_ip">{{ t.server_ip }}</label>
-        <input class="form-control" id="server_ip" name="server_ip" value="{{ server_ip }}" placeholder="{{ detected_ip }}" autocomplete="off" spellcheck="false">
+        <textarea class="form-control font-monospace" id="server_ip" name="server_ip" rows="4" placeholder="{{ detected_ip }}" autocomplete="off" spellcheck="false">{{ server_ip }}</textarea>
       </div>
       <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.save }}</button></div>
       <div class="col-12 form-hint">{{ t.server_ip_hint }}</div>

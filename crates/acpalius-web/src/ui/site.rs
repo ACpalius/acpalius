@@ -22,7 +22,7 @@ use serde::Deserialize;
 
 use super::{
     Nothing, Page, PageQuery, Task, TaskTemplate, after_change, find_site, not_found,
-    parse_site_id, redirect, render, server_ip,
+    parse_site_id, redirect, render, server_ip, server_ips,
 };
 use crate::auth::session::{CurrentUser, Protected};
 use crate::error::AppError;
@@ -179,6 +179,7 @@ pub(super) struct SiteTemplate {
     pub cf: Option<super::ssl::CfView>,
     pub le: Option<super::ssl::LeView>,
     pub redis_url: String,
+    pub ips: Vec<String>,
     usage: Option<Usage>,
     transfer_used_mb: i64,
 }
@@ -216,6 +217,7 @@ impl SiteTemplate {
                 .map(Task::from),
             site_user: site.site_user.as_str().to_owned(),
             ip: server_ip(state).await?,
+            ips: server_ips(state).await?,
             web_root: String::new(),
             php: PhpForm::default(),
             versions: Vec::new(),

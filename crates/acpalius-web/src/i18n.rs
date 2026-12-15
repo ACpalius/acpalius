@@ -61,6 +61,7 @@ texts! {
     type_to_confirm: "To confirm, type:", "Onaylamak için şunu yazın:";
     copy: "Copy", "Kopyala";
     copied: "Copied!", "Kopyalandı!";
+    redis_when_enabled: "Redis is not enabled yet. These connection details apply as soon as you switch it on below.", "Redis henüz etkin değil. Aşağıdan açtığınız anda bu bağlantı bilgileri geçerli olur.";
     generate_password: "Generate a strong password", "Güçlü parola üret";
     runtime: "Runtime", "Çalışma ortamı";
     manage: "Manage", "Yönet";
@@ -285,8 +286,8 @@ texts! {
     no_user_found: "No user matches the filters.", "Filtrelere uyan kullanıcı yok.";
     change_password: "Change password", "Parolayı değiştir";
     repeat_password: "New password again", "Yeni parola (tekrar)";
-    server_ip: "Server IP address", "Sunucu IP adresi";
-    server_ip_hint: "Shown with each site and in SFTP details. Empty uses the detected address.", "Her sitede ve SFTP bilgilerinde gösterilir. Boş bırakılırsa algılanan adres kullanılır.";
+    server_ip: "Server IP addresses", "Sunucu IP adresleri";
+    server_ip_hint: "One address per line, IPv4 and IPv6. Shown with each site and in SFTP details. Empty uses the detected addresses.", "Her satıra bir adres, IPv4 ve IPv6. Her sitede ve SFTP bilgilerinde gösterilir. Boş bırakılırsa algılanan adresler kullanılır.";
     fm_home: "Site folder", "Site klasörü";
     fm_path: "Current folder", "Bulunulan klasör";
     fm_up: "Up", "Üst klasör";
