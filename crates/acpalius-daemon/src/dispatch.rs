@@ -15,7 +15,7 @@ use tokio::sync::Mutex;
 
 use crate::cache::RedisProvisioner;
 use crate::cage::CageProvisioner;
-use crate::files::Helper;
+use crate::files::{Helper, SiteRef, owner};
 use crate::ipc_server::{FileReply, Handler};
 use crate::layout::Layout;
 use crate::metrics::{INTERVAL_SECS, Sampler};
@@ -372,9 +372,73 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
             tracing::info!(%site_id, ?action, "file change");
         }
         let site_dir = self.layout.site_dir(&site.site_user);
+        if let FileAction::Repair { paths, recursive } = &action {
+            return self
+                .repair_owner(&site.site_user, &site_dir, paths, *recursive)
+                .await;
+        }
+        let php = format!("/usr/bin/php{}", site.php_version.as_str());
         self.helper
-            .run(site_id, &site.site_user, &site_dir, action, body, body_len)
+            .run(
+                &SiteRef {
+                    id: site_id,
+                    user: &site.site_user,
+                    dir: &site_dir,
+                    php: Some(&php),
+                },
+                action,
+                body,
+                body_len,
+            )
             .await
+    }
+}
+
+impl<R: CommandRunner> Dispatcher<R> {
+    /// The one file operation that runs as root; see `files::owner`.
+    async fn repair_owner(
+        &self,
+        user: &SiteUser,
+        site_dir: &str,
+        paths: &[acpalius_core::files::FilePath],
+        recursive: bool,
+    ) -> FileReply {
+        let refused = |message: &str| FileReply::Failed {
+            code: ErrorCode::Refused,
+            message: message.into(),
+        };
+        let output = match self.runner.run("getent", &["passwd", user.as_str()]).await {
+            Ok(output) if output.success => output,
+            _ => return refused("the site account was not found"),
+        };
+        let Some(owner) = owner::Owner::from_passwd(&output.stdout, user.as_str(), site_dir) else {
+            return refused("that account was not made by ACpalius");
+        };
+        let (dir, paths) = (std::path::PathBuf::from(site_dir), paths.to_vec());
+        let joined =
+            tokio::task::spawn_blocking(move || owner::repair(&dir, owner, &paths, recursive))
+                .await;
+        let report = match joined {
+            Ok(Ok(report)) => report,
+            Ok(Err(error)) => {
+                tracing::warn!(%error, "ownership repair failed");
+                return refused(&error.to_string());
+            }
+            Err(error) => {
+                tracing::error!(%error, "ownership repair stopped");
+                return FileReply::Failed {
+                    code: ErrorCode::Internal,
+                    message: "the repair could not run".into(),
+                };
+            }
+        };
+        tracing::info!(site = %user, changed = report.changed, skipped = report.skipped, "ownership repaired");
+        let bytes = serde_json::to_vec(&report).unwrap_or_default();
+        let len = bytes.len() as u64;
+        FileReply::Done {
+            len,
+            body: Box::new(std::io::Cursor::new(bytes)),
+        }
     }
 }
 

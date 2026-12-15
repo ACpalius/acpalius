@@ -49,6 +49,16 @@ impl FilePath {
     pub fn is_root(&self) -> bool {
         self.0.is_empty()
     }
+
+    /// The site folder or one of its main folders: kept in place.
+    pub fn is_protected(&self) -> bool {
+        self.is_root() || PROTECTED_TOP.contains(&self.0.as_str())
+    }
+
+    /// The first part, which says which main folder the path is in.
+    pub fn top(&self) -> &str {
+        self.0.split('/').next().unwrap_or_default()
+    }
 }
 
 impl TryFrom<String> for FilePath {
@@ -79,6 +89,58 @@ fn plain_mode<'de, D: serde::Deserializer<'de>>(input: D) -> Result<u32, D::Erro
     } else {
         Err(serde::de::Error::custom("mode must be at most 0777"))
     }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ChmodScope {
+    #[default]
+    Both,
+    Files,
+    Dirs,
+}
+
+/// The folders every site has; they and the site folder itself cannot be
+/// removed, moved or renamed from the file manager.
+pub const PROTECTED_TOP: [&str; 3] = ["htdocs", "tmp", "logs"];
+
+/// Largest text the editor opens or checks.
+pub const MAX_EDIT_BYTES: u64 = 5 * 1024 * 1024;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SyntaxIssue {
+    /// From 1.
+    pub line: u32,
+    /// From 1; 0 when the parser gives only a line.
+    pub column: u32,
+    pub message: String,
+}
+
+/// What a syntax check found.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SyntaxReport {
+    /// False when the daemon has no check for this kind of file.
+    pub checked: bool,
+    /// The parser used, for the editor's status line.
+    pub tool: String,
+    pub issues: Vec<SyntaxIssue>,
+}
+
+/// What an extraction did.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExtractReport {
+    pub files: u64,
+    pub bytes: u64,
+    /// Existing files left as they were.
+    pub skipped: u64,
+}
+
+/// What a repair did.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RepairReport {
+    pub changed: u64,
+    /// Links, shared hard links and other mounts are left alone.
+    pub skipped: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -115,27 +177,134 @@ pub enum FileAction {
     Delete {
         paths: Vec<FilePath>,
     },
+    /// Sets the permission bits; below a folder only when `recursive`.
     Chmod {
         path: FilePath,
         #[serde(deserialize_with = "plain_mode")]
         mode: u32,
+        #[serde(default)]
+        recursive: bool,
+        /// Which of the entries below a folder a recursive change reaches.
+        #[serde(default)]
+        scope: ChmodScope,
     },
+    /// A copy that never follows links; the target must not exist.
+    Copy {
+        from: FilePath,
+        to: FilePath,
+    },
+    /// Gives files back to the site's own account. Carried out by the daemon,
+    /// below `htdocs`, `tmp` and `logs` only; there is no way to name an owner.
+    Repair {
+        paths: Vec<FilePath>,
+        #[serde(default)]
+        recursive: bool,
+    },
+    /// With `overwrite`, an archive of that name is replaced.
     Compress {
         paths: Vec<FilePath>,
         to: FilePath,
         format: ArchiveFormat,
+        #[serde(default)]
+        overwrite: bool,
     },
-    /// Unpacks a `.zip`, `.tar.gz`, `.tgz` or `.tar` into a directory.
+    /// Checks the bytes that follow the request as if they were the file at
+    /// `path`, for syntax only: nothing is run and nothing is saved. The
+    /// answer is a [`SyntaxReport`].
+    Check {
+        path: FilePath,
+    },
+    /// Unpacks a `.zip`, `.tar.gz`, `.tgz` or `.tar` into a directory; the
+    /// answer is an [`ExtractReport`]. Files that already exist are skipped
+    /// unless `overwrite`.
     Extract {
         path: FilePath,
         to: FilePath,
+        #[serde(default)]
+        overwrite: bool,
     },
+}
+
+impl ArchiveFormat {
+    pub fn extension(self) -> &'static str {
+        match self {
+            Self::Zip => ".zip",
+            Self::TarGz => ".tar.gz",
+        }
+    }
+}
+
+const ARCHIVE_EXTENSIONS: [&str; 4] = [".tar.gz", ".tgz", ".zip", ".tar"];
+
+/// Whether a name is something "extract" can open.
+pub fn is_archive_name(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    ARCHIVE_EXTENSIONS.iter().any(|ext| name.ends_with(ext))
+}
+
+/// `backup.zip` unpacks into `backup`.
+pub fn extract_folder_name(archive: &str) -> String {
+    let lower = archive.to_ascii_lowercase();
+    for ext in ARCHIVE_EXTENSIONS {
+        if lower.ends_with(ext) && archive.len() > ext.len() {
+            return archive[..archive.len() - ext.len()].to_owned();
+        }
+    }
+    format!("{archive}-extracted")
+}
+
+/// `YYYYMMDD-HHMM` of a Unix time, in UTC.
+pub fn stamp(unix_seconds: i64) -> String {
+    let days = unix_seconds.div_euclid(86_400);
+    let rest = unix_seconds.rem_euclid(86_400);
+    // Days since 1970 to a calendar date (Howard Hinnant's algorithm).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let day_of_era = z.rem_euclid(146_097);
+    let year_of_era =
+        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_index = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * month_index + 2) / 5 + 1;
+    let month = if month_index < 10 {
+        month_index + 3
+    } else {
+        month_index - 9
+    };
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    format!(
+        "{year:04}{month:02}{day:02}-{:02}{:02}",
+        rest / 3600,
+        rest % 3600 / 60
+    )
+}
+
+/// The name an archive of `names` gets by default: one item gives
+/// `<item>.zip`; several give `<folder>-<date>-<time>.zip`.
+pub fn default_archive_name(
+    names: &[&str],
+    folder: &str,
+    unix_seconds: i64,
+    format: ArchiveFormat,
+) -> String {
+    let base = match names {
+        [one] => (*one).to_owned(),
+        _ => {
+            let folder = folder.rsplit('/').next().unwrap_or_default();
+            let folder = if folder.is_empty() { "archive" } else { folder };
+            format!("{folder}-{}", stamp(unix_seconds))
+        }
+    };
+    format!("{base}{}", format.extension())
 }
 
 impl FileAction {
     /// Whether the site's files stay as they are.
     pub fn reads_only(&self) -> bool {
-        matches!(self, Self::List { .. } | Self::Read { .. })
+        matches!(
+            self,
+            Self::List { .. } | Self::Read { .. } | Self::Check { .. }
+        )
     }
 }
 

@@ -18,6 +18,17 @@ use tokio::process::{Child, Command};
 use crate::ipc_server::{Body, FileReply};
 
 pub mod ops;
+pub mod owner;
+pub mod syntax;
+
+/// The site a helper works for.
+pub struct SiteRef<'a> {
+    pub id: SiteId,
+    pub user: &'a SiteUser,
+    pub dir: &'a str,
+    /// The site's PHP command line, for syntax checks.
+    pub php: Option<&'a str>,
+}
 
 /// How the daemon starts the helper.
 #[derive(Debug, Clone)]
@@ -63,7 +74,7 @@ impl<R: AsyncRead + Unpin> AsyncRead for FromHelper<R> {
 }
 
 impl Helper {
-    fn command(&self, site_user: &SiteUser, site_dir: &str) -> Command {
+    fn command(&self, site_user: &SiteUser, site_dir: &str, php: Option<&str>) -> Command {
         let mut command = if self.as_site_user {
             let mut command = crate::system::command("runuser");
             command
@@ -79,6 +90,11 @@ impl Helper {
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit())
             .kill_on_drop(true);
+        if let Some(php) = php {
+            // Only the helper's syntax check reads this, and only accepts
+            // `/usr/bin/php` and a version number.
+            command.env("ACP_PHP", php);
+        }
         if cfg!(unix) {
             command.current_dir("/");
         }
@@ -87,14 +103,13 @@ impl Helper {
 
     pub async fn run(
         &self,
-        site_id: SiteId,
-        site_user: &SiteUser,
-        site_dir: &str,
+        site: &SiteRef<'_>,
         action: FileAction,
         body: &mut (dyn AsyncRead + Unpin + Send),
         body_len: u64,
     ) -> FileReply {
-        let mut child = match self.command(site_user, site_dir).spawn() {
+        let site_id = site.id;
+        let mut child = match self.command(site.user, site.dir, site.php).spawn() {
             Ok(child) => child,
             Err(error) => return internal("could not start", error),
         };
