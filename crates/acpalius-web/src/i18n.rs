@@ -64,6 +64,8 @@ texts! {
     generate_password: "Generate a strong password", "Güçlü parola üret";
     runtime: "Runtime", "Çalışma ortamı";
     manage: "Manage", "Yönet";
+    limits_column: "Limits", "Sınırlar";
+    limits_title: "Memory, CPU, disk and monthly transfer limits", "Bellek, işlemci, disk ve aylık aktarım sınırları";
     root_path: "Root path", "Kök dizin";
     live_usage: "Live cage usage", "Kafesin anlık kullanımı";
     delete_database_warning: "The database, its user and everything in it are deleted.",

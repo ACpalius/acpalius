@@ -13,47 +13,31 @@
 {% if let Some(message) = error %}<div class="alert alert-danger" role="alert">{{ message }}</div>{% endif %}
 
 <section class="card" data-site-list aria-label="{{ t.site_filters }}">
-  <div class="card-header">
-    <div class="row g-2 align-items-end w-100">
-      <div class="col-12 col-md-4">
-        <label class="form-label" for="site-filter-search">{{ t.search_domain_site_user }}</label>
-        <input class="form-control" id="site-filter-search" type="search" data-site-filter="search" placeholder="example.com">
-      </div>
-      {% if admin %}
-      <div class="col-12 col-sm-6 col-md-3">
-        <label class="form-label" for="site-filter-user">{{ t.assigned_user }}</label>
-        <select class="form-select" id="site-filter-user" data-site-filter="user">
-          <option value="">{{ t.all_users }}</option>
-          <option value="__unassigned__">{{ t.unassigned }}</option>
-          {% for manager in managers %}
-          <option value="{{ manager.username.as_str() }}">{{ manager.username }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      {% endif %}
-      <div class="col-6 col-sm-6 col-md-2">
-        <label class="form-label" for="site-filter-status">{{ t.process_state }}</label>
-        <select class="form-select" id="site-filter-status" data-site-filter="status">
-          <option value="">{{ t.all_statuses }}</option>
-          <option value="pending">{{ t.status_pending }}</option>
-          <option value="active">{{ t.status_active }}</option>
-          <option value="suspended">{{ t.status_suspended }}</option>
-          <option value="failed">{{ t.status_failed }}</option>
-        </select>
-      </div>
-      <div class="col-6 col-sm-6 col-md-2">
-        <label class="form-label" for="site-filter-framework">{{ t.framework }}</label>
-        <select class="form-select" id="site-filter-framework" data-site-filter="framework">
-          <option value="">{{ t.all_applications }}</option>
-          {% for framework in frameworks %}
-          <option value="{{ framework.as_str() }}">{{ t.framework_name(framework) }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div class="col-auto ms-md-auto">
-        <button class="btn btn-outline-secondary" type="button" data-site-reset>{{ t.clear_filters }}</button>
-      </div>
-    </div>
+  <div class="card-header acp-filter">
+    <input class="form-control form-control-sm acp-filter-search" id="site-filter-search" type="search" data-site-filter="search" placeholder="{{ t.search_domain_site_user }}" aria-label="{{ t.search_domain_site_user }}">
+    {% if admin %}
+    <select class="form-select form-select-sm" id="site-filter-user" data-site-filter="user" aria-label="{{ t.assigned_user }}">
+      <option value="">{{ t.all_users }}</option>
+      <option value="__unassigned__">{{ t.unassigned }}</option>
+      {% for manager in managers %}
+      <option value="{{ manager.username.as_str() }}">{{ manager.username }}</option>
+      {% endfor %}
+    </select>
+    {% endif %}
+    <select class="form-select form-select-sm" id="site-filter-status" data-site-filter="status" aria-label="{{ t.process_state }}">
+      <option value="">{{ t.all_statuses }}</option>
+      <option value="pending">{{ t.status_pending }}</option>
+      <option value="active">{{ t.status_active }}</option>
+      <option value="suspended">{{ t.status_suspended }}</option>
+      <option value="failed">{{ t.status_failed }}</option>
+    </select>
+    <select class="form-select form-select-sm" id="site-filter-framework" data-site-filter="framework" aria-label="{{ t.framework }}">
+      <option value="">{{ t.all_applications }}</option>
+      {% for framework in frameworks %}
+      <option value="{{ framework.as_str() }}">{{ t.framework_name(framework) }}</option>
+      {% endfor %}
+    </select>
+    <button class="btn btn-sm btn-outline-secondary" type="button" data-site-reset>{{ t.clear_filters }}</button>
   </div>
   <div class="table-responsive">
     <table class="table table-vcenter table-hover card-table" data-site-table>
@@ -63,10 +47,7 @@
           <th>{{ t.assigned_user }}</th>
           <th>{{ t.site_user }}</th>
           <th>{{ t.runtime }}</th>
-          <th class="text-end">RAM (MB)</th>
-          <th class="text-end">CPU (%)</th>
-          <th class="text-end">{{ t.disk_limit }}</th>
-          <th class="text-end">{{ t.monthly_transfer }}</th>
+          <th>{{ t.limits_column }}</th>
           <th>{{ t.process_state }}</th>
           <th class="text-end">{{ t.actions }}</th>
         </tr>
@@ -88,15 +69,12 @@
           </td>
           <td><code>{{ row.site.site_user.as_str() }}</code></td>
           <td>{{ t.framework_name(row.site.framework) }}, PHP {{ row.site.php_version.as_str() }}</td>
-          <td class="text-end text-nowrap">{{ row.site.limits.memory_limit_mb() }}</td>
-          <td class="text-end text-nowrap">{{ row.site.limits.cpu_quota_pct() }}</td>
-          <td class="text-end text-nowrap">{{ row.site.limits.disk_limit_gb() }}</td>
-          <td class="text-end text-nowrap">{{ row.site.limits.monthly_transfer_gb() }}</td>
+          <td class="text-nowrap acp-limits" title="{{ t.limits_title }}">{{ row.site.limits.memory_limit_mb() }} MB &middot; {{ row.site.limits.cpu_quota_pct() }}% &middot; {{ row.site.limits.disk_limit_gb() }} GiB &middot; {{ row.site.limits.monthly_transfer_gb() }} GiB</td>
           <td>{% if row.site.status.as_str() == "active" %}{% call ui::badge("ok", t.site_status(row.site.status)) %}{% endcall %}{% elif row.site.status.as_str() == "failed" %}{% call ui::badge("err", t.site_status(row.site.status)) %}{% endcall %}{% else %}{% call ui::badge("warn", t.site_status(row.site.status)) %}{% endcall %}{% endif %}</td>
-          <td class="text-end"><a class="btn btn-sm btn-white" href="/sites/{{ row.site.id }}">{{ t.manage }}</a></td>
+          <td class="text-end text-nowrap"><a class="btn btn-sm btn-white" href="/sites/{{ row.site.id }}">{{ t.manage }}</a></td>
         </tr>
         {% endfor %}
-        <tr data-site-no-results{% if !sites.is_empty() %} hidden{% endif %}><td colspan="10" class="text-center text-secondary py-4">{% if sites.is_empty() %}{% if admin %}{{ t.no_sites }}{% else %}{{ t.no_assigned_sites }}{% endif %}{% else %}{{ t.no_filter_results }}{% endif %}</td></tr>
+        <tr data-site-no-results{% if !sites.is_empty() %} hidden{% endif %}><td colspan="7" class="text-center text-secondary py-4">{% if sites.is_empty() %}{% if admin %}{{ t.no_sites }}{% else %}{{ t.no_assigned_sites }}{% endif %}{% else %}{{ t.no_filter_results }}{% endif %}</td></tr>
       </tbody>
     </table>
   </div>
