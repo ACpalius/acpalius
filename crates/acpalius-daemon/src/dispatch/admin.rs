@@ -16,7 +16,8 @@ use acpalius_core::ipc::{DaemonResponse, ErrorCode};
 use acpalius_core::models::{DbEngine, Profile};
 use acpalius_core::php::PhpIni;
 use acpalius_core::service_settings::{
-    MARIADB_SETTING, MariadbSettings, OPENRESTY_SETTING, OpenrestySettings,
+    MARIADB_SETTING, MariadbSettings, OPENRESTY_SETTING, OpenrestySettings, POSTGRESQL_SETTING,
+    PostgresqlSettings,
 };
 use acpalius_core::validation::{DomainName, ValidationError};
 use serde::{Serialize, de::DeserializeOwned};
@@ -255,6 +256,66 @@ impl<R: CommandRunner> Dispatcher<R> {
         Ok(())
     }
 
+    /// The profile in force; the one the Databases page suggests when none
+    /// was chosen yet.
+    async fn current_profile(&self) -> Profile {
+        self.setting("performance_profile")
+            .await
+            .ok()
+            .flatten()
+            .and_then(|name| Profile::parse(&name).ok())
+            .unwrap_or(Profile::Balanced)
+    }
+
+    pub(super) async fn set_postgresql_settings(&self, settings: PostgresqlSettings) -> Outcome {
+        let _gate = self.gate.lock().await;
+        if services::postgresql_versions(self.server.layout()).is_empty() {
+            return Err((ErrorCode::Unsupported, "PostgreSQL is not installed".into()));
+        }
+        let profile = self.current_profile().await;
+        optimizer::apply_postgresql(
+            self.runner.as_ref(),
+            self.server.layout(),
+            profile,
+            &settings,
+        )
+        .await
+        .map_err(|error| service_failure("PostgreSQL settings", error))?;
+        self.store_settings(POSTGRESQL_SETTING, &settings)
+            .await
+            .map_err(|e| internal("PostgreSQL settings")(&e))?;
+        tracing::info!("PostgreSQL settings applied");
+        Ok(DaemonResponse::Done)
+    }
+
+    /// Writes the drop-ins again from `state.db` when one is gone. Drop-ins
+    /// that exist are left alone, so PostgreSQL is not restarted on every start.
+    pub async fn restore_postgresql_settings(&self) -> Result<(), ApplyError> {
+        let _gate = self.gate.lock().await;
+        let layout = self.server.layout();
+        let missing = services::postgresql_versions(layout).iter().any(|version| {
+            !layout
+                .postgresql_etc
+                .join(format!("{version}/main/conf.d/99-acpalius.conf"))
+                .exists()
+        });
+        if !missing
+            || self
+                .setting(POSTGRESQL_SETTING)
+                .await
+                .ok()
+                .flatten()
+                .is_none()
+        {
+            return Ok(());
+        }
+        let settings: PostgresqlSettings = self.stored_settings(POSTGRESQL_SETTING).await;
+        let profile = self.current_profile().await;
+        optimizer::apply_postgresql(self.runner.as_ref(), layout, profile, &settings).await?;
+        tracing::info!("PostgreSQL settings restored from state.db");
+        Ok(())
+    }
+
     pub(super) async fn set_openresty_settings(&self, settings: OpenrestySettings) -> Outcome {
         let _gate = self.gate.lock().await;
         self.server
@@ -270,12 +331,15 @@ impl<R: CommandRunner> Dispatcher<R> {
 
     pub(super) async fn apply_profile(&self, profile: Profile) -> Outcome {
         let _gate = self.gate.lock().await;
-        let mariadb: MariadbSettings = self.stored_settings(MARIADB_SETTING).await;
+        let settings = optimizer::EngineSettings {
+            mariadb: self.stored_settings(MARIADB_SETTING).await,
+            postgresql: self.stored_settings(POSTGRESQL_SETTING).await,
+        };
         optimizer::apply(
             self.runner.as_ref(),
             self.server.layout(),
             profile,
-            &mariadb,
+            &settings,
         )
         .await
         .map_err(|error| {

@@ -26,6 +26,7 @@ mod instance;
 mod mariadb;
 mod openresty;
 mod php;
+mod postgresql;
 mod security;
 mod settings;
 mod users;
@@ -68,6 +69,15 @@ pub(super) fn routes() -> Router<AppState> {
         .route(
             "/admin/instance/settings/mariadb/reset",
             post(mariadb::reset),
+        )
+        .route(postgresql::PAGE, get(postgresql::page))
+        .route(
+            "/admin/instance/settings/postgresql/save",
+            post(postgresql::save),
+        )
+        .route(
+            "/admin/instance/settings/postgresql/reset",
+            post(postgresql::reset),
         )
         .route(openresty::PAGE, get(openresty::page))
         .route(

@@ -102,6 +102,9 @@ mod daemon {
         if let Err(error) = dispatcher.restore_mariadb_settings().await {
             tracing::error!(%error, "MariaDB settings restore failed");
         }
+        if let Err(error) = dispatcher.restore_postgresql_settings().await {
+            tracing::error!(%error, "PostgreSQL settings restore failed");
+        }
         dispatcher.heal().await;
         tokio::join!(
             serve(listener, dispatcher.clone(), shutdown(stopped.clone())),

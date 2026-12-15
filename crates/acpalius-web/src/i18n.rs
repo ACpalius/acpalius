@@ -422,6 +422,12 @@ texts! {
     mariadb_packet: "Maximum packet size (MB)", "En büyük paket boyutu (MB)";
     mariadb_slow_log: "Log slow queries", "Yavaş sorguları kaydet";
     mariadb_slow_seconds: "Slow query threshold (seconds)", "Yavaş sorgu eşiği (saniye)";
+    postgresql_settings: "PostgreSQL settings", "PostgreSQL ayarları";
+    postgresql_not_installed: "PostgreSQL is not installed on this server.", "Bu sunucuda PostgreSQL kurulu değil.";
+    postgresql_restart_note: "Saving restarts every PostgreSQL cluster; connections drop for a few seconds. The settings are tested first, and the old ones come back if a cluster does not start.", "Kaydetmek tüm PostgreSQL kümelerini yeniden başlatır; bağlantılar birkaç saniye kesilir. Ayarlar önce sınanır, bir küme açılmazsa eskiler geri gelir.";
+    postgresql_shared_buffers: "Shared buffers (MB)", "Paylaşımlı arabellek (MB)";
+    postgresql_work_mem: "Memory per sort (MB)", "Sıralama başına bellek (MB)";
+    postgresql_slow_ms: "Log statements slower than (ms)", "Şu süreden yavaş sorguları kaydet (ms)";
     openresty_settings: "OpenResty settings", "OpenResty ayarları";
     openresty_reload_note: "Saved settings are tested first and applied with a reload; open connections are kept.", "Kaydedilen ayarlar önce sınanır ve yeniden yükleme ile uygulanır; açık bağlantılar kesilmez.";
     openresty_body: "Default upload limit (MB)", "Varsayılan yükleme sınırı (MB)";

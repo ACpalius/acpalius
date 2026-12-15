@@ -22,7 +22,7 @@ use crate::files::FileAction;
 use crate::metrics::{MetricRange, Metrics, Process, SiteUsage, SystemInfo};
 use crate::models::Profile;
 use crate::php::PhpIni;
-use crate::service_settings::{MariadbSettings, OpenrestySettings};
+use crate::service_settings::{MariadbSettings, OpenrestySettings, PostgresqlSettings};
 use crate::validation::SiteId;
 
 /// Upper bound of one frame, newline included.
@@ -90,6 +90,10 @@ pub enum DaemonRequest {
     /// Write MariaDB's file again with these settings on top of the profile.
     SetMariadbSettings {
         settings: MariadbSettings,
+    },
+    /// Write the PostgreSQL drop-in of every cluster again with these settings.
+    SetPostgresqlSettings {
+        settings: PostgresqlSettings,
     },
     /// Write OpenResty's main configuration again with these settings.
     SetOpenrestySettings {

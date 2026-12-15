@@ -299,6 +299,9 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
             DaemonRequest::SetMariadbSettings { settings } => {
                 answer(self.set_mariadb_settings(settings).await)
             }
+            DaemonRequest::SetPostgresqlSettings { settings } => {
+                answer(self.set_postgresql_settings(settings).await)
+            }
             DaemonRequest::SetOpenrestySettings { settings } => {
                 answer(self.set_openresty_settings(settings).await)
             }

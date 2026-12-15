@@ -1,0 +1,48 @@
+{% extends "web/admin/services/layout.html" %}
+{% import "web/components/ui.html" as ui %}
+
+{% block service %}
+{% if present %}
+<div class="card">
+  {% call ui::card_header(t.postgresql_settings) %}{% endcall %}
+  <div class="card-body">
+    <p class="text-secondary">{{ t.settings_profile_hint }}</p>
+    <form method="post" action="/admin/instance/settings/postgresql/save">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <div class="row g-3">
+        <div class="col-sm-6 col-lg-3 acp-field">
+          <label class="form-label" for="postgresql-connections">{{ t.mariadb_connections }}</label>
+          <input class="form-control" id="postgresql-connections" name="max_connections" inputmode="numeric" pattern="[0-9]*" value="{% if let Some(value) = settings.max_connections() %}{{ value }}{% endif %}">
+          <span class="form-hint">{{ acpalius_core::service_settings::PostgresqlSettings::CONNECTIONS.0 }}–{{ acpalius_core::service_settings::PostgresqlSettings::CONNECTIONS.1 }}</span>
+        </div>
+        <div class="col-sm-6 col-lg-3 acp-field">
+          <label class="form-label" for="postgresql-buffers">{{ t.postgresql_shared_buffers }}</label>
+          <input class="form-control" id="postgresql-buffers" name="shared_buffers_mb" inputmode="numeric" pattern="[0-9]*" value="{% if let Some(value) = settings.shared_buffers_mb() %}{{ value }}{% endif %}">
+          <span class="form-hint">{{ acpalius_core::service_settings::PostgresqlSettings::SHARED_BUFFERS_MB.0 }}–{{ acpalius_core::service_settings::PostgresqlSettings::SHARED_BUFFERS_MB.1 }}</span>
+        </div>
+        <div class="col-sm-6 col-lg-3 acp-field">
+          <label class="form-label" for="postgresql-work">{{ t.postgresql_work_mem }}</label>
+          <input class="form-control" id="postgresql-work" name="work_mem_mb" inputmode="numeric" pattern="[0-9]*" value="{% if let Some(value) = settings.work_mem_mb() %}{{ value }}{% endif %}">
+          <span class="form-hint">{{ acpalius_core::service_settings::PostgresqlSettings::WORK_MEM_MB.0 }}–{{ acpalius_core::service_settings::PostgresqlSettings::WORK_MEM_MB.1 }}</span>
+        </div>
+        <div class="col-sm-6 col-lg-3 acp-field">
+          <label class="form-label" for="postgresql-slow">{{ t.postgresql_slow_ms }}</label>
+          <input class="form-control" id="postgresql-slow" name="log_min_duration_ms" inputmode="numeric" pattern="[0-9]*" value="{% if let Some(value) = settings.log_min_duration_ms() %}{{ value }}{% endif %}">
+          <span class="form-hint">{{ acpalius_core::service_settings::PostgresqlSettings::SLOW_STATEMENT_MS.0 }}–{{ acpalius_core::service_settings::PostgresqlSettings::SLOW_STATEMENT_MS.1 }}</span>
+        </div>
+      </div>
+      <p class="text-secondary mt-3">{{ t.postgresql_restart_note }}</p>
+      <div class="acp-actions">
+        <button class="btn btn-primary">{{ t.settings_save }}</button>
+      </div>
+    </form>
+    <form method="post" action="/admin/instance/settings/postgresql/reset" class="mt-3">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <button class="btn btn-white" data-confirm="{{ t.settings_reset_confirm }}" data-title="{{ t.settings_reset }}">{{ t.settings_reset }}</button>
+    </form>
+  </div>
+</div>
+{% else %}
+<div class="alert alert-warning" role="status">{{ t.postgresql_not_installed }}</div>
+{% endif %}
+{% endblock %}

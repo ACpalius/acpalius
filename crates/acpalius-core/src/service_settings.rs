@@ -9,6 +9,7 @@ use crate::validation::ValidationError;
 /// `state.db` setting that keeps what was last applied.
 pub const MARIADB_SETTING: &str = "mariadb_settings";
 pub const OPENRESTY_SETTING: &str = "openresty_settings";
+pub const POSTGRESQL_SETTING: &str = "postgresql_settings";
 
 fn within(field: &'static str, value: u32, min: u32, max: u32) -> Result<u32, ValidationError> {
     if (min..=max).contains(&value) {
@@ -142,6 +143,97 @@ impl TryFrom<RawMariadb> for MariadbSettings {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct RawPostgresql {
+    max_connections: Option<u32>,
+    shared_buffers_mb: Option<u32>,
+    work_mem_mb: Option<u32>,
+    log_min_duration_ms: Option<u32>,
+}
+
+/// What the administrator may change in PostgreSQL, for every installed
+/// cluster. An empty number keeps the value of the performance profile; no
+/// duration means slow statements are not logged.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "RawPostgresql")]
+pub struct PostgresqlSettings {
+    max_connections: Option<u32>,
+    shared_buffers_mb: Option<u32>,
+    work_mem_mb: Option<u32>,
+    log_min_duration_ms: Option<u32>,
+}
+
+impl PostgresqlSettings {
+    pub const CONNECTIONS: (u32, u32) = (10, 5000);
+    pub const SHARED_BUFFERS_MB: (u32, u32) = (16, 1_048_576);
+    pub const WORK_MEM_MB: (u32, u32) = (1, 4096);
+    pub const SLOW_STATEMENT_MS: (u32, u32) = (100, 600_000);
+
+    pub fn new(
+        max_connections: Option<u32>,
+        shared_buffers_mb: Option<u32>,
+        work_mem_mb: Option<u32>,
+        log_min_duration_ms: Option<u32>,
+    ) -> Result<Self, ValidationError> {
+        Ok(Self {
+            max_connections: within_optional(
+                "max_connections",
+                max_connections,
+                Self::CONNECTIONS.0,
+                Self::CONNECTIONS.1,
+            )?,
+            shared_buffers_mb: within_optional(
+                "shared_buffers",
+                shared_buffers_mb,
+                Self::SHARED_BUFFERS_MB.0,
+                Self::SHARED_BUFFERS_MB.1,
+            )?,
+            work_mem_mb: within_optional(
+                "work_mem",
+                work_mem_mb,
+                Self::WORK_MEM_MB.0,
+                Self::WORK_MEM_MB.1,
+            )?,
+            log_min_duration_ms: within_optional(
+                "log_min_duration_statement",
+                log_min_duration_ms,
+                Self::SLOW_STATEMENT_MS.0,
+                Self::SLOW_STATEMENT_MS.1,
+            )?,
+        })
+    }
+
+    pub fn max_connections(&self) -> Option<u32> {
+        self.max_connections
+    }
+
+    pub fn shared_buffers_mb(&self) -> Option<u32> {
+        self.shared_buffers_mb
+    }
+
+    pub fn work_mem_mb(&self) -> Option<u32> {
+        self.work_mem_mb
+    }
+
+    pub fn log_min_duration_ms(&self) -> Option<u32> {
+        self.log_min_duration_ms
+    }
+}
+
+impl TryFrom<RawPostgresql> for PostgresqlSettings {
+    type Error = ValidationError;
+
+    fn try_from(raw: RawPostgresql) -> Result<Self, ValidationError> {
+        Self::new(
+            raw.max_connections,
+            raw.shared_buffers_mb,
+            raw.work_mem_mb,
+            raw.log_min_duration_ms,
+        )
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct RawOpenresty {
     client_max_body_mb: u32,
     gzip: bool,
@@ -262,6 +354,33 @@ mod tests {
             serde_json::from_str::<MariadbSettings>(&text).unwrap(),
             settings
         );
+    }
+
+    #[test]
+    fn postgresql_numbers_outside_their_range_are_refused() {
+        assert!(PostgresqlSettings::new(Some(9), None, None, None).is_err());
+        assert!(PostgresqlSettings::new(Some(5001), None, None, None).is_err());
+        assert!(PostgresqlSettings::new(None, Some(15), None, None).is_err());
+        assert!(PostgresqlSettings::new(None, None, Some(0), None).is_err());
+        assert!(PostgresqlSettings::new(None, None, Some(4097), None).is_err());
+        assert!(PostgresqlSettings::new(None, None, None, Some(99)).is_err());
+        assert!(PostgresqlSettings::new(None, None, None, Some(600_001)).is_err());
+        assert!(PostgresqlSettings::new(Some(200), Some(512), Some(8), Some(500)).is_ok());
+    }
+
+    #[test]
+    fn a_postgresql_value_from_the_socket_is_checked_again() {
+        let bad = r#"{"max_connections":1,"shared_buffers_mb":null,"work_mem_mb":null,"log_min_duration_ms":null}"#;
+        assert!(serde_json::from_str::<PostgresqlSettings>(bad).is_err());
+        let extra = r#"{"max_connections":null,"shared_buffers_mb":null,"work_mem_mb":null,"log_min_duration_ms":null,"archive_command":"x"}"#;
+        assert!(serde_json::from_str::<PostgresqlSettings>(extra).is_err());
+        let settings = PostgresqlSettings::new(Some(300), None, Some(16), Some(250)).unwrap();
+        let text = serde_json::to_string(&settings).unwrap();
+        assert_eq!(
+            serde_json::from_str::<PostgresqlSettings>(&text).unwrap(),
+            settings
+        );
+        assert_eq!(PostgresqlSettings::default().log_min_duration_ms(), None);
     }
 
     #[test]

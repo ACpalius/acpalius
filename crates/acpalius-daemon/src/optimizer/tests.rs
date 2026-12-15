@@ -27,7 +27,7 @@ async fn both_engines_are_tested_then_restarted_with_half_the_server() {
         &runner,
         &layout,
         Profile::Balanced,
-        &MariadbSettings::default(),
+        &EngineSettings::default(),
     )
     .await
     .unwrap();
@@ -58,7 +58,7 @@ async fn a_rejected_file_is_never_put_in_place() {
             &runner,
             &layout,
             Profile::LowRam,
-            &MariadbSettings::default()
+            &EngineSettings::default()
         )
         .await
         .is_err()
@@ -78,7 +78,7 @@ async fn an_engine_that_does_not_come_back_gets_its_old_settings() {
             &runner,
             &layout,
             Profile::HighTraffic,
-            &MariadbSettings::default()
+            &EngineSettings::default()
         )
         .await
         .is_err()
@@ -145,4 +145,56 @@ async fn settings_the_engine_rejects_leave_the_old_file_alone() {
     );
     assert_eq!(fs::read_to_string(&layout.mariadb_conf).unwrap(), "old");
     assert!(!runner.calls().iter().any(|call| call.contains("restart")));
+}
+
+#[tokio::test]
+async fn the_administrators_postgresql_numbers_replace_the_profile() {
+    let (_dir, layout) = server();
+    let runner = MockRunner::default();
+    let settings = PostgresqlSettings::new(Some(250), Some(512), Some(16), Some(400)).unwrap();
+    apply_postgresql(&runner, &layout, Profile::Balanced, &settings)
+        .await
+        .unwrap();
+
+    let path = layout
+        .postgresql_etc
+        .join("16/main/conf.d/99-acpalius.conf");
+    let text = fs::read_to_string(path).unwrap();
+    for line in [
+        "max_connections = 250",
+        "shared_buffers = 512MB",
+        "work_mem = 16MB",
+        "log_min_duration_statement = 400",
+    ] {
+        assert!(text.contains(line), "{line} missing in {text}");
+    }
+    // Only PostgreSQL is touched.
+    let calls = runner.calls();
+    assert!(
+        calls
+            .iter()
+            .any(|c| c.contains("restart postgresql@16-main"))
+    );
+    assert!(!calls.iter().any(|c| c.contains("mariadb")));
+    assert!(!layout.mariadb_conf.exists());
+}
+
+#[tokio::test]
+async fn postgresql_left_empty_logs_no_statements() {
+    let (_dir, layout) = server();
+    let runner = MockRunner::default();
+    apply_postgresql(
+        &runner,
+        &layout,
+        Profile::Balanced,
+        &PostgresqlSettings::default(),
+    )
+    .await
+    .unwrap();
+    let path = layout
+        .postgresql_etc
+        .join("16/main/conf.d/99-acpalius.conf");
+    let text = fs::read_to_string(path).unwrap();
+    assert!(text.contains("max_connections = 150"), "{text}");
+    assert!(!text.contains("log_min_duration_statement"), "{text}");
 }

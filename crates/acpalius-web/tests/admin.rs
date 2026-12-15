@@ -16,7 +16,7 @@ use acpalius_core::db::audit;
 use acpalius_core::db::config;
 use acpalius_core::ipc::{DaemonRequest, DaemonResponse, ErrorCode};
 use acpalius_core::models::Profile;
-use acpalius_core::service_settings::{MariadbSettings, OpenrestySettings};
+use acpalius_core::service_settings::{MariadbSettings, OpenrestySettings, PostgresqlSettings};
 use acpalius_daemon::ipc_server::{Handler, serve_connection};
 use acpalius_web::installed::Installed;
 use acpalius_web::peer::Proxied;
@@ -233,6 +233,70 @@ async fn service_settings_outside_their_range_never_reach_the_daemon() {
         let to = panel.submit(uri, &fields).await;
         assert!(to.ends_with("?error=invalid"), "{uri}: {to}");
     }
+    assert!(panel.asked().is_empty());
+}
+
+#[tokio::test]
+async fn postgresql_settings_send_typed_requests_and_refuse_bad_numbers() {
+    let installed = Installed {
+        postgresql: true,
+        ..Installed::default()
+    };
+    let panel = Panel::on(App::with_installed(installed).await).await;
+    let page = "/admin/instance/settings/postgresql";
+    let to = panel
+        .submit(
+            &format!("{page}/save"),
+            &[
+                ("max_connections", "250"),
+                ("shared_buffers_mb", ""),
+                ("work_mem_mb", "16"),
+                ("log_min_duration_ms", "500"),
+            ],
+        )
+        .await;
+    assert_eq!(to, format!("{page}?done=1"));
+    let to = panel.submit(&format!("{page}/reset"), &[]).await;
+    assert_eq!(to, format!("{page}?done=1"));
+    assert_eq!(
+        panel.asked(),
+        vec![
+            DaemonRequest::SetPostgresqlSettings {
+                settings: PostgresqlSettings::new(Some(250), None, Some(16), Some(500)).unwrap()
+            },
+            DaemonRequest::SetPostgresqlSettings {
+                settings: PostgresqlSettings::default()
+            },
+        ]
+    );
+
+    for fields in [
+        [
+            ("max_connections", "9"),
+            ("shared_buffers_mb", ""),
+            ("work_mem_mb", ""),
+            ("log_min_duration_ms", ""),
+        ],
+        [
+            ("max_connections", ""),
+            ("shared_buffers_mb", ""),
+            ("work_mem_mb", ""),
+            ("log_min_duration_ms", "50; DROP"),
+        ],
+    ] {
+        let to = panel.submit(&format!("{page}/save"), &fields).await;
+        assert!(to.ends_with("?error=invalid"), "{to}");
+    }
+    assert!(panel.asked().is_empty());
+}
+
+#[tokio::test]
+async fn postgresql_settings_are_refused_where_postgresql_is_not_installed() {
+    let panel = Panel::new().await;
+    let to = panel
+        .submit("/admin/instance/settings/postgresql/reset", &[])
+        .await;
+    assert_eq!(to, "/admin/instance/settings/postgresql?error=unsupported");
     assert!(panel.asked().is_empty());
 }
 

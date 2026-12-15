@@ -4,7 +4,7 @@ use acpalius_core::db;
 use acpalius_core::ipc::ErrorCode;
 use acpalius_core::models::{CageLimits, Framework, NewSite, PhpVersion, RuntimeMode};
 use acpalius_core::service_settings::{
-    MARIADB_SETTING, MariadbSettings, OPENRESTY_SETTING, OpenrestySettings,
+    MARIADB_SETTING, MariadbSettings, OPENRESTY_SETTING, OpenrestySettings, PostgresqlSettings,
 };
 use acpalius_core::validation::{DomainName, SiteId};
 
@@ -222,4 +222,64 @@ async fn a_lost_mariadb_file_is_written_again_from_state_db() {
         std::fs::read_to_string(&dispatcher.layout.mariadb_conf).unwrap(),
         "mine"
     );
+}
+
+#[tokio::test]
+async fn postgresql_settings_need_postgresql() {
+    let (_dir, dispatcher, _) = dispatcher(MockRunner::default(), RuntimeMode::Fpm).await;
+    let reply = dispatcher
+        .handle(DaemonRequest::SetPostgresqlSettings {
+            settings: PostgresqlSettings::default(),
+        })
+        .await;
+    assert_eq!(code(reply), Some(ErrorCode::Unsupported));
+}
+
+#[tokio::test]
+async fn postgresql_settings_are_kept_and_survive_a_profile_and_a_lost_file() {
+    let (_dir, dispatcher, _) = dispatcher(MockRunner::default(), RuntimeMode::Fpm).await;
+    let root = &dispatcher.layout.root;
+    for (file, text) in [
+        ("proc/meminfo", "MemTotal: 8388608 kB\n"),
+        ("usr/lib/postgresql/16/bin/postgres", ""),
+    ] {
+        let path = root.join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    let file = dispatcher
+        .layout
+        .postgresql_etc
+        .join("16/main/conf.d/99-acpalius.conf");
+    // Nothing stored: nothing to restore.
+    dispatcher.restore_postgresql_settings().await.unwrap();
+    assert!(!file.exists());
+
+    let settings = PostgresqlSettings::new(Some(222), None, None, Some(300)).unwrap();
+    assert_eq!(
+        dispatcher
+            .handle(DaemonRequest::SetPostgresqlSettings { settings })
+            .await,
+        DaemonResponse::Done
+    );
+    assert_eq!(
+        dispatcher
+            .handle(DaemonRequest::ApplyDbProfile {
+                profile: acpalius_core::models::Profile::HighTraffic
+            })
+            .await,
+        DaemonResponse::Done
+    );
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert!(text.contains("max_connections = 222"), "{text}");
+    assert!(text.contains("Profile high_traffic"), "{text}");
+
+    std::fs::remove_file(&file).unwrap();
+    dispatcher.restore_postgresql_settings().await.unwrap();
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert!(text.contains("log_min_duration_statement = 300"), "{text}");
+    // A file that is there is left alone.
+    std::fs::write(&file, "mine").unwrap();
+    dispatcher.restore_postgresql_settings().await.unwrap();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "mine");
 }
