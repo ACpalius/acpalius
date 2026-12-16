@@ -1,5 +1,6 @@
 {% extends "web/layout_admin.html" %}
 {% import "web/components/ui.html" as ui %}
+{% import "web/components/scans.html" as sc %}
 
 {% block section %}
 <div class="card" id="firewall">
@@ -324,4 +325,80 @@
 
 {% include "web/admin/two_factor.html" %}
 {% include "web/admin/api_keys_card.html" %}
+
+{% if let Some(scans) = malware %}
+<div class="card" id="malware">
+  {% call ui::card_header(t.scan_title) %}{% endcall %}
+  <div class="card-body">
+    <p class="text-secondary">{{ t.scan_intro }}</p>
+    <form method="post" action="/admin/security/malware/scan" class="row g-3">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <div class="col-md-3">
+        {% call ui::field(t.scan_site, "scan_site", "") %}
+          <select class="form-select" id="scan_site" name="site">
+            <option value="all">{{ t.scan_all_sites }}</option>
+            {% for site in scans.sites %}<option value="{{ site.0 }}">{{ site.1 }}</option>{% endfor %}
+          </select>
+        {% endcall %}
+      </div>
+      <div class="col-md-3">
+        {% call ui::field(t.scan_mode, "scan_mode", "") %}
+          <select class="form-select" id="scan_mode" name="mode">
+            <option value="full">{{ t.scan_mode_full }}</option>
+            <option value="recent">{{ t.scan_mode_recent }}</option>
+          </select>
+        {% endcall %}
+      </div>
+      <div class="col-md-2">
+        {% call ui::field(t.scan_days, "scan_days", "") %}
+          <input class="form-control" id="scan_days" name="days" inputmode="numeric" pattern="[0-9]*" value="7">
+        {% endcall %}
+      </div>
+      <div class="col-md-4">
+        {% call ui::field(t.scan_folder, "scan_folder", t.scan_folder_hint) %}
+          <input class="form-control font-monospace" id="scan_folder" name="folder" maxlength="200" spellcheck="false" placeholder="wp-content/uploads">
+        {% endcall %}
+      </div>
+      <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.scan_now }}</button></div>
+    </form>
+  </div>
+
+  <div class="card-body border-top">
+    <h3 class="h4">{{ t.scan_schedule }}</h3>
+    <form method="post" action="/admin/security/malware/schedule" class="row g-3">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <div class="col-12">
+        <label class="form-check form-switch mb-0">
+          <input class="form-check-input" type="checkbox" name="enabled" value="yes"{% if scans.schedule.enabled %} checked{% endif %}>
+          <span class="form-check-label">{{ t.scan_schedule_on }}</span>
+        </label>
+      </div>
+      <div class="col-md-3">
+        {% call ui::field(t.scan_hour, "scan_hour", "") %}
+          <input class="form-control" id="scan_hour" name="hour" inputmode="numeric" pattern="[0-9]*" required value="{{ scans.schedule.hour }}">
+        {% endcall %}
+      </div>
+      <div class="col-md-5">
+        {% call ui::field(t.scan_mode, "sched_mode", "") %}
+          <select class="form-select" id="sched_mode" name="mode">
+            <option value="full"{% if scans.schedule.mode.key() == "full" %} selected{% endif %}>{{ t.scan_mode_full }}</option>
+            <option value="recent"{% if scans.schedule.mode.key() == "recent" %} selected{% endif %}>{{ t.scan_mode_recent }}</option>
+          </select>
+        {% endcall %}
+      </div>
+      <div class="col-md-4">
+        {% call ui::field(t.scan_days, "sched_days", "") %}
+          <input class="form-control" id="sched_days" name="days" inputmode="numeric" pattern="[0-9]*" value="{% if scans.schedule.mode.days() == 0 %}1{% else %}{{ scans.schedule.mode.days() }}{% endif %}">
+        {% endcall %}
+      </div>
+      <div class="col-12 acp-actions"><button class="btn btn-primary">{{ t.scan_schedule_save }}</button></div>
+    </form>
+    <p class="text-secondary mt-3 mb-0">{{ t.scan_note }}</p>
+  </div>
+
+  <div id="scan-live"{% if scans.open %} hx-get="/admin/security" hx-trigger="every 3s" hx-select="#scan-live" hx-target="#scan-live" hx-swap="outerHTML"{% endif %} class="border-top">
+    {% call sc::scan_list(t, &scans.rows, true) %}{% endcall %}
+  </div>
+</div>
+{% endif %}
 {% endblock %}

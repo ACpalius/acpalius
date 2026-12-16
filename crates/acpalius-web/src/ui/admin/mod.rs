@@ -27,6 +27,7 @@ mod instance;
 mod mariadb;
 mod openresty;
 mod php;
+mod php_versions;
 mod postgresql;
 mod redis;
 mod roles;
@@ -72,6 +73,18 @@ pub(super) fn routes() -> Router<AppState> {
         .route(
             "/admin/instance/settings/php/extension",
             post(php::set_extension),
+        )
+        .route(
+            "/admin/instance/settings/php/version/install",
+            post(php_versions::install),
+        )
+        .route(
+            "/admin/instance/settings/php/version/remove",
+            post(php_versions::remove),
+        )
+        .route(
+            "/admin/instance/settings/php/version/active",
+            post(php_versions::set_active),
         )
         .route(mariadb::PAGE, get(mariadb::page))
         .route(
@@ -157,6 +170,8 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/admin/events", get(events::page))
         .route("/admin/events/read", post(events::mark_read))
         .route("/admin/backups", get(backups::page))
+        .route("/admin/backups/settings", post(backups::save))
+        .route("/admin/backups/test", post(backups::test))
         .route(
             "/admin/settings",
             get(settings::page).post(settings::save_address),

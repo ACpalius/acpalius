@@ -103,8 +103,8 @@ const MANAGER_AREAS: [&str; 23] = [
     "security",
     "ssl",
     "dns",
-    "email",
     "cron",
+    "backups",
     "logs",
     "wordpress",
 ];
@@ -112,7 +112,7 @@ const MANAGER_AREAS: [&str; 23] = [
 /// The parts of a site that may be read without being allowed to change the
 /// site. What can hold a secret is not among them: the files, the logs and
 /// the SSH keys.
-const VIEW_AREAS: [&str; 14] = [
+const VIEW_AREAS: [&str; 13] = [
     "",
     "settings",
     "metrics",
@@ -125,7 +125,6 @@ const VIEW_AREAS: [&str; 14] = [
     "security",
     "ssl",
     "dns",
-    "email",
     "cron",
 ];
 

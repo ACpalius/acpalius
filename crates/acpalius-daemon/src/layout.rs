@@ -58,6 +58,10 @@ pub struct Layout {
     pub wp_cli: PathBuf,
     /// Where the installer puts phpMyAdmin.
     pub pma_dir: PathBuf,
+    /// Where a restore unpacks what it takes out of a backup; only root may look.
+    pub backup_work: PathBuf,
+    /// Where a backup is put for the panel to hand out; root writes, the panel reads.
+    pub backup_downloads: PathBuf,
     /// Where the hourly copy of `state.db` goes; only root may look.
     pub backup_dir: PathBuf,
     /// Certificates and keys of the sites, one folder each; only root reads them.
@@ -106,6 +110,8 @@ impl Default for Layout {
             ftp_dir: "/etc/pure-ftpd".into(),
             ftp_certificate: "/etc/ssl/private/pure-ftpd.pem".into(),
             wp_cli: "/usr/local/bin/wp-cli.phar".into(),
+            backup_work: "/var/lib/acpalius-backup-work".into(),
+            backup_downloads: acpalius_core::backup::DOWNLOADS_DIR.into(),
             backup_dir: "/var/lib/acpalius-backup".into(),
             ssl_dir: "/etc/acpalius/ssl".into(),
             acme_dir: "/var/lib/acpalius-acme".into(),

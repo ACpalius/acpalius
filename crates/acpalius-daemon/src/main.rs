@@ -99,6 +99,7 @@ mod daemon {
         if let Err(error) = dispatcher.restore_php_config().await {
             tracing::error!(%error, "PHP configuration restore failed");
         }
+        dispatcher.publish_php_versions().await;
         if let Err(error) = dispatcher.restore_mariadb_settings().await {
             tracing::error!(%error, "MariaDB settings restore failed");
         }
@@ -110,6 +111,9 @@ mod daemon {
             serve(listener, dispatcher.clone(), shutdown(stopped.clone())),
             dispatcher.sample(shutdown(stopped.clone())),
             dispatcher.work(shutdown(stopped.clone())),
+            dispatcher.work_backups(shutdown(stopped.clone())),
+            dispatcher.work_malware(shutdown(stopped.clone())),
+            dispatcher.work_php_versions(shutdown(stopped.clone())),
             dispatcher.renew(shutdown(stopped.clone())),
             dispatcher.watch(shutdown(stopped)),
         );

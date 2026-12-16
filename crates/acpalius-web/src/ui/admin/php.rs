@@ -9,6 +9,7 @@ use axum::http::HeaderMap;
 use serde::Deserialize;
 use std::collections::HashMap;
 
+use super::php_versions::{self, Versions};
 use super::{Frame, Outcome, ask, order, page};
 use crate::auth::session::{CurrentUser, Protected};
 use crate::state::AppState;
@@ -23,7 +24,8 @@ page!("web/admin/services/php.html" PhpTemplate {
     configuration: Option<PhpConfiguration>,
     custom_ini: String,
     custom_active: bool,
-    cards: Vec<Card>
+    cards: Vec<Card>,
+    manage: Versions
 });
 
 /// One directive of the fine settings form.
@@ -111,7 +113,7 @@ pub(super) async fn page(
     headers: HeaderMap,
     Query(view): Query<View>,
 ) -> Page {
-    let versions = state.installed.php_versions();
+    let versions = state.php_installed().await;
     let selected_version = if view.version.is_empty() {
         versions.first().copied().unwrap_or(PhpVersion::Php83)
     } else {
@@ -183,6 +185,7 @@ pub(super) async fn page(
         custom_ini,
         custom_active,
         cards,
+        php_versions::load(&state).await?,
     ))
 }
 
@@ -199,7 +202,7 @@ pub(super) async fn save_custom(
     let Ok(version) = PhpVersion::parse(&request.form.version) else {
         return redirect(&format!("{PAGE}?error=invalid"));
     };
-    if !state.installed.php_versions().contains(&version) {
+    if !state.php_installed().await.contains(&version) {
         return redirect(&format!("{PAGE}?error=invalid"));
     }
     let Ok(custom_ini) = PhpIni::parse(&request.form.custom_ini) else {
@@ -234,7 +237,7 @@ pub(super) async fn reset_custom(
     let Ok(version) = PhpVersion::parse(&request.form.version) else {
         return redirect(&format!("{PAGE}?error=invalid"));
     };
-    if !state.installed.php_versions().contains(&version) {
+    if !state.php_installed().await.contains(&version) {
         return redirect(&format!("{PAGE}?error=invalid"));
     }
     order(
@@ -271,7 +274,7 @@ pub(super) async fn set_extension(
             version.as_str()
         ));
     };
-    if !state.installed.php_versions().contains(&version) {
+    if !state.php_installed().await.contains(&version) {
         return redirect(&format!("{PAGE}?error=invalid"));
     }
     order(
@@ -295,11 +298,12 @@ pub(super) async fn save_fields(
     State(state): State<AppState>,
     request: Protected<HashMap<String, String>>,
 ) -> Page {
+    let installed = state.php_installed().await;
     let version = request
         .form
         .get("version")
         .and_then(|text| PhpVersion::parse(text).ok())
-        .filter(|version| state.installed.php_versions().contains(version));
+        .filter(|version| installed.contains(version));
     let Some(version) = version else {
         return redirect(&format!("{PAGE}?error=invalid"));
     };

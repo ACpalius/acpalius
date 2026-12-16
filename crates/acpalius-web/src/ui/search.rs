@@ -174,12 +174,6 @@ static ENTRIES: [Entry; 24] = [
         source!("site/dns.html")
     ),
     entry!(
-        "/sites/{id}/email",
-        Some("email"),
-        |t| t.email_routing_tab,
-        source!("site/email.html")
-    ),
-    entry!(
         "/sites/{id}/files",
         Some("files"),
         |t| t.file_manager,
@@ -202,6 +196,12 @@ static ENTRIES: [Entry; 24] = [
         Some("cron"),
         |t| t.cron_jobs,
         source!("site/cron.html")
+    ),
+    entry!(
+        "/sites/{id}/backups",
+        Some("backups"),
+        |t| t.backups,
+        source!("site/backups.html")
     ),
     entry!(
         "/sites/{id}/logs",

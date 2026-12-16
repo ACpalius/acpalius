@@ -25,7 +25,11 @@ pub struct MockRunner {
     calls: Mutex<Vec<String>>,
     seen_files: Mutex<Vec<(PathBuf, String)>>,
     inputs: Mutex<Vec<String>>,
+    envs: Mutex<Vec<Recorded>>,
 }
+
+/// A command line and the environment it was given.
+type Recorded = (String, Vec<(String, String)>);
 
 impl MockRunner {
     pub fn failing(needle: &str) -> Self {
@@ -74,12 +78,33 @@ impl MockRunner {
         self.inputs.lock().unwrap().clone()
     }
 
+    /// The command line and the environment of every call made with one.
+    pub fn envs(&self) -> Vec<(String, Vec<(String, String)>)> {
+        self.envs.lock().unwrap().clone()
+    }
+
     pub fn seen_files(&self) -> Vec<(PathBuf, String)> {
         self.seen_files.lock().unwrap().clone()
     }
 }
 
 impl CommandRunner for MockRunner {
+    async fn run_with(
+        &self,
+        program: &str,
+        args: &[&str],
+        env: &[(&str, &str)],
+        _timeout: std::time::Duration,
+    ) -> io::Result<CommandOutput> {
+        let line = format!("{program} {}", args.join(" "));
+        let env = env
+            .iter()
+            .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+            .collect();
+        self.envs.lock().unwrap().push((line, env));
+        self.run(program, args).await
+    }
+
     async fn run_input(
         &self,
         program: &str,
@@ -161,6 +186,8 @@ pub fn layout() -> (tempfile::TempDir, Layout) {
         ftp_dir: root.join("pure-ftpd"),
         ftp_certificate: root.join("pure-ftpd.pem"),
         wp_cli: root.join("wp-cli.phar"),
+        backup_work: root.join("backup-work"),
+        backup_downloads: root.join("backup-downloads"),
         backup_dir: root.join("backup"),
         ssl_dir: root.join("ssl"),
         acme_dir: root.join("acme"),

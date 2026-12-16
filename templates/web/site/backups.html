@@ -1,0 +1,175 @@
+{% macro place_name(t, place) %}{% if place == "local" %}{{ t.bk_place_local }}{% elif place == "s3" %}{{ t.bk_place_s3 }}{% else %}{{ t.bk_place_r2 }}{% endif %}{% endmacro %}
+{% if let Some(bk) = backups %}
+
+{% if bk.places.is_empty() %}
+<div class="alert alert-warning" role="status">{{ t.bk_no_place }}</div>
+{% endif %}
+
+<div id="backup-live"{% if bk.open %} hx-get="/sites/{{ site.id }}/backups" hx-trigger="every 3s" hx-select="#backup-live" hx-target="#backup-live" hx-swap="outerHTML"{% endif %}>
+
+<div class="card">
+  {% call ui::card_header(t.bk_list) %}
+    <div class="acp-card-meta">{{ t.bk_total }}: {{ bk.rows.len() }}</div>
+  {% endcall %}
+  <div class="card-body pb-0 text-secondary">{{ t.bk_intro }} {{ t.bk_download_note }}</div>
+  <div class="table-responsive">
+    <table class="table table-vcenter card-table">
+      <thead><tr><th>{{ t.bk_when }}</th><th>{{ t.bk_where }}</th><th>{{ t.bk_what }}</th><th>{{ t.bk_size }}</th><th>{{ t.bk_origin }}</th><th class="text-end">{{ t.actions }}</th></tr></thead>
+      <tbody>
+        {% for run in bk.rows %}
+        <tr>
+          <td><code>{{ run.when }}</code></td>
+          <td>{% call place_name(t, run.place) %}{% endcall %}</td>
+          <td>{% if run.scope == "all" %}{{ t.bk_scope_all }}{% elif run.scope == "files" %}{{ t.bk_scope_files }}{% else %}{{ t.bk_scope_databases }}{% endif %}</td>
+          <td>{{ run.size }}</td>
+          <td>{% if run.origin == "manual" %}{{ t.bk_origin_manual }}{% elif run.origin == "scheduled" %}{{ t.bk_origin_scheduled }}{% else %}{% call ui::badge("info", t.bk_origin_safety) %}{% endcall %}{% endif %}</td>
+          <td class="text-end">
+            <div class="acp-actions">
+              <form method="post" action="/sites/{{ site.id }}/backups/{{ run.id }}/restore">
+                {% call ui::csrf_field(csrf) %}{% endcall %}
+                <button class="btn btn-sm btn-primary" data-confirm="{{ t.bk_restore_confirm }}" data-title="{{ t.bk_restore }}">{{ t.bk_restore }}</button>
+              </form>
+              <form method="post" action="/sites/{{ site.id }}/backups/{{ run.id }}/delete">
+                {% call ui::csrf_field(csrf) %}{% endcall %}
+                <button class="btn btn-sm btn-danger" data-confirm="{{ t.bk_delete_confirm }}" data-title="{{ t.delete }}">{{ t.delete }}</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        <tr class="acp-subrow">
+          <td colspan="6">
+            <div class="acp-actions">
+              {% for part in run.parts %}
+              {% if let Some(task) = part.ready %}
+              <a class="btn btn-sm btn-white" href="/sites/{{ site.id }}/backups/file/{{ task }}">{{ t.bk_download }}: {% if part.kind == "files" %}{{ t.bk_part_files }}{% else %}{{ part.label }}{% endif %} ({{ part.size }})</a>
+              {% else %}
+              <form method="post" action="/sites/{{ site.id }}/backups/{{ run.id }}/download">
+                {% call ui::csrf_field(csrf) %}{% endcall %}
+                <input type="hidden" name="item" value="{{ part.name }}">
+                <button class="btn btn-sm btn-white">{{ t.bk_prepare }}: {% if part.kind == "files" %}{{ t.bk_part_files }}{% else %}{{ part.label }}{% endif %} ({{ part.size }})</button>
+              </form>
+              {% endif %}
+              {% endfor %}
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+        {% if bk.rows.is_empty() %}<tr><td colspan="6" class="text-secondary">{{ t.bk_none }}</td></tr>{% endif %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if !bk.activity.is_empty() %}
+<div class="card">
+  {% call ui::card_header(t.bk_tasks) %}{% endcall %}
+  <div class="table-responsive">
+    <table class="table table-vcenter card-table">
+      <tbody>
+        {% for task in bk.activity %}
+        <tr>
+          <td><code>{{ task.when }}</code></td>
+          <td>{% if task.action == "backup" %}{{ t.bk_task_backup }}{% elif task.action == "restore" %}{{ t.bk_task_restore }}{% elif task.action == "delete" %}{{ t.bk_task_delete }}{% else %}{{ t.bk_task_download }}{% endif %}</td>
+          <td>{% if !task.place.is_empty() %}{% call place_name(t, task.place) %}{% endcall %}{% endif %}</td>
+          <td>
+            {% if task.status == "pending" %}{% call ui::badge("off", t.bk_waiting) %}{% endcall %}
+            {% elif task.status == "running" %}{% call ui::badge("info", t.bk_running) %}{% endcall %}
+            {% elif task.status == "done" %}{% call ui::badge("ok", t.bk_done) %}{% endcall %}
+            {% else %}{% call ui::badge("err", t.bk_failed) %}{% endcall %}{% endif %}
+          </td>
+          <td class="text-break">{{ task.message }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+</div>
+
+{% if site.status.as_str() == "active" && !bk.places.is_empty() %}
+<div class="card">
+  {% call ui::card_header(t.bk_now) %}{% endcall %}
+  <div class="card-body">
+    <form method="post" action="/sites/{{ site.id }}/backups" class="row g-3">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <div class="col-md-5">
+        {% call ui::field(t.bk_where, "bk_target", "") %}
+          <select class="form-select" id="bk_target" name="target">
+            {% for place in bk.places %}<option value="{{ place }}">{% call place_name(t, place) %}{% endcall %}</option>{% endfor %}
+          </select>
+        {% endcall %}
+      </div>
+      <div class="col-md-5">
+        {% call ui::field(t.bk_what, "bk_scope", "") %}
+          <select class="form-select" id="bk_scope" name="scope">
+            <option value="all">{{ t.bk_scope_all }}</option>
+            <option value="files">{{ t.bk_scope_files }}</option>
+            {% if bk.has_database %}<option value="databases">{{ t.bk_scope_databases }}</option>{% endif %}
+          </select>
+        {% endcall %}
+      </div>
+      <div class="col-md-2 d-flex align-items-end"><button class="btn btn-lg btn-primary w-100">{{ t.bk_start }}</button></div>
+    </form>
+    <p class="text-secondary mt-3 mb-0">{{ t.bk_queued }} {{ t.bk_disk_note }}</p>
+  </div>
+</div>
+
+<div class="card">
+  {% call ui::card_header(t.bk_schedule) %}{% endcall %}
+  <div class="card-body">
+    <p class="text-secondary">{{ t.bk_window_now }} <code>{{ bk.window.0 }}:00 &ndash; {{ bk.window.1 }}:00</code></p>
+    <form method="post" action="/sites/{{ site.id }}/backups/policy" class="row g-3">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <div class="col-12">
+        <label class="form-check">
+          <input class="form-check-input" type="checkbox" name="enabled" value="yes"{% if bk.policy.enabled %} checked{% endif %}>
+          <span class="form-check-label">{{ t.bk_schedule_on }}</span>
+        </label>
+      </div>
+      <div class="col-md-3">
+        {% call ui::field(t.bk_frequency, "bk_frequency", "") %}
+          <select class="form-select" id="bk_frequency" name="frequency">
+            <option value="daily"{% if bk.frequency == "daily" %} selected{% endif %}>{{ t.bk_daily }}</option>
+            <option value="weekly"{% if bk.frequency == "weekly" %} selected{% endif %}>{{ t.bk_weekly }}</option>
+            <option value="monthly"{% if bk.frequency == "monthly" %} selected{% endif %}>{{ t.bk_monthly }}</option>
+          </select>
+        {% endcall %}
+      </div>
+      <div class="col-md-3">
+        {% call ui::field(t.bk_weekday, "bk_weekday", "") %}
+          <select class="form-select" id="bk_weekday" name="weekday">
+            {% for name in t.bk_weekday_names.split(',') %}<option value="{{ loop.index0 }}"{% if bk.policy.weekday as usize == loop.index0 %} selected{% endif %}>{{ name }}</option>{% endfor %}
+          </select>
+        {% endcall %}
+      </div>
+      <div class="col-md-3">
+        {% call ui::field(t.bk_what, "bk_pscope", "") %}
+          <select class="form-select" id="bk_pscope" name="scope">
+            <option value="all"{% if bk.scope == "all" %} selected{% endif %}>{{ t.bk_scope_all }}</option>
+            <option value="files"{% if bk.scope == "files" %} selected{% endif %}>{{ t.bk_scope_files }}</option>
+            <option value="databases"{% if bk.scope == "databases" %} selected{% endif %}>{{ t.bk_scope_databases }}</option>
+          </select>
+        {% endcall %}
+      </div>
+      <div class="col-md-3">
+        {% call ui::field(t.bk_keep, "bk_keep", bk.keep_hint) %}
+          <input class="form-control" id="bk_keep" name="keep" inputmode="numeric" pattern="[0-9]*" required value="{{ bk.policy.keep }}">
+        {% endcall %}
+      </div>
+      <div class="col-12">
+        <div class="form-label">{{ t.bk_places }}</div>
+        {% for place in bk.places %}
+        <label class="form-check form-check-inline">
+          <input class="form-check-input" type="checkbox" name="{{ place }}" value="yes"{% for chosen in bk.policy.targets %}{% if chosen.as_str() == place.to_string() %} checked{% endif %}{% endfor %}>
+          <span class="form-check-label">{% call place_name(t, place) %}{% endcall %}</span>
+        </label>
+        {% endfor %}
+      </div>
+      <div class="col-12 acp-actions"><button class="btn btn-primary">{{ t.bk_save_schedule }}</button></div>
+    </form>
+  </div>
+</div>
+{% endif %}
+{% endif %}

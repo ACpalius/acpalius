@@ -8,14 +8,12 @@ mod common;
 use acpalius_core::db::{self, services};
 use acpalius_core::models::{DatabaseStatus, DbEngine};
 use acpalius_core::validation::SiteId;
-use acpalius_web::installed::Installed;
+use acpalius_web::installed::{Installed, PhpSet};
 use axum::http::StatusCode;
 use common::{App, Login};
 
 const ALL: Installed = Installed {
-    php83: true,
-    php84: true,
-    php85: false,
+    php: PhpSet::supported(true, true, false),
     mariadb: true,
     postgresql: true,
     redis: true,

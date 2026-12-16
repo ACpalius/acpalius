@@ -24,6 +24,8 @@ pub struct AppState {
     /// Where the daemon writes the vhosts it built, before anything is added
     /// around them for the cache.
     pub vhost_dir: PathBuf,
+    /// Where the daemon leaves the backups a person asked to download.
+    pub backup_downloads: PathBuf,
     pub(crate) auth: Arc<Guards>,
 }
 
@@ -48,6 +50,7 @@ impl AppState {
             installed: Installed::default(),
             detected_ips: detect_ips(),
             vhost_dir: "/etc/acpalius/openresty/base".into(),
+            backup_downloads: acpalius_core::backup::DOWNLOADS_DIR.into(),
             auth: Arc::new(Guards {
                 logins: RateLimiter::new(5, Duration::from_secs(15 * 60)),
                 bad_keys: RateLimiter::new(10, Duration::from_secs(5 * 60)),
@@ -60,6 +63,11 @@ impl AppState {
 
     pub fn with_vhost_dir(mut self, vhost_dir: PathBuf) -> Self {
         self.vhost_dir = vhost_dir;
+        self
+    }
+
+    pub fn with_backup_downloads(mut self, folder: PathBuf) -> Self {
+        self.backup_downloads = folder;
         self
     }
 
@@ -99,4 +107,25 @@ fn detect_ips() -> Vec<IpAddr> {
     .into_iter()
     .flatten()
     .collect()
+}
+
+impl AppState {
+    /// The PHP branches on the server, switched on or off. The daemon writes
+    /// what it found; until it has, the file system tells.
+    pub async fn php_installed(&self) -> Vec<acpalius_core::models::PhpVersion> {
+        match acpalius_core::db::php_versions::installed(&self.pool).await {
+            Ok(Some(found)) if !found.is_empty() => found,
+            _ => self.installed.php_versions(),
+        }
+    }
+
+    /// The PHP branches a site may use: installed and switched on.
+    pub async fn php_versions(&self) -> Vec<acpalius_core::models::PhpVersion> {
+        let off = acpalius_core::db::php_versions::inactive(&self.pool)
+            .await
+            .unwrap_or_default();
+        let mut found = self.php_installed().await;
+        found.retain(|version| !off.contains(version));
+        found
+    }
 }

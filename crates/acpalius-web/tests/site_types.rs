@@ -10,14 +10,12 @@ use acpalius_core::auth;
 use acpalius_core::db::{self, accounts};
 use acpalius_core::models::{Role, SiteCountLimit, SiteKind};
 use acpalius_core::validation::{SiteId, Username};
-use acpalius_web::installed::Installed;
+use acpalius_web::installed::{Installed, PhpSet};
 use axum::http::StatusCode;
 use common::{App, Login, PASSWORD};
 
 const SERVER: Installed = Installed {
-    php83: true,
-    php84: true,
-    php85: false,
+    php: PhpSet::supported(true, true, false),
     mariadb: true,
     postgresql: false,
     redis: true,

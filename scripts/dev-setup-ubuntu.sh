@@ -3,7 +3,7 @@
 #
 #   sudo ./scripts/dev-setup-ubuntu.sh [--php 8.3|8.4] [--with-rust]
 #       [--with-mariadb] [--with-postgresql] [--with-redis] [--with-varnish]
-#       [--with-crowdsec] [--with-ftp]
+#       [--with-crowdsec] [--with-ftp] [--with-maldet]
 #
 # Database engines, Redis and Varnish are installed only when asked for; the panel offers
 # only what is installed. --with-rust also installs rustup for the user who ran
@@ -18,6 +18,7 @@ WITH_REDIS=0
 WITH_VARNISH=0
 WITH_CROWDSEC=0
 WITH_FTP=0
+WITH_MALDET=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --php) PHP="${2:-}"; shift 2 ;;
@@ -28,6 +29,7 @@ while [ $# -gt 0 ]; do
     --with-varnish) WITH_VARNISH=1; shift ;;
     --with-crowdsec) WITH_CROWDSEC=1; shift ;;
     --with-ftp) WITH_FTP=1; shift ;;
+    --with-maldet) WITH_MALDET=1; shift ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -63,9 +65,11 @@ esac
 echo "deb [arch=$arch signed-by=/usr/share/keyrings/openresty.gpg] $repo $(lsb_release -sc) main" \
   >/etc/apt/sources.list.d/openresty.list
 
+# The panel installs other PHP versions on request, from ppa:ondrej/php; it
+# needs add-apt-repository for that.
+apt-get install -y --no-install-recommends software-properties-common
 if [ "$PHP" = 8.4 ]; then
   step "PHP 8.4 repository (ppa:ondrej/php)"
-  apt-get install -y --no-install-recommends software-properties-common
   add-apt-repository -y ppa:ondrej/php
 fi
 
@@ -112,6 +116,26 @@ ftp_state=$(sqlite3 /var/lib/acpalius/state.db "SELECT value FROM settings WHERE
 if [ "$WITH_FTP" -eq 1 ] && [ "$ftp_state" != on ]; then
   systemctl disable --now pure-ftpd 2>/dev/null || true
 fi
+# Linux Malware Detect, for the malware scans of the panel. Only its scanner is
+# used: the panel's daemon runs it and schedules it, so the cron job and the
+# monitor service it installs are removed. A failed download does not stop the
+# installation; the panel then says the scanner is missing.
+if [ "$WITH_MALDET" -eq 1 ] && [ ! -x /usr/local/sbin/maldet ]; then
+  step "Linux Malware Detect"
+  maldet_tmp="$(mktemp -d)"
+  if curl --proto '=https' --tlsv1.2 -fsSL https://www.rfxn.com/downloads/maldetect-current.tar.gz \
+       -o "$maldet_tmp/maldet.tar.gz" &&
+     tar -xzf "$maldet_tmp/maldet.tar.gz" -C "$maldet_tmp" &&
+     (cd "$maldet_tmp"/maldetect-* && ./install.sh); then
+    echo "Linux Malware Detect is installed"
+  else
+    echo "WARNING: Linux Malware Detect could not be installed; malware scans stay unavailable" >&2
+  fi
+  rm -rf "$maldet_tmp"
+fi
+rm -f /etc/cron.daily/maldet /etc/cron.d/maldet_pub
+systemctl disable --now maldet 2>/dev/null || true
+
 # Sites that already run load new PHP extensions.
 [ "${#extensions[@]}" -eq 0 ] || systemctl try-restart 'acpalius-fpm-*.service'
 # Ubuntu 24.04 starts sshd through its socket; keep that unless it already runs.

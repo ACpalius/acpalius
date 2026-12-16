@@ -96,44 +96,69 @@ macro_rules! string_conversions {
 
 string_conversions!(Hostname, Timezone);
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum PhpExtension {
-    Zip,
-    #[serde(rename = "ioncube")]
-    IonCube,
-}
+/// A PHP module by the name of its `mods-available/<name>.ini`: `gd`,
+/// `mbstring`, `pdo_mysql`. Only lowercase letters, digits and `_`, so a name
+/// can never be a path or an argument; the daemon also needs the file to exist.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct PhpExtension(String);
 
 impl PhpExtension {
-    pub const ALL: [Self; 2] = [Self::Zip, Self::IonCube];
+    /// The loader every branch gets, switched off until the administrator
+    /// turns it on.
+    pub const IONCUBE: &'static str = "ioncube";
 
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Zip => "zip",
-            Self::IonCube => "ioncube",
+    pub fn parse(input: &str) -> Result<Self, ValidationError> {
+        let mut chars = input.chars();
+        let valid = chars.next().is_some_and(|first| first.is_ascii_lowercase())
+            && input.len() <= 32
+            && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
+        if valid {
+            Ok(Self(input.to_owned()))
+        } else {
+            Err(ValidationError::Unsupported("PHP extension"))
         }
     }
 
-    pub fn parse(input: &str) -> Result<Self, ValidationError> {
-        match input {
-            "zip" => Ok(Self::Zip),
-            "ioncube" => Ok(Self::IonCube),
-            _ => Err(ValidationError::Unsupported("PHP extension")),
-        }
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    pub fn is_ioncube(&self) -> bool {
+        self.0 == Self::IONCUBE
     }
 }
 
+impl TryFrom<String> for PhpExtension {
+    type Error = ValidationError;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        Self::parse(&value)
+    }
+}
+
+impl From<PhpExtension> for String {
+    fn from(extension: PhpExtension) -> Self {
+        extension.0
+    }
+}
+
+/// What the administrator chose for the modules of one PHP branch. A module
+/// that is not listed is left as its package set it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PhpServerSettings {
     pub custom_ini: Option<PhpIni>,
+    #[serde(default)]
+    pub modules: std::collections::BTreeMap<PhpExtension, bool>,
+    /// Written by older versions, which knew only ZIP and ionCube; read once.
+    #[serde(default, skip_serializing)]
     pub enabled_extensions: Vec<PhpExtension>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PhpExtensionStatus {
     pub extension: PhpExtension,
-    pub installed: bool,
     pub enabled: bool,
 }
 
@@ -636,6 +661,39 @@ pub const FIREWALL_SETTING: &str = "firewall_enabled";
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn php_module_names_are_plain_words() {
+        for good in ["gd", "mbstring", "pdo_mysql", "sqlite3", "ioncube"] {
+            assert_eq!(PhpExtension::parse(good).unwrap().as_str(), good);
+        }
+        for bad in [
+            "",
+            "GD",
+            "../gd",
+            "gd.ini",
+            "gd;ls",
+            "gd php",
+            "1gd",
+            "_gd",
+            &"a".repeat(33),
+        ] {
+            assert!(PhpExtension::parse(bad).is_err(), "accepted {bad:?}");
+        }
+        assert!(PhpExtension::parse("ioncube").unwrap().is_ioncube());
+        let spoken: Result<PhpExtension, _> = serde_json::from_str("\"../x\"");
+        assert!(spoken.is_err());
+    }
+
+    #[test]
+    fn php_settings_of_an_older_version_still_read() {
+        let old = r#"{"custom_ini":null,"enabled_extensions":["zip"]}"#;
+        let settings: PhpServerSettings = serde_json::from_str(old).unwrap();
+        assert_eq!(settings.enabled_extensions.len(), 1);
+        assert!(settings.modules.is_empty());
+        let text = serde_json::to_string(&PhpServerSettings::default()).unwrap();
+        assert!(!text.contains("enabled_extensions"));
+    }
 
     #[test]
     fn mail_values_are_strict() {

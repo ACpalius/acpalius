@@ -118,3 +118,5 @@
     </form>
   </div>
 </div>
+
+{% if site.status.as_str() == "active" || site.status.as_str() == "suspended" %}{% include "web/site/scan.html" %}{% endif %}

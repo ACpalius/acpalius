@@ -10,14 +10,12 @@ use acpalius_core::cron::MAX_JOBS_PER_SITE;
 use acpalius_core::db::{self, accounts, audit, cron, panel};
 use acpalius_core::models::{Role, SiteCountLimit, SiteStatus};
 use acpalius_core::validation::{SiteId, Username};
-use acpalius_web::installed::Installed;
+use acpalius_web::installed::{Installed, PhpSet};
 use axum::http::StatusCode;
 use common::{App, Login, PASSWORD};
 
 const SERVER: Installed = Installed {
-    php83: true,
-    php84: true,
-    php85: false,
+    php: PhpSet::supported(true, true, false),
     mariadb: false,
     postgresql: false,
     redis: false,

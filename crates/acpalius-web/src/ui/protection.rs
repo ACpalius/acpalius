@@ -46,6 +46,7 @@ async fn security_tab(
     let mut page =
         SiteTemplate::new(&state, user, &headers, site, "security", &query.error).await?;
     page.access = access::access(&state.pool, page.site.id).await?;
+    page.scans = Some(super::malware::for_site(&state, &page.site).await?);
     render(&page)
 }
 

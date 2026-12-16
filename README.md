@@ -45,24 +45,26 @@ Shared PHP hosting panels usually run every site in one pool, as one user, behin
 - **Atomic configuration.** Vhosts, PHP-FPM pools, systemd units and database configs are written to a temporary file, synced, syntax-tested (`openresty -t`, `php-fpm -t`), then renamed into place. A failed test leaves the previous version live.
 - **One source of truth.** Everything lives in `/var/lib/acpalius/state.db` (SQLite, WAL). Any server file can be regenerated from it: `acpalius-cli rebuild-all`.
 - **One binary, no CDN.** The interface (HTMX, Alpine, uPlot, CodeMirror, fonts) is embedded with `rust-embed`. It works offline, and nothing is loaded from a third party.
-- **Small on purpose.** No mail server, no DNS server, no antivirus daemon, no containers. DNS and e-mail routing go through the Cloudflare API, the firewall is nftables with CrowdSec. Fewer parts means less to attack and less to maintain.
+- **Small on purpose.** No mail server, no DNS server, no antivirus daemon, no containers. DNS goes through the Cloudflare API, the firewall is nftables with CrowdSec. Fewer parts means less to attack and less to maintain.
 
 ## Features
 
 | Area | What you get |
 |---|---|
 | **Site dashboard** | Opening a site shows its dashboard: site details, live CPU and memory charts, this month's traffic, disk use, database sizes and shortcuts |
-| **Site types** | Generic PHP, Laravel, Symfony, **WordPress** (install card with WP-CLI: title, admin, e-mail, multisite), **static HTML** and **reverse proxy**, each with its own OpenResty template ([templates/openresty](templates/openresty/README.md), reusable for Drupal, Joomla and other CMSes). PHP 8.3 and 8.4, per-site resource limits, suspend, resume, delete with a safe-guard on the project folder |
+| **Site types** | Generic PHP, Laravel, Symfony, **WordPress** (install card with WP-CLI: title, admin, e-mail, multisite), **static HTML** and **reverse proxy**, each with its own OpenResty template ([templates/openresty](templates/openresty/README.md), reusable for Drupal, Joomla and other CMSes). **PHP 7.0 to 8.5**: install a version from the panel, switch it on or off, or remove it (every version comes with the ionCube Loader, off until you turn it on, and a list of modules you can toggle). Per-site resource limits, suspend, resume, delete with a safe-guard on the project folder |
 | **Web server** | OpenResty vhosts from compile-time templates, hardened Laravel and Symfony locations (`.env`, `.git`, `composer.*` blocked), symlink protection, HTTP Basic Auth, IP allow and deny lists, **"only Cloudflare traffic" mode**, vhost editor for admins (allow-list checked) |
 | **SSL/TLS** | Let's Encrypt (HTTP-01, DNS-01, wildcard, auto-renewal), Cloudflare Origin CA, your own certificate, force HTTPS, and a **one-button certificate for the panel's own domain** |
-| **Cloudflare** | Per-user API token: DNS records, encryption mode, Origin certificates and **Email Routing** (rules, catch-all, destination addresses). A token only ever touches the zone of the site you act on |
+| **Cloudflare** | Per-user API token: DNS records, encryption mode, Origin certificates. A token only ever touches the zone of the site you act on |
 | **Files and access** | File manager with a code editor and context menu; **SFTP** over SSH keys only (`internal-sftp` + chroot, no passwords, no shell); **plain FTP** with Pure-FTPd, TLS required, virtual users, each limited to a folder you choose |
 | **Databases** | MariaDB and PostgreSQL, a separate user and password per database (your own password or a generated one, with a strength meter); **one-click sign-in to Adminer or phpMyAdmin**, no password to type; per-site Redis and Varnish |
+| **Backups** | **Local**, **Amazon S3** and **Cloudflare R2**, one policy per site: daily, weekly or monthly; everything, files only or databases only; a time window so it runs when the server is quiet; the newest N kept, the oldest pruned. Take one by hand, **download** it, or **restore in one click** (a safety copy is taken first). Incremental and deduplicated (restic) |
+| **Malware scan** | **Linux Malware Detect**: scan every file, only what changed in the last days, or one folder. Administrators schedule a nightly scan of all sites; site users scan their own site by hand. Report only, nothing is moved or deleted |
 | **Automation** | Typed **cron jobs** as systemd timers (PHP script, Laravel `schedule:run`, Symfony console) with run-now and last exit code; read-only **log viewer** (OpenResty and PHP: tail, filter, download) |
 | **Server** | Live CPU, memory, disk and process view from cgroups, service control, nftables firewall, CrowdSec bans, performance profiles, disk watchdog (85 % warning, 92 % emergency clean-up), notifications (Telegram, Discord, webhook, SMTP) |
 | **People** | Admin and Site Manager roles, **custom roles with permissions** (for example a staff role that can see every site but not change it), Argon2id passwords, optional TOTP two-factor login, API keys with IP allow-lists, audit log |
 | **Interface** | Hand-written CSS, English and Turkish, **deep search** that finds any page, setting or help sentence as you type |
-| **Recovery** | `acpalius-cli health`, `rebuild-all`, `create-admin`, `reset-2fa`; a login banner with the panel address and server facts |
+| **Recovery** | `acpalius-cli update` (upgrade in place), `health`, `rebuild-all`, `create-admin`, `reset-2fa`; a login banner with the panel address and server facts |
 
 ## Architecture
 
@@ -90,7 +92,7 @@ Until you give it a domain, the panel listens on port 8870 so a new server can b
 
 ## Status
 
-ACpalius is young. The code is covered by more than 800 automated tests, and the main flows were smoke-tested on Ubuntu 24.04. Parts that depend on third parties (Let's Encrypt, Cloudflare Email Routing, FTP clients, real quota-enabled disks) have seen little use on real servers. **Try it on a test server first**, and please [open an issue](https://github.com/ACpalius/acpalius/issues/new/choose) for anything that surprises you. Every release is listed in the [changelog](CHANGELOG.md).
+ACpalius is young. The code is covered by more than 800 automated tests, and the main flows were smoke-tested on Ubuntu 24.04. Parts that depend on third parties (Let's Encrypt, backups to S3 and R2, Linux Malware Detect, installing extra PHP versions, FTP clients, real quota-enabled disks) have seen little use on real servers. **Try it on a test server first**, and please [open an issue](https://github.com/ACpalius/acpalius/issues/new/choose) for anything that surprises you. Every release is listed in the [changelog](CHANGELOG.md).
 
 Out of scope on purpose: Node.js and Python sites, Docker, a mail server, DNS hosting, shell access for site users.
 

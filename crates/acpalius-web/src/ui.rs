@@ -30,13 +30,14 @@ use crate::state::AppState;
 pub(crate) const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 mod admin;
+mod backups;
 mod cron;
 mod dashboard;
 mod dns;
-mod email;
 mod files;
 mod ftp;
 mod logs;
+mod malware;
 mod protection;
 mod search;
 mod services;
@@ -67,8 +68,9 @@ pub(crate) fn routes() -> Router<AppState> {
         .merge(files::routes())
         .merge(ssl::routes())
         .merge(dns::routes())
-        .merge(email::routes())
         .merge(cron::routes())
+        .merge(backups::routes())
+        .merge(malware::routes())
         .merge(search::routes())
         .merge(ftp::routes())
         .merge(wordpress::routes())
@@ -398,7 +400,7 @@ async fn sites(
         sites,
         managers,
         frameworks: Framework::ALL,
-        versions: state.installed.php_versions(),
+        versions: state.php_versions().await,
     })
 }
 
@@ -498,6 +500,10 @@ async fn create_site(State(state): State<AppState>, request: Protected<SiteForm>
         site.framework = Framework::Generic;
     }
     site.kind = kind;
+    // A PHP site can only take a version that is installed and switched on.
+    if site.kind.runs_php() && !state.php_versions().await.contains(&site.php_version) {
+        return redirect("/sites?error=invalid");
+    }
     if form.site_user.trim().is_empty() {
         site.site_user = panel::free_site_user(&state.pool, &site.domain).await?;
     } else {

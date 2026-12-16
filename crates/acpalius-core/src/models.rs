@@ -90,13 +90,33 @@ text_enum!(Framework, "framework" {
 });
 
 text_enum!(
-    /// PHP branches with active security support. 7.x and older do not exist here.
+    /// PHP branches a server can have. Only the newest ones are supported
+    /// upstream; the older ones are an administrator's choice, for a while.
     PhpVersion, "php_version" {
+        Php70 => "7.0",
+        Php71 => "7.1",
+        Php72 => "7.2",
+        Php73 => "7.3",
+        Php74 => "7.4",
+        Php80 => "8.0",
+        Php81 => "8.1",
+        Php82 => "8.2",
         Php83 => "8.3",
         Php84 => "8.4",
         Php85 => "8.5",
     }
 );
+
+impl PhpVersion {
+    /// The branches that still get security fixes, and the ones installed by
+    /// default.
+    pub const SUPPORTED: [Self; 3] = [Self::Php83, Self::Php84, Self::Php85];
+
+    /// False for a branch that no longer gets security fixes.
+    pub fn supported(self) -> bool {
+        Self::SUPPORTED.contains(&self)
+    }
+}
 
 text_enum!(RuntimeMode, "runtime_mode" {
     Fpm => "fpm",
@@ -130,6 +150,14 @@ text_enum!(
         PurgeVarnish => "purge_varnish",
         SyncCron => "sync_cron",
         SyncFtp => "sync_ftp",
+    }
+);
+
+text_enum!(
+    /// What the administrator asks of one PHP branch that takes minutes.
+    PhpTaskAction, "PHP task" {
+        Install => "install",
+        Remove => "remove",
     }
 );
 
@@ -386,10 +414,12 @@ mod tests {
 
     #[test]
     fn only_supported_php_branches_parse() {
-        for ok in ["8.3", "8.4", "8.5"] {
+        for ok in ["7.0", "7.4", "8.0", "8.2", "8.3", "8.4", "8.5"] {
             assert_eq!(PhpVersion::parse(ok).unwrap().as_str(), ok);
         }
-        for bad in ["5.6", "7.4", "8.0", "8.1", "8.2", "8.3; rm -rf /", ""] {
+        assert!(PhpVersion::Php85.supported());
+        assert!(!PhpVersion::Php74.supported());
+        for bad in ["5.6", "7", "8.6", "9.0", "8.3; rm -rf /", ""] {
             assert!(PhpVersion::parse(bad).is_err(), "accepted {bad:?}");
         }
     }

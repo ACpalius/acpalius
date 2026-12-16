@@ -3,6 +3,7 @@
 
 pub mod acme;
 pub mod atomic;
+pub mod backup;
 pub mod cache;
 pub mod cage;
 pub mod certificates;
@@ -12,17 +13,18 @@ pub mod crowdsec;
 pub mod database;
 pub mod dispatch;
 pub mod dns;
-pub mod email_routing;
 pub mod files;
 pub mod firewall;
 pub mod host;
 pub mod ipc_server;
 pub mod layout;
+pub mod malware;
 pub mod metrics;
 pub mod optimizer;
 pub mod outbound;
 pub mod panel_access;
 pub mod php_config;
+pub mod php_versions;
 pub mod secrets;
 pub mod server;
 pub mod services;

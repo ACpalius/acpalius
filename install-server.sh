@@ -11,7 +11,7 @@
 #   --php 8.3|8.4        PHP version for new sites (default 8.3)
 #   --minimal            only MariaDB and Redis (default: everything below)
 #   --without-postgresql  --without-varnish  --without-crowdsec
-#   --without-mariadb  --without-redis  --without-phpmyadmin  --without-ftp
+#   --without-mariadb  --without-redis  --without-phpmyadmin  --without-ftp  --without-maldet
 #   --admin NAME         make the first administrator now, with a generated
 #                        password (default: you create it in the browser)
 #   --branch NAME        branch to install (default: main)
@@ -35,6 +35,7 @@ VARNISH=1
 CROWDSEC=1
 PHPMYADMIN=1
 FTP=1
+MALDET=1
 ADMIN=
 BRANCH=main
 REPO=https://github.com/ACpalius/acpalius.git
@@ -52,6 +53,7 @@ while [ $# -gt 0 ]; do
     --without-mariadb) MARIADB=0; shift ;;
     --without-phpmyadmin) PHPMYADMIN=0; shift ;;
     --without-ftp) FTP=0; shift ;;
+    --without-maldet) MALDET=0; shift ;;
     --without-redis) REDIS=0; shift ;;
     --admin) ADMIN="${2:-}"; shift 2 ;;
     --branch) BRANCH="${2:-}"; shift 2 ;;
@@ -73,6 +75,7 @@ if [ "$(id -u)" -eq 0 ] && { [ -d /etc/acpalius ] || mkdir -p /etc/acpalius; }; 
     [ "$CROWDSEC" = 1 ] || echo --without-crowdsec
     [ "$PHPMYADMIN" = 1 ] || echo --without-phpmyadmin
     [ "$FTP" = 1 ] || echo --without-ftp
+    [ "$MALDET" = 1 ] || echo --without-maldet
   } >/etc/acpalius/install.args.new 2>/dev/null && mv /etc/acpalius/install.args.new /etc/acpalius/install.args || true
 fi
 
@@ -140,6 +143,7 @@ args=(--php "$PHP")
 [ "$VARNISH" -eq 0 ] || args+=(--with-varnish)
 [ "$CROWDSEC" -eq 0 ] || args+=(--with-crowdsec)
 [ "$FTP" -eq 0 ] || args+=(--with-ftp)
+[ "$MALDET" -eq 0 ] || args+=(--with-maldet)
 bash ./scripts/dev-setup-ubuntu.sh "${args[@]}"
 
 step "Rust toolchain"

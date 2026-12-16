@@ -1,6 +1,9 @@
 //! The area of one site: the summary on top and the tabs below it. Databases
 //! and Cache are filled in by [`super::services`].
 
+// Askama writes the comparisons of the tab templates; clippy flags one of them.
+#![allow(clippy::cmp_owned)]
+
 use std::time::Duration;
 
 use acpalius_core::db::access::Access;
@@ -174,11 +177,12 @@ pub(super) struct SiteTemplate {
     pub access: Access,
     pub exclusions: String,
     pub cron: Option<super::cron::CronPage>,
+    pub backups: Option<super::backups::BackupsPage>,
+    pub scans: Option<super::malware::ScanPanel>,
     pub ftp: Option<super::ftp::FtpPage>,
     pub logs: Option<super::logs::LogView>,
     pub cert: Option<super::ssl::CertView>,
     pub dns: Option<super::dns::DnsPage>,
-    pub email: Option<super::email::EmailPage>,
     pub cf: Option<super::ssl::CfView>,
     pub le: Option<super::ssl::LeView>,
     pub redis_url: String,
@@ -273,11 +277,12 @@ impl SiteTemplate {
             access: Access::default(),
             exclusions: String::new(),
             cron: None,
+            backups: None,
+            scans: None,
             ftp: None,
             logs: None,
             cert: None,
             dns: None,
-            email: None,
             cf: None,
             le: None,
             usage: live_usage(state, site.id).await,
@@ -313,7 +318,7 @@ impl SiteTemplate {
             directives: config.php.directives().text().to_owned(),
         };
         self.vhost.custom = config.vhost.is_some();
-        self.versions = state.installed.php_versions();
+        self.versions = state.php_versions().await;
         self.keys = panel::list_ssh_keys(&state.pool, id).await?;
         self.redis_memory_mb = store::redis_memory_mb(&state.pool, id).await?.get();
         if self.admin {
@@ -704,7 +709,7 @@ async fn save_php(
     };
     let id = site.id;
     let fields = request.form;
-    match php_settings(&fields, &state.installed.php_versions()) {
+    match php_settings(&fields, &state.php_versions().await) {
         Ok((version, settings)) => {
             tracing::info!(user = %request.user.username, site_id = %id, "PHP settings changed");
             let result = config::set_php(&state.pool, id, version, &settings).await;

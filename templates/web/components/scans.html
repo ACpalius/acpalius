@@ -1,0 +1,31 @@
+{% import "web/components/ui.html" as ui %}
+{# The list of scans; `site_column` is on the administrator's list of every site. #}
+{% macro scan_list(t, rows, site_column) %}
+<div class="table-responsive">
+  <table class="table table-vcenter card-table">
+    <thead><tr><th>{{ t.bk_when }}</th>{% if site_column %}<th>{{ t.domain }}</th>{% endif %}<th>{{ t.scan_what }}</th><th>{{ t.scan_result }}</th></tr></thead>
+    <tbody>
+      {% for scan in rows %}
+      <tr>
+        <td><code>{{ scan.when }}</code><div class="text-secondary small">{% if scan.origin == "scheduled" %}{{ t.bk_origin_scheduled }}{% else %}{{ t.bk_origin_manual }}{% endif %}</div></td>
+        {% if site_column %}<td class="text-break">{{ scan.domain }}</td>{% endif %}
+        <td>
+          {% if scan.mode == "full" %}{{ t.scan_mode_full }}{% else %}{{ t.scan_mode_recent }} ({{ scan.days }}){% endif %}
+          {% if !scan.folder.is_empty() %}<div><code class="text-break">/{{ scan.folder }}</code></div>{% endif %}
+        </td>
+        <td>
+          {% if scan.status == "pending" %}{% call ui::badge("off", t.bk_waiting) %}{% endcall %}
+          {% elif scan.status == "running" %}{% call ui::badge("info", t.bk_running) %}{% endcall %}
+          {% elif scan.status == "failed" %}{% call ui::badge("err", t.bk_failed) %}{% endcall %} <span class="text-break">{{ scan.message }}</span>
+          {% elif scan.hits == 0 %}{% call ui::badge("ok", t.scan_clean) %}{% endcall %} <span class="text-secondary">{{ scan.files }} {{ t.scan_files }}</span>
+          {% else %}{% call ui::badge("err", t.scan_found) %}{% endcall %} <strong>{{ scan.hits }}</strong> <span class="text-secondary">/ {{ scan.files }} {{ t.scan_files }}</span>
+          {% endif %}
+          {% if !scan.report.is_empty() %}<ul class="acp-scan-hits mb-0 mt-2">{% for line in scan.report %}<li><code class="text-break">{{ line }}</code></li>{% endfor %}</ul>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+      {% if rows.is_empty() %}<tr><td colspan="4" class="text-secondary">{{ t.scan_none }}</td></tr>{% endif %}
+    </tbody>
+  </table>
+</div>
+{% endmacro %}

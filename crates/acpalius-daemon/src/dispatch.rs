@@ -102,6 +102,9 @@ pub struct Dispatcher<R> {
     helper: Helper,
     cloudflare: Arc<dyn crate::dns::Transport>,
     acme: Arc<dyn crate::acme::Http>,
+    backups: crate::backup::Backups<R>,
+    malware: crate::malware::Scanner<R>,
+    php_versions: crate::php_versions::Versions<R>,
 }
 
 impl<R: CommandRunner> Dispatcher<R> {
@@ -109,7 +112,7 @@ impl<R: CommandRunner> Dispatcher<R> {
         let layout = Arc::new(layout);
         let runner = Arc::new(runner);
         Self {
-            pool,
+            pool: pool.clone(),
             layout: layout.clone(),
             gate: Mutex::new(()),
             vhosts: VhostWriter::new(layout.clone(), runner.clone()),
@@ -121,6 +124,13 @@ impl<R: CommandRunner> Dispatcher<R> {
             root_failures: std::sync::Mutex::default(),
             stats_cache: std::sync::Mutex::default(),
             runner: runner.clone(),
+            backups: crate::backup::Backups::new(pool.clone(), layout.clone(), runner.clone()),
+            malware: crate::malware::Scanner::new(pool.clone(), layout.clone(), runner.clone()),
+            php_versions: crate::php_versions::Versions::new(
+                pool.clone(),
+                layout.clone(),
+                runner.clone(),
+            ),
             server: ServerConfigurator::new(layout, runner),
             helper: Helper::default(),
             cloudflare: Arc::new(crate::dns::Http),
@@ -321,43 +331,6 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
             DaemonRequest::SetAcmeStaging { enabled } => {
                 answer(self.set_acme_staging(enabled).await)
             }
-            DaemonRequest::EmailList { user_id, site_id } => {
-                answer(self.email_list(user_id, site_id).await)
-            }
-            DaemonRequest::EmailSetRouting {
-                user_id,
-                site_id,
-                enabled,
-            } => answer(self.email_set_routing(user_id, site_id, enabled).await),
-            DaemonRequest::EmailRuleSave {
-                user_id,
-                site_id,
-                rule_id,
-                rule,
-            } => answer(self.email_rule_save(user_id, site_id, rule_id, rule).await),
-            DaemonRequest::EmailRuleDelete {
-                user_id,
-                site_id,
-                rule_id,
-            } => answer(self.email_rule_delete(user_id, site_id, rule_id).await),
-            DaemonRequest::EmailCatchAll {
-                user_id,
-                site_id,
-                catch_all,
-            } => answer(self.email_catch_all(user_id, site_id, catch_all).await),
-            DaemonRequest::EmailDestinationAdd {
-                user_id,
-                site_id,
-                address,
-            } => answer(self.email_destination_add(user_id, site_id, address).await),
-            DaemonRequest::EmailDestinationDelete {
-                user_id,
-                site_id,
-                destination_id,
-            } => answer(
-                self.email_destination_delete(user_id, site_id, destination_id)
-                    .await,
-            ),
             DaemonRequest::DnsList { user_id, site_id } => {
                 answer(self.dns_list(user_id, site_id).await)
             }
@@ -462,6 +435,12 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
             } => answer(self.open_db_manager(site_id, database_id).await),
             DaemonRequest::InstallWordpress { site_id, install } => {
                 answer(self.install_wordpress(site_id, install).await)
+            }
+            DaemonRequest::SetBackupSettings { settings, secrets } => {
+                answer(self.set_backup_settings(&settings, &secrets).await)
+            }
+            DaemonRequest::TestBackupTarget { target } => {
+                answer(self.test_backup_target(target).await)
             }
             DaemonRequest::SetFtp {
                 enabled,
@@ -660,12 +639,12 @@ fn answer(outcome: Result<DaemonResponse, (ErrorCode, String)>) -> DaemonRespons
 }
 
 mod admin;
+mod backups;
 mod certificates;
 mod cfssl;
 mod cron;
 mod dbmanager;
 mod dns;
-mod email;
 mod ftp;
 mod heal;
 mod jobs;

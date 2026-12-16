@@ -14,15 +14,13 @@ use acpalius_core::db::{self, audit, config, services};
 use acpalius_core::ipc::{DaemonRequest, DaemonResponse};
 use acpalius_core::models::DbEngine;
 use acpalius_daemon::ipc_server::{Handler, serve_connection};
-use acpalius_web::installed::Installed;
+use acpalius_web::installed::{Installed, PhpSet};
 use axum::http::StatusCode;
 use common::{App, Login};
 use tokio::net::UnixListener;
 
 const ALL: Installed = Installed {
-    php83: true,
-    php84: true,
-    php85: false,
+    php: PhpSet::supported(true, true, false),
     mariadb: true,
     postgresql: true,
     redis: true,

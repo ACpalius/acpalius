@@ -1,6 +1,7 @@
 //! Server-wide PHP configuration. The package-owned php.ini is never changed;
 //! ACpalius manages one scanned override and Debian-style FPM module links.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -66,46 +67,44 @@ fn custom_ini_path(layout: &Layout, version: PhpVersion) -> PathBuf {
     config_dir(layout, version).join("99-acpalius-custom.ini")
 }
 
-fn extension_filename(extension: PhpExtension) -> &'static str {
-    match extension {
-        PhpExtension::Zip => "zip.ini",
-        PhpExtension::IonCube => "ioncube.ini",
-    }
+fn extension_filename(extension: &PhpExtension) -> String {
+    format!("{}.ini", extension.as_str())
 }
 
-fn extension_available(layout: &Layout, version: PhpVersion, extension: PhpExtension) -> bool {
+fn modules_available(layout: &Layout, version: PhpVersion) -> PathBuf {
     layout
         .root
-        .join(format!(
-            "etc/php/{}/mods-available/{}",
-            version.as_str(),
-            extension_filename(extension)
-        ))
-        .is_file()
+        .join(format!("etc/php/{}/mods-available", version.as_str()))
 }
 
+/// Whether a module of this name is linked into the FPM configuration.
 fn extension_enabled(
     layout: &Layout,
     version: PhpVersion,
-    extension: PhpExtension,
+    extension: &PhpExtension,
 ) -> Result<bool, PhpConfigError> {
     let dir = config_dir(layout, version);
-    for entry in fs::read_dir(dir)? {
+    let expected = extension_filename(extension);
+    let suffix = format!("-{expected}");
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(error.into()),
+    };
+    for entry in entries {
         let entry = entry?;
         if !entry.path().is_file() {
             continue;
         }
         let name = entry.file_name();
         let name = name.to_string_lossy();
-        let expected = extension_filename(extension);
-        let suffix = format!("-{expected}");
         if name == expected || name.ends_with(suffix.as_str()) {
             return Ok(true);
         }
         if let Ok(target) = fs::read_link(entry.path())
             && target
                 .file_name()
-                .is_some_and(|file| file.to_string_lossy() == extension_filename(extension))
+                .is_some_and(|file| file.to_string_lossy() == expected)
         {
             return Ok(true);
         }
@@ -113,20 +112,37 @@ fn extension_enabled(
     Ok(false)
 }
 
+/// Every module the branch has a `.ini` for, with whether FPM loads it.
 fn extension_statuses(
     layout: &Layout,
     version: PhpVersion,
 ) -> Result<Vec<PhpExtensionStatus>, PhpConfigError> {
-    PhpExtension::ALL
+    let entries = match fs::read_dir(modules_available(layout, version)) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(error.into()),
+    };
+    let mut modules = Vec::new();
+    for entry in entries {
+        let entry = entry?;
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        let Some(stem) = name.strip_suffix(".ini") else {
+            continue;
+        };
+        // A name that is not a plain word is not ours to switch.
+        if let Ok(extension) = PhpExtension::parse(stem)
+            && entry.path().is_file()
+        {
+            modules.push(extension);
+        }
+    }
+    modules.sort();
+    modules
         .into_iter()
         .map(|extension| {
-            let installed = extension_available(layout, version, extension);
-            let enabled = installed && extension_enabled(layout, version, extension)?;
-            Ok(PhpExtensionStatus {
-                extension,
-                installed,
-                enabled,
-            })
+            let enabled = extension_enabled(layout, version, &extension)?;
+            Ok(PhpExtensionStatus { extension, enabled })
         })
         .collect()
 }
@@ -142,13 +158,11 @@ async fn load_settings(
 }
 
 fn decode_settings(value: &str) -> Result<PhpServerSettings, PhpConfigError> {
-    let settings: PhpServerSettings =
+    let mut settings: PhpServerSettings =
         serde_json::from_str(value).map_err(|_| PhpConfigError::InvalidState)?;
-    let mut extensions = settings.enabled_extensions.clone();
-    extensions.sort_by_key(|extension| extension.as_str());
-    extensions.dedup();
-    if extensions.len() != settings.enabled_extensions.len() {
-        return Err(PhpConfigError::InvalidState);
+    // An older version recorded only the modules that were on.
+    for extension in std::mem::take(&mut settings.enabled_extensions) {
+        settings.modules.entry(extension).or_insert(true);
     }
     Ok(settings)
 }
@@ -163,11 +177,10 @@ async fn store_settings(
     Ok(())
 }
 
-fn current_extensions(statuses: &[PhpExtensionStatus]) -> Vec<PhpExtension> {
+fn current_modules(statuses: &[PhpExtensionStatus]) -> BTreeMap<PhpExtension, bool> {
     statuses
         .iter()
-        .filter(|status| status.installed && status.enabled)
-        .map(|status| status.extension)
+        .map(|status| (status.extension.clone(), status.enabled))
         .collect()
 }
 
@@ -277,7 +290,7 @@ async fn rollback_php<R: CommandRunner>(
 ) -> Result<(), PhpConfigError> {
     let mut failures = Vec::new();
     for (extension, was_enabled) in changed_extensions.iter().rev() {
-        if let Err(error) = apply_extension(runner, version, *extension, *was_enabled).await {
+        if let Err(error) = apply_extension(runner, version, extension, *was_enabled).await {
             failures.push(error.to_string());
         }
     }
@@ -330,7 +343,8 @@ async fn restore_version_from_state<R: CommandRunner>(
         None => {
             let settings = PhpServerSettings {
                 custom_ini: None,
-                enabled_extensions: current_extensions(&extension_statuses(layout, version)?),
+                modules: current_modules(&extension_statuses(layout, version)?),
+                enabled_extensions: Vec::new(),
             };
             store_settings(pool, version, &settings).await?;
             settings
@@ -348,14 +362,6 @@ async fn restore_version<R: CommandRunner>(
 ) -> Result<(), PhpConfigError> {
     let binary = fpm_binary(layout, version)?;
     let statuses = extension_statuses(layout, version)?;
-    for extension in &settings.enabled_extensions {
-        if !statuses
-            .iter()
-            .any(|status| status.extension == *extension && status.installed)
-        {
-            return Err(PhpConfigError::ExtensionNotInstalled);
-        }
-    }
     let units = affected_sites(&panel::list_sites(pool).await?, version);
     let target = custom_ini_path(layout, version);
     safe_managed_file(&target)?;
@@ -380,15 +386,16 @@ async fn restore_version<R: CommandRunner>(
 
     let mut changed_extensions = Vec::new();
     for status in &statuses {
-        if !status.installed {
+        // A module nobody chose for is left as its package set it, and one
+        // whose package is gone has nothing to switch.
+        let Some(desired) = settings.modules.get(&status.extension).copied() else {
             continue;
-        }
-        let desired = settings.enabled_extensions.contains(&status.extension);
+        };
         if status.enabled == desired {
             continue;
         }
-        changed_extensions.push((status.extension, status.enabled));
-        if let Err(error) = apply_extension(runner, version, status.extension, desired).await {
+        changed_extensions.push((status.extension.clone(), status.enabled));
+        if let Err(error) = apply_extension(runner, version, &status.extension, desired).await {
             rollback_php(version, &changed_extensions, committed, runner, &units).await?;
             return Err(error);
         }
@@ -432,7 +439,8 @@ pub async fn set_custom_ini<R: CommandRunner>(
     safe_managed_file(&target)?;
     let settings = PhpServerSettings {
         custom_ini: custom_ini.clone(),
-        enabled_extensions: current_extensions(&statuses),
+        modules: current_modules(&statuses),
+        enabled_extensions: Vec::new(),
     };
 
     let staged_path = target.with_extension("ini.tmp");
@@ -465,7 +473,7 @@ pub async fn set_custom_ini<R: CommandRunner>(
 async fn apply_extension<R: CommandRunner>(
     runner: &R,
     version: PhpVersion,
-    extension: PhpExtension,
+    extension: &PhpExtension,
     enabled: bool,
 ) -> Result<(), PhpConfigError> {
     let program = if enabled {
@@ -484,7 +492,7 @@ async fn apply_extension<R: CommandRunner>(
 async fn restore_extension<R: CommandRunner>(
     runner: &R,
     version: PhpVersion,
-    extension: PhpExtension,
+    extension: &PhpExtension,
     enabled: bool,
     units: &[String],
 ) -> Result<(), PhpConfigError> {
@@ -511,21 +519,18 @@ pub async fn set_extension<R: CommandRunner>(
         .iter()
         .find(|status| status.extension == extension)
         .ok_or(PhpConfigError::ExtensionNotInstalled)?;
-    if !status.installed {
-        return Err(PhpConfigError::ExtensionNotInstalled);
-    }
     let units = affected_sites(&panel::list_sites(pool).await?, version);
     if status.enabled != enabled {
-        if let Err(error) = apply_extension(runner, version, extension, enabled).await {
-            restore_extension(runner, version, extension, status.enabled, &units).await?;
+        if let Err(error) = apply_extension(runner, version, &extension, enabled).await {
+            restore_extension(runner, version, &extension, status.enabled, &units).await?;
             return Err(error);
         }
         if let Err(error) = run_checked(runner, &binary, &["-t"]).await {
-            restore_extension(runner, version, extension, status.enabled, &units).await?;
+            restore_extension(runner, version, &extension, status.enabled, &units).await?;
             return Err(error);
         }
         if let Err(error) = restart_sites(runner, &units).await {
-            restore_extension(runner, version, extension, status.enabled, &units).await?;
+            restore_extension(runner, version, &extension, status.enabled, &units).await?;
             return Err(error);
         }
     }
@@ -533,20 +538,43 @@ pub async fn set_extension<R: CommandRunner>(
     let next_statuses = match extension_statuses(layout, version) {
         Ok(statuses) => statuses,
         Err(error) if status.enabled != enabled => {
-            restore_extension(runner, version, extension, status.enabled, &units).await?;
+            restore_extension(runner, version, &extension, status.enabled, &units).await?;
             return Err(error);
         }
         Err(error) => return Err(error),
     };
+    let mut modules = old_settings.modules;
+    modules.extend(current_modules(&next_statuses));
     let settings = PhpServerSettings {
         custom_ini: old_settings.custom_ini,
-        enabled_extensions: current_extensions(&next_statuses),
+        modules,
+        enabled_extensions: Vec::new(),
     };
     if let Err(error) = store_settings(pool, version, &settings).await {
         if status.enabled != enabled {
-            restore_extension(runner, version, extension, status.enabled, &units).await?;
+            restore_extension(runner, version, &extension, status.enabled, &units).await?;
         }
         return Err(error);
     }
+    Ok(())
+}
+
+/// Records what the packages of a branch switched on, after they were
+/// installed.
+pub async fn record_modules(
+    pool: &SqlitePool,
+    layout: &Layout,
+    version: PhpVersion,
+) -> Result<(), PhpConfigError> {
+    let mut settings = load_settings(pool, version).await?;
+    settings
+        .modules
+        .extend(current_modules(&extension_statuses(layout, version)?));
+    store_settings(pool, version, &settings).await
+}
+
+/// Drops what was recorded for a branch that is gone.
+pub async fn forget(pool: &SqlitePool, version: PhpVersion) -> Result<(), PhpConfigError> {
+    config::set_setting(pool, &settings_key(version), "").await?;
     Ok(())
 }

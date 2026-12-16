@@ -52,6 +52,13 @@ fn cipher(path: &Path) -> Result<ChaCha20Poly1305, SecretError> {
     Ok(ChaCha20Poly1305::new(&Key::from(key)))
 }
 
+/// The key itself, for what is worked out from it and never stored. The key is
+/// made first if there is none.
+pub fn key_material(key: &Path) -> Result<Vec<u8>, SecretError> {
+    cipher(key)?;
+    Ok(fs::read(key)?)
+}
+
 /// Base64 of a fresh nonce and the sealed text.
 pub fn seal(key: &Path, text: &str) -> Result<String, SecretError> {
     let nonce = random::<NONCE_BYTES>()?;

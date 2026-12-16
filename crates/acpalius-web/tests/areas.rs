@@ -7,15 +7,13 @@ mod common;
 
 use acpalius_core::db::{self, accounts, config, panel};
 use acpalius_core::validation::SiteId;
-use acpalius_web::installed::Installed;
+use acpalius_web::installed::{Installed, PhpSet};
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
 use common::{App, HOST, Login, PASSWORD, now};
 
 const SERVER: Installed = Installed {
-    php83: true,
-    php84: true,
-    php85: false,
+    php: PhpSet::supported(true, true, false),
     mariadb: false,
     postgresql: false,
     redis: true,
@@ -146,7 +144,6 @@ async fn every_site_tab_opens_under_the_same_summary() {
         "/settings",
         "/vhost",
         "/databases",
-        "/cache",
         "/ssl",
         "/security",
         "/dns",
@@ -167,6 +164,13 @@ async fn every_site_tab_opens_under_the_same_summary() {
             "{tab}"
         );
     }
+    // Cache is part of Settings, not a tab of its own.
+    let settings = app
+        .get(&format!("/sites/{id}/settings"), Some(&login))
+        .await
+        .body;
+    assert!(!settings.contains(&format!("href=\"/sites/{id}/cache\"")));
+    assert!(settings.contains("Redis") && settings.contains("Varnish"));
     let page = app
         .get(&format!("/sites/{id}/ssl"), Some(&login))
         .await

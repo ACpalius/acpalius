@@ -26,6 +26,8 @@ pub struct App {
     pub secret: String,
     /// Where the panel looks for the daemon.
     pub socket: std::path::PathBuf,
+    /// Where prepared backup downloads are looked for.
+    pub downloads: std::path::PathBuf,
     _dir: tempfile::TempDir,
 }
 
@@ -92,12 +94,14 @@ impl App {
         let socket = dir.path().join("daemon.sock");
         let state = AppState::new(pool.clone(), socket.clone())
             .unwrap()
+            .with_backup_downloads(dir.path().join("downloads"))
             .with_installed(installed);
         Self {
             router: acpalius_web::router(state),
             pool,
             secret,
             socket,
+            downloads: dir.path().join("downloads"),
             _dir: dir,
         }
     }

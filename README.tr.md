@@ -45,24 +45,26 @@ Ortak PHP barındırma panelleri genelde tüm siteleri tek havuzda, tek kullanı
 - **Atomik yapılandırma.** Vhost, PHP-FPM havuzu, systemd unit ve veritabanı ayarları geçici dosyaya yazılır, `fsync` edilir, sözdizimi sınanır (`openresty -t`, `php-fpm -t`), sonra `rename` ile yerine alınır. Sınama başarısızsa önceki sürüm yayında kalır.
 - **Tek doğruluk kaynağı.** Her şey `/var/lib/acpalius/state.db` içindedir (SQLite, WAL). Sunucudaki her dosya ondan yeniden üretilebilir: `acpalius-cli rebuild-all`.
 - **Tek ikili dosya, CDN yok.** Arayüz (HTMX, Alpine, uPlot, CodeMirror, yazı tipleri) `rust-embed` ile gömülüdür. Çevrimdışı çalışır, üçüncü bir taraftan hiçbir şey yüklenmez.
-- **Bilerek küçük.** E-posta sunucusu, DNS sunucusu, antivirüs servisi, konteyner yok. DNS ve e-posta yönlendirme Cloudflare API'siyle yapılır, güvenlik duvarı nftables ve CrowdSec'tir. Daha az parça, daha az saldırı yüzeyi ve bakım demektir.
+- **Bilerek küçük.** E-posta sunucusu, DNS sunucusu, antivirüs servisi, konteyner yok. DNS Cloudflare API'siyle yapılır, güvenlik duvarı nftables ve CrowdSec'tir. Daha az parça, daha az saldırı yüzeyi ve bakım demektir.
 
 ## Özellikler
 
 | Alan | Neler var |
 |---|---|
 | **Site gösterge paneli** | Bir siteyi açınca gösterge paneli gelir: site bilgileri, canlı işlemci ve bellek grafikleri, bu ayki trafik, disk kullanımı, veritabanı boyutları ve kısayollar |
-| **Site türleri** | Generic PHP, Laravel, Symfony, **WordPress** (WP-CLI ile kurulum kartı: başlık, yönetici, e-posta, çoklu site), **statik HTML** ve **ters vekil**; her birinin kendi OpenResty şablonu var ([templates/openresty](templates/openresty/README.md); Drupal, Joomla ve diğer CMS'ler için yeniden kullanılabilir). PHP 8.3 ve 8.4, siteye özel kaynak sınırları, askıya alma, devam ettirme, proje klasörü korumalı silme |
+| **Site türleri** | Generic PHP, Laravel, Symfony, **WordPress** (WP-CLI ile kurulum kartı: başlık, yönetici, e-posta, çoklu site), **statik HTML** ve **ters vekil**; her birinin kendi OpenResty şablonu var ([templates/openresty](templates/openresty/README.md); Drupal, Joomla ve diğer CMS'ler için yeniden kullanılabilir). **PHP 7.0 – 8.5**: bir sürümü panelden kurar, açıp kapatır veya kaldırırsınız (her sürüm ionCube Loader ile gelir, siz açana kadar kapalıdır; modüller tek tek açılıp kapatılır). Siteye özel kaynak sınırları, askıya alma, devam ettirme, proje klasörü korumalı silme |
 | **Web sunucusu** | Derleme zamanında denetlenen şablonlardan OpenResty vhost'ları, sertleştirilmiş Laravel ve Symfony konumları (`.env`, `.git`, `composer.*` kapalı), symlink koruması, HTTP Basic Auth, IP izin ve engel listeleri, **"yalnızca Cloudflare trafiği" kipi**, yöneticiler için vhost düzenleyici (izin listesiyle denetlenir) |
 | **SSL/TLS** | Let's Encrypt (HTTP-01, DNS-01, joker, otomatik yenileme), Cloudflare Origin CA, kendi sertifikanız, HTTPS'e zorlama ve **panelin kendi alan adı için tek düğmeyle sertifika** |
-| **Cloudflare** | Kullanıcıya özel API token: DNS kayıtları, şifreleme kipi, Origin sertifikaları ve **Email Routing** (kurallar, catch-all, hedef adresler). Token yalnızca işlem yaptığınız sitenin bölgesine dokunur |
+| **Cloudflare** | Kullanıcıya özel API token: DNS kayıtları, şifreleme kipi, Origin sertifikaları. Token yalnızca işlem yaptığınız sitenin bölgesine dokunur |
 | **Dosya ve erişim** | Kod düzenleyicili ve sağ tık menülü dosya yöneticisi; yalnızca SSH anahtarlı **SFTP** (`internal-sftp` + chroot, parola yok, shell yok); Pure-FTPd ile **düz FTP**, TLS zorunlu, sanal kullanıcılar, her biri sizin seçtiğiniz bir klasörle sınırlı |
 | **Veritabanları** | MariaDB ve PostgreSQL, veritabanı başına ayrı kullanıcı ve parola (kendi parolanız ya da üretilmiş, güç göstergesiyle); **Adminer veya phpMyAdmin'e tek tıkla giriş**, parola yazmadan; siteye özel Redis ve Varnish |
+| **Yedekleme** | **Yerel**, **Amazon S3** ve **Cloudflare R2**, siteye bir ilke: günlük, haftalık veya aylık; her şey, yalnızca dosyalar veya yalnızca veritabanları; sunucu sakinken çalışması için saat aralığı; en yeni N yedek tutulur, eskiler silinir. Elle yedek alın, **indirin** veya **tek tıkla geri yükleyin** (önce bir güvenlik kopyası alınır). Artımlı ve tekilleştirilmiş (restic) |
+| **Zararlı yazılım taraması** | **Linux Malware Detect**: her dosyayı, yalnızca son günlerde değişenleri veya tek bir klasörü tarar. Yöneticiler tüm siteler için gece taraması kurar; site kullanıcıları kendi sitelerini elle tarar. Yalnızca rapor verir, hiçbir şey taşınmaz veya silinmez |
 | **Otomasyon** | systemd zamanlayıcısı olarak tipli **cron görevleri** (PHP betiği, Laravel `schedule:run`, Symfony console), şimdi çalıştır ve son çıkış kodu; salt okunur **günlük görüntüleyici** (OpenResty ve PHP: son satırlar, süzgeç, indirme) |
 | **Sunucu** | cgroup'lardan canlı işlemci, bellek, disk ve süreç görünümü, servis denetimi, nftables güvenlik duvarı, CrowdSec engelleri, performans profilleri, disk bekçisi (%85 uyarı, %92 acil temizlik), bildirimler (Telegram, Discord, webhook, SMTP) |
 | **Kişiler** | Admin ve Site Manager rolleri, **izinli özel roller** (örneğin her siteyi görebilen ama değiştiremeyen bir personel rolü), Argon2id parolalar, isteğe bağlı TOTP iki adımlı giriş, IP izin listeli API anahtarları, denetim kaydı |
 | **Arayüz** | Elle yazılmış CSS, Türkçe ve İngilizce, yazdıkça her sayfayı, ayarı ve yardım cümlesini bulan **derin arama** |
-| **Kurtarma** | `acpalius-cli health`, `rebuild-all`, `create-admin`, `reset-2fa`; panel adresini ve sunucu bilgilerini gösteren giriş afişi |
+| **Kurtarma** | `acpalius-cli update` (yerinde güncelleme), `health`, `rebuild-all`, `create-admin`, `reset-2fa`; panel adresini ve sunucu bilgilerini gösteren giriş afişi |
 
 ## Mimari
 
@@ -90,7 +92,7 @@ Alan adı verene kadar panel 8870 portunu dinler; böylece yeni bir sunucuya hem
 
 ## Durum
 
-ACpalius gençtir. Kod 800'den fazla otomatik testle kapsanır, ana akışlar Ubuntu 24.04'te duman testinden geçti. Üçüncü taraflara bağlı parçalar (Let's Encrypt, Cloudflare Email Routing, FTP istemcileri, kotalı gerçek diskler) gerçek sunucularda az kullanıldı. **Önce bir deneme sunucusunda deneyin**; sizi şaşırtan her şey için [sorun açın](https://github.com/ACpalius/acpalius/issues/new/choose). Her sürüm [değişiklik günlüğünde](CHANGELOG.md) listelenir.
+ACpalius gençtir. Kod 800'den fazla otomatik testle kapsanır, ana akışlar Ubuntu 24.04'te duman testinden geçti. Üçüncü taraflara bağlı parçalar (Let's Encrypt, S3 ve R2 yedekleri, Linux Malware Detect, ek PHP sürümü kurma, FTP istemcileri, kotalı gerçek diskler) gerçek sunucularda az kullanıldı. **Önce bir deneme sunucusunda deneyin**; sizi şaşırtan her şey için [sorun açın](https://github.com/ACpalius/acpalius/issues/new/choose). Her sürüm [değişiklik günlüğünde](CHANGELOG.md) listelenir.
 
 Bilerek kapsam dışı: Node.js ve Python siteleri, Docker, e-posta sunucusu, DNS barındırma, site kullanıcılarına shell erişimi.
 

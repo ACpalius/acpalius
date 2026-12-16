@@ -4,6 +4,41 @@ All notable changes. English first, Türkçe below each entry.
 
 ## [Unreleased]
 
+## [1.0.8] - 2026-12-16
+
+### Added · Eklenenler
+
+- **`acpalius-cli update`**: upgrades the server in place with the options of the install (kept in `/etc/acpalius/install.args`). Running the install command again still works.
+  **`acpalius-cli update`**: sunucuyu kurulumdaki seçeneklerle yerinde günceller (seçenekler `/etc/acpalius/install.args` içinde). Kurulum komutunu yeniden çalıştırmak da hâlâ çalışır.
+- **A welcome page for new sites** that tells what ACpalius is, with the logo, the forum and GitHub links; replace it with your own `index.html`.
+  **Yeni siteler için karşılama sayfası**: ACpalius'un ne olduğunu anlatır; logo, forum ve GitHub bağlantıları var. Kendi `index.html` dosyanızla değiştirin.
+- **Backups** (site → Backups, *Admin Area → Backups*): to the server's own disk, **Amazon S3** or **Cloudflare R2**, or all of them. Daily, weekly or monthly; everything, files only or databases only; inside a time window; the newest N kept and the oldest pruned (restic: incremental, deduplicated, encrypted). Back up now, **download**, or **restore in one click**; a safety copy is taken before every restore. Keep a copy of `/etc/acpalius/secret.key`: the repository password comes from it. Remote copies are not deleted when a site is deleted.
+  **Yedekleme** (site → Backups, *Admin Area → Backups*): sunucunun kendi diskine, **Amazon S3**'e veya **Cloudflare R2**'ye, ya da hepsine. Günlük, haftalık veya aylık; her şey, yalnızca dosyalar veya yalnızca veritabanları; bir saat aralığında; en yeni N yedek tutulur, eskiler silinir (restic: artımlı, tekilleştirilmiş, şifreli). Şimdi yedekle, **indir** veya **tek tıkla geri yükle**; her geri yüklemeden önce bir güvenlik kopyası alınır. `/etc/acpalius/secret.key` dosyasının bir kopyasını saklayın: depo parolası ondan türetilir. Uzak kopyalar site silinince silinmez.
+- **Malware scan with Linux Malware Detect** (*Admin Area → Security*, site → Security): scan every file, only what changed in the last days, or one folder. The administrator also sets a nightly scan of every site; a site's user scans their own site by hand. It only reports: nothing is moved, cleaned or deleted. The installer sets it up (`--without-maldet` skips it).
+  **Linux Malware Detect ile zararlı yazılım taraması** (*Admin Area → Security*, site → Security): her dosyayı, yalnızca son günlerde değişenleri veya tek bir klasörü tarar. Yönetici ayrıca tüm siteler için gece taraması kurar; site kullanıcısı kendi sitesini elle tarar. Yalnızca rapor verir: hiçbir şey taşınmaz, temizlenmez veya silinmez. Kurulum betiği kurar (`--without-maldet` atlar).
+- **PHP versions 7.0 to 8.5** (*Admin Area → Settings → PHP*): install any version from the panel, switch it on or off, or remove it. A version that sites use cannot be switched off or removed. Every version comes with the **ionCube Loader, switched off** until you turn it on. Versions without security fixes (before 8.3) are marked.
+  **PHP 7.0 – 8.5 sürümleri** (*Admin Area → Settings → PHP*): her sürümü panelden kurabilir, açıp kapatabilir veya kaldırabilirsiniz. Sitelerin kullandığı sürüm kapatılamaz ve kaldırılamaz. Her sürüm **ionCube Loader ile gelir, siz açana kadar kapalıdır**. Güvenlik güncellemesi almayan sürümler (8.3'ten öncesi) işaretlenir.
+- **Every PHP module is listed** for each version and can be switched on or off, not only ZIP and ionCube. A new version comes with the usual modules (gd, mbstring, intl, curl, redis, imagick and more).
+  **Her PHP modülü listelenir** ve açılıp kapatılabilir; yalnızca ZIP ve ionCube değil. Yeni sürüm yaygın modüllerle gelir (gd, mbstring, intl, curl, redis, imagick ve daha fazlası).
+
+### Changed · Değişenler
+
+- **Cache** (Redis, Varnish) lives in a site's *Settings* only; the separate tab and menu entry are gone.
+  **Önbellek** (Redis, Varnish) yalnızca sitenin *Settings* sayfasında; ayrı sekme ve menü girişi kalktı.
+- **`sites.php_version` accepts any PHP branch** (migration 0025 swaps the column; no data is lost).
+  **`sites.php_version` her PHP sürümünü kabul eder** (migration 0025 sütunu değiştirir; veri kaybolmaz).
+
+### Removed · Kaldırılanlar
+
+- **Cloudflare Email Routing** and the site *Email* tab. ACpalius has nothing to do with e-mail any more, except the optional SMTP channel for notifications.
+  **Cloudflare Email Routing** ve sitenin *Email* sekmesi. ACpalius'un e-postayla işi kalmadı; yalnızca bildirimler için isteğe bağlı SMTP kanalı duruyor.
+
+### Security · Güvenlik
+
+- **The malware scanner runs as root over a site's files.** That is the one place the root daemon reads site folders. The folder is first checked as the site's own user to be a real folder, not a link, and the scan only reports. / **Zararlı yazılım tarayıcısı, sitenin dosyaları üzerinde root olarak çalışır.** Root daemon'un site klasörlerini okuduğu tek yer burası. Klasör önce sitenin kendi kullanıcısıyla gerçek bir klasör olduğu (bağ olmadığı) için denetlenir; tarama yalnızca rapor verir.
+- **The ionCube loader is downloaded over HTTPS from ionCube** and has no separate checksum to verify. / **ionCube yükleyicisi ionCube'dan HTTPS ile indirilir**; doğrulanacak ayrı bir sağlama toplamı yoktur.
+
+
 ## [1.0.7] - 2026-12-16
 
 ### Added · Eklenenler

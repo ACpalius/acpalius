@@ -152,9 +152,16 @@ async fn bad_or_duplicate_sites_are_reported_and_not_queued() {
         );
     }
     let mut unsupported = site_fields("old.example.com");
-    unsupported[2] = ("php_version", "7.4");
-    let reply = app.submit("/sites", &login, &unsupported).await;
-    assert_eq!(reply.header("location"), "/sites?error=invalid");
+    for version in ["5.6", "8.6", "7.4"] {
+        // 7.4 is a known branch, but it is not installed on this server.
+        unsupported[2] = ("php_version", version);
+        let reply = app.submit("/sites", &login, &unsupported).await;
+        assert_eq!(
+            reply.header("location"),
+            "/sites?error=invalid",
+            "{version}"
+        );
+    }
     assert_eq!(panel::list_sites(&app.pool).await.unwrap().len(), 1);
 }
 

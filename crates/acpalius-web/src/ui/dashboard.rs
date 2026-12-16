@@ -105,7 +105,7 @@ async fn dashboard(user: CurrentUser, State(state): State<AppState>, headers: He
         ranges: &MetricRange::ALL,
         managers,
         frameworks: Framework::ALL,
-        versions: state.installed.php_versions(),
+        versions: state.php_versions().await,
     })
 }
 

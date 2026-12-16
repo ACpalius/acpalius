@@ -50,7 +50,7 @@ sudo ./install-server.sh --php 8.4              # yeni siteler için varsayılan
 sudo ./install-server.sh --admin ali            # ilk yöneticinin adı (varsayılan: admin)
 sudo ./install-server.sh --without-postgresql --without-varnish
 sudo ./install-server.sh --without-redis --without-mariadb
-sudo ./install-server.sh --without-phpmyadmin --without-ftp
+sudo ./install-server.sh --without-phpmyadmin --without-ftp --without-maldet
 sudo ./install-server.sh --branch main          # başka bir dal ya da etiket
 sudo ./install-server.sh --help
 ```
@@ -66,7 +66,7 @@ curl -fsSL https://raw.githubusercontent.com/ACpalius/acpalius/main/install-serv
 ### Belirli bir sürümü kurma
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ACpalius/acpalius/main/install-server.sh | sudo bash -s -- --branch v1.0.7
+curl -fsSL https://raw.githubusercontent.com/ACpalius/acpalius/main/install-server.sh | sudo bash -s -- --branch v1.0.8
 ```
 
 ## Kurulumdan sonra
@@ -82,7 +82,13 @@ acpalius-cli reset-2fa KULLANICI     # kilitlenen kullanıcının iki adımlı g
 
 ## Güncelleme
 
-Aynı komutu yeniden çalıştırmak yeterlidir: kaynağı çeker, derler, servisleri yeniden başlatır. Veriler (`/var/lib/acpalius/state.db`) ve siteler korunur. Mevcut bir yönetici varsa yenisi oluşturulmaz.
+Sunucuda şunu çalıştırın:
+
+```bash
+sudo acpalius-cli update
+```
+
+Kurulumdaki seçenekleri hatırlar, yeni kaynağı çeker, derler ve servisleri yeniden başlatır. Kurulum komutunu yeniden çalıştırmak da aynı işi yapar. Veriler (`/var/lib/acpalius/state.db`) ve siteler korunur. Mevcut bir yönetici varsa yenisi oluşturulmaz.
 
 ## Gerçek sunucuda deneme listesi (Aşama 7.1)
 
@@ -120,7 +126,7 @@ Site disk limitleri için `/home` bölümünün `usrquota` ile bağlı olması g
 ## Panelde ilk adımlar
 
 1. **Panel alan adı ve HTTPS:** *Admin Area → Settings → Panel Access*. A kaydı sunucuyu gösteren bir alan adı yazın ve SSL düğmesine basın. Panel HTTPS'in arkasına geçer, 8870 portu kapanır.
-2. **Cloudflare'i bağlayın** (isteğe bağlı): *Zone → Zone → Read*, *Zone → DNS → Edit* izinleriyle bir API token oluşturun; Email Routing için ayrıca *Zone → Email Routing Rules → Edit* ve *Account → Email Routing Addresses → Edit* gerekir. IP adresiyle kısıtlarsanız sunucunun IPv4 adresine izin verin.
+2. **Cloudflare'i bağlayın** (isteğe bağlı): *Zone → Zone → Read*, *Zone → DNS → Edit* izinleriyle bir API token oluşturun. IP adresiyle kısıtlarsanız sunucunun IPv4 adresine izin verin.
 3. **Site oluşturun:** *Sites → Add site*, türü seçin (PHP, WordPress, statik, ters vekil).
 4. **Veritabanı yöneticisi** (isteğe bağlı): *Admin Area → Database engines*, Adminer veya phpMyAdmin'i seçip açın. Sitenin *Databases* sekmesi sizi tek tıkla içeri alır. Panel HTTPS olana kadar 8871 portunda düz HTTP dinler.
 5. **FTP** (isteğe bağlı): *Admin Area → Settings → FTP server*, sonra sitenin *SSH/FTP* sekmesinden hesap ekleyin. SSH anahtarlı SFTP her zaman açıktır.

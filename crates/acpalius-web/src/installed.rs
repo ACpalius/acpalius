@@ -6,11 +6,63 @@ use std::path::Path;
 
 use acpalius_core::models::{DbEngine, PhpVersion};
 
+/// A set of PHP branches.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PhpSet(u16);
+
+impl PhpSet {
+    pub const NONE: Self = Self(0);
+
+    const fn bit(version: PhpVersion) -> u16 {
+        1 << (version as u16)
+    }
+
+    pub const fn of(versions: &[PhpVersion]) -> Self {
+        let mut bits = 0;
+        let mut at = 0;
+        while at < versions.len() {
+            bits |= Self::bit(versions[at]);
+            at += 1;
+        }
+        Self(bits)
+    }
+
+    /// 8.3, 8.4 and 8.5 as asked for, one flag each.
+    pub const fn supported(php83: bool, php84: bool, php85: bool) -> Self {
+        let mut bits = 0;
+        if php83 {
+            bits |= Self::bit(PhpVersion::Php83);
+        }
+        if php84 {
+            bits |= Self::bit(PhpVersion::Php84);
+        }
+        if php85 {
+            bits |= Self::bit(PhpVersion::Php85);
+        }
+        Self(bits)
+    }
+
+    pub fn insert(&mut self, version: PhpVersion) {
+        self.0 |= Self::bit(version);
+    }
+
+    pub fn contains(self, version: PhpVersion) -> bool {
+        self.0 & Self::bit(version) != 0
+    }
+
+    /// The branches in the set, oldest first.
+    pub fn list(self) -> Vec<PhpVersion> {
+        PhpVersion::ALL
+            .iter()
+            .copied()
+            .filter(|version| self.contains(*version))
+            .collect()
+    }
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Installed {
-    pub php83: bool,
-    pub php84: bool,
-    pub php85: bool,
+    pub php: PhpSet,
     pub mariadb: bool,
     pub postgresql: bool,
     pub redis: bool,
@@ -25,11 +77,17 @@ impl Installed {
                 .flatten()
                 .any(|version| version.path().join("bin/postgres").is_file())
         });
-        let fpm = |version: &str| root.join(format!("usr/sbin/php-fpm{version}")).is_file();
+        let mut php = PhpSet::NONE;
+        for version in PhpVersion::ALL {
+            if root
+                .join(format!("usr/sbin/php-fpm{}", version.as_str()))
+                .is_file()
+            {
+                php.insert(*version);
+            }
+        }
         Self {
-            php83: fpm("8.3"),
-            php84: fpm("8.4"),
-            php85: fpm("8.5"),
+            php,
             mariadb: root.join("usr/sbin/mariadbd").is_file(),
             postgresql,
             redis: root.join("usr/bin/redis-server").is_file(),
@@ -37,20 +95,12 @@ impl Installed {
         }
     }
 
-    /// The PHP versions to offer. All of them when none is found, as on a
-    /// development machine.
+    /// The PHP branches found on the file system. The supported ones when none
+    /// is found, as on a development machine.
     pub fn php_versions(&self) -> Vec<PhpVersion> {
-        let found: Vec<_> = PhpVersion::ALL
-            .iter()
-            .copied()
-            .filter(|version| match version {
-                PhpVersion::Php83 => self.php83,
-                PhpVersion::Php84 => self.php84,
-                PhpVersion::Php85 => self.php85,
-            })
-            .collect();
+        let found = self.php.list();
         if found.is_empty() {
-            PhpVersion::ALL.to_vec()
+            PhpVersion::SUPPORTED.to_vec()
         } else {
             found
         }

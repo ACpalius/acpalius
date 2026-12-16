@@ -1,0 +1,34 @@
+{% import "web/components/scans.html" as sc %}
+{% if let Some(scans) = scans %}
+<div class="card" id="scan">
+  {% call ui::card_header(t.scan_title) %}{% endcall %}
+  <div class="card-body">
+    <p class="text-secondary">{{ t.scan_intro }}</p>
+    <form method="post" action="/sites/{{ site.id }}/security/scan" class="row g-3">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <div class="col-md-4">
+        {% call ui::field(t.scan_mode, "scan_mode", "") %}
+          <select class="form-select" id="scan_mode" name="mode">
+            <option value="full">{{ t.scan_mode_full }}</option>
+            <option value="recent">{{ t.scan_mode_recent }}</option>
+          </select>
+        {% endcall %}
+      </div>
+      <div class="col-md-2">
+        {% call ui::field(t.scan_days, "scan_days", "") %}
+          <input class="form-control" id="scan_days" name="days" inputmode="numeric" pattern="[0-9]*" value="7">
+        {% endcall %}
+      </div>
+      <div class="col-md-6">
+        {% call ui::field(t.scan_folder, "scan_folder", t.scan_folder_hint) %}
+          <input class="form-control font-monospace" id="scan_folder" name="folder" maxlength="200" spellcheck="false" placeholder="wp-content/uploads">
+        {% endcall %}
+      </div>
+      <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.scan_now }}</button></div>
+    </form>
+  </div>
+  <div id="scan-live"{% if scans.open %} hx-get="/sites/{{ site.id }}/security" hx-trigger="every 3s" hx-select="#scan-live" hx-target="#scan-live" hx-swap="outerHTML"{% endif %} class="border-top">
+    {% call sc::scan_list(t, &scans.rows, false) %}{% endcall %}
+  </div>
+</div>
+{% endif %}

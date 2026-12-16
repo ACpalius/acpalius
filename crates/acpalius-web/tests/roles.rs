@@ -10,14 +10,12 @@ use acpalius_core::auth;
 use acpalius_core::db::{self, access, accounts, config};
 use acpalius_core::models::{Role, SiteCountLimit};
 use acpalius_core::validation::{SiteId, Username};
-use acpalius_web::installed::Installed;
+use acpalius_web::installed::{Installed, PhpSet};
 use axum::http::StatusCode;
 use common::{App, Login, PASSWORD};
 
 const SERVER: Installed = Installed {
-    php83: true,
-    php84: true,
-    php85: false,
+    php: PhpSet::supported(true, true, false),
     mariadb: true,
     postgresql: true,
     redis: true,
@@ -124,7 +122,6 @@ async fn a_manager_sees_their_site_and_nothing_of_the_server() {
         "security",
         "ssh",
         "files",
-        "email",
         "stats",
     ] {
         let page = app.get(&format!("/sites/1/{tab}"), Some(&manager)).await;
@@ -179,7 +176,6 @@ async fn a_manager_is_refused_by_address_too() {
         "/sites/2/stats",
         "/sites/2/databases",
         "/sites/2/files",
-        "/sites/2/email",
         "/sites/2/fs/list",
         "/sites/1/vhost",
         "/sites/%31",

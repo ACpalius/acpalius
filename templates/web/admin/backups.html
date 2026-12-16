@@ -2,10 +2,128 @@
 {% import "web/components/ui.html" as ui %}
 
 {% block section %}
-<div class="card">
-  <div class="empty">
-    <p class="empty-title">{{ t.coming_soon }}</p>
-    <p class="empty-subtitle text-secondary">{{ t.soon_backups }}</p>
+<form method="post" action="/admin/backups/settings" autocomplete="off">
+  {% call ui::csrf_field(csrf) %}{% endcall %}
+
+  <div class="card">
+    {% call ui::card_header(t.bk_title) %}
+      <div class="acp-card-meta">{{ t.bk_total }}: {{ kept }}</div>
+    {% endcall %}
+    <div class="card-body">
+      <p class="text-secondary">{{ t.bk_server_intro }}</p>
+      <div class="row g-3">
+        <div class="col-md-3">
+          {% call ui::field(t.bk_from, "bk_from", "") %}
+            <input class="form-control" id="bk_from" name="window_start" inputmode="numeric" pattern="[0-9]*" required value="{{ settings.window_start }}">
+          {% endcall %}
+        </div>
+        <div class="col-md-3">
+          {% call ui::field(t.bk_to, "bk_to", "") %}
+            <input class="form-control" id="bk_to" name="window_end" inputmode="numeric" pattern="[0-9]*" required value="{{ settings.window_end }}">
+          {% endcall %}
+        </div>
+        <div class="col-md-6">
+          {% call ui::field(t.bk_max_keep, "bk_max", t.bk_max_keep_hint) %}
+            <input class="form-control" id="bk_max" name="max_keep" inputmode="numeric" pattern="[0-9]*" required value="{{ settings.max_keep }}">
+          {% endcall %}
+        </div>
+      </div>
+      <p class="text-secondary mt-3 mb-0">{{ t.bk_window_hint }}</p>
+    </div>
   </div>
-</div>
+
+  <div class="card">
+    {% call ui::card_header(t.bk_place_local) %}{% endcall %}
+    <div class="card-body">
+      <label class="form-check mb-3">
+        <input class="form-check-input" type="checkbox" name="local_on" value="yes"{% if settings.local.enabled %} checked{% endif %}>
+        <span class="form-check-label">{{ t.bk_place_on }}</span>
+      </label>
+      {% call ui::field(t.bk_local_dir, "bk_local", t.bk_local_hint) %}
+        <input class="form-control font-monospace" id="bk_local" name="local_dir" maxlength="120" spellcheck="false" required value="{{ settings.local.dir.as_str() }}">
+      {% endcall %}
+      <div class="acp-actions mt-3"><button class="btn btn-white" formaction="/admin/backups/test" name="target" value="local">{{ t.bk_test }}</button></div>
+    </div>
+  </div>
+
+  <div class="card">
+    {% call ui::card_header(t.bk_place_s3) %}{% endcall %}
+    <div class="card-body">
+      <label class="form-check mb-3">
+        <input class="form-check-input" type="checkbox" name="s3_on" value="yes"{% if let Some(s3) = settings.s3 %}{% if s3.enabled %} checked{% endif %}{% endif %}>
+        <span class="form-check-label">{{ t.bk_place_on }}</span>
+      </label>
+      <div class="row g-3">
+        <div class="col-md-4">
+          {% call ui::field(t.bk_region, "bk_s3_region", "") %}
+            <input class="form-control font-monospace" id="bk_s3_region" name="s3_region" placeholder="eu-central-1" spellcheck="false" value="{% if let Some(s3) = settings.s3 %}{{ s3.region.as_str() }}{% endif %}">
+          {% endcall %}
+        </div>
+        <div class="col-md-4">
+          {% call ui::field(t.bk_bucket, "bk_s3_bucket", "") %}
+            <input class="form-control font-monospace" id="bk_s3_bucket" name="s3_bucket" spellcheck="false" value="{% if let Some(s3) = settings.s3 %}{{ s3.bucket.as_str() }}{% endif %}">
+          {% endcall %}
+        </div>
+        <div class="col-md-4">
+          {% call ui::field(t.bk_prefix, "bk_s3_prefix", "") %}
+            <input class="form-control font-monospace" id="bk_s3_prefix" name="s3_prefix" spellcheck="false" value="{% if let Some(s3) = settings.s3 %}{{ s3.prefix.as_str() }}{% endif %}">
+          {% endcall %}
+        </div>
+        <div class="col-md-6">
+          {% call ui::field(t.bk_key_id, "bk_s3_key", "") %}
+            <input class="form-control font-monospace" id="bk_s3_key" name="s3_key_id" spellcheck="false" value="{% if let Some(s3) = settings.s3 %}{{ s3.access_key_id.as_str() }}{% endif %}">
+          {% endcall %}
+        </div>
+        <div class="col-md-6">
+          {% call ui::field(t.bk_secret, "bk_s3_secret", s3_hint) %}
+            <input class="form-control font-monospace" type="password" id="bk_s3_secret" name="s3_secret" autocomplete="new-password" spellcheck="false">
+          {% endcall %}
+        </div>
+      </div>
+      <div class="acp-actions mt-3"><button class="btn btn-white" formaction="/admin/backups/test" name="target" value="s3">{{ t.bk_test }}</button></div>
+    </div>
+  </div>
+
+  <div class="card">
+    {% call ui::card_header(t.bk_place_r2) %}{% endcall %}
+    <div class="card-body">
+      <label class="form-check mb-3">
+        <input class="form-check-input" type="checkbox" name="r2_on" value="yes"{% if let Some(r2) = settings.r2 %}{% if r2.enabled %} checked{% endif %}{% endif %}>
+        <span class="form-check-label">{{ t.bk_place_on }}</span>
+      </label>
+      <div class="row g-3">
+        <div class="col-md-6">
+          {% call ui::field(t.bk_account, "bk_r2_account", "") %}
+            <input class="form-control font-monospace" id="bk_r2_account" name="r2_account" spellcheck="false" value="{% if let Some(r2) = settings.r2 %}{{ r2.account_id.as_str() }}{% endif %}">
+          {% endcall %}
+        </div>
+        <div class="col-md-3">
+          {% call ui::field(t.bk_bucket, "bk_r2_bucket", "") %}
+            <input class="form-control font-monospace" id="bk_r2_bucket" name="r2_bucket" spellcheck="false" value="{% if let Some(r2) = settings.r2 %}{{ r2.bucket.as_str() }}{% endif %}">
+          {% endcall %}
+        </div>
+        <div class="col-md-3">
+          {% call ui::field(t.bk_prefix, "bk_r2_prefix", "") %}
+            <input class="form-control font-monospace" id="bk_r2_prefix" name="r2_prefix" spellcheck="false" value="{% if let Some(r2) = settings.r2 %}{{ r2.prefix.as_str() }}{% endif %}">
+          {% endcall %}
+        </div>
+        <div class="col-md-6">
+          {% call ui::field(t.bk_key_id, "bk_r2_key", "") %}
+            <input class="form-control font-monospace" id="bk_r2_key" name="r2_key_id" spellcheck="false" value="{% if let Some(r2) = settings.r2 %}{{ r2.access_key_id.as_str() }}{% endif %}">
+          {% endcall %}
+        </div>
+        <div class="col-md-6">
+          {% call ui::field(t.bk_secret, "bk_r2_secret", r2_hint) %}
+            <input class="form-control font-monospace" type="password" id="bk_r2_secret" name="r2_secret" autocomplete="new-password" spellcheck="false">
+          {% endcall %}
+        </div>
+      </div>
+      <div class="acp-actions mt-3"><button class="btn btn-white" formaction="/admin/backups/test" name="target" value="r2">{{ t.bk_test }}</button></div>
+    </div>
+  </div>
+
+  <div class="alert alert-warning" role="note">{{ t.bk_key_note }}</div>
+  <p class="text-secondary">{{ t.bk_remote_note }}</p>
+  <div class="acp-actions"><button class="btn btn-lg btn-primary">{{ t.bk_save }}</button></div>
+</form>
 {% endblock %}

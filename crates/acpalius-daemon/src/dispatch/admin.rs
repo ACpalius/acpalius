@@ -478,7 +478,7 @@ impl<R: CommandRunner> Dispatcher<R> {
             self.server.layout(),
             self.runner.as_ref(),
             version,
-            extension,
+            extension.clone(),
             enabled,
         )
         .await

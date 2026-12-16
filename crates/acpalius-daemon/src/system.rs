@@ -31,6 +31,20 @@ pub trait CommandRunner: Send + Sync + 'static {
         args: &[&str],
         input: &str,
     ) -> impl Future<Output = io::Result<CommandOutput>> + Send;
+
+    /// Same, with environment variables only the child sees (a secret key must
+    /// not show in the process list) and its own time limit. A runner that
+    /// cannot do either just runs the command.
+    fn run_with(
+        &self,
+        program: &str,
+        args: &[&str],
+        env: &[(&str, &str)],
+        timeout: Duration,
+    ) -> impl Future<Output = io::Result<CommandOutput>> + Send {
+        let _ = (env, timeout);
+        self.run(program, args)
+    }
 }
 
 /// A `Command` for `program`. The kernel spares the daemon when memory runs
@@ -60,7 +74,7 @@ impl Default for SystemRunner {
 
 impl CommandRunner for SystemRunner {
     async fn run(&self, program: &str, args: &[&str]) -> io::Result<CommandOutput> {
-        self.execute(program, args, None).await
+        self.execute(program, args, None, &[], self.timeout).await
     }
 
     async fn run_input(
@@ -69,7 +83,18 @@ impl CommandRunner for SystemRunner {
         args: &[&str],
         input: &str,
     ) -> io::Result<CommandOutput> {
-        self.execute(program, args, Some(input)).await
+        self.execute(program, args, Some(input), &[], self.timeout)
+            .await
+    }
+
+    async fn run_with(
+        &self,
+        program: &str,
+        args: &[&str],
+        env: &[(&str, &str)],
+        timeout: Duration,
+    ) -> io::Result<CommandOutput> {
+        self.execute(program, args, None, env, timeout).await
     }
 }
 
@@ -79,6 +104,8 @@ impl SystemRunner {
         program: &str,
         args: &[&str],
         input: Option<&str>,
+        env: &[(&str, &str)],
+        timeout: Duration,
     ) -> io::Result<CommandOutput> {
         let stdin = match input {
             Some(_) => Stdio::piped(),
@@ -86,6 +113,7 @@ impl SystemRunner {
         };
         let mut child = command(program)
             .args(args)
+            .envs(env.iter().copied())
             .stdin(stdin)
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -101,11 +129,9 @@ impl SystemRunner {
             }
             child.wait_with_output().await
         };
-        let output = tokio::time::timeout(self.timeout, work)
-            .await
-            .map_err(|_| {
-                io::Error::new(io::ErrorKind::TimedOut, format!("{program} timed out"))
-            })??;
+        let output = tokio::time::timeout(timeout, work).await.map_err(|_| {
+            io::Error::new(io::ErrorKind::TimedOut, format!("{program} timed out"))
+        })??;
         Ok(CommandOutput {
             success: output.status.success(),
             stdout: String::from_utf8_lossy(&output.stdout).into_owned(),

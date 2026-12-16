@@ -62,6 +62,7 @@ page!("web/admin/security.html" SecurityTemplate {
     crowdsec: Option<CrowdsecStatus>,
     two_factor: bool,
     root_login: bool,
+    malware: Option<super::super::malware::ScanPanel>,
     enrolment: Option<Enrolment>,
     keys: Vec<ApiKey>,
     token: Option<String>
@@ -96,9 +97,11 @@ async fn show(
     };
     let keys = accounts::list_api_keys(&state.pool).await?;
     let root_login = root_login_enabled(state).await?;
+    let malware = Some(super::super::malware::for_admin(state).await?);
     let frame = Frame::new(state, headers, user, outcome).await;
     render(&SecurityTemplate::of(
-        frame, "security", firewall, crowdsec, two_factor, root_login, enrolment, keys, token,
+        frame, "security", firewall, crowdsec, two_factor, root_login, malware, enrolment, keys,
+        token,
     ))
 }
 

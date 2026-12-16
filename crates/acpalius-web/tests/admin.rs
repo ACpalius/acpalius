@@ -20,7 +20,7 @@ use acpalius_core::service_settings::{
     MariadbSettings, OpenrestySettings, PostgresqlSettings, RedisPolicy, RedisSettings,
 };
 use acpalius_daemon::ipc_server::{Handler, serve_connection};
-use acpalius_web::installed::Installed;
+use acpalius_web::installed::{Installed, PhpSet};
 use acpalius_web::peer::Proxied;
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
@@ -1116,9 +1116,7 @@ async fn the_ssl_forms_send_one_typed_request_for_their_site() {
     use acpalius_core::certificate::{ChainPem, PrivateKeyPem};
     use acpalius_core::validation::SiteId;
     let installed = Installed {
-        php83: true,
-        php84: true,
-        php85: false,
+        php: PhpSet::supported(true, true, false),
         mariadb: true,
         postgresql: true,
         redis: true,
@@ -1179,9 +1177,7 @@ async fn the_dns_forms_send_typed_records_of_their_own_site_and_account() {
     use acpalius_core::dns::{CfId, DnsRecordInput, DnsType};
     use acpalius_core::validation::{DomainName, SiteId};
     let installed = Installed {
-        php83: true,
-        php84: true,
-        php85: false,
+        php: PhpSet::supported(true, true, false),
         mariadb: true,
         postgresql: true,
         redis: true,
@@ -1307,9 +1303,7 @@ async fn the_cloudflare_encryption_forms_send_typed_requests() {
     use acpalius_core::db::accounts;
     use acpalius_core::validation::SiteId;
     let installed = Installed {
-        php83: true,
-        php84: true,
-        php85: false,
+        php: PhpSet::supported(true, true, false),
         mariadb: true,
         postgresql: true,
         redis: true,
@@ -1371,9 +1365,7 @@ async fn the_letsencrypt_form_sends_the_plan_of_the_person_asking() {
     use acpalius_core::db::accounts;
     use acpalius_core::validation::SiteId;
     let installed = Installed {
-        php83: true,
-        php84: true,
-        php85: false,
+        php: PhpSet::supported(true, true, false),
         mariadb: true,
         postgresql: true,
         redis: true,

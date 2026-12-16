@@ -351,6 +351,8 @@ Kurulum sonunda panel `http://SUNUCU-IP:8870` adresindedir; giriş bilgileri ekr
 
 ## Panel sertifikası ve Email Routing (Aşama 7.2)
 
+> **v1.0.8'de Email Routing kaldırıldı** (site Email sekmesi, `email.rs`, `email_routing.rs`, ilgili IPC istekleri ve testler). Aşağıdaki Email Routing metni yalnızca tarihçedir; panel Let's Encrypt kısmı geçerlidir.
+
 **Cron servisi denetimi.** `templates/systemd/cron-site.service` FPM kafesiyle aynı sertleştirmeyi taşır: `ProtectSystem=strict` ile birlikte `ReadWritePaths={{ site_dir }}/htdocs {{ site_dir }}/tmp {{ site_dir }}/logs` vardır (`php-fpm-site.service` ile aynı üç yol); bu aşamada değişiklik gerekmedi.
 
 ### Panel alan adı için Let's Encrypt (Admin → Settings → Panel Access)
@@ -511,3 +513,22 @@ Tek çıktıda dört denetim; hiçbiri diğerini gizlemez:
 - **Dosya yöneticisi:** düzenleyicide Kapat düğmesi `btn-danger`; listede Düzenle düğmesi yok.
 - **Cloudflare 403:** `DnsProblem::Permission` (`dns_permission`) — 401 token tanınmadı, 403 izin eksik veya IP süzgeci.
 - **Yalnızca Cloudflare trafiği:** `sites.cloudflare_only` (migration 0022). Vhost dosyasının başına `geo $realip_remote_addr $acpalius_cf_<id>` bloğu, sunucu bloğuna `set_real_ip_from` + `real_ip_header CF-Connecting-IP` + 403 kuralı konur; `/.well-known/acme-challenge/` hariç. Adres listesi `acpalius-core/src/cloudflare_ips.rs` içinde gömülüdür, canlı yenilenmez; değişirse yeni sürümle gelir.
+
+## Aşama 13: acpalius-cli update, yedekleme, zararlı yazılım taraması, PHP sürümleri (v1.0.8)
+
+- **`acpalius-cli update`:** kurulumdaki seçenekler `/etc/acpalius/install.args` içinde tutulur; komut betiği aynı seçeneklerle yeniden çalıştırır. Yeni sitelerin varsayılan `index.html`'i `templates/site/welcome.html` (logo gömülü, `welcome-logo.b64`).
+- **Yedekleme** (`acpalius-core/src/backup.rs`, `db/backup.rs`, `acpalius-daemon/src/backup.rs`, migration 0023):
+  - restic; site başına her yer (yerel klasör, S3, R2) ayrı depo (`site_<id>`). Depo parolası `secret.key`'den HMAC ile türetilir, saklanmaz; **`secret.key` yedeklenmezse uzak yedekler açılamaz**. Erişim anahtarları restic'e ortam değişkeniyle gider (günlüğe, sayfaya, denetim kaydına, süreç listesine girmez).
+  - Dosyalar `runuser -u <kullanıcı> -- tar --acls` ile (site kullanıcısı olarak), veritabanları `mariadb-dump` / `pg_dump` ile yedeklenir ve `restic backup --stdin-from-command` ile akıtılır. `nice -n 19 ionice -c 3`, `GOMAXPROCS=2`.
+  - İlke: sıklık (günlük/haftalık/aylık), kapsam (hepsi/dosyalar/veritabanları), yer, saklanacak sayı (admin üst sınırı `max_keep`), saat aralığı (varsayılan 02-06). Zamanlayıcı dakikada bir bakar; disk acil durumunda yedek almaz. `restic forget --prune` ile en eskiler silinir; geri yükleme öncesi güvenlik kopyaları ayrı sayılır (`SAFETY_KEEP = 2`).
+  - Geri yükleme: önce güvenlik kopyası, sonra `<proje>.acp-restore` / `.acp-old` ile takas (site kullanıcısı olarak). İndirme `/var/lib/acpalius-backup-downloads/<24 hex>/` içinde hazırlanır, 60 dakika sonra silinir, web sunar.
+  - Ayrı kuyruk `backup_tasks`; daemon'da `work_backups`. Site silinince uzak veri silinmez. IPC: `SetBackupSettings`, `TestBackupTarget` (**CLAUDE.md İstisna 3'e eklenmeli**).
+- **Zararlı yazılım taraması** (`malware.rs` çekirdek/daemon, `db/malware.rs`, migration 0024): LMD `maldet` root olarak, yalnızca rapor (`quarantine_hits=0,quarantine_clean=0,email_alert=0`), `nice`+`ionice`. Klasör önce `runuser -u <kullanıcı> -- find <yol> -maxdepth 0 -type d` ile denetlenir. Kipler: tümü / son N gün (`--scan-recent`, 0-30) / tek klasör. Kuyruk `malware_scans` (web yazar, daemon sonucu yazar). Gece taraması yalnızca admin (`malware_schedule`, saat; günde bir; öncesinde `--update-sigs`). Site kullanıcısı yalnızca kendi sitesini elle tarar. **CLAUDE.md sapması:** root tarayıcı site dizinlerini okur ("root site dizinine inmez" kuralının tek istisnası; yalnızca rapor ve klasör denetimiyle hafifletildi). Kurulum: `--with-maldet` / `--without-maldet`; LMD'nin kendi cron'u ve servisi kapatılır.
+- **PHP sürümleri 7.0-8.5** (`PhpVersion` 11 değer; migration 0025 `sites.php_version` CHECK'ini sütun değişimiyle kaldırır, tablo yeniden kurulmaz çünkü `DROP TABLE` ON DELETE CASCADE'i tetiklerdi):
+  - Admin sayfası: Admin Area → Settings → PHP. Kur / Aç-Kapat / Kaldır. Kuyruk `php_tasks` (web yazar, daemon `php_versions.rs` çalıştırır, bir seferde bir görev). Kurulum: `add-apt-repository ppa:ondrej/php` (yoksa), `apt-get update`, `php<v>-fpm/-cli/-common`, sonra yaygın modüller (önce hepsi birden, olmazsa tek tek; olmayan paket atlanır), paylaşılan `php<v>-fpm` servisi kapatılır, ionCube, modül durumu kaydı. Kaldırma: `apt-get purge ^php<v>\.-`, `/etc/php/<v>` silinir.
+  - Açık/kapalı durumu `settings.php_inactive`; kurulu liste `settings.php_installed` (daemon yazar; yoksa dosya sistemi). Sitelerin kullandığı sürüm kapatılamaz ve kaldırılamaz (web ve daemon ikisi de denetler). 8.3 altı "güvenlik güncellemesi yok" diye işaretlenir.
+  - **ionCube her sürümle gelir, kapalıdır:** `/usr/local/lib/acpalius-ioncube/` (HTTPS ile ionCube'dan, bir kez), `mods-available/ioncube.ini` (`priority=00`); bağlantı yalnızca admin açınca kurulur. Yükleyicisi olmayan sürümde (ör. en yeni) modül yoktur. İndirmenin ayrı sağlama toplamı yok. Daemon açılışta eksik olan sürümlere tamamlar.
+  - **Tüm modüller** (`PhpExtension` artık doğrulanmış ad: `^[a-z][a-z0-9_]{0,31}$`) `mods-available/*.ini` içinden listelenir; `phpenmod`/`phpdismod -s fpm` ile açılıp kapatılır, `php-fpm -t` hata verirse geri alınır. Ayarlar `PhpServerSettings.modules` (ad → açık/kapalı); eski `enabled_extensions` bir kez okunur.
+  - Önbellek sekmesi menüden kalktı (kart yalnızca Ayarlar'da). Email Routing kaldırıldı.
+  - **CLAUDE.md:** "PHP 7.x için varsayılan destek yok" kuralı korunur (varsayılan yalnızca 8.3-8.5); 7.x-8.2 admin tercihiyle isteğe bağlıdır. İstisna 3'e `PhpExtension` adı, panelin PHP sürümü kuyruğu eklenmeli.
+- **Gerçek sunucuda denenecek:** restic ile gerçek S3/R2, geri yükleme takası, `tar --acls`, `pg_dump`/`mariadb-dump`; LMD kurulumu ve taraması; PPA'dan eski PHP sürümlerinin kurulumu (7.0-7.4 Ubuntu 24.04'te PPA'dan gelir), modül paketlerinin adları, ionCube indirmesi, `phpenmod` önceliği.

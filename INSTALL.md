@@ -50,7 +50,7 @@ sudo ./install-server.sh --php 8.4              # default PHP for new sites: 8.4
 sudo ./install-server.sh --admin alice          # name of the first administrator (default: admin)
 sudo ./install-server.sh --without-postgresql --without-varnish
 sudo ./install-server.sh --without-redis --without-mariadb
-sudo ./install-server.sh --without-phpmyadmin --without-ftp
+sudo ./install-server.sh --without-phpmyadmin --without-ftp --without-maldet
 sudo ./install-server.sh --branch main          # another branch or tag
 sudo ./install-server.sh --help
 ```
@@ -66,7 +66,7 @@ If a package source for an optional component is unreachable, run it again with 
 ### Install a specific release
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ACpalius/acpalius/main/install-server.sh | sudo bash -s -- --branch v1.0.7
+curl -fsSL https://raw.githubusercontent.com/ACpalius/acpalius/main/install-server.sh | sudo bash -s -- --branch v1.0.8
 ```
 
 ## After installation
@@ -84,7 +84,13 @@ If you installed with `--admin`, save the password, then delete it from `/root/a
 
 ## Upgrade
 
-Run the same install command again. It pulls the new source, rebuilds and restarts the services. Your data (`/var/lib/acpalius/state.db`) and sites are kept, and no second administrator is created.
+On the server, run:
+
+```bash
+sudo acpalius-cli update
+```
+
+It remembers the options of your install, pulls the new source, rebuilds and restarts the services. Running the install command again does the same. Your data (`/var/lib/acpalius/state.db`) and sites are kept, and no second administrator is created.
 
 ## Disk quotas
 
@@ -106,7 +112,7 @@ Not recommended on a production server. To reset a test server, reinstall the op
 ## First steps in the panel
 
 1. **Panel domain and HTTPS:** *Admin Area → Settings → Panel Access*. Enter a domain whose A record points at the server and press the SSL button. The panel moves behind HTTPS and port 8870 closes.
-2. **Connect Cloudflare** (optional): create an API token with *Zone → Zone → Read*, *Zone → DNS → Edit*, and for Email Routing *Zone → Email Routing Rules → Edit* plus *Account → Email Routing Addresses → Edit*. If you restrict it by IP address, allow the server's IPv4 address.
+2. **Connect Cloudflare** (optional): create an API token with *Zone → Zone → Read*, *Zone → DNS → Edit*. If you restrict it by IP address, allow the server's IPv4 address.
 3. **Create a site:** *Sites → Add site*, pick the type (PHP, WordPress, static, reverse proxy).
 4. **Database manager** (optional): *Admin Area → Database engines*, choose Adminer or phpMyAdmin and turn it on. A site's *Databases* tab then signs you in with one click. It listens on port 8871 in plain HTTP until the panel has HTTPS.
 5. **FTP** (optional): *Admin Area → Settings → FTP server*, then add accounts under a site's *SSH/FTP* tab. SFTP with SSH keys is always available.

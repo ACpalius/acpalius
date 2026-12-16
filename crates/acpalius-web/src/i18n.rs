@@ -1,7 +1,7 @@
 //! Turkish and English. Templates only ever write `t.<key>`, and a missing
 //! translation is a compile error.
 
-use acpalius_core::admin::{PhpExtension, ServiceAction};
+use acpalius_core::admin::ServiceAction;
 use acpalius_core::models::{DatabaseStatus, Framework, JobStatus, Profile, SiteKind, SiteStatus};
 use axum::http::{HeaderMap, header};
 
@@ -21,13 +21,6 @@ macro_rules! texts {
                 match key {
                     $(stringify!($key) => Some(self.$key),)+
                     _ => None,
-                }
-            }
-
-            pub fn php_extension_name(&self, extension: &PhpExtension) -> &'static str {
-                match *extension {
-                    PhpExtension::Zip => "ZIP",
-                    PhpExtension::IonCube => "ionCube Loader",
                 }
             }
         }
@@ -296,7 +289,7 @@ texts! {
     php_reset_custom: "Reset to package defaults", "Paket varsayılanlarına dön";
     php_reset_confirm: "This removes the ACpalius override for this version and restarts its active site PHP-FPM services.", "Bu sürümün ACpalius özel ayar dosyasını kaldırır ve etkin site PHP-FPM servislerini yeniden başlatır.";
     php_extensions: "PHP-FPM extensions", "PHP-FPM modülleri";
-    php_extensions_hint: "Only extensions installed by the project can be toggled. Changes restart active site PHP-FPM services for this version.", "Yalnızca proje tarafından kurulmuş modüller açılıp kapatılabilir. Değişiklik bu sürümün etkin site PHP-FPM servislerini yeniden başlatır.";
+    php_extensions_hint: "Every module of this version is listed. Switching one restarts the PHP-FPM service of the sites that use this version. If PHP rejects the change, it is undone.", "Bu sürümün tüm modülleri listelenir. Birini değiştirmek, bu sürümü kullanan sitelerin PHP-FPM servisini yeniden başlatır. PHP değişikliği reddederse geri alınır.";
     php_extension_installed: "Installed", "Kurulu";
     php_extension_missing: "Not installed", "Kurulu değil";
     php_extension_enabled: "Enabled", "Etkin";
@@ -356,6 +349,132 @@ texts! {
     cron_expression: "Cron expression (used for Custom)", "Cron ifadesi (Özel için)";
     cron_expression_hint: "Five fields: minute hour day month weekday. Lists, ranges and steps work; day and weekday cannot both be set. Times are in the server's time zone.", "Beş alan: dakika saat gün ay haftanın günü. Liste, aralık ve adım kullanılabilir; gün ile haftanın günü birlikte verilemez. Saatler sunucunun saat dilimindedir.";
     cron_add: "Add task", "Görev ekle";
+    bk_title: "Backups", "Yedekler";
+    bk_intro: "Backups are encrypted and stored in a restic repository per site. After the first one, each backup only stores what changed.", "Yedekler şifrelenir ve her site için bir restic deposunda tutulur. İlkinden sonra her yedek yalnızca değişeni saklar.";
+    bk_server_intro: "Choose where backups go and when scheduled backups may run. Sites then pick their own schedule from the places switched on here.", "Yedeklerin nereye gideceğini ve zamanlanmış yedeklerin ne zaman çalışabileceğini seçin. Siteler zamanlamasını buradan açılan yerlerden seçer.";
+    bk_window: "Time window for scheduled backups", "Zamanlanmış yedekler için saat aralığı";
+    bk_window_hint: "Scheduled backups only start between these hours (server time), so they stay out of the way of your visitors. Equal hours mean any time.", "Zamanlanmış yedekler yalnızca bu saatler arasında (sunucu saati) başlar; ziyaretçileri yormaz. Eşit saatler her zaman demektir.";
+    bk_from: "From (hour)", "Başlangıç (saat)";
+    bk_to: "Until (hour)", "Bitiş (saat)";
+    bk_max_keep: "Most backups a site may keep per place", "Bir sitenin her yerde tutabileceği en çok yedek";
+    bk_max_keep_hint: "When a site goes over its limit, the oldest backup is removed.", "Bir site sınırı aşınca en eski yedek silinir.";
+    bk_place_local: "This server (a folder)", "Bu sunucu (bir klasör)";
+    bk_place_s3: "AWS S3", "AWS S3";
+    bk_place_r2: "Cloudflare R2", "Cloudflare R2";
+    bk_place_on: "Use this place", "Bu yeri kullan";
+    bk_local_dir: "Folder", "Klasör";
+    bk_local_hint: "An absolute path outside the system folders, for example /var/backups/acpalius. A different disk is better than the one the sites live on.", "Sistem klasörlerinin dışında mutlak bir yol, örn. /var/backups/acpalius. Sitelerin durduğu diskten farklı bir disk daha iyidir.";
+    bk_region: "Region", "Bölge";
+    bk_bucket: "Bucket", "Kova (bucket)";
+    bk_prefix: "Folder inside the bucket (optional)", "Kova içindeki klasör (isteğe bağlı)";
+    bk_key_id: "Access key ID", "Erişim anahtarı kimliği";
+    bk_secret: "Secret access key", "Gizli erişim anahtarı";
+    bk_secret_saved: "A key is saved. Leave empty to keep it.", "Bir anahtar kayıtlı. Korumak için boş bırakın.";
+    bk_secret_hint: "Stored encrypted. It is never shown again.", "Şifrelenerek saklanır. Bir daha gösterilmez.";
+    bk_account: "Account ID", "Hesap kimliği";
+    bk_test: "Test this place", "Bu yeri dene";
+    bk_test_done: "The place works.", "Yer çalışıyor.";
+    bk_save: "Save backup settings", "Yedek ayarlarını kaydet";
+    bk_key_note: "Backups are encrypted with a key worked out from /etc/acpalius/secret.key. Keep a copy of that file somewhere else: without it the backups cannot be opened.", "Yedekler, /etc/acpalius/secret.key dosyasından türetilen bir anahtarla şifrelenir. Bu dosyanın bir kopyasını başka bir yerde saklayın: o olmadan yedekler açılamaz.";
+    bk_remote_note: "Deleting a site does not delete its backups from AWS S3 or Cloudflare R2; remove them there if you no longer need them.", "Bir siteyi silmek yedeklerini AWS S3 veya Cloudflare R2'den silmez; gerekmiyorsa oralardan kaldırın.";
+    bk_http_note: "Without a place switched on, sites cannot be backed up.", "Hiçbir yer açık değilse siteler yedeklenemez.";
+    bk_no_place: "The administrator has not switched on a place for backups yet.", "Yönetici henüz yedekler için bir yer açmadı.";
+    bk_now: "Back up now", "Şimdi yedekle";
+    bk_what: "What to back up", "Neyi yedekle";
+    bk_where: "Where", "Nereye";
+    bk_scope_all: "Files and databases", "Dosyalar ve veritabanları";
+    bk_scope_files: "Files only", "Yalnızca dosyalar";
+    bk_scope_databases: "Databases only", "Yalnızca veritabanları";
+    bk_start: "Start backup", "Yedeklemeyi başlat";
+    bk_schedule: "Automatic backups", "Otomatik yedekler";
+    bk_schedule_on: "Back up automatically", "Otomatik yedekle";
+    bk_frequency: "How often", "Ne sıklıkla";
+    bk_daily: "Every day", "Her gün";
+    bk_weekly: "Every week", "Her hafta";
+    bk_monthly: "Every month", "Her ay";
+    bk_weekday: "Day of the week", "Haftanın günü";
+    bk_weekday_names: "Monday,Tuesday,Wednesday,Thursday,Friday,Saturday,Sunday", "Pazartesi,Salı,Çarşamba,Perşembe,Cuma,Cumartesi,Pazar";
+    bk_keep: "Backups to keep per place", "Her yerde tutulacak yedek sayısı";
+    bk_places: "Places", "Yerler";
+    bk_window_now: "Automatic backups only start inside the time window the administrator set:", "Otomatik yedekler yalnızca yöneticinin belirlediği saat aralığında başlar:";
+    bk_save_schedule: "Save schedule", "Zamanlamayı kaydet";
+    bk_list: "Your backups", "Yedekleriniz";
+    bk_none: "No backups yet.", "Henüz yedek yok.";
+    bk_when: "Date", "Tarih";
+    bk_size: "Size", "Boyut";
+    bk_origin: "Origin", "Kaynak";
+    bk_origin_manual: "By hand", "Elle";
+    bk_origin_scheduled: "Scheduled", "Zamanlanmış";
+    bk_origin_safety: "Before a restore", "Geri yüklemeden önce";
+    bk_restore: "Restore", "Geri yükle";
+    bk_restore_confirm: "Restore this backup? The site goes back to how it was then. A safety backup of the present state is made first.", "Bu yedek geri yüklensin mi? Site o günkü haline döner. Önce şimdiki halin bir güvenlik yedeği alınır.";
+    bk_delete_confirm: "Delete this backup for good?", "Bu yedek kalıcı olarak silinsin mi?";
+    bk_download: "Download", "İndir";
+    bk_prepare: "Prepare download", "İndirmeyi hazırla";
+    bk_ready: "Ready", "Hazır";
+    bk_download_note: "A prepared download is kept for one hour.", "Hazırlanan indirme bir saat saklanır.";
+    bk_part_files: "Files", "Dosyalar";
+    bk_part_db: "Database", "Veritabanı";
+    bk_tasks: "Recent activity", "Son işlemler";
+    bk_task_backup: "Backup", "Yedekleme";
+    bk_task_restore: "Restore", "Geri yükleme";
+    bk_task_delete: "Delete", "Silme";
+    bk_task_download: "Download", "İndirme";
+    bk_waiting: "Waiting", "Sırada";
+    bk_running: "Running", "Çalışıyor";
+    bk_done: "Done", "Bitti";
+    bk_failed: "Failed", "Başarısız";
+    bk_queued: "Added to the queue. It runs in the background; this page updates by itself.", "Kuyruğa eklendi. Arka planda çalışır; bu sayfa kendiliğinden güncellenir.";
+    bk_disk_note: "Backups wait while the server's disk is almost full.", "Sunucunun diski neredeyse doluyken yedekler beklemeye alınır.";
+    bk_total: "Backups kept", "Tutulan yedek";
+    error_php_busy: "Another PHP installation or removal is still running. Wait for it to finish.", "Başka bir PHP kurulumu veya kaldırması hâlâ sürüyor. Bitmesini bekleyin.";
+    error_php_in_use: "Sites still use that PHP version. Move them to another version first.", "Siteler hâlâ bu PHP sürümünü kullanıyor. Önce onları başka bir sürüme taşıyın.";
+    php_versions_title: "PHP versions", "PHP sürümleri";
+    php_versions_hint: "Install any PHP version from 7.0 to 8.5, switch it off when it is not needed, or remove it. A site can use any version that is installed and on. Every version comes with the ionCube Loader, switched off.", "7.0 ile 8.5 arasındaki her PHP sürümünü kurabilir, gerekmediğinde kapatabilir veya kaldırabilirsiniz. Bir site kurulu ve açık her sürümü kullanabilir. Her sürüm ionCube Loader ile gelir, kapalıdır.";
+    php_state_missing: "Not installed", "Kurulu değil";
+    php_state_on: "On", "Açık";
+    php_state_off: "Off", "Kapalı";
+    php_eol: "No security fixes", "Güvenlik güncellemesi yok";
+    php_eol_hint: "This version no longer gets security fixes from PHP. Use it only as long as you must.", "Bu sürüme PHP artık güvenlik güncellemesi vermiyor. Yalnızca gerektiği kadar kullanın.";
+    php_install: "Install", "Kur";
+    php_remove: "Remove", "Kaldır";
+    php_remove_confirm: "Remove this PHP version and its packages from the server? Sites do not use it.", "Bu PHP sürümü ve paketleri sunucudan kaldırılsın mı? Hiçbir site kullanmıyor.";
+    php_switch_on: "Switch on", "Aç";
+    php_switch_off: "Switch off", "Kapat";
+    php_sites_using: "Sites", "Siteler";
+    php_tasks: "Recent installations and removals", "Son kurulumlar ve kaldırmalar";
+    php_task_install: "Installing", "Kuruluyor";
+    php_task_remove: "Removing", "Kaldırılıyor";
+    php_ioncube_hint: "Off by default. Switch it on only for a site that needs encoded files.", "Varsayılan olarak kapalı. Yalnızca kodlanmış dosya kullanan bir site için açın.";
+    php_modules_none: "No modules were found for this version.", "Bu sürüm için modül bulunamadı.";
+    error_backup_limit: "Too many backup tasks are waiting. Wait for them to finish.", "Çok fazla yedek işlemi bekliyor. Bitmelerini bekleyin.";
+    error_backup_place: "That place is not switched on.", "Bu yer açık değil.";
+    error_backup_secret: "Give the secret access key to switch that place on.", "Bu yeri açmak için gizli erişim anahtarını girin.";
+    error_backup_range: "The hours or numbers are out of range.", "Saatler veya sayılar aralığın dışında.";
+    error_backup_gone: "That backup no longer exists.", "Bu yedek artık yok.";
+    scan_title: "Malware scan", "Zararlı yazılım taraması";
+    scan_intro: "Linux Malware Detect looks through the files for known malware. It only reports: nothing is moved, cleaned or deleted. Scans run in the background at the lowest priority.", "Linux Malware Detect dosyalarda bilinen zararlı yazılımları arar. Yalnızca raporlar: hiçbir şey taşınmaz, temizlenmez veya silinmez. Taramalar arka planda en düşük öncelikle çalışır.";
+    scan_now: "Scan now", "Şimdi tara";
+    scan_mode: "What to scan", "Neyi tara";
+    scan_mode_full: "All files", "Tüm dosyalar";
+    scan_mode_recent: "Files changed lately", "Son zamanda değişen dosyalar";
+    scan_days: "Days back", "Kaç gün geriye";
+    scan_folder: "Folder (optional)", "Klasör (isteğe bağlı)";
+    scan_folder_hint: "A folder of the project, such as wp-content/uploads. Empty means the whole project.", "Projenin bir klasörü, örn. wp-content/uploads. Boş bırakılırsa tüm proje taranır.";
+    scan_site: "Site", "Site";
+    scan_all_sites: "All sites", "Tüm siteler";
+    scan_list: "Recent scans", "Son taramalar";
+    scan_what: "Scan", "Tarama";
+    scan_result: "Result", "Sonuç";
+    scan_clean: "Clean", "Temiz";
+    scan_found: "Suspicious files", "Şüpheli dosya";
+    scan_files: "files", "dosya";
+    scan_none: "No scans yet.", "Henüz tarama yok.";
+    scan_schedule: "Nightly scan", "Gece taraması";
+    scan_schedule_on: "Scan every site once a day", "Her siteyi günde bir kez tara";
+    scan_hour: "Hour (server time)", "Saat (sunucu saati)";
+    scan_schedule_save: "Save schedule", "Zamanlamayı kaydet";
+    scan_note: "The tool and its signatures are installed by the installer. Hits are only reports: check each file before deleting it, since a few are false alarms.", "Araç ve imzaları kurulum betiğiyle gelir. Bulgular yalnızca rapordur: bazıları yanlış alarm olabileceğinden silmeden önce her dosyayı kontrol edin.";
     error_cron_limit: "A site can have at most 20 scheduled tasks.", "Bir siteye en fazla 20 zamanlanmış görev eklenebilir.";
     error_cron_inactive: "Tasks can only be added to a site that is set up.", "Görevler yalnızca kurulumu tamamlanmış siteye eklenebilir.";
     log_access: "OpenResty access", "OpenResty erişim";
@@ -1163,6 +1282,13 @@ impl Texts {
             "conflict" => Some(self.error_conflict),
             "cron_inactive" => Some(self.error_cron_inactive),
             "cron_limit" => Some(self.error_cron_limit),
+            "php_busy" => Some(self.error_php_busy),
+            "php_in_use" => Some(self.error_php_in_use),
+            "backup_limit" => Some(self.error_backup_limit),
+            "backup_place" => Some(self.error_backup_place),
+            "backup_secret" => Some(self.error_backup_secret),
+            "backup_range" => Some(self.error_backup_range),
+            "backup_gone" => Some(self.error_backup_gone),
             "ftp_name" => Some(self.error_ftp_name),
             "ftp_folder" => Some(self.error_ftp_folder),
             "ftp_password" => Some(self.error_ftp_password),

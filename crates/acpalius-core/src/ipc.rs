@@ -120,46 +120,6 @@ pub enum DaemonRequest {
         record_id: crate::dns::CfId,
         proxied: bool,
     },
-    /// Email Routing of the site's domain in the Cloudflare account of `user_id`.
-    EmailList {
-        user_id: i64,
-        site_id: SiteId,
-    },
-    /// Turn Email Routing on or off for the site's zone.
-    EmailSetRouting {
-        user_id: i64,
-        site_id: SiteId,
-        enabled: bool,
-    },
-    /// Add a rule for an address of the site, or change `rule_id`.
-    EmailRuleSave {
-        user_id: i64,
-        site_id: SiteId,
-        rule_id: Option<crate::dns::CfId>,
-        rule: crate::email::EmailRuleInput,
-    },
-    EmailRuleDelete {
-        user_id: i64,
-        site_id: SiteId,
-        rule_id: crate::dns::CfId,
-    },
-    /// What happens to mail no rule matched.
-    EmailCatchAll {
-        user_id: i64,
-        site_id: SiteId,
-        catch_all: crate::email::CatchAllInput,
-    },
-    /// Add a destination address (Cloudflare sends it a verification mail).
-    EmailDestinationAdd {
-        user_id: i64,
-        site_id: SiteId,
-        address: crate::admin::EmailAddress,
-    },
-    EmailDestinationDelete {
-        user_id: i64,
-        site_id: SiteId,
-        destination_id: crate::dns::CfId,
-    },
     /// How the scheduled tasks of a site last ran and when they run next.
     /// The daemon reads this from systemd.
     CronStatus {
@@ -263,6 +223,17 @@ pub enum DaemonRequest {
     SetFtp {
         enabled: bool,
         require_tls: bool,
+    },
+    /// Saves where backups go and when the scheduled ones may start. The secret
+    /// keys of AWS S3 and Cloudflare R2 travel here and are stored encrypted;
+    /// a key left out stays as it was.
+    SetBackupSettings {
+        settings: crate::backup::BackupSettings,
+        secrets: crate::backup::BackupSecrets,
+    },
+    /// Tries a place for backups: makes a small repository in it and reads it back.
+    TestBackupTarget {
+        target: crate::backup::BackupTarget,
     },
     /// Installs WordPress on a WordPress site with WP-CLI, as the site's user.
     InstallWordpress {
@@ -413,9 +384,6 @@ pub enum DaemonResponse {
     },
     CfSsl {
         state: crate::cfssl::CfSslState,
-    },
-    Email {
-        view: crate::email::EmailView,
     },
     Cron {
         runs: Vec<crate::cron::CronRun>,

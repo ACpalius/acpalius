@@ -2,6 +2,73 @@
 {% import "web/components/ui.html" as ui %}
 
 {% block service %}
+<div class="card mb-3" id="php-versions"{% if manage.open %} hx-get="/admin/instance/settings/php?version={{ selected_version.as_str() }}" hx-trigger="every 3s" hx-select="#php-versions" hx-target="#php-versions" hx-swap="outerHTML"{% endif %}>
+  {% call ui::card_header(t.php_versions_title) %}{% endcall %}
+  <div class="card-body">
+    <p class="text-secondary">{{ t.php_versions_hint }}</p>
+    <div class="table-responsive">
+      <table class="table table-vcenter card-table">
+        <thead>
+          <tr><th>{{ t.php_version }}</th><th>{{ t.process_state }}</th><th>{{ t.php_sites_using }}</th><th class="text-end">{{ t.actions }}</th></tr>
+        </thead>
+        <tbody>
+          {% for row in manage.rows %}
+          <tr>
+            <td>
+              <strong>PHP {{ row.version.as_str() }}</strong>
+              {% if !row.supported %}<div>{% call ui::badge("warn", t.php_eol) %}{% endcall %}</div>{% endif %}
+            </td>
+            <td>
+              {% if !row.installed %}{% call ui::badge("off", t.php_state_missing) %}{% endcall %}
+              {% elif row.active %}{% call ui::badge("ok", t.php_state_on) %}{% endcall %}
+              {% else %}{% call ui::badge("off", t.php_state_off) %}{% endcall %}{% endif %}
+            </td>
+            <td>{{ row.sites }}</td>
+            <td class="text-end">
+              {% if !row.installed %}
+              <form method="post" action="/admin/instance/settings/php/version/install" class="d-inline">
+                {% call ui::csrf_field(csrf) %}{% endcall %}
+                <input type="hidden" name="version" value="{{ row.version.as_str() }}">
+                <button class="btn btn-sm btn-primary"{% if manage.open %} disabled{% endif %}>{{ t.php_install }}</button>
+              </form>
+              {% else %}
+              <form method="post" action="/admin/instance/settings/php/version/active" class="d-inline">
+                {% call ui::csrf_field(csrf) %}{% endcall %}
+                <input type="hidden" name="version" value="{{ row.version.as_str() }}">
+                <button class="btn btn-sm btn-white" name="active" value="{% if row.active %}false{% else %}true{% endif %}"{% if row.active && row.sites > 0 %} disabled{% endif %}>
+                  {% if row.active %}{{ t.php_switch_off }}{% else %}{{ t.php_switch_on }}{% endif %}
+                </button>
+              </form>
+              <form method="post" action="/admin/instance/settings/php/version/remove" class="d-inline">
+                {% call ui::csrf_field(csrf) %}{% endcall %}
+                <input type="hidden" name="version" value="{{ row.version.as_str() }}">
+                <button class="btn btn-sm btn-white" data-confirm="{{ t.php_remove_confirm }}" data-title="{{ t.php_remove }} PHP {{ row.version.as_str() }}"{% if row.sites > 0 || manage.open %} disabled{% endif %}>{{ t.php_remove }}</button>
+              </form>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if !manage.lines.is_empty() %}
+    <h3 class="h5 mt-3">{{ t.php_tasks }}</h3>
+    <ul class="list-unstyled mb-0">
+      {% for line in manage.lines %}
+      <li class="py-1">
+        <code>{{ line.when }}</code>
+        {% if line.remove %}{{ t.php_task_remove }}{% else %}{{ t.php_task_install }}{% endif %} PHP {{ line.version.as_str() }}
+        {% if line.status == "pending" %}{% call ui::badge("off", t.bk_waiting) %}{% endcall %}
+        {% elif line.status == "running" %}{% call ui::badge("info", t.bk_running) %}{% endcall %}
+        {% elif line.status == "failed" %}{% call ui::badge("err", t.bk_failed) %}{% endcall %} <span class="text-break">{{ line.message }}</span>
+        {% else %}{% call ui::badge("ok", t.bk_done) %}{% endcall %}{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </div>
+</div>
+
 <div class="card">
   {% call ui::card_header(t.php_server_settings) %}{% endcall %}
   <div class="card-body">
@@ -69,10 +136,12 @@
             <tbody>
               {% for module in configuration.extensions %}
               <tr>
-                <td><strong>{{ t.php_extension_name(module.extension) }}</strong></td>
                 <td>
-                  {% if !module.installed %}{% call ui::badge("warn", t.php_extension_missing) %}{% endcall %}
-                  {% elif module.enabled %}{% call ui::badge("ok", t.php_extension_enabled) %}{% endcall %}
+                  {% if module.extension.is_ioncube() %}<strong>ionCube Loader</strong><div class="text-secondary small">{{ t.php_ioncube_hint }}</div>
+                  {% else %}<strong>{{ module.extension.as_str() }}</strong>{% endif %}
+                </td>
+                <td>
+                  {% if module.enabled %}{% call ui::badge("ok", t.php_extension_enabled) %}{% endcall %}
                   {% else %}{% call ui::badge("off", t.php_extension_disabled) %}{% endcall %}{% endif %}
                 </td>
                 <td class="text-end">
@@ -80,13 +149,14 @@
                     {% call ui::csrf_field(csrf) %}{% endcall %}
                     <input type="hidden" name="version" value="{{ selected_version.as_str() }}">
                     <input type="hidden" name="extension" value="{{ module.extension.as_str() }}">
-                    <button class="btn btn-sm btn-white" name="enabled" value="{% if module.enabled %}false{% else %}true{% endif %}"{% if !module.installed %} disabled{% endif %}>
+                    <button class="btn btn-sm btn-white" name="enabled" value="{% if module.enabled %}false{% else %}true{% endif %}">
                       {% if module.enabled %}{{ t.php_disable }}{% else %}{{ t.php_enable }}{% endif %}
                     </button>
                   </form>
                 </td>
               </tr>
               {% endfor %}
+              {% if configuration.extensions.is_empty() %}<tr><td colspan="3" class="text-secondary">{{ t.php_modules_none }}</td></tr>{% endif %}
             </tbody>
           </table>
         </div>
