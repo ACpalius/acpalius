@@ -5,15 +5,15 @@
 # ACpalius
 
 **Rust ile yazılmış, açık kaynaklı, kendi sunucunuzda çalışan web barındırma kontrol paneli.**
-İzole PHP siteleri, OpenResty, Let's Encrypt, Cloudflare, SFTP, veritabanları ve Redis tek bir küçük panelden yönetilir. Docker yok, sunucuda Node.js yok.
+Her site kendi kafesinde. OpenResty, PHP 8.3/8.4, WordPress, Let's Encrypt, Cloudflare, veritabanları, FTP ve SFTP tek küçük panelden yönetilir. Sunucuda Docker yok, Node.js yok, CDN yok.
 
 [![CI](https://github.com/ACpalius/acpalius/actions/workflows/ci.yml/badge.svg)](https://github.com/ACpalius/acpalius/actions/workflows/ci.yml)
-[![Lisans: MIT](https://img.shields.io/badge/lisans-MIT-C70E2D.svg)](LICENSE)
-[![Sürüm](https://img.shields.io/github/v/release/ACpalius/acpalius?color=C70E2D)](https://github.com/ACpalius/acpalius/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-C70E2D.svg)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/ACpalius/acpalius?color=C70E2D)](https://github.com/ACpalius/acpalius/releases)
 [![Rust](https://img.shields.io/badge/rust-2024-orange.svg)](Cargo.toml)
 [![Ubuntu 24.04](https://img.shields.io/badge/Ubuntu-24.04%20LTS-E95420.svg)](KURULUM.md)
 
-[English](README.md) · **Türkçe** · [Kurulum](KURULUM.md) · [Forum](https://www.cpalius.com/tr/forums/forum/acpalius) · [Değişiklikler](CHANGELOG.md)
+[English](README.md) · **Türkçe** · [Kurulum](KURULUM.md) · [Forum](https://www.cpalius.com/tr/forums/forum/acpalius) · [Değişiklik günlüğü](CHANGELOG.md)
 
 </div>
 
@@ -27,69 +27,86 @@
 curl -fsSL https://raw.githubusercontent.com/ACpalius/acpalius/main/install-server.sh | sudo bash
 ```
 
-Kurulum bitince aynı SSH oturumunda panel adresi (`http://SUNUCU-IP:8870`) ekrana yazılır. Adresi tarayıcıda açın: ilk sayfa yöneticinin kullanıcı adını ve parolasını seçmenizi ister (hesap oluşunca kapanır). Panele kısa süre içinde HTTPS'li bir alan adı verin (*Admin Area → Settings → Panel Access*, Let's Encrypt yerleşiktir). Ayrıntılar: [KURULUM.md](KURULUM.md).
+Bitince (5 ile 15 dakika, yavaş olan ilk derlemedir) kurulum betiği aynı SSH oturumunda panel adresini yazar:
+
+```text
+http://SUNUCU-IP:8870
+```
+
+Adresi tarayıcıya yapıştırın. İlk sayfada **yöneticinin kullanıcı adını ve parolasını kendiniz seçersiniz**; hesap oluşunca bu sayfa kalıcı olarak kapanır. Tünel yok, kopyalanacak üretilmiş parola yok. Sonra panele HTTPS'li bir alan adı verin (*Admin Area → Settings → Panel Access*, tek düğme, Let's Encrypt dahil). Ayrıntılar, seçenekler ve güncelleme: [KURULUM.md](KURULUM.md).
 
 ## Neden ACpalius
 
-Paylaşımlı PHP panelleri genellikle her şeyi tek havuzda, tek kullanıcıyla ve yetkili büyük bir web uygulamasının arkasında çalıştırır. ACpalius bunun tersine kurulmuştur:
+Ortak PHP barındırma panelleri genelde tüm siteleri tek havuzda, tek kullanıcıyla ve yetkili büyük bir web uygulamasının arkasında çalıştırır. ACpalius bunun tersini yapar:
 
-- **Her site bir kafestir.** Kendi Linux kullanıcısı, kendi PHP-FPM servisi, cgroup v2 sınırlı (`MemoryMax`, `CPUQuota`, `TasksMax`) kendi systemd kum havuzu: `ProtectSystem=strict`, `NoNewPrivileges`, sistem çağrısı süzgeci ve özel `/tmp`. İsteğe bağlı olarak Unix soketli kendi Redis'i.
-- **Web paneli yetkisizdir.** `acpalius-web` yetkisiz bir kullanıcıyla çalışır. Sisteme dokunan her şeyi `acpalius-daemon` (root) yapar; daemon yalnızca Unix soketinden gelen *tipli* istekleri kabul eder ve yeniden doğrular.
-- **Hiçbir zaman shell yok.** Alt süreçler argüman dizisiyle başlatılır. Kullanıcı girdisi `sh -c`'ye ulaşmaz.
-- **Atomik yapılandırma.** Vhost, PHP-FPM havuzu, systemd unit ve veritabanı ayarları önce geçici dosyaya yazılır, `fsync` edilir, sözdizimi sınanır (`openresty -t`, `php-fpm -t`) ve ancak sonra `rename` ile yerine geçer. Sınama başarısızsa eski sürüm canlı kalır.
-- **Tek doğruluk kaynağı.** Her şey `/var/lib/acpalius/state.db` içindedir (SQLite, WAL). Sunucudaki her dosya buradan yeniden üretilebilir: `acpalius-cli rebuild-all`.
-- **Tek ikili dosya, sıfır CDN.** Arayüz (HTMX, uPlot, CodeMirror, yazı tipleri) `rust-embed` ile gömülüdür. Çevrimdışı çalışır, üçüncü taraftan hiçbir şey yüklenmez.
+- **Her site bir kafestir.** Kendi Linux kullanıcısı, kendi PHP-FPM servisi, cgroup v2 sınırlarıyla (`MemoryMax`, `CPUQuota`, `TasksMax`) kendi systemd korumalı alanı, `ProtectSystem=strict`, `NoNewPrivileges`, sistem çağrısı süzgeci ve özel `/tmp`. İsteğe bağlı olarak Unix soketli kendi Redis'i. Siteler birbirini göremez ve panele erişemez.
+- **Web paneli yetkisizdir.** `acpalius-web` yetkisiz bir kullanıcıyla çalışır. Sisteme dokunan her şeyi `acpalius-daemon` (root) yapar; daemon yalnızca Unix soketi üzerinden gelen *tipli* istekleri kabul eder, arayanın kim olduğunu denetler (`SO_PEERCRED`) ve her değeri yeniden doğrular.
+- **Asla shell yok.** Alt süreçler argüman dizisiyle başlar. Kullanıcı girdisi hiçbir zaman `sh -c`'ye ulaşmaz.
+- **Atomik yapılandırma.** Vhost, PHP-FPM havuzu, systemd unit ve veritabanı ayarları geçici dosyaya yazılır, `fsync` edilir, sözdizimi sınanır (`openresty -t`, `php-fpm -t`), sonra `rename` ile yerine alınır. Sınama başarısızsa önceki sürüm yayında kalır.
+- **Tek doğruluk kaynağı.** Her şey `/var/lib/acpalius/state.db` içindedir (SQLite, WAL). Sunucudaki her dosya ondan yeniden üretilebilir: `acpalius-cli rebuild-all`.
+- **Tek ikili dosya, CDN yok.** Arayüz (HTMX, Alpine, uPlot, CodeMirror, yazı tipleri) `rust-embed` ile gömülüdür. Çevrimdışı çalışır, üçüncü bir taraftan hiçbir şey yüklenmez.
+- **Bilerek küçük.** E-posta sunucusu, DNS sunucusu, antivirüs servisi, konteyner yok. DNS ve e-posta yönlendirme Cloudflare API'siyle yapılır, güvenlik duvarı nftables ve CrowdSec'tir. Daha az parça, daha az saldırı yüzeyi ve bakım demektir.
 
 ## Özellikler
 
 | Alan | Neler var |
 |---|---|
-| **Siteler** | Generic PHP, Laravel, Symfony, **WordPress** (WP-CLI ile tek kartta kurulum), **statik HTML** ve **ters vekil** siteleri, her birinin kendi OpenResty şablonu var; PHP 8.3 ve 8.4; site başına kaynak limitleri; askıya alma ve sürdürme; tek tıkla oluşturma ve silme |
-| **Web sunucusu** | Şablondan üretilen OpenResty vhost'ları, sertleştirilmiş Laravel ve Symfony konumları (`.env`, `.git`, `composer.*` kapalı), symlink koruması, yöneticiler için vhost'u elle düzenleme (izin listesiyle denetlenir) |
-| **SSL/TLS** | Let's Encrypt (HTTP-01, DNS-01, joker, otomatik yenileme), Cloudflare Origin CA, kendi sertifikanız, HTTPS'e zorlama ve panelin kendi alan adı için Let's Encrypt |
-| **Cloudflare** | Kullanıcı başına API token'ı: DNS kayıtları, şifreleme modu, Origin sertifikaları, **Email Routing** (kurallar, catch-all, hedef adresler). Token yalnızca işlem yaptığınız sitenin bölgesine dokunur |
-| **Dosya ve erişim** | Kod düzenleyicili dosya yöneticisi, yalnızca SSH anahtarlı SFTP (`internal-sftp` + chroot, parola yok, shell yok) |
-| **Veritabanları** | MariaDB ve PostgreSQL, her yetki için izole kullanıcı ve veritabanı; site başına Redis; isteğe bağlı Varnish |
-| **Dağıtım ve otomasyon** | systemd zamanlayıcısı olarak tipli **cron görevleri** (PHP betiği, Laravel `schedule:run`, Symfony console), şimdi çalıştır, son çıkış kodu; salt okunur **günlük görüntüleyici** (OpenResty ve PHP, son satırlar, süzme, indirme) |
-| **Sunucu** | cgroup'lardan canlı CPU, bellek, disk ve süreç görünümü, servis denetimi, nftables güvenlik duvarı, CrowdSec engel yönetimi, performans profilleri, disk bekçisi (%85 uyarı, %92 acil temizlik), bildirimler (Telegram, Discord, webhook, SMTP) |
-| **Kullanıcılar** | Roller (Admin, Site Manager), Argon2id parolalar, isteğe bağlı TOTP iki adımlı giriş, IP izin listeli API anahtarları, denetim kaydı, Türkçe ve İngilizce arayüz |
-| **Kurtarma** | `acpalius-cli health`, `rebuild-all`, `create-admin`, `reset-2fa` |
+| **Site gösterge paneli** | Bir siteyi açınca gösterge paneli gelir: site bilgileri, canlı işlemci ve bellek grafikleri, bu ayki trafik, disk kullanımı, veritabanı boyutları ve kısayollar |
+| **Site türleri** | Generic PHP, Laravel, Symfony, **WordPress** (WP-CLI ile kurulum kartı: başlık, yönetici, e-posta, çoklu site), **statik HTML** ve **ters vekil**; her birinin kendi OpenResty şablonu var ([templates/openresty](templates/openresty/README.md); Drupal, Joomla ve diğer CMS'ler için yeniden kullanılabilir). PHP 8.3 ve 8.4, siteye özel kaynak sınırları, askıya alma, devam ettirme, proje klasörü korumalı silme |
+| **Web sunucusu** | Derleme zamanında denetlenen şablonlardan OpenResty vhost'ları, sertleştirilmiş Laravel ve Symfony konumları (`.env`, `.git`, `composer.*` kapalı), symlink koruması, HTTP Basic Auth, IP izin ve engel listeleri, **"yalnızca Cloudflare trafiği" kipi**, yöneticiler için vhost düzenleyici (izin listesiyle denetlenir) |
+| **SSL/TLS** | Let's Encrypt (HTTP-01, DNS-01, joker, otomatik yenileme), Cloudflare Origin CA, kendi sertifikanız, HTTPS'e zorlama ve **panelin kendi alan adı için tek düğmeyle sertifika** |
+| **Cloudflare** | Kullanıcıya özel API token: DNS kayıtları, şifreleme kipi, Origin sertifikaları ve **Email Routing** (kurallar, catch-all, hedef adresler). Token yalnızca işlem yaptığınız sitenin bölgesine dokunur |
+| **Dosya ve erişim** | Kod düzenleyicili ve sağ tık menülü dosya yöneticisi; yalnızca SSH anahtarlı **SFTP** (`internal-sftp` + chroot, parola yok, shell yok); Pure-FTPd ile **düz FTP**, TLS zorunlu, sanal kullanıcılar, her biri sizin seçtiğiniz bir klasörle sınırlı |
+| **Veritabanları** | MariaDB ve PostgreSQL, veritabanı başına ayrı kullanıcı ve parola (kendi parolanız ya da üretilmiş, güç göstergesiyle); **Adminer veya phpMyAdmin'e tek tıkla giriş**, parola yazmadan; siteye özel Redis ve Varnish |
+| **Otomasyon** | systemd zamanlayıcısı olarak tipli **cron görevleri** (PHP betiği, Laravel `schedule:run`, Symfony console), şimdi çalıştır ve son çıkış kodu; salt okunur **günlük görüntüleyici** (OpenResty ve PHP: son satırlar, süzgeç, indirme) |
+| **Sunucu** | cgroup'lardan canlı işlemci, bellek, disk ve süreç görünümü, servis denetimi, nftables güvenlik duvarı, CrowdSec engelleri, performans profilleri, disk bekçisi (%85 uyarı, %92 acil temizlik), bildirimler (Telegram, Discord, webhook, SMTP) |
+| **Kişiler** | Admin ve Site Manager rolleri, **izinli özel roller** (örneğin her siteyi görebilen ama değiştiremeyen bir personel rolü), Argon2id parolalar, isteğe bağlı TOTP iki adımlı giriş, IP izin listeli API anahtarları, denetim kaydı |
+| **Arayüz** | Elle yazılmış CSS, Türkçe ve İngilizce, yazdıkça her sayfayı, ayarı ve yardım cümlesini bulan **derin arama** |
+| **Kurtarma** | `acpalius-cli health`, `rebuild-all`, `create-admin`, `reset-2fa`; panel adresini ve sunucu bilgilerini gösteren giriş afişi |
 
 ## Mimari
 
 ```text
- Tarayıcı ──HTTP──▶ acpalius-web  (yetkisiz, Axum + HTMX arayüz + REST API)
-                        │  tipli IPC, Unix soketi /run/acpalius/daemon.sock
-                        ▼
-                  acpalius-daemon (root) ──▶ systemd · OpenResty · PHP-FPM · MariaDB · PostgreSQL
-                        │                     Redis · Varnish · nftables · CrowdSec · Cloudflare API
-                        ▼
-              /var/lib/acpalius/state.db  (SQLite WAL, tek doğruluk kaynağı)
+ Tarayıcı ──HTTP(S)──▶ acpalius-web  (yetkisiz, Axum + HTMX arayüz + REST API)
+                            │  tipli IPC, Unix soketi /run/acpalius/daemon.sock
+                            ▼
+                      acpalius-daemon (root)  ──▶ systemd · OpenResty · PHP-FPM · MariaDB · PostgreSQL
+                            │                      Redis · Varnish · Pure-FTPd · nftables · CrowdSec
+                            │                      Cloudflare API · Let's Encrypt
+                            ▼
+                  /var/lib/acpalius/state.db  (SQLite WAL, tek doğruluk kaynağı)
 ```
 
-Panel, alan adı verilene kadar 8870 portunda dinler; böylece yeni bir sunucuya hemen girilebilir (düz HTTP: kısa süre içinde *Admin Area → Settings → Panel Access* bölümünden alan adı ve HTTPS verin). Alan adı verilince OpenResty ve TLS'nin arkasına geçer, yalnızca loopback'te dinler ve 8870 portunu kapatır. Sunucuda barındırılan siteler ona hiçbir zaman erişemez. Daemon, sokette kimin olduğunu çekirdeğe sorar (`SO_PEERCRED`): web süreci hiçbir zaman tam yeniden üretim isteyemez.
+Dört crate: `acpalius-core` (modeller, doğrulayıcılar, IPC tipleri, SQLite katmanı), `acpalius-web`, `acpalius-daemon` ve `acpalius-cli`.
+
+Alan adı verene kadar panel 8870 portunu dinler; böylece yeni bir sunucuya hemen girilebilir (düz HTTP: alan adı ve HTTPS'i bir an önce verin). Alan adı verilince OpenResty ve TLS'in arkasına geçer, yalnızca loopback'i dinler ve 8870 kapanır. Veritabanı yöneticisi (Adminer veya phpMyAdmin) bir yönetici açana kadar kapalıdır, kendi yalıtılmış PHP-FPM havuzunda çalışır ve tek kullanımlık giriş bağlantılarıyla açılır.
 
 ## Gereksinimler
 
-- Ubuntu 24.04 LTS, amd64 veya arm64, **boş** (nginx veya Apache çalışmıyor olmalı)
-- root erişimi, 2 GB RAM önerilir (daha küçük sunucularda geçici takas dosyası açılır), ilk derleme için 6 GB boş disk
+- Ubuntu 24.04 LTS, amd64 veya arm64, **boş** (çalışan nginx veya Apache olmamalı)
+- root erişimi, 2 GB bellek önerilir (daha küçük sunucularda geçici takas dosyası açılır), ilk derleme için 6 GB boş disk
 - Sunucudan internet erişimi
+- Sağlayıcınızın ağ güvenlik duvarı varsa TCP 8870 (panel), 80 ve 443 (siteler) açın. İsteğe bağlı: 8871 (veritabanı yöneticisi), 21 ve 40000-40049 (FTP)
 
 ## Durum
 
-1.0.0 ilk sürümdür. Kod yüzlerce otomatik testle kapsanır ve ana akışlar Ubuntu 24.04 üzerinde duman testinden geçmiştir. Üçüncü taraflara bağlı parçalar (Let's Encrypt, Cloudflare Email Routing, kotalı gerçek diskler) gerçek sunucularda henüz geniş çapta denenmemiştir. **Önce bir test sunucusunda deneyin** ve sizi şaşırtan her şey için [sorun açın](https://github.com/ACpalius/acpalius/issues/new/choose). Bilinen eksikler [`bilgiler.md`](bilgiler.md) içindedir.
+ACpalius gençtir. Kod 800'den fazla otomatik testle kapsanır, ana akışlar Ubuntu 24.04'te duman testinden geçti. Üçüncü taraflara bağlı parçalar (Let's Encrypt, Cloudflare Email Routing, FTP istemcileri, kotalı gerçek diskler) gerçek sunucularda az kullanıldı. **Önce bir deneme sunucusunda deneyin**; sizi şaşırtan her şey için [sorun açın](https://github.com/ACpalius/acpalius/issues/new/choose). Her sürüm [değişiklik günlüğünde](CHANGELOG.md) listelenir.
+
+Bilerek kapsam dışı: Node.js ve Python siteleri, Docker, e-posta sunucusu, DNS barındırma, site kullanıcılarına shell erişimi.
 
 ## Belgeler
 
 - [KURULUM.md](KURULUM.md) / [INSTALL.md](INSTALL.md): kurulum, seçenekler, güncelleme, sorun giderme
+- [templates/openresty/README.md](templates/openresty/README.md): site şablonları ve CMS eklemek
 - [CONTRIBUTING.md](CONTRIBUTING.md): derleme, test ve katkı
-- [SECURITY.md](SECURITY.md): güvenlik açığı bildirme
-- [bilgiler.md](bilgiler.md): mimari, kurallar ve kararlar
+- [SECURITY.md](SECURITY.md): güvenlik açığı bildirimi
+- [CHANGELOG.md](CHANGELOG.md): her sürümde ne değişti
+- [bilgiler.md](bilgiler.md): mimari, kurallar ve kararlar (Türkçe geliştirici notları)
 - [Forum](https://www.cpalius.com/tr/forums/forum/acpalius): sorular ve tartışma
 
 ## Katkı
 
-Sorunlar, fikirler ve çekme istekleri memnuniyetle karşılanır. Önce [CONTRIBUTING.md](CONTRIBUTING.md) dosyasını okuyun. ACpalius işinize yarıyorsa bir yıldız, başkalarının onu bulmasına yardım eder.
+Sorunlar, fikirler ve çekme istekleri memnuniyetle karşılanır. Önce [CONTRIBUTING.md](CONTRIBUTING.md) dosyasını okuyun. ACpalius işinize yaradıysa bir yıldız, başkalarının onu bulmasına yardım eder.
 
 ## Lisans
 

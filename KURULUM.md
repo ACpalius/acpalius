@@ -22,7 +22,7 @@ Sunucuya SSH ile bağlanın ve çalıştırın:
 curl -fsSL https://raw.githubusercontent.com/ACpalius/acpalius/main/install-server.sh | sudo bash
 ```
 
-Betik sırasıyla şunları yapar: gerekli paketleri kurar (OpenResty, PHP, MariaDB, PostgreSQL, Redis, Varnish, CrowdSec, nftables), Rust'ı `/opt` altına alır, kaynağı `/opt/acpalius-src` içine çekip derler, servisleri kurup başlatır, ilk yöneticiyi oluşturur ve sağlık denetimi yapar. İlk derleme 5–15 dakika sürer. Tüm çıktı `/var/log/acpalius-install.log` dosyasına da yazılır.
+Betik sırasıyla şunları yapar: gerekli paketleri kurar (OpenResty, PHP, MariaDB, PostgreSQL, Redis, Varnish, Pure-FTPd, CrowdSec, nftables), Rust'ı `/opt` altına alır, kaynağı `/opt/acpalius-src` içine çekip derler, servisleri kurup başlatır ve sağlık denetimi yapar (ilk yöneticiyi tarayıcıda siz oluşturursunuz). İlk derleme 5–15 dakika sürer. Tüm çıktı `/var/log/acpalius-install.log` dosyasına da yazılır.
 
 ### Kurulumun sonunda ne görürsünüz
 
@@ -40,7 +40,7 @@ Betik aynı SSH oturumunda panel adresini yazar:
 - İki adımlı giriş *Security* altından açılabilir.
 - *Admin Area → Security* altında sunucunun `root` girişinin panele de girebilmesi için bir seçenek vardır. Varsayılan olarak kapalıdır ve **önerilmez**: root parolası tüm sunucunun anahtarıdır, düz HTTP'de şifrelenmeden gider.
 - **Panele alan adı verilene kadar 8870 portunda düz HTTP konuşur.** Kısa süre içinde verin: *Admin Area → Settings → Panel Access* (Let's Encrypt yerleşiktir). Panel HTTPS'in arkasına geçer ve 8870 portu kapanır. Yerleşik güvenlik duvarı, panelin alan adı yokken 8870 portunu açık tutar; açmak sizi dışarıda bırakmaz.
-- Sağlayıcınızın ağ güvenlik duvarı varsa TCP 8870 (ve siteler için 80 ile 443) portlarına izin verin.
+- Sağlayıcınızın ağ güvenlik duvarı varsa TCP 8870 (ve siteler için 80 ile 443) portlarına izin verin. İsteğe bağlı veritabanı yöneticisi için 8871, FTP için 21 ve 40000-40049 portlarını da açın.
 
 ### Seçenekler
 
@@ -50,6 +50,7 @@ sudo ./install-server.sh --php 8.4              # yeni siteler için varsayılan
 sudo ./install-server.sh --admin ali            # ilk yöneticinin adı (varsayılan: admin)
 sudo ./install-server.sh --without-postgresql --without-varnish
 sudo ./install-server.sh --without-redis --without-mariadb
+sudo ./install-server.sh --without-phpmyadmin --without-ftp
 sudo ./install-server.sh --branch main          # başka bir dal ya da etiket
 sudo ./install-server.sh --help
 ```
@@ -115,3 +116,11 @@ Site disk limitleri için `/home` bölümünün `usrquota` ile bağlı olması g
 - Panel açılmıyorsa: sağlayıcınızın güvenlik duvarında TCP 8870'e izin verin; sunucuda `acpalius-cli health` ve `ss -ltnp | grep 8870` çıktısına bakın.
 - Giriş yapamıyorsanız: root olarak `acpalius-cli health` ile panelin çalışıp çalışmadığına bakın, gerekirse `acpalius-cli create-admin AD` ile yeni yönetici açın.
 - Forum ve yardım: <https://www.cpalius.com/tr/forums/forum/acpalius>
+
+## Panelde ilk adımlar
+
+1. **Panel alan adı ve HTTPS:** *Admin Area → Settings → Panel Access*. A kaydı sunucuyu gösteren bir alan adı yazın ve SSL düğmesine basın. Panel HTTPS'in arkasına geçer, 8870 portu kapanır.
+2. **Cloudflare'i bağlayın** (isteğe bağlı): *Zone → Zone → Read*, *Zone → DNS → Edit* izinleriyle bir API token oluşturun; Email Routing için ayrıca *Zone → Email Routing Rules → Edit* ve *Account → Email Routing Addresses → Edit* gerekir. IP adresiyle kısıtlarsanız sunucunun IPv4 adresine izin verin.
+3. **Site oluşturun:** *Sites → Add site*, türü seçin (PHP, WordPress, statik, ters vekil).
+4. **Veritabanı yöneticisi** (isteğe bağlı): *Admin Area → Database engines*, Adminer veya phpMyAdmin'i seçip açın. Sitenin *Databases* sekmesi sizi tek tıkla içeri alır. Panel HTTPS olana kadar 8871 portunda düz HTTP dinler.
+5. **FTP** (isteğe bağlı): *Admin Area → Settings → FTP server*, sonra sitenin *SSH/FTP* sekmesinden hesap ekleyin. SSH anahtarlı SFTP her zaman açıktır.

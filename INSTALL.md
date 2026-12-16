@@ -22,7 +22,7 @@ Connect to the server with SSH and run:
 curl -fsSL https://raw.githubusercontent.com/ACpalius/acpalius/main/install-server.sh | sudo bash
 ```
 
-The script, in order: installs the packages (OpenResty, PHP, MariaDB, PostgreSQL, Redis, Varnish, CrowdSec, nftables), installs Rust under `/opt`, clones and builds the source in `/opt/acpalius-src`, installs and starts the services, creates the first administrator, and runs a health check. The first build takes 5 to 15 minutes. Everything is also logged to `/var/log/acpalius-install.log`.
+The script, in order: installs the packages (OpenResty, PHP, MariaDB, PostgreSQL, Redis, Varnish, Pure-FTPd, CrowdSec, nftables), installs Rust under `/opt`, clones and builds the source in `/opt/acpalius-src`, installs and starts the services, and runs a health check (you create the first administrator in the browser). The first build takes 5 to 15 minutes. Everything is also logged to `/var/log/acpalius-install.log`.
 
 ### What you see at the end
 
@@ -40,7 +40,7 @@ The installer finishes with the panel address, in the same SSH session:
 - Two-factor login can be turned on under *Security*.
 - *Admin Area → Security* also has an option to let the server's `root` login sign in to the panel. It is off by default and **not recommended**: the root password is the key to the whole server, and over plain HTTP it travels unencrypted.
 - **Until the panel has a domain it speaks plain HTTP on port 8870.** Give it one soon: *Admin Area → Settings → Panel Access* (Let's Encrypt is built in). The panel then moves behind HTTPS and closes port 8870. The built-in firewall keeps port 8870 open while the panel has no domain, so turning it on cannot lock you out.
-- If your provider has a network firewall, allow TCP 8870 (and 80 and 443 for sites).
+- If your provider has a network firewall, allow TCP 8870 (and 80 and 443 for sites). For the optional database manager allow 8871; for FTP allow 21 and 40000-40049.
 
 ### Options
 
@@ -50,6 +50,7 @@ sudo ./install-server.sh --php 8.4              # default PHP for new sites: 8.4
 sudo ./install-server.sh --admin alice          # name of the first administrator (default: admin)
 sudo ./install-server.sh --without-postgresql --without-varnish
 sudo ./install-server.sh --without-redis --without-mariadb
+sudo ./install-server.sh --without-phpmyadmin --without-ftp
 sudo ./install-server.sh --branch main          # another branch or tag
 sudo ./install-server.sh --help
 ```
@@ -101,3 +102,11 @@ Not recommended on a production server. To reset a test server, reinstall the op
 - Panel does not open: allow TCP 8870 in your provider's firewall; check `acpalius-cli health` and `ss -ltnp | grep 8870` on the server.
 - Cannot sign in: run `acpalius-cli create-admin NAME` as root, or `acpalius-cli health` to see whether the panel runs.
 - Forum and help: <https://www.cpalius.com/tr/forums/forum/acpalius>
+
+## First steps in the panel
+
+1. **Panel domain and HTTPS:** *Admin Area → Settings → Panel Access*. Enter a domain whose A record points at the server and press the SSL button. The panel moves behind HTTPS and port 8870 closes.
+2. **Connect Cloudflare** (optional): create an API token with *Zone → Zone → Read*, *Zone → DNS → Edit*, and for Email Routing *Zone → Email Routing Rules → Edit* plus *Account → Email Routing Addresses → Edit*. If you restrict it by IP address, allow the server's IPv4 address.
+3. **Create a site:** *Sites → Add site*, pick the type (PHP, WordPress, static, reverse proxy).
+4. **Database manager** (optional): *Admin Area → Database engines*, choose Adminer or phpMyAdmin and turn it on. A site's *Databases* tab then signs you in with one click. It listens on port 8871 in plain HTTP until the panel has HTTPS.
+5. **FTP** (optional): *Admin Area → Settings → FTP server*, then add accounts under a site's *SSH/FTP* tab. SFTP with SSH keys is always available.
