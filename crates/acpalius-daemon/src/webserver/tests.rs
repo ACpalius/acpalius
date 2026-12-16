@@ -377,6 +377,20 @@ fn access_rules_refuse_first_and_close_an_allow_list() {
 }
 
 #[test]
+fn a_suspended_site_answers_503_even_with_an_edited_vhost() {
+    let (_dir, layout) = layout();
+    let mut site = site(Framework::Generic);
+    let config = config(Framework::Generic);
+    let base = render_vhost(&layout, &site, &config).unwrap();
+    let served = compose_vhost(&layout, &site, &config, &base).unwrap();
+    assert!(!served.contains("return 503"));
+
+    site.status = acpalius_core::models::SiteStatus::Suspended;
+    let served = compose_vhost(&layout, &site, &config, &base).unwrap();
+    assert!(served.contains("return 503"));
+}
+
+#[test]
 fn an_unrestricted_vhost_gets_the_transfer_guard() {
     let layout = Layout::default();
     let site = site(Framework::Laravel);

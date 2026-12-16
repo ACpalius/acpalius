@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use acpalius_core::db::access::Access;
 use acpalius_core::db::config::{SiteConfig, TlsSettings};
-use acpalius_core::models::{Framework, IpAction, RuntimeMode, Site, SiteKind};
+use acpalius_core::models::{Framework, IpAction, RuntimeMode, Site, SiteKind, SiteStatus};
 use acpalius_core::validation::SiteId;
 use acpalius_core::vhost::{self, VhostError, VhostRules};
 use askama::Template;
@@ -279,6 +279,10 @@ fn tls_lines(layout: &Layout, site: &Site, tls: TlsSettings) -> Vec<String> {
     lines
 }
 
+/// A suspended site answers every request this way. Its certificate can still
+/// be renewed.
+const SUSPENDED: &str = r#"if ( !~ "^/\.well-known/acme-challenge/") { return 503; }"#;
+
 /// Files that are left behind by editors, dumps and key handling; none of
 /// them is meant for a visitor.
 const SENSITIVE_FILES: &str =
@@ -329,6 +333,9 @@ pub fn compose_vhost(
         String::new()
     };
     access.extend(hardening_lines(site, config));
+    if site.status == SiteStatus::Suspended {
+        access.push(SUSPENDED.to_owned());
+    }
     access.insert(0, challenge_location(layout));
     if let Some(tls) = config.tls {
         // With Varnish the block that faces the visitor is the one that speaks TLS.

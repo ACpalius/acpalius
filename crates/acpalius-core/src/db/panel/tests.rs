@@ -43,6 +43,24 @@ async fn drain(pool: &SqlitePool) -> Vec<(String, String)> {
 }
 
 #[tokio::test]
+async fn only_an_installed_site_can_be_suspended_and_resumed() {
+    let (_dir, pool) = open().await;
+    let (id, _) = create_site(&pool, &new_site("example.com")).await.unwrap();
+    drain(&pool).await;
+    let early = set_suspended(&pool, id, true).await;
+    assert!(matches!(early, Err(DbError::Conflict)));
+
+    set_site_status(&pool, id, SiteStatus::Active)
+        .await
+        .unwrap();
+    for (suspended, expected) in [(true, SiteStatus::Suspended), (false, SiteStatus::Active)] {
+        set_suspended(&pool, id, suspended).await.unwrap();
+        assert_eq!(get_site(&pool, id).await.unwrap().status, expected);
+        assert_eq!(drain(&pool).await[0].0, "apply_site");
+    }
+}
+
+#[tokio::test]
 async fn creating_a_site_queues_its_provisioning() {
     let (_dir, pool) = open().await;
     let (id, job) = create_site(&pool, &new_site("example.com")).await.unwrap();

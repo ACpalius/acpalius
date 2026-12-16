@@ -202,6 +202,10 @@ texts! {
     add_key: "Add key", "Anahtarı ekle";
     remove: "Remove", "Kaldır";
     delete_site: "Delete site", "Siteyi sil";
+    suspension: "Suspension", "Askıya alma";
+    suspension_hint: "A suspended site answers every visitor with \"503\" and its scheduled tasks stop. Files and databases stay as they are.", "Askıdaki site her ziyaretçiye \"503\" döner ve zamanlanmış görevleri durur. Dosyalar ve veritabanları olduğu gibi kalır.";
+    suspend_site: "Suspend site", "Siteyi askıya al";
+    resume_site: "Resume site", "Siteyi yeniden aç";
     delete_warning: "This permanently deletes the site, its files, databases and Linux user.",
         "Bu işlem siteyi, dosyalarını, veritabanlarını ve Linux kullanıcısını kalıcı olarak siler.";
     databases: "Databases", "Veritabanları";

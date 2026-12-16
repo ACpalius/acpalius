@@ -51,6 +51,8 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/sites/{id}/usage", get(usage))
         .route("/sites/{id}/retry", post(retry))
         .route("/sites/{id}/delete", post(delete))
+        .route("/sites/{id}/suspend", post(suspend))
+        .route("/sites/{id}/resume", post(resume))
         .route("/sites/{id}/domain", post(save_web_root))
         .route("/sites/{id}/limits", post(save_limits))
         .route("/sites/{id}/php", post(save_php))
@@ -594,6 +596,35 @@ async fn retry(
     };
     let result = panel::request_site_job(&state.pool, id, JobKind::ProvisionSite).await;
     after_change(&format!("/sites/{id}"), result.map(drop))
+}
+
+async fn suspend(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    request: Protected<Nothing>,
+) -> Page {
+    set_suspended(&state, &id, request.user, true).await
+}
+
+async fn resume(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    request: Protected<Nothing>,
+) -> Page {
+    set_suspended(&state, &id, request.user, false).await
+}
+
+/// The administrator's alone: an account must not lift its own suspension.
+async fn set_suspended(state: &AppState, id: &str, user: CurrentUser, suspended: bool) -> Page {
+    let Some(site) = find_site(state, id).await? else {
+        return not_found();
+    };
+    if !user.is_admin() {
+        return not_found();
+    }
+    tracing::info!(user = %user.username, site_id = %site.id, suspended, "suspension changed");
+    let result = panel::set_suspended(&state.pool, site.id, suspended).await;
+    after_change(&format!("/sites/{}", site.id), result.map(drop))
 }
 
 #[derive(Deserialize)]

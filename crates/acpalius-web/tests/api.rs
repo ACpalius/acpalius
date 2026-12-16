@@ -53,6 +53,79 @@ fn new_site() -> Value {
 }
 
 #[tokio::test]
+async fn a_billing_system_suspends_resumes_and_changes_limits() {
+    let app = App::new().await;
+    let token = key(&app, ApiScope::Write, &[]).await;
+    let made = call(
+        &app,
+        Method::POST,
+        "/api/v1/sites",
+        &token,
+        Some(new_site()),
+    )
+    .await;
+    let id = value(&made)["site_id"].as_i64().unwrap();
+    let suspend = format!("/api/v1/sites/{id}/suspend");
+    let early = call(&app, Method::POST, &suspend, &token, None).await;
+    assert_eq!(early.status, StatusCode::CONFLICT);
+
+    let site = acpalius_core::validation::SiteId::new(id).unwrap();
+    let active = acpalius_core::models::SiteStatus::Active;
+    db::panel::set_site_status(&app.pool, site, active)
+        .await
+        .unwrap();
+    let one = format!("/api/v1/sites/{id}");
+    for (path, status) in [("suspend", "suspended"), ("resume", "active")] {
+        let path = format!("{one}/{path}");
+        let reply = call(&app, Method::POST, &path, &token, None).await;
+        assert_eq!(reply.status, StatusCode::ACCEPTED);
+        let now = call(&app, Method::GET, &one, &token, None).await;
+        assert_eq!(value(&now)["status"], status);
+    }
+
+    let limits = json!({
+        "memory_limit_mb": 1024, "cpu_quota_pct": 100,
+        "disk_limit_gb": 20, "monthly_transfer_gb": 200
+    });
+    let path = format!("{one}/limits");
+    let reply = call(&app, Method::PUT, &path, &token, Some(limits)).await;
+    assert_eq!(reply.status, StatusCode::ACCEPTED);
+    let now = call(&app, Method::GET, &one, &token, None).await;
+    assert_eq!(value(&now)["memory_limit_mb"], 1024);
+}
+
+#[tokio::test]
+async fn metrics_are_prometheus_text_behind_a_key() {
+    let app = App::new().await;
+    let token = key(&app, ApiScope::Read, &[]).await;
+    let closed = call(&app, Method::GET, "/api/v1/metrics", "", None).await;
+    assert_eq!(closed.status, StatusCode::UNAUTHORIZED);
+    let reply = call(&app, Method::GET, "/api/v1/metrics", &token, None).await;
+    assert_eq!(reply.status, StatusCode::OK);
+    // No daemon runs in this test, and the answer says so.
+    assert!(reply.body.contains("acpalius_daemon_up 0"));
+    assert!(reply.body.contains("acpalius_sites{status=\"active\"} 0"));
+}
+
+#[tokio::test]
+async fn the_api_description_lists_exactly_the_routes() {
+    let source = include_str!("../src/api.rs");
+    let routes: std::collections::BTreeSet<&str> = source
+        .split(".route(")
+        .skip(1)
+        .filter_map(|rest| rest.split('"').nth(1))
+        .collect();
+    let document: Value = serde_json::from_str(include_str!("../src/openapi.json")).unwrap();
+    let described: std::collections::BTreeSet<&str> = document["paths"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(routes, described);
+}
+
+#[tokio::test]
 async fn requests_without_a_valid_key_are_refused() {
     let app = App::new().await;
     for token in ["", "acp_wrong"] {

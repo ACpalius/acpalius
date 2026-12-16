@@ -1,0 +1,53 @@
+{
+  "openapi": "3.0.3",
+  "info": {"title": "ACpalius API", "version": "1", "description": "Changes are queued as jobs; follow them with /jobs/{id}. A read key may only use GET."},
+  "servers": [{"url": "/api/v1"}],
+  "security": [{"key": []}],
+  "components": {"securitySchemes": {"key": {"type": "http", "scheme": "bearer"}}},
+  "paths": {
+    "/sites": {
+      "get": {"summary":"List sites","responses":{"200":{"description":"OK"}}},
+      "post": {"summary":"Create a site","requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"domain":{"type":"string"},"site_user":{"type":"string"},"framework":{"type":"string"},"php_version":{"type":"string"},"memory_limit_mb":{"type":"integer"},"cpu_quota_pct":{"type":"integer"},"disk_limit_gb":{"type":"integer"},"monthly_transfer_gb":{"type":"integer"}}}}}},"responses":{"202":{"description":"OK"}}}
+    },
+    "/sites/{id}": {
+      "delete": {"summary":"Delete a site","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"integer"}}],"responses":{"202":{"description":"OK"}}},
+      "get": {"summary":"Show a site","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"integer"}}],"responses":{"200":{"description":"OK"}}}
+    },
+    "/sites/{id}/ssh-keys": {
+      "get": {"summary":"List SSH keys","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"integer"}}],"responses":{"200":{"description":"OK"}}},
+      "post": {"summary":"Add an SSH key","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"integer"}}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"name":{"type":"string"},"public_key":{"type":"string"}}}}}},"responses":{"202":{"description":"OK"}}}
+    },
+    "/sites/{id}/ssh-keys/{key_id}": {
+      "delete": {"summary":"Remove an SSH key","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"integer"}},{"name":"key_id","in":"path","required":true,"schema":{"type":"integer"}}],"responses":{"202":{"description":"OK"}}}
+    },
+    "/sites/{id}/databases": {
+      "get": {"summary":"List databases","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"integer"}}],"responses":{"200":{"description":"OK"}}},
+      "post": {"summary":"Create a database; the password is answered once","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"integer"}}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"engine":{"type":"string"},"name":{"type":"string"},"user":{"type":"string"}}}}}},"responses":{"202":{"description":"OK"}}}
+    },
+    "/sites/{id}/databases/{database_id}": {
+      "delete": {"summary":"Delete a database","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"integer"}},{"name":"database_id","in":"path","required":true,"schema":{"type":"integer"}}],"responses":{"202":{"description":"OK"}}}
+    },
+    "/sites/{id}/redis": {
+      "get": {"summary":"Show Redis","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"integer"}}],"responses":{"200":{"description":"OK"}}},
+      "put": {"summary":"Turn Redis on or off","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"integer"}}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"enabled":{"type":"boolean"},"memory_mb":{"type":"integer"}}}}}},"responses":{"202":{"description":"OK"}}}
+    },
+    "/sites/{id}/suspend": {
+      "post": {"summary":"Suspend a site","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"integer"}}],"responses":{"202":{"description":"OK"}}}
+    },
+    "/sites/{id}/resume": {
+      "post": {"summary":"Resume a suspended site","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"integer"}}],"responses":{"202":{"description":"OK"}}}
+    },
+    "/sites/{id}/limits": {
+      "put": {"summary":"Change the resource limits","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"integer"}}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"memory_limit_mb":{"type":"integer"},"cpu_quota_pct":{"type":"integer"},"disk_limit_gb":{"type":"integer"},"monthly_transfer_gb":{"type":"integer"}}}}}},"responses":{"202":{"description":"OK"}}}
+    },
+    "/jobs/{id}": {
+      "get": {"summary":"Show a queued change","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"integer"}}],"responses":{"200":{"description":"OK"}}}
+    },
+    "/metrics": {
+      "get": {"summary":"Server metrics in the Prometheus text format","responses":{"200":{"description":"OK"}}}
+    },
+    "/openapi.json": {
+      "get": {"summary":"This description","responses":{"200":{"description":"OK"}}}
+    }
+  }
+}

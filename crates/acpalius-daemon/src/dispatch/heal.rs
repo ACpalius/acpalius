@@ -53,7 +53,7 @@ impl<R: CommandRunner> Dispatcher<R> {
         let mut healed = 0;
         for site in sites
             .iter()
-            .filter(|site| site.status == SiteStatus::Active)
+            .filter(|site| matches!(site.status, SiteStatus::Active | SiteStatus::Suspended))
         {
             let (severity, message) = match self.heal_site(site.id).await {
                 Ok(false) => continue,
