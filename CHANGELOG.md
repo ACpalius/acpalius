@@ -18,6 +18,8 @@ All notable changes. English first, Türkçe below each entry.
   Siteyi **askıya alma ve yeniden açma** (yalnızca yönetici): 503 döner, zamanlanmış görevleri durur.
 - **API for billing systems**: suspend, resume and limits; Prometheus metrics at `/api/v1/metrics`; the description at `/api/v1/openapi.json`.
   Faturalama için **API**: askıya alma, açma ve limitler; `/api/v1/metrics` altında Prometheus ölçümleri; `/api/v1/openapi.json` altında API tanımı.
+- **Saving an edited vhost asks for your password again.**
+  **Elle düzenlenen vhost kaydedilirken parolanız yeniden sorulur.**
 - **An administrator cannot lock themselves out**: the address they signed in from is not banned for seven days.
   **Yönetici kendini kilitleyemez**: giriş yaptığı adres yedi gün boyunca engellenmez.
 - **ntfy notifications**: a push on your phone.

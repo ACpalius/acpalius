@@ -299,7 +299,13 @@ async fn an_edited_vhost_is_checked_before_it_is_kept() {
     let (app, login, id) = with_site().await;
     let uri = format!("/sites/{id}/vhost");
     let typed = VHOST.replace('\n', "\r\n");
-    let reply = app.submit(&uri, &login, &[("vhost", &typed)]).await;
+    let without = app.submit(&uri, &login, &[("vhost", &typed)]).await;
+    assert_eq!(without.status, StatusCode::OK);
+    assert_eq!(next_job(&app).await, None, "no password, no change");
+    let save = |vhost: String| [("vhost", vhost), ("password", PASSWORD.to_owned())];
+    let fields = save(typed.clone());
+    let fields = fields.each_ref().map(|(k, v)| (*k, v.as_str()));
+    let reply = app.submit(&uri, &login, &fields).await;
     assert_eq!(reply.header("location"), uri, "{}", reply.body);
     assert_eq!(next_job(&app).await.as_deref(), Some("apply_site"));
     let saved = config::site_config(&app.pool, id).await.unwrap().vhost;
@@ -308,7 +314,9 @@ async fn an_edited_vhost_is_checked_before_it_is_kept() {
     assert!(page.contains("disable_symlinks") && page.contains("/vhost/reset"));
 
     let hostile = VHOST.replace("listen 80;", "listen 80;\n include /etc/passwd;");
-    let reply = app.submit(&uri, &login, &[("vhost", &hostile)]).await;
+    let reply = app
+        .submit(&uri, &login, &[("vhost", &hostile), ("password", PASSWORD)])
+        .await;
     assert_eq!(reply.status, StatusCode::OK);
     assert!(reply.body.contains("line 3:"), "{}", reply.body);
     assert_eq!(next_job(&app).await, None);
@@ -327,7 +335,11 @@ async fn a_vhost_of_the_largest_size_reaches_the_check() {
     // Longer than the limit every other form has, once encoded.
     let long = format!("{VHOST}{}", "# ;;;;;;;;;;;;;;;;;;;;\n".repeat(1200));
     let reply = app
-        .submit(&format!("/sites/{id}/vhost"), &login, &[("vhost", &long)])
+        .submit(
+            &format!("/sites/{id}/vhost"),
+            &login,
+            &[("vhost", &long), ("password", PASSWORD)],
+        )
         .await;
     assert_eq!(reply.status, StatusCode::SEE_OTHER, "{}", reply.status);
 }
