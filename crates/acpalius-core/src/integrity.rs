@@ -52,7 +52,8 @@ pub fn snapshot(root: &Path) -> Snapshot {
         };
         for entry in entries.flatten() {
             let name = format!("{dir}/{}", entry.file_name().to_string_lossy());
-            if name != OWN {
+            // Its backup and temporary file too; sshd reads only `*.conf`.
+            if !name.starts_with(OWN) {
                 add(&mut snapshot, root, name);
             }
         }
@@ -117,6 +118,7 @@ mod tests {
         assert_eq!(changed(root), Some(Vec::new()));
 
         std::fs::write(root.join(OWN), "sites").expect("write");
+        std::fs::write(root.join(format!("{OWN}.bak")), "old").expect("write");
         std::fs::write(root.join("etc/sudoers"), "b").expect("write");
         std::fs::write(root.join("etc/sudoers.d/extra"), "x").expect("write");
         std::fs::remove_file(root.join("etc/ssh/sshd_config")).expect("remove");
