@@ -254,9 +254,14 @@ impl<R: CommandRunner> Backups<R> {
         for path in [work.as_str(), &downloads, "/tmp", "/var/tmp", "/dev"] {
             full.extend(["--write", path]);
         }
-        // A repository on this server.
-        if place.repo.starts_with('/') {
-            full.extend(["--write", &place.repo]);
+        // A repository on this server. The folder above it: the repository
+        // itself is not there before the first backup.
+        let above = Path::new(&place.repo)
+            .parent()
+            .filter(|_| place.repo.starts_with('/'));
+        let above = above.map(|folder| folder.display().to_string());
+        if let Some(folder) = &above {
+            full.extend(["--write", folder]);
         }
         full.extend(["--", "restic", "-r", &place.repo, "--cache-dir", &cache]);
         full.extend_from_slice(args);
