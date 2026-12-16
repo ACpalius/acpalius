@@ -37,6 +37,9 @@
     "/sites/{id}/resume": {
       "post": {"summary":"Resume a suspended site","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"integer"}}],"responses":{"202":{"description":"OK"}}}
     },
+    "/sites/{id}/sso": {
+      "post": {"summary":"One-use sign-in link for the site's manager","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"integer"}}],"responses":{"201":{"description":"The path to open on the panel, good for five minutes"},"409":{"description":"No site manager is assigned"}}}
+    },
     "/sites/{id}/limits": {
       "put": {"summary":"Change the resource limits","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"integer"}}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"memory_limit_mb":{"type":"integer"},"cpu_quota_pct":{"type":"integer"},"disk_limit_gb":{"type":"integer"},"monthly_transfer_gb":{"type":"integer"}}}}}},"responses":{"202":{"description":"OK"}}}
     },

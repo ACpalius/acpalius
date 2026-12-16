@@ -39,6 +39,18 @@ pub async fn create_link(
     Ok(())
 }
 
+/// The site manager the site is assigned to, never an administrator.
+pub async fn manager_of(pool: &SqlitePool, site: i64) -> Result<Option<i64>, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT users.id FROM user_sites JOIN users ON users.id = user_sites.user_id
+         WHERE user_sites.site_id = ? AND users.role = 'site_manager'
+         ORDER BY users.id LIMIT 1",
+    )
+    .bind(site)
+    .fetch_optional(pool)
+    .await?)
+}
+
 /// Spends a link and answers whose account it opens.
 pub async fn take_link(
     pool: &SqlitePool,

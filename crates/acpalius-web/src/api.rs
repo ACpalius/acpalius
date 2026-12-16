@@ -1,6 +1,7 @@
 //! `/api/v1`: JSON for billing systems. Changes are queued as jobs.
 
-use acpalius_core::db::{self, DbError, panel};
+use acpalius_core::auth::{random_token, token_digest};
+use acpalius_core::db::{self, DbError, panel, support};
 use acpalius_core::models::{CageLimits, JobKind, Site};
 use acpalius_core::ssh::SshPublicKey;
 use acpalius_core::validation::{Label, SiteId, SiteUser};
@@ -16,6 +17,7 @@ use serde_json::json;
 mod metrics;
 
 use crate::auth::api_key::ApiAuth;
+use crate::auth::unix_now;
 use crate::forms;
 use crate::services::{self, Refused};
 use crate::state::AppState;
@@ -76,6 +78,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/sites/{id}/redis", get(get_redis).put(put_redis))
         .route("/sites/{id}/suspend", post(suspend_site))
         .route("/sites/{id}/resume", post(resume_site))
+        .route("/sites/{id}/sso", post(single_sign_on))
         .route("/sites/{id}/limits", put(put_limits))
         .route("/jobs/{id}", get(get_job))
         .route("/metrics", get(metrics::show))
@@ -109,6 +112,29 @@ async fn resume_site(
     let job = panel::set_suspended(&state.pool, id, false).await?;
     tracing::info!(api_key = %key.name, site_id = %id, "site resumed");
     Ok((StatusCode::ACCEPTED, Json(json!({ "job_id": job }))).into_response())
+}
+
+/// How long a sign-in link for a customer stays good.
+const SSO_SECS: i64 = 5 * 60;
+
+/// A one-use link that signs the site's manager in, for a billing system's
+/// "open the panel" button. Never an administrator's account.
+async fn single_sign_on(
+    ApiAuth(key): ApiAuth,
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<Response, ApiError> {
+    let id = site_id(id)?;
+    db::get_site(&state.pool, id).await?;
+    let user = support::manager_of(&state.pool, id.get())
+        .await?
+        .ok_or(ApiError::Conflict)?;
+    let token = random_token().map_err(|_| ApiError::Internal)?;
+    let expires = unix_now() + SSO_SECS;
+    support::create_link(&state.pool, &token_digest(&token), user, "", expires).await?;
+    tracing::info!(api_key = %key.name, site_id = %id, "sign-in link made");
+    let body = json!({ "path": format!("/support/{token}"), "expires_in": SSO_SECS });
+    Ok((StatusCode::CREATED, Json(body)).into_response())
 }
 
 /// The whole set, as a billing plan states it.

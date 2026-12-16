@@ -46,6 +46,8 @@ All notable changes. English first, Türkçe below each entry.
   Düzeltildi: site kullanıcısı arşive erişemediği için yedekten dosya geri yükleme reddedilebiliyordu.
 - **Separate Redis for sessions** next to each site's cache: nothing is evicted and a restart logs nobody out.
   **Oturumlar için ayrı Redis**: kayıt silinmez, yeniden başlatmada kimse oturumdan düşmez.
+- **Single sign-on for billing systems**: `POST /api/v1/sites/{id}/sso` gives a one-use link for the site's manager (WHMCS "open panel").
+  **Fatura sistemleri için tek tıkla giriş**: `POST /api/v1/sites/{id}/sso` site yöneticisi için tek kullanımlık bağlantı verir.
 - **Page cache** for every PHP site: one switch, one button to empty it (*Cache*).
   Her PHP sitesi için **sayfa önbelleği**: tek anahtar, tek düğmeyle temizleme (*Cache*).
 - **Maintenance mode, www redirect and extra domains** for every site (*Settings*).
