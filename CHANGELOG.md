@@ -14,6 +14,10 @@ All notable changes. English first, Türkçe below each entry.
   **Site başına sıkılaştırma** (*Güvenlik* sekmesi): güvenlik başlıkları, HSTS; WordPress'te `xmlrpc.php` engeli ve yavaşlatılan giriş denemeleri. Yedek, döküm ve anahtar dosyaları hiçbir zaman sunulmaz.
 - **`doctor` names generated files that were changed by hand.**
   **`doctor` elle değiştirilmiş üretilen dosyaları gösterir.**
+- **Suspend and resume a site** (administrator only): it answers 503 and its scheduled tasks stop.
+  Siteyi **askıya alma ve yeniden açma** (yalnızca yönetici): 503 döner, zamanlanmış görevleri durur.
+- **API for billing systems**: suspend, resume and limits; Prometheus metrics at `/api/v1/metrics`; the description at `/api/v1/openapi.json`.
+  Faturalama için **API**: askıya alma, açma ve limitler; `/api/v1/metrics` altında Prometheus ölçümleri; `/api/v1/openapi.json` altında API tanımı.
 - **ntfy notifications**: a push on your phone.
   **ntfy bildirimleri**: telefonunuza anlık bildirim.
 - **Reset file permissions** with one button (site → Settings).

@@ -202,6 +202,31 @@ pub async fn set_site_limits(
     Ok(job)
 }
 
+/// Takes an installed site off the air, or puts it back, and queues the job
+/// that makes the server match.
+pub async fn set_suspended(pool: &SqlitePool, id: SiteId, suspended: bool) -> Result<i64, DbError> {
+    let status = if suspended {
+        SiteStatus::Suspended
+    } else {
+        SiteStatus::Active
+    };
+    let mut tx = pool.begin().await?;
+    ensure_site_accepts(&mut tx, id, JobKind::ApplySite).await?;
+    let changed = sqlx::query(
+        "UPDATE sites SET status = ? WHERE id = ? AND status IN ('active', 'suspended')",
+    )
+    .bind(status.as_str())
+    .bind(id.get())
+    .execute(&mut *tx)
+    .await?;
+    if changed.rows_affected() == 0 {
+        return Err(DbError::Conflict);
+    }
+    let job = queue(&mut tx, id, JobKind::ApplySite).await?;
+    tx.commit().await?;
+    Ok(job)
+}
+
 /// Queues `kind` for an existing site. An identical job that has not started
 /// yet is reused. Nothing but the deletion itself is accepted once a site is
 /// being deleted.

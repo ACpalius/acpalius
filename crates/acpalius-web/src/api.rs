@@ -6,12 +6,14 @@ use acpalius_core::ssh::SshPublicKey;
 use acpalius_core::validation::{Label, SiteId, SiteUser};
 use axum::extract::rejection::JsonRejection;
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
+use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get};
+use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+
+mod metrics;
 
 use crate::auth::api_key::ApiAuth;
 use crate::forms;
@@ -72,7 +74,71 @@ pub(crate) fn routes() -> Router<AppState> {
             delete(remove_database),
         )
         .route("/sites/{id}/redis", get(get_redis).put(put_redis))
+        .route("/sites/{id}/suspend", post(suspend_site))
+        .route("/sites/{id}/resume", post(resume_site))
+        .route("/sites/{id}/limits", put(put_limits))
         .route("/jobs/{id}", get(get_job))
+        .route("/metrics", get(metrics::show))
+        .route("/openapi.json", get(openapi))
+}
+
+/// The description of this API; a test keeps it in step with the routes.
+const OPENAPI: &str = include_str!("openapi.json");
+
+async fn openapi(_: ApiAuth) -> Response {
+    ([(header::CONTENT_TYPE, "application/json")], OPENAPI).into_response()
+}
+
+async fn suspend_site(
+    ApiAuth(key): ApiAuth,
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<Response, ApiError> {
+    let id = site_id(id)?;
+    let job = panel::set_suspended(&state.pool, id, true).await?;
+    tracing::info!(api_key = %key.name, site_id = %id, "site suspended");
+    Ok((StatusCode::ACCEPTED, Json(json!({ "job_id": job }))).into_response())
+}
+
+async fn resume_site(
+    ApiAuth(key): ApiAuth,
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<Response, ApiError> {
+    let id = site_id(id)?;
+    let job = panel::set_suspended(&state.pool, id, false).await?;
+    tracing::info!(api_key = %key.name, site_id = %id, "site resumed");
+    Ok((StatusCode::ACCEPTED, Json(json!({ "job_id": job }))).into_response())
+}
+
+/// The whole set, as a billing plan states it.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PutLimits {
+    memory_limit_mb: u32,
+    cpu_quota_pct: u32,
+    disk_limit_gb: u32,
+    monthly_transfer_gb: u32,
+}
+
+async fn put_limits(
+    ApiAuth(key): ApiAuth,
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+    input: Result<Json<PutLimits>, JsonRejection>,
+) -> Result<Response, ApiError> {
+    let id = site_id(id)?;
+    let input = body(input)?;
+    let limits = CageLimits::with_quotas(
+        input.memory_limit_mb,
+        input.cpu_quota_pct,
+        input.disk_limit_gb,
+        input.monthly_transfer_gb,
+    )
+    .map_err(|_| ApiError::Invalid)?;
+    let job = panel::set_site_limits(&state.pool, id, limits).await?;
+    tracing::info!(api_key = %key.name, site_id = %id, "limits changed");
+    Ok((StatusCode::ACCEPTED, Json(json!({ "job_id": job }))).into_response())
 }
 
 fn site_id(raw: i64) -> Result<SiteId, ApiError> {

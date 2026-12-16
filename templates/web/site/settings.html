@@ -139,6 +139,26 @@
   </div>
 </div>
 
+{% if admin && (site.status.as_str() == "active" || site.status.as_str() == "suspended") %}
+<div class="card">
+  {% call ui::card_header(t.suspension) %}{% endcall %}
+  <div class="card-body">
+    <p class="text-secondary">{{ t.suspension_hint }}</p>
+    {% if site.status.as_str() == "active" %}
+    <form method="post" action="/sites/{{ site.id }}/suspend" class="acp-actions" data-confirm="{{ t.suspension_hint }}">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <button class="btn btn-lg btn-white">{{ t.suspend_site }}</button>
+    </form>
+    {% else %}
+    <form method="post" action="/sites/{{ site.id }}/resume" class="acp-actions">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <button class="btn btn-lg btn-primary">{{ t.resume_site }}</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+
 {% if admin %}
 <div class="card border-danger">
   {% call ui::card_header(t.delete_site) %}{% endcall %}
