@@ -6,7 +6,7 @@
 
 use std::time::Duration;
 
-use acpalius_core::db::access::Access;
+use acpalius_core::db::access::{self, Access, Addresses, WwwRedirect};
 use acpalius_core::db::panel::{self, SshKey};
 use acpalius_core::db::services::{self as store, Database};
 use acpalius_core::db::{DbError, config, traffic};
@@ -15,7 +15,7 @@ use acpalius_core::metrics::{MetricRange, SiteStats};
 use acpalius_core::models::{CageLimits, DbEngine, JobKind, PhpVersion, Site, SiteKind};
 use acpalius_core::php::{PhpSettings, PhpValues, WebRoot};
 use acpalius_core::ssh::SshPublicKey;
-use acpalius_core::validation::{Label, SiteId, ValidationError};
+use acpalius_core::validation::{DomainName, Label, SiteId, ValidationError};
 use acpalius_core::vhost::{self, VhostRules};
 use askama::Template;
 use axum::Json;
@@ -54,6 +54,7 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/sites/{id}/suspend", post(suspend))
         .route("/sites/{id}/resume", post(resume))
         .route("/sites/{id}/domain", post(save_web_root))
+        .route("/sites/{id}/domain/addresses", post(save_addresses))
         .route("/sites/{id}/limits", post(save_limits))
         .route("/sites/{id}/php", post(save_php))
         .route(
@@ -165,6 +166,11 @@ pub(super) struct SiteTemplate {
     site_user: String,
     ip: String,
     pub web_root: String,
+    pub maintenance: bool,
+    /// ``, `apex` or `www`.
+    pub www_redirect: &'static str,
+    /// One domain per line.
+    pub redirect_domains: String,
     pub php: PhpForm,
     pub versions: Vec<PhpVersion>,
     pub keys: Vec<SshKey>,
@@ -265,6 +271,9 @@ impl SiteTemplate {
             ip: server_ip(state).await?,
             ips: server_ips(state).await?,
             web_root: String::new(),
+            maintenance: false,
+            www_redirect: "",
+            redirect_domains: String::new(),
             php: PhpForm::default(),
             versions: Vec::new(),
             keys: Vec::new(),
@@ -309,6 +318,15 @@ impl SiteTemplate {
         let config = config::site_config(&state.pool, id).await?;
         let values = config.php.values();
         self.web_root = config.web_root.as_str().to_owned();
+        let addresses = &config.access.addresses;
+        self.maintenance = addresses.maintenance;
+        self.www_redirect = addresses.www.as_str();
+        self.redirect_domains = addresses
+            .redirects
+            .iter()
+            .map(|name| name.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
         self.php = PhpForm {
             version: self.site.php_version.as_str().to_owned(),
             memory_limit_mb: values.memory_limit_mb.to_string(),
@@ -648,6 +666,51 @@ async fn delete(
     tracing::info!(user = %request.user.username, site_id = %id, "site deletion requested");
     let result = panel::request_site_job(&state.pool, id, JobKind::DeleteSite).await;
     after_change(&format!("/sites/{id}"), result.map(drop))
+}
+
+#[derive(Deserialize)]
+struct AddressForm {
+    #[serde(default)]
+    maintenance: String,
+    #[serde(default)]
+    www: String,
+    #[serde(default)]
+    redirects: String,
+}
+
+async fn save_addresses(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    request: Protected<AddressForm>,
+) -> Page {
+    let Some(id) = parse_site_id(&id) else {
+        return not_found();
+    };
+    let tab = format!("/sites/{id}/settings");
+    let form = request.form;
+    // One per line, or separated by commas or spaces.
+    let redirects = form
+        .redirects
+        .split([',', ' ', '\r', '\n'])
+        .filter(|name| !name.is_empty())
+        .map(|name| DomainName::parse(&name.to_ascii_lowercase()))
+        .collect::<Result<Vec<_>, _>>();
+    let (Ok(mut redirects), Ok(www)) = (redirects, WwwRedirect::parse(&form.www)) else {
+        return redirect(&format!("{tab}?error=invalid"));
+    };
+    redirects.sort_by(|a, b| a.as_str().cmp(b.as_str()));
+    redirects.dedup();
+    if redirects.len() > access::MAX_REDIRECT_DOMAINS {
+        return redirect(&format!("{tab}?error=invalid"));
+    }
+    let addresses = Addresses {
+        maintenance: form.maintenance == "yes",
+        www,
+        redirects,
+    };
+    tracing::info!(user = %request.user.username, site_id = %id, "addresses changed");
+    let result = access::set_addresses(&state.pool, id, &addresses).await;
+    after_change(&tab, result.map(drop))
 }
 
 #[derive(Deserialize)]

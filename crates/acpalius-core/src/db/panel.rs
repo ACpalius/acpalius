@@ -118,6 +118,17 @@ async fn create_site_with_owner(
     let transfer = i64::from(site.limits.monthly_transfer_gb());
 
     let mut tx = pool.begin().await?;
+    // A name another site sends visitors on from is as taken as a site's own.
+    let claimed: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM sites
+         WHERE instr(char(10) || redirect_domains || char(10), char(10) || ? || char(10)) > 0",
+    )
+    .bind(domain)
+    .fetch_one(&mut *tx)
+    .await?;
+    if claimed > 0 {
+        return Err(DbError::Conflict);
+    }
     let inserted = sqlx::query!(
         "INSERT INTO sites (domain, site_user, framework, kind, proxy_upstream, php_version, runtime_mode,
              memory_limit_mb, cpu_quota_pct, disk_limit_gb, monthly_transfer_gb,

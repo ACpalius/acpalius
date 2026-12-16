@@ -5,7 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use acpalius_core::db::access::Access;
+use acpalius_core::db::access::{Access, Addresses, WwwRedirect};
 use acpalius_core::db::config::{SiteConfig, TlsSettings};
 use acpalius_core::models::{Framework, IpAction, RuntimeMode, Site, SiteKind, SiteStatus};
 use acpalius_core::validation::SiteId;
@@ -283,6 +283,58 @@ fn tls_lines(layout: &Layout, site: &Site, tls: TlsSettings) -> Vec<String> {
 /// be renewed.
 const SUSPENDED: &str = r#"if ($uri !~ "^/\.well-known/acme-challenge/") { return 503; }"#;
 
+/// The answer while the owner works on the site.
+const MAINTENANCE: [&str; 3] = [
+    "error_page 503 @acpalius_down;",
+    r#"location @acpalius_down { default_type "text/html; charset=utf-8"; add_header Retry-After 600 always; return 503 "<!doctype html><meta name=viewport content='width=device-width'><title>Maintenance</title><body style='font:18px sans-serif;text-align:center;padding:20vh 1em'><h1>Down for maintenance</h1><p>Please try again shortly. &middot; Bak&#305;m &ccedil;al&#305;&#351;mas&#305; var, l&uuml;tfen birazdan tekrar deneyin.</p>"; }"#,
+    r#"if ($uri !~ "^/\.well-known/acme-challenge/") { return 503; }"#,
+];
+
+/// The names a site answers to besides its own.
+fn server_name_line(site: &Site, addresses: &Addresses) -> Option<String> {
+    let mut names: Vec<String> = addresses
+        .redirects
+        .iter()
+        .map(|name| name.as_str().to_owned())
+        .collect();
+    if addresses.www != WwwRedirect::Off {
+        names.push(format!("www.{}", site.domain.as_str()));
+    }
+    (!names.is_empty()).then(|| format!("server_name {};", names.join(" ")))
+}
+
+/// Sends every other name of the site to the one it is known by.
+fn address_lines(site: &Site, addresses: &Addresses) -> Vec<String> {
+    let Some(names) = server_name_line(site, addresses) else {
+        return Vec::new();
+    };
+    let domain = site.domain.as_str();
+    let www = format!("www.{domain}");
+    let mut moved: Vec<&str> = addresses
+        .redirects
+        .iter()
+        .map(|name| name.as_str())
+        .collect();
+    let known_as = match addresses.www {
+        WwwRedirect::Off => domain,
+        WwwRedirect::ToApex => {
+            moved.push(&www);
+            domain
+        }
+        WwwRedirect::ToWww => {
+            moved.push(domain);
+            &www
+        }
+    };
+    let pattern = moved.join("|").replace('.', "\\.");
+    vec![
+        names,
+        format!(
+            "if ($host ~* \"^({pattern})$\") {{ return 301 $scheme://{known_as}$request_uri; }}"
+        ),
+    ]
+}
+
 /// Files that are left behind by editors, dumps and key handling; none of
 /// them is meant for a visitor.
 const SENSITIVE_FILES: &str =
@@ -333,8 +385,12 @@ pub fn compose_vhost(
         String::new()
     };
     access.extend(hardening_lines(site, config));
+    let addresses = &config.access.addresses;
+    access.extend(address_lines(site, addresses));
     if site.status == SiteStatus::Suspended {
         access.push(SUSPENDED.to_owned());
+    } else if addresses.maintenance {
+        access.extend(MAINTENANCE.map(str::to_owned));
     }
     access.insert(0, challenge_location(layout));
     if let Some(tls) = config.tls {
@@ -364,11 +420,13 @@ pub fn compose_vhost(
     }
     .render()?;
     // The visitor's address, as the public block saw it.
-    let real_ip = [
+    let mut real_ip = vec![
         "if ($acpalius_over_quota) { return 509; }".to_owned(),
         "set_real_ip_from unix:;".to_owned(),
         "real_ip_header X-Real-IP;".to_owned(),
     ];
+    // The backend picks the site by name, and must know the extra ones.
+    real_ip.extend(server_name_line(site, addresses));
     let listen = format!("unix:{}", layout.varnish_backend_socket());
     Ok(geo + &front + &vhost::compose(base, &real_ip, Some(&listen))?)
 }

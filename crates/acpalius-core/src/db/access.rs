@@ -6,7 +6,9 @@ use sqlx::sqlite::{SqliteConnection, SqlitePool};
 use super::panel::{ensure_site_accepts, queue};
 use super::{DbError, conflict_on_duplicate};
 use crate::models::{IpAction, JobKind};
-use crate::validation::{AuthName, CacheExclusions, IpNetwork, SiteId, ValidationError};
+use crate::validation::{
+    AuthName, CacheExclusions, DomainName, IpNetwork, SiteId, ValidationError,
+};
 
 /// Largest number of Basic Auth users, and of IP rules, of one site.
 pub const MAX_ENTRIES: i64 = 100;
@@ -32,6 +34,7 @@ pub struct Access {
     /// Only traffic that came through Cloudflare is let in.
     pub cloudflare_only: bool,
     pub hardening: Hardening,
+    pub addresses: Addresses,
     pub users: Vec<AuthUser>,
     pub rules: Vec<IpRule>,
 }
@@ -55,6 +58,109 @@ impl Default for Hardening {
             block_xmlrpc: true,
         }
     }
+}
+
+/// Which of the two usual names a site answers on.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum WwwRedirect {
+    #[default]
+    Off,
+    /// `www.` leads to the bare name.
+    ToApex,
+    /// The bare name leads to `www.`.
+    ToWww,
+}
+
+impl WwwRedirect {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Off => "",
+            Self::ToApex => "apex",
+            Self::ToWww => "www",
+        }
+    }
+
+    pub fn parse(text: &str) -> Result<Self, ValidationError> {
+        [Self::Off, Self::ToApex, Self::ToWww]
+            .into_iter()
+            .find(|way| way.as_str() == text)
+            .ok_or(ValidationError::Unsupported("www redirect"))
+    }
+}
+
+/// Largest number of extra domains of one site.
+pub const MAX_REDIRECT_DOMAINS: usize = 20;
+
+/// How a site is reached besides its own name.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Addresses {
+    /// Every visitor is told the site is down for maintenance.
+    pub maintenance: bool,
+    pub www: WwwRedirect,
+    /// Domains that lead to the site's own.
+    pub redirects: Vec<DomainName>,
+}
+
+/// Stored one per line, and checked again on the way out.
+fn domains(text: &str) -> Result<Vec<DomainName>, ValidationError> {
+    text.lines().map(DomainName::parse).collect()
+}
+
+/// Saves the addresses. A name that another site or the panel already answers
+/// to is a `Conflict`: one account must not take another's visitors.
+pub async fn set_addresses(
+    pool: &SqlitePool,
+    id: SiteId,
+    addresses: &Addresses,
+) -> Result<i64, DbError> {
+    if addresses.redirects.len() > MAX_REDIRECT_DOMAINS {
+        return Err(ValidationError::Unsupported("that many domains").into());
+    }
+    let mut tx = pool.begin().await?;
+    ensure_site_accepts(&mut tx, id, JobKind::ApplySite).await?;
+    let sites: Vec<(i64, String, String, String)> =
+        sqlx::query_as("SELECT id, domain, www_redirect, redirect_domains FROM sites")
+            .fetch_all(&mut *tx)
+            .await?;
+    let panel: Option<String> = sqlx::query_scalar("SELECT value FROM settings WHERE key = ?")
+        .bind(crate::admin::PANEL_DOMAIN_SETTING)
+        .fetch_optional(&mut *tx)
+        .await?;
+    let mut own = None;
+    let mut taken: Vec<String> = panel.into_iter().collect();
+    for (other, domain, www, extra) in sites {
+        if other == id.get() {
+            own = Some(domain);
+            continue;
+        }
+        if !www.is_empty() {
+            taken.push(format!("www.{domain}"));
+        }
+        taken.extend(extra.lines().map(str::to_owned));
+        taken.push(domain);
+    }
+    let own = own.ok_or(DbError::NotFound)?;
+    let www = format!("www.{own}");
+    let clash = addresses.redirects.iter().any(|name| {
+        let name = name.as_str();
+        name == own || name == www || taken.iter().any(|other| other == name)
+    });
+    if clash || (addresses.www != WwwRedirect::Off && taken.contains(&www)) {
+        return Err(DbError::Conflict);
+    }
+    let listed: Vec<&str> = addresses.redirects.iter().map(DomainName::as_str).collect();
+    sqlx::query(
+        "UPDATE sites SET maintenance = ?, www_redirect = ?, redirect_domains = ? WHERE id = ?",
+    )
+    .bind(addresses.maintenance)
+    .bind(addresses.www.as_str())
+    .bind(listed.join("\n"))
+    .bind(id.get())
+    .execute(&mut *tx)
+    .await?;
+    let job = apply_site(&mut tx, id).await?;
+    tx.commit().await?;
+    Ok(job)
 }
 
 /// The hash is written into a password file, one `name:hash` per line.
@@ -92,6 +198,13 @@ pub async fn access(pool: &SqlitePool, id: SiteId) -> Result<Access, DbError> {
             .bind(key)
             .fetch_one(pool)
             .await?;
+
+    let (maintenance, www, extra): (bool, String, String) = sqlx::query_as(
+        "SELECT maintenance, www_redirect, redirect_domains FROM sites WHERE id = ?",
+    )
+    .bind(key)
+    .fetch_one(pool)
+    .await?;
 
     let users = sqlx::query!(
         r#"SELECT id AS "id!", username, password_hash FROM site_auth_users
@@ -135,6 +248,11 @@ pub async fn access(pool: &SqlitePool, id: SiteId) -> Result<Access, DbError> {
             security_headers: hardening.0,
             hsts: hardening.1,
             block_xmlrpc: hardening.2,
+        },
+        addresses: Addresses {
+            maintenance,
+            www: WwwRedirect::parse(&www)?,
+            redirects: domains(&extra)?,
         },
         users,
         rules,

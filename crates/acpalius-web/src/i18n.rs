@@ -219,6 +219,12 @@ texts! {
     passkey_name: "Name, for example My laptop", "Ad, örneğin Dizüstüm";
     passkey_add: "Add a passkey", "Passkey ekle";
     passkey_sign_in: "Sign in with a passkey", "Passkey ile giriş yap";
+    addresses: "Addresses and maintenance", "Adresler ve bakım";
+    www_off: "Leave www alone", "www'ye dokunma";
+    redirect_domains: "Extra domains that lead here", "Buraya yönlenen ek alan adları";
+    redirect_domains_hint: "Point their DNS at this server. Visitors are sent on to the site's own name; the certificate covers the site and www, so send other domains over plain HTTP or through Cloudflare.", "DNS kayıtlarını bu sunucuya yönlendirin. Ziyaretçiler sitenin kendi adına gönderilir; sertifika siteyi ve www'yi kapsar, diğer alan adları düz HTTP ya da Cloudflare üzerinden gelmeli.";
+    maintenance_label: "Maintenance mode: visitors see \"down for maintenance\"", "Bakım modu: ziyaretçiler \"bakım çalışması var\" sayfasını görür";
+    maintenance_on: "Maintenance", "Bakımda";
     delete_warning: "This permanently deletes the site, its files, databases and Linux user.",
         "Bu işlem siteyi, dosyalarını, veritabanlarını ve Linux kullanıcısını kalıcı olarak siler.";
     databases: "Databases", "Veritabanları";

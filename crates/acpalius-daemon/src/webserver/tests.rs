@@ -392,6 +392,33 @@ fn a_suspended_site_answers_503_even_with_an_edited_vhost() {
 }
 
 #[test]
+fn extra_names_redirect_and_maintenance_answers_503() {
+    use acpalius_core::db::access::{Addresses, WwwRedirect};
+    use acpalius_core::validation::DomainName;
+
+    let (_dir, layout) = layout();
+    let site = site(Framework::Generic);
+    let mut config = config(Framework::Generic);
+    config.access.addresses = Addresses {
+        maintenance: true,
+        www: WwwRedirect::ToWww,
+        redirects: vec![DomainName::parse("old.example.net").unwrap()],
+    };
+    let base = render_vhost(&layout, &site, &config).unwrap();
+    let served = compose_vhost(&layout, &site, &config, &base).unwrap();
+    assert!(
+        served.contains("server_name old.example.net www.app.example.com;"),
+        "{served}"
+    );
+    assert!(
+        served.contains(r#""^(old\.example\.net|app\.example\.com)$""#),
+        "{served}"
+    );
+    assert!(served.contains("return 301 $scheme://www.app.example.com$request_uri"));
+    assert!(served.contains("location @acpalius_down"));
+}
+
+#[test]
 fn an_unrestricted_vhost_gets_the_transfer_guard() {
     let layout = Layout::default();
     let site = site(Framework::Laravel);
