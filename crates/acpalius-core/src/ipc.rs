@@ -125,6 +125,11 @@ pub enum DaemonRequest {
     CronStatus {
         site_id: SiteId,
     },
+    /// What one scheduled task of a site printed lately.
+    CronLog {
+        site_id: SiteId,
+        job: i64,
+    },
     /// Render, test and install the PHP-FPM pool and systemd unit of a site.
     ApplyCage {
         site_id: SiteId,
@@ -412,6 +417,10 @@ pub enum DaemonResponse {
     },
     Cron {
         runs: Vec<crate::cron::CronRun>,
+    },
+    /// The newest lines a task wrote; empty when it wrote none.
+    CronLog {
+        text: String,
     },
     /// The operation succeeded; `body_len` bytes follow.
     Files {

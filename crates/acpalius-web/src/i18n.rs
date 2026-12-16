@@ -206,6 +206,8 @@ texts! {
     suspension_hint: "A suspended site answers every visitor with \"503\" and its scheduled tasks stop. Files and databases stay as they are.", "Askıdaki site her ziyaretçiye \"503\" döner ve zamanlanmış görevleri durur. Dosyalar ve veritabanları olduğu gibi kalır.";
     suspend_site: "Suspend site", "Siteyi askıya al";
     resume_site: "Resume site", "Siteyi yeniden aç";
+    cron_output: "Last output", "Son çıktı";
+    cron_output_empty: "This task has not printed anything yet.", "Bu görev henüz bir şey yazmadı.";
     delete_warning: "This permanently deletes the site, its files, databases and Linux user.",
         "Bu işlem siteyi, dosyalarını, veritabanlarını ve Linux kullanıcısını kalıcı olarak siler.";
     databases: "Databases", "Veritabanları";

@@ -22,6 +22,8 @@ All notable changes. English first, Türkçe below each entry.
   **Elle düzenlenen vhost kaydedilirken parolanız yeniden sorulur.**
 - **An administrator cannot lock themselves out**: the address they signed in from is not banned for seven days.
   **Yönetici kendini kilitleyemez**: giriş yaptığı adres yedi gün boyunca engellenmez.
+- **See what a scheduled task printed** (*Cron* tab); only lines written by the site's own account.
+  Zamanlanmış görevin **çıktısını görme** (*Cron* sekmesi); yalnızca sitenin kendi hesabının yazdığı satırlar.
 - **ntfy notifications**: a push on your phone.
   **ntfy bildirimleri**: telefonunuza anlık bildirim.
 - **Reset file permissions** with one button (site → Settings).

@@ -34,6 +34,7 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/sites/{id}/cron/{job}/toggle", post(toggle))
         .route("/sites/{id}/cron/{job}/delete", post(delete))
         .route("/sites/{id}/cron/{job}/run", post(run))
+        .route("/sites/{id}/cron/{job}/log", post(output))
 }
 
 /// One line of the table.
@@ -72,6 +73,38 @@ pub(super) struct CronPage {
     /// The daemon did not say how the tasks ran.
     pub status_missing: bool,
     pub max_jobs: i64,
+    /// The output asked for, if any.
+    pub output: Option<String>,
+}
+
+/// Shows what a task printed. A POST, so that a role that may only look cannot
+/// read it: a task's output can hold anything.
+async fn output(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path((id, job)): Path<(String, i64)>,
+    request: Protected<Nothing>,
+) -> Page {
+    let Some(site) = find_site(&state, &id).await? else {
+        return not_found();
+    };
+    let order = DaemonRequest::CronLog {
+        site_id: site.id,
+        job,
+    };
+    let reply = ipc_client::request(&state.daemon_socket, order, STATUS_WAIT).await;
+    let Some(DaemonResponse::CronLog { text }) = reply else {
+        return redirect(&format!("/sites/{}/cron?error=invalid", site.id));
+    };
+    let form = Form {
+        preset: Preset::EveryFiveMinutes.key().to_owned(),
+        ..Form::default()
+    };
+    let mut cron = page_for(&state, &site, form).await?;
+    cron.output = Some(text);
+    let mut page = SiteTemplate::new(&state, request.user, &headers, site, "cron", "").await?;
+    page.cron = Some(cron);
+    render(&page)
 }
 
 fn describe(task: &Task) -> String {
@@ -150,6 +183,7 @@ async fn page_for(
         can_add: site.status == SiteStatus::Active && (jobs.len() as i64) < MAX_JOBS_PER_SITE,
         status_missing: status.is_none() && !jobs.is_empty(),
         max_jobs: MAX_JOBS_PER_SITE,
+        output: None,
     })
 }
 
