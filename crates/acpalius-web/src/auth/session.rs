@@ -427,6 +427,19 @@ pub(crate) async fn log_in(
     Ok(LoginOutcome::Success(cookie))
 }
 
+/// The account made by signing in as root has no password of its own: it may
+/// use a passkey only while that sign-in is allowed.
+pub(crate) async fn passkey_allowed(
+    state: &AppState,
+    username: &str,
+    password_hash: &str,
+) -> Result<bool, AppError> {
+    if username == ROOT_ACCOUNT && password_hash == NO_PANEL_PASSWORD {
+        return root_login_enabled(state).await;
+    }
+    Ok(true)
+}
+
 /// True while the administrator allows the server's root login here.
 pub(crate) async fn root_login_enabled(state: &AppState) -> Result<bool, AppError> {
     Ok(config::setting(&state.pool, ROOT_LOGIN_SETTING)

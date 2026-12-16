@@ -211,6 +211,14 @@ texts! {
     recovery_codes: "Recovery codes", "Kurtarma kodları";
     recovery_codes_hint: "If you lose your phone, each of these signs you in once in place of the app's code. Keep them somewhere safe; they are not shown again.", "Telefonunuzu kaybederseniz bunların her biri, uygulamadaki kod yerine bir kez giriş yapmanızı sağlar. Güvenli bir yerde saklayın; bir daha gösterilmez.";
     recovery_codes_saved: "I have saved them", "Kaydettim";
+    passkeys: "Passkeys", "Passkey'ler";
+    passkeys_link: "Sign in without a password: passkeys", "Parolasız giriş: passkey'ler";
+    passkeys_hint: "A passkey signs you in with your fingerprint, face or PIN. It cannot be phished, and it stands for both the password and the code.", "Passkey ile parmak izi, yüz ya da PIN kullanarak girersiniz. Oltalamaya karşı korumalıdır; hem parolanın hem kodun yerini tutar.";
+    passkeys_none: "No passkey yet.", "Henüz passkey yok.";
+    passkeys_need_https: "Passkeys work when the panel is opened over HTTPS on its own domain (Admin → Instance → Panel access).", "Passkey'ler, panel kendi alan adıyla HTTPS üzerinden açıldığında çalışır (Admin → Instance → Panel access).";
+    passkey_name: "Name, for example My laptop", "Ad, örneğin Dizüstüm";
+    passkey_add: "Add a passkey", "Passkey ekle";
+    passkey_sign_in: "Sign in with a passkey", "Passkey ile giriş yap";
     delete_warning: "This permanently deletes the site, its files, databases and Linux user.",
         "Bu işlem siteyi, dosyalarını, veritabanlarını ve Linux kullanıcısını kalıcı olarak siler.";
     databases: "Databases", "Veritabanları";

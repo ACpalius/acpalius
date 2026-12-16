@@ -28,6 +28,8 @@ All notable changes. English first, Türkçe below each entry.
   Sunucunun **gizli anahtarının kopyası**: `acpalius-cli secret-key export` ve `import`; yeniden kurulan sunucu yedeklerini açabilir.
 - **Two-factor recovery codes**: ten one-use codes, shown once, for a lost phone.
   İki adımlı doğrulama için **kurtarma kodları**: telefon kaybına karşı, bir kez gösterilen on tek kullanımlık kod.
+- **Passkeys**: sign in with a fingerprint, face or PIN, without a password (panel on its own domain).
+  **Passkey**: parmak izi, yüz ya da PIN ile parolasız giriş (panel kendi alan adındayken).
 - **ntfy notifications**: a push on your phone.
   **ntfy bildirimleri**: telefonunuza anlık bildirim.
 - **Reset file permissions** with one button (site → Settings).

@@ -1,0 +1,43 @@
+{% extends "web/layout_main.html" %}
+{% import "web/components/ui.html" as ui %}
+
+{% block content %}
+{% call ui::page_header(t.passkeys) %}{% endcall %}
+{% if let Some(message) = error %}<div class="alert alert-danger" role="alert">{{ message }}</div>{% endif %}
+<div class="card">
+  {% call ui::card_header(t.passkeys) %}{% endcall %}
+  <div class="card-body">
+    <p class="text-secondary">{{ t.passkeys_hint }}</p>
+    <ul class="list-unstyled">
+      {% for key in passkeys %}
+      <li class="d-flex justify-content-between align-items-center mb-2">
+        <span>{{ key.name }} <span class="text-secondary small">{{ key.created_at }}</span></span>
+        <form method="post" action="/account/passkeys/{{ key.id }}/delete">
+          <input type="hidden" name="_csrf" value="{{ csrf.as_deref().unwrap_or_default() }}">
+          <button class="btn btn-sm btn-danger">{{ t.remove }}</button>
+        </form>
+      </li>
+      {% else %}
+      <li class="text-secondary">{{ t.passkeys_none }}</li>
+      {% endfor %}
+    </ul>
+    <p class="text-secondary" data-passkey-unavailable>{{ t.passkeys_need_https }}</p>
+    <form method="post" action="/account/passkeys" class="row g-2 align-items-end" data-passkey="register" data-challenge="{{ challenge }}" data-user="{{ account }}" hidden>
+      <input type="hidden" name="_csrf" value="{{ csrf.as_deref().unwrap_or_default() }}">
+      <input type="hidden" name="credential_id">
+      <input type="hidden" name="client_data">
+      <input type="hidden" name="auth_data">
+      <input type="hidden" name="public_key">
+      <div class="col-sm-4">
+        <label class="form-label" for="name">{{ t.passkey_name }}</label>
+        <input class="form-control" id="name" name="name" maxlength="64" required>
+      </div>
+      <div class="col-sm-4">
+        <label class="form-label" for="password">{{ t.current_password }}</label>
+        <input class="form-control" type="password" id="password" name="password" autocomplete="current-password" required>
+      </div>
+      <div class="col-auto"><button class="btn btn-md btn-primary">{{ t.passkey_add }}</button></div>
+    </form>
+  </div>
+</div>
+{% endblock %}

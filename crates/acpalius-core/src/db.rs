@@ -14,6 +14,7 @@ pub mod firewall;
 pub mod ftp;
 pub mod malware;
 pub mod panel;
+pub mod passkeys;
 pub mod php_versions;
 pub mod roles;
 pub mod services;

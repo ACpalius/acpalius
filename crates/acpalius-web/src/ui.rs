@@ -39,6 +39,7 @@ mod files;
 mod ftp;
 mod logs;
 mod malware;
+mod passkeys;
 mod protection;
 mod search;
 mod services;
@@ -62,6 +63,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/lang/{code}", get(language))
         .route("/sites", get(sites).post(create_site))
         .merge(setup::routes())
+        .merge(passkeys::routes())
         .merge(dashboard::routes())
         .merge(protection::routes())
         .merge(site::routes())
@@ -88,6 +90,8 @@ struct LoginTemplate {
     account: String,
     admin: bool,
     error: Option<&'static str>,
+    /// For a sign-in with a passkey.
+    challenge: String,
 }
 
 /// The counts shown in cards above the dashboard and the list of sites.
@@ -327,6 +331,7 @@ async fn login_page(State(state): State<AppState>, headers: HeaderMap) -> Page {
         account: String::new(),
         admin: false,
         error: None,
+        challenge: state.auth.challenges.issue()?,
     })
 }
 
@@ -351,6 +356,7 @@ async fn login(
         account: String::new(),
         admin: false,
         error: Some(error),
+        challenge: state.auth.challenges.issue()?,
     };
     Ok((status, Html(page.render()?)).into_response())
 }
