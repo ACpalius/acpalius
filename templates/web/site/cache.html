@@ -108,6 +108,7 @@
         <dl class="acp-infobox-grid">
           <dt>{{ t.redis_type }}</dt><dd>{{ t.redis_type_value }}</dd>
           <dt>{{ t.redis_host }}</dt><dd>{% call ui::copy(redis_socket, t.copied) %}{% endcall %}</dd>
+          <dt>{{ t.redis_sessions }}</dt><dd>{% call ui::copy(sessions_socket, t.copied) %}{% endcall %}<small class="form-hint">{{ t.redis_sessions_hint }}</small></dd>
           <dt>{{ t.port }}</dt><dd><code>0</code> <span class="text-secondary">({{ t.redis_no_port }})</span></dd>
           <dt>{{ t.password }}</dt><dd class="text-secondary">{{ t.redis_no_password }}</dd>
           <dt>URL</dt><dd>{% call ui::copy(redis_url, t.copied) %}{% endcall %}</dd>

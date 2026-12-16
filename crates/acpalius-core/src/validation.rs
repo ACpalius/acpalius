@@ -406,6 +406,11 @@ impl SiteId {
     pub fn redis_socket(self, site_user: &SiteUser) -> String {
         format!("/run/acpalius-redis/{}/redis.sock", site_user.as_str())
     }
+
+    /// The second Redis, for sessions: never evicted, kept across restarts.
+    pub fn sessions_socket(self, site_user: &SiteUser) -> String {
+        format!("/run/acpalius-sessions/{}/redis.sock", site_user.as_str())
+    }
 }
 
 impl TryFrom<i64> for SiteId {

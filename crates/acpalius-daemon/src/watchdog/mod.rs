@@ -95,6 +95,7 @@ fn applications(layout: &Layout, sites: &[Site]) -> Vec<String> {
         }
         if site.redis_enabled {
             list.push(cache::unit_name(&site.site_user));
+            list.push(cache::sessions_unit_name(&site.site_user));
         }
     }
     list

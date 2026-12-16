@@ -1,6 +1,6 @@
 # Managed by ACpalius. Generated from state.db; manual changes are overwritten.
 [Unit]
-Description=ACpalius Redis for {{ user }}
+Description=ACpalius Redis {% if sessions %}sessions {% endif %}for {{ user }}
 After=network.target
 StartLimitIntervalSec=60
 StartLimitBurst=5
@@ -13,9 +13,13 @@ Group={{ user }}
 ExecStart=/usr/bin/redis-server {{ config_file }}
 Restart=on-failure
 RestartSec=2s
-RuntimeDirectory=acpalius-redis/{{ user }}
-RuntimeDirectoryMode=0700
+{% if sessions %}RuntimeDirectory=acpalius-sessions/{{ user }}
+StateDirectory=acpalius-sessions/{{ user }}
+StateDirectoryMode=0700
+WorkingDirectory=/run/acpalius-sessions/{{ user }}
+{% else %}RuntimeDirectory=acpalius-redis/{{ user }}
 WorkingDirectory=/run/acpalius-redis/{{ user }}
+{% endif %}RuntimeDirectoryMode=0700
 
 ProtectSystem=strict
 PrivateTmp=true
