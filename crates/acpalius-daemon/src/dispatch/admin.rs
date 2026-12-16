@@ -779,6 +779,18 @@ impl<R: CommandRunner> Dispatcher<R> {
         Ok(DaemonResponse::Done)
     }
 
+    pub(super) async fn trust_address(&self, address: std::net::IpAddr) -> Outcome {
+        let _gate = self.gate.lock().await;
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|e| internal("clock")(&e))?
+            .as_secs();
+        crowdsec::trust(self.runner.as_ref(), self.server.layout(), address, now)
+            .await
+            .map_err(|e| internal("administrator address")(&e))?;
+        Ok(DaemonResponse::Done)
+    }
+
     pub(super) async fn unban(&self, address: Banned) -> Outcome {
         crowdsec::unban(self.runner.as_ref(), &address)
             .await

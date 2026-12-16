@@ -280,6 +280,10 @@ pub enum DaemonRequest {
     SetCrowdsecSettings {
         settings: crate::crowdsec_policy::CrowdsecSettings,
     },
+    /// An administrator just signed in from here: keep it out of the bans.
+    TrustAddress {
+        address: std::net::IpAddr,
+    },
     /// Ban an address or network by hand.
     BanAddress {
         ban: crate::crowdsec_policy::ManualBan,
