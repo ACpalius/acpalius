@@ -584,3 +584,33 @@ fn a_proxy_vhost_sends_requests_to_its_upstream_and_serves_no_files() {
     position(&text, "X-Forwarded-For");
     position(&text, "access_log /var/log/acpalius/site_1/access.log;");
 }
+
+#[test]
+fn a_cloudflare_only_site_refuses_what_did_not_come_through_cloudflare() {
+    let layout = Layout::default();
+    let site = site(Framework::Generic);
+    let mut config = config(Framework::Generic);
+    config.access.cloudflare_only = true;
+    let base = render_vhost(&layout, &site, &config).unwrap();
+    let text = compose_vhost(&layout, &site, &config, &base).unwrap();
+    assert!(text.starts_with("geo $realip_remote_addr $acpalius_cf_1 {"));
+    position(&text, "    173.245.48.0/20 1;");
+    position(&text, "    2c0f:f248::/32 1;");
+    position(&text, "set_real_ip_from 104.16.0.0/13;");
+    position(&text, "real_ip_header CF-Connecting-IP;");
+    position(&text, "set $acpalius_cfok_1 $acpalius_cf_1;");
+    position(&text, "if ($acpalius_cfok_1 = 0) { return 403; }");
+    // The certificate check must still reach the site.
+    position(&text, "set $acpalius_cfok_1 1; }");
+}
+
+#[test]
+fn a_site_that_takes_everyone_has_no_cloudflare_lines() {
+    let layout = Layout::default();
+    let site = site(Framework::Generic);
+    let config = config(Framework::Generic);
+    let base = render_vhost(&layout, &site, &config).unwrap();
+    let text = compose_vhost(&layout, &site, &config, &base).unwrap();
+    assert!(!text.contains("CF-Connecting-IP"));
+    assert!(!text.contains("geo "));
+}

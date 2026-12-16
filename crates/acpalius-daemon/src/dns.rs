@@ -140,8 +140,16 @@ impl Api<'_> {
             .transport
             .send(self.token, ApiRequest { method, path, body })
             .await?;
-        if matches!(reply.status, 401 | 403) {
-            return Err(DnsProblem::Token);
+        // 401 is a token Cloudflare does not know; 403 is one it knows and
+        // will not let do this: a permission it lacks, or an address it is
+        // limited to.
+        match reply.status {
+            401 => return Err(DnsProblem::Token),
+            403 => {
+                tracing::warn!(errors = %reply.body["errors"], "Cloudflare refused the token for this");
+                return Err(DnsProblem::Permission);
+            }
+            _ => {}
         }
         if (200..300).contains(&reply.status) && reply.body["success"] == true {
             return Ok(reply.body);

@@ -218,25 +218,16 @@ impl ManagerLink {
     pub fn base(&self) -> &str {
         &self.base
     }
+    /// Whether the program can open a database of this engine: phpMyAdmin
+    /// does not know PostgreSQL.
+    pub fn opens(&self, engine: &str) -> bool {
+        !(self.tool == acpalius_core::admin::DbTool::PhpMyAdmin && engine == "postgresql")
+    }
 
-    /// Opens one database, with what can be filled in already; `None` where
-    /// the program cannot (phpMyAdmin does not know PostgreSQL). Names are of
-    /// a checked alphabet, so they carry nothing into the address.
-    pub fn url(&self, engine: &str, user: &str, db: &str) -> Option<String> {
-        let postgres = engine == "postgresql";
-        let base = &self.base;
-        match (self.tool, postgres) {
-            (acpalius_core::admin::DbTool::PhpMyAdmin, true) => None,
-            (acpalius_core::admin::DbTool::PhpMyAdmin, false) => Some(format!(
-                "{base}/index.php?route=/database/structure&db={db}"
-            )),
-            (acpalius_core::admin::DbTool::Adminer, true) => Some(format!(
-                "{base}/?pgsql=127.0.0.1%3A5432&username={user}&db={db}"
-            )),
-            (acpalius_core::admin::DbTool::Adminer, false) => {
-                Some(format!("{base}/?server=localhost&username={user}&db={db}"))
-            }
-        }
+    /// The manager's page that uses a one-time sign-in. The token is of a
+    /// checked alphabet (32 hex digits), so it carries nothing into the link.
+    pub fn sign_in(&self, token: &str) -> String {
+        format!("{}/acp-login.php?t={token}", self.base)
     }
 }
 

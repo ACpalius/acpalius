@@ -5,6 +5,7 @@ pub mod admin;
 pub mod auth;
 pub mod certificate;
 pub mod cfssl;
+pub mod cloudflare_ips;
 pub mod cron;
 pub mod crowdsec_policy;
 pub mod db;

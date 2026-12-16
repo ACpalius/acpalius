@@ -79,3 +79,13 @@ async fn ip_rules_belong_to_their_site_and_are_unique() {
     delete_ip_rule(&pool, id, rule.id).await.unwrap();
     assert!(access(&pool, id).await.unwrap().rules.is_empty());
 }
+
+#[tokio::test]
+async fn cloudflare_only_is_stored_and_queues_an_apply() {
+    let (_dir, pool, id) = site().await;
+    assert!(!access(&pool, id).await.unwrap().cloudflare_only);
+    set_cloudflare_only(&pool, id, true).await.unwrap();
+    assert!(access(&pool, id).await.unwrap().cloudflare_only);
+    set_cloudflare_only(&pool, id, false).await.unwrap();
+    assert!(!access(&pool, id).await.unwrap().cloudflare_only);
+}

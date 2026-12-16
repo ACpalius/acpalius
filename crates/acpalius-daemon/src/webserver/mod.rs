@@ -199,6 +199,9 @@ fn access_lines(layout: &Layout, site: &Site, access: &Access) -> Vec<String> {
     {
         lines.push("deny all;".into());
     }
+    if access.cloudflare_only {
+        lines.extend(cloudflare_lines(site));
+    }
     if access.auth_enabled {
         lines.push("auth_basic \"Restricted\";".into());
         lines.push(format!(
@@ -206,6 +209,44 @@ fn access_lines(layout: &Layout, site: &Site, access: &Access) -> Vec<String> {
             layout.password_file(site.id).display()
         ));
     }
+    lines
+}
+
+/// The name of the variable that says whether a request came from Cloudflare.
+fn cloudflare_var(site: &Site) -> String {
+    format!("$acpalius_cf_{}", site.id)
+}
+
+/// Before the server block: one yes or no per connecting address, taken from
+/// the socket and not from a header, so it cannot be forged.
+fn cloudflare_geo(site: &Site) -> String {
+    let mut text = format!(
+        "geo $realip_remote_addr {} {{\n    default 0;\n",
+        cloudflare_var(site)
+    );
+    for range in acpalius_core::cloudflare_ips::RANGES {
+        text.push_str(&format!("    {range} 1;\n"));
+    }
+    text.push_str("}\n\n");
+    text
+}
+
+/// Inside the server block: the visitor's address comes from Cloudflare's
+/// header, and anything that did not come through Cloudflare is refused. The
+/// Let's Encrypt challenge is let through, as it never comes through Cloudflare.
+fn cloudflare_lines(site: &Site) -> Vec<String> {
+    let var = cloudflare_var(site);
+    let ok = format!("$acpalius_cfok_{}", site.id);
+    let mut lines: Vec<String> = acpalius_core::cloudflare_ips::RANGES
+        .iter()
+        .map(|range| format!("set_real_ip_from {range};"))
+        .collect();
+    lines.push("real_ip_header CF-Connecting-IP;".into());
+    lines.push(format!("set {ok} {var};"));
+    lines.push(format!(
+        "if ($uri ~ \"^/\\.well-known/acme-challenge/\") {{ set {ok} 1; }}"
+    ));
+    lines.push(format!("if ({ok} = 0) {{ return 403; }}"));
     lines
 }
 
@@ -245,6 +286,11 @@ pub fn compose_vhost(
     base: &str,
 ) -> Result<String, ApplyError> {
     let mut access = access_lines(layout, site, &config.access);
+    let geo = if config.access.cloudflare_only {
+        cloudflare_geo(site)
+    } else {
+        String::new()
+    };
     access.insert(0, challenge_location(layout));
     if let Some(tls) = config.tls {
         // With Varnish the block that faces the visitor is the one that speaks TLS.
@@ -259,7 +305,7 @@ pub fn compose_vhost(
             ),
         );
         access.insert(0, "if ($acpalius_over_quota) { return 509; }".into());
-        return Ok(vhost::compose(base, &access, None)?);
+        return Ok(geo + &vhost::compose(base, &access, None)?);
     }
     let values = config.php.values();
     let front = FrontTemplate {
@@ -279,7 +325,7 @@ pub fn compose_vhost(
         "real_ip_header X-Real-IP;".to_owned(),
     ];
     let listen = format!("unix:{}", layout.varnish_backend_socket());
-    Ok(front + &vhost::compose(base, &real_ip, Some(&listen))?)
+    Ok(geo + &front + &vhost::compose(base, &real_ip, Some(&listen))?)
 }
 
 /// The main config with the vhost glob replaced by an explicit list in which

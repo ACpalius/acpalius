@@ -274,6 +274,13 @@ pub enum DaemonRequest {
     ResetDbAdmin {
         engine: crate::models::DbEngine,
     },
+    /// Opens one database in the database manager without a password: the
+    /// daemon makes a sign-in that reaches that database only and answers with
+    /// a one-time token for the manager's sign-in page.
+    OpenDbManager {
+        site_id: SiteId,
+        database_id: i64,
+    },
     ManageFirewall {
         change: FirewallChange,
     },
@@ -390,6 +397,10 @@ pub enum DaemonResponse {
     DbAdminLogin {
         user: String,
         password: crate::admin::Credential,
+    },
+    /// The token of a one-time sign-in to the database manager.
+    DbManagerLogin {
+        token: String,
     },
     RootLogin {
         valid: bool,

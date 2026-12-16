@@ -156,6 +156,7 @@ pub fn layout() -> (tempfile::TempDir, Layout) {
         crowdsec_dir: root.join("crowdsec"),
         secret_key: root.join("secret.key"),
         dbadmin_dir: root.join("dbadmin"),
+        dbadmin_run: root.join("dbadmin-run"),
         pma_dir: root.join("phpmyadmin"),
         ftp_dir: root.join("pure-ftpd"),
         ftp_certificate: root.join("pure-ftpd.pem"),

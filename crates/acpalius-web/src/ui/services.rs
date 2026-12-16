@@ -1,7 +1,10 @@
 //! The Databases and Cache tabs of a site.
 
 use acpalius_core::db::services as store;
+use std::time::Duration;
+
 use acpalius_core::db::{DbError, access, panel};
+use acpalius_core::ipc::{DaemonRequest, DaemonResponse, ErrorCode};
 use acpalius_core::models::{JobKind, Site};
 use acpalius_core::validation::CacheExclusions;
 use axum::Router;
@@ -14,7 +17,9 @@ use super::site::{Shown, SiteTemplate, return_to};
 use super::{
     Nothing, Page, PageQuery, after_change, find_site, not_found, parse_site_id, redirect, render,
 };
+use crate::audit;
 use crate::auth::session::{CurrentUser, Protected};
+use crate::ipc_client;
 use crate::services::{self, NewPassword, Refused};
 use crate::state::AppState;
 
@@ -23,6 +28,7 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/sites/{id}/databases", get(databases_tab).post(create))
         .route("/sites/{id}/databases/{database}/delete", post(remove))
         .route("/sites/{id}/databases/{database}/password", post(password))
+        .route("/sites/{id}/databases/{database}/open", post(open_manager))
         .route("/sites/{id}/cache", get(cache_tab).post(save_cache))
         .route("/sites/{id}/cache/flush", post(flush_cache))
         .route("/sites/{id}/cache/varnish", post(save_varnish))
@@ -75,6 +81,9 @@ async fn databases_tab(
 }
 
 /// Back to a tab with the reason a change was not made.
+/// Making the sign-in takes a moment: the engine is asked.
+const OPEN_WAIT: Duration = Duration::from_secs(30);
+
 fn refused(tab: &str, reason: Refused) -> Page {
     let code = match reason {
         Refused::Invalid => "invalid",
@@ -155,6 +164,60 @@ async fn password(
             show_databases(&state, &headers, request.user, site, "", shown).await
         }
         Err(reason) => refused(&format!("/sites/{}/databases", site.id), reason),
+    }
+}
+
+/// Opens one database in the manager, signed in: the daemon makes a one-time
+/// sign-in and the browser is sent to the manager's page that uses it.
+async fn open_manager(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path((id, database)): Path<(String, i64)>,
+    request: Protected<Nothing>,
+) -> Page {
+    let Some(site) = find_site(&state, &id).await? else {
+        return not_found();
+    };
+    let tab = format!("/sites/{}/databases", site.id);
+    let Some(link) = super::manager_base(&state, &headers).await? else {
+        return redirect(&format!("{tab}?error=manager_off"));
+    };
+    let order = DaemonRequest::OpenDbManager {
+        site_id: site.id,
+        database_id: database,
+    };
+    let reply = ipc_client::request(&state.daemon_socket, order, OPEN_WAIT).await;
+    let (success, detail) = match &reply {
+        Some(DaemonResponse::DbManagerLogin { .. }) => (true, "opened"),
+        Some(DaemonResponse::Error {
+            code: ErrorCode::NotFound,
+            ..
+        }) => (false, "not found"),
+        _ => (false, "refused"),
+    };
+    audit::record(
+        &state,
+        request.user.username.as_str(),
+        "database.open",
+        &format!("site {} database {database}: {detail}", site.id),
+        success,
+    )
+    .await;
+    match reply {
+        Some(DaemonResponse::DbManagerLogin { token })
+            if token.len() == 32 && token.bytes().all(|b| b.is_ascii_hexdigit()) =>
+        {
+            redirect(&link.sign_in(&token))
+        }
+        Some(DaemonResponse::Error {
+            code: ErrorCode::NotFound,
+            ..
+        }) => not_found(),
+        Some(DaemonResponse::Error {
+            code: ErrorCode::Unsupported,
+            ..
+        }) => redirect(&format!("{tab}?error=manager_tool")),
+        _ => redirect(&format!("{tab}?error=manager_failed")),
     }
 }
 

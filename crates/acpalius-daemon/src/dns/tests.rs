@@ -50,7 +50,7 @@ async fn a_domain_outside_the_account_has_no_zone() {
 #[tokio::test]
 async fn a_refused_token_and_an_api_error_are_told_apart() {
     for (status, expected) in [
-        (403, DnsProblem::Token),
+        (403, DnsProblem::Permission),
         (401, DnsProblem::Token),
         (500, DnsProblem::Api),
     ] {

@@ -35,8 +35,11 @@
           <td class="text-end">
             <div class="acp-actions">
               {% if let Some(link) = manager %}
-              {% if let Some(url) = link.url(database.engine().as_str(), database.user.as_str(), database.name.as_str()) %}
-              <a class="btn btn-sm btn-primary" href="{{ url }}" target="_blank" rel="noopener" title="{{ t.db_manager_site_hint }}">{{ t.db_manager_open }}</a>
+              {% if link.opens(database.engine().as_str()) %}
+              <form method="post" action="/sites/{{ site.id }}/databases/{{ database.id }}/open" target="_blank">
+                {% call ui::csrf_field(csrf) %}{% endcall %}
+                <button class="btn btn-sm btn-primary" title="{{ t.db_manager_site_hint }}">{{ t.db_manager_open }}</button>
+              </form>
               {% else %}
               <span class="btn btn-sm btn-white disabled" title="{{ t.db_manager_pma_only }}">{{ t.db_manager_open }}</span>
               {% endif %}

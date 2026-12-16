@@ -567,7 +567,10 @@ texts! {
     db_manager_warning: "It is served over plain HTTP on its own port, so the password travels unencrypted until the panel has a domain with HTTPS. Turn it off when you are not using it.", "Kendi portunda düz HTTP ile sunulur; panele HTTPS'li bir alan adı verilene kadar parola şifrelenmeden gider. Kullanmadığınız zaman kapatın.";
     db_manager_open: "Open the database manager", "Veritabanı yöneticisini aç";
     db_manager_admin_hint: "Each database has its own user, shown in its site's Databases tab. The manager signs in as that user, so it only shows that database.", "Her veritabanının kendi kullanıcısı vardır ve sitesinin Veritabanları sekmesinde görünür. Yönetici o kullanıcıyla girer, bu yüzden yalnızca o veritabanını gösterir.";
-    db_manager_site_hint: "Opens the manager with this database filled in. Type the password there.", "Yöneticiyi bu veritabanı doldurulmuş olarak açar. Parolayı orada yazın.";
+    db_manager_site_hint: "Opens this database in the manager, already signed in. No password to type.", "Bu veritabanını yönetici içinde, giriş yapılmış olarak açar. Parola yazmanız gerekmez.";
+    error_manager_off: "The database manager is off. The administrator turns it on.", "Veritabanı yöneticisi kapalı. Yönetici açar.";
+    error_manager_tool: "The chosen manager cannot open this database engine. The administrator can pick Adminer.", "Seçili yönetici bu veritabanı motorunu açamıyor. Yönetici Adminer seçebilir.";
+    error_manager_failed: "The database could not be opened. Is its engine running?", "Veritabanı açılamadı. Motoru çalışıyor mu?";
     db_manager_pma_only: "phpMyAdmin opens MariaDB only. Choose Adminer in the Admin Area to open PostgreSQL.", "phpMyAdmin yalnızca MariaDB açar. PostgreSQL için Admin Area'dan Adminer seçin.";
     db_tool: "Program", "Program";
     db_tool_adminer: "Adminer (MariaDB and PostgreSQL, one small file)", "Adminer (MariaDB ve PostgreSQL, tek küçük dosya)";
@@ -609,6 +612,10 @@ texts! {
     basic_auth_intro: "Visitors must give a user name and password before they see the site (HTTP Basic Auth). Without TLS the password travels unencrypted.",
         "Ziyaretçiler siteyi görmeden önce kullanıcı adı ve parola girer (HTTP Basic Auth). TLS olmadan parola şifresiz iletilir.";
     basic_auth_enable: "Ask for a password", "Parola iste";
+    cloudflare_only: "Only Cloudflare traffic", "Yalnızca Cloudflare trafiği";
+    cloudflare_only_intro: "Lets in only requests that came through Cloudflare, so only filtered traffic reaches the site; direct hits on the server address get 403. The site must be proxied through Cloudflare (orange cloud) or no visitor gets in. Certificate checks from Let's Encrypt are let through. The visitor's own address is read from Cloudflare's header, so logs and IP rules see it.",
+        "Yalnızca Cloudflare üzerinden gelen istekleri alır; siteye sadece süzülmüş trafik ulaşır, sunucu adresine doğrudan gelenler 403 alır. Site Cloudflare üzerinden yayınlanmalıdır (turuncu bulut), yoksa hiçbir ziyaretçi giremez. Let's Encrypt sertifika denetimi geçirilir. Ziyaretçinin kendi adresi Cloudflare'in başlığından okunur, günlükler ve IP kuralları onu görür.";
+    cloudflare_only_enable: "Accept only Cloudflare traffic", "Yalnızca Cloudflare trafiğini kabul et";
     auth_needs_user: "Add a user first.", "Önce bir kullanıcı ekleyin.";
     add: "Add", "Ekle";
     ip_rules: "IP rules", "IP kuralları";
@@ -1032,6 +1039,7 @@ texts! {
     error_dns_invalid: "That record is not valid for this domain.", "Bu kayıt bu alan adı için geçerli değil.";
     error_dns_foreign: "That record does not belong to this site.", "Bu kayıt bu siteye ait değil.";
     error_dns_token: "Cloudflare did not accept your token. Connect it again.", "Cloudflare token'ınızı kabul etmedi. Yeniden bağlayın.";
+    error_dns_permission: "Cloudflare knows this token but will not let it do this. It needs: Zone → Zone → Read, Zone → DNS → Edit, Zone → Email Routing Rules → Edit and Account → Email Routing Addresses → Edit (for this account), and if it is limited to IP addresses, this server's address (IPv4) must be on the list.", "Cloudflare bu token'ı tanıyor ama bu işleme izin vermiyor. Gerekenler: Zone → Zone → Read, Zone → DNS → Edit, Zone → Email Routing Rules → Edit ve Account → Email Routing Addresses → Edit (bu hesap için). Token IP adresiyle sınırlıysa bu sunucunun (IPv4) adresi listede olmalı.";
     error_dns_api: "Cloudflare refused the change or could not be reached.", "Cloudflare değişikliği reddetti ya da ulaşılamadı.";
     error_certificate: "The certificate or key is not usable for this name. Nothing changed.", "Sertifika ya da anahtar bu alan adı için kullanılamıyor. Hiçbir şey değişmedi.";
     error_php_config: "PHP rejected the proposed settings. The previous configuration remains active.", "PHP önerilen ayarları kabul etmedi. Önceki yapılandırma etkin kalmaya devam ediyor.";
@@ -1137,6 +1145,9 @@ impl Texts {
             "invalid" => Some(self.error_invalid),
             "invalid_key" => Some(self.error_invalid_key),
             "wordpress" => Some(self.error_wordpress),
+            "manager_off" => Some(self.error_manager_off),
+            "manager_tool" => Some(self.error_manager_tool),
+            "manager_failed" => Some(self.error_manager_failed),
             "confirm" => Some(self.error_confirm),
             "password" => Some(self.error_password),
             "confirm_name" => Some(self.error_confirm_name),
@@ -1168,6 +1179,7 @@ impl Texts {
             "dns_invalid" => Some(self.error_dns_invalid),
             "dns_foreign" => Some(self.error_dns_foreign),
             "dns_token" => Some(self.error_dns_token),
+            "dns_permission" => Some(self.error_dns_permission),
             "dns_api" => Some(self.error_dns_api),
             "email_apex" => Some(self.error_email_apex),
             "email_unverified" => Some(self.error_email_unverified),

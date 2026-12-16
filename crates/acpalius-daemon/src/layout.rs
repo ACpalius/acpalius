@@ -48,6 +48,8 @@ pub struct Layout {
     pub secret_key: PathBuf,
     /// The database manager: Adminer outside the web root, its front page inside.
     pub dbadmin_dir: PathBuf,
+    /// Where the manager finds the sign-ins the daemon leaves for it.
+    pub dbadmin_run: PathBuf,
     /// The FTP server's settings, password file and index (Pure-FTPd).
     pub ftp_dir: PathBuf,
     /// Its certificate, with the key in the same file.
@@ -99,6 +101,7 @@ impl Default for Layout {
             crowdsec_dir: "/etc/crowdsec".into(),
             secret_key: "/etc/acpalius/secret.key".into(),
             dbadmin_dir: "/usr/share/acpalius/dbadmin".into(),
+            dbadmin_run: "/run/acpalius-dbadmin".into(),
             pma_dir: "/usr/share/acpalius/phpmyadmin".into(),
             ftp_dir: "/etc/pure-ftpd".into(),
             ftp_certificate: "/etc/ssl/private/pure-ftpd.pem".into(),

@@ -19,9 +19,11 @@ use acpalius_core::admin::{
     Credential, DB_MANAGER_PORT, DB_MANAGER_SETTING, DB_MANAGER_TOOL_SETTING, DbTool,
 };
 use acpalius_core::auth::random_token;
+use acpalius_core::db::services;
 use acpalius_core::dbauth::new_credential;
 use acpalius_core::ipc::{DaemonResponse, ErrorCode};
-use acpalius_core::models::DbEngine;
+use acpalius_core::models::{DatabaseStatus, DbEngine};
+use acpalius_core::validation::SiteId;
 use askama::Template;
 
 use super::Dispatcher;
@@ -35,6 +37,10 @@ const UNIT: &str = "acpalius-dbadmin.service";
 /// Adminer as released (SHA-256 in `VENDORED.md`), and the page in front of it.
 const ADMINER: &str = include_str!("../../dbadmin/adminer.php");
 const FRONT_PAGE: &str = include_str!("../../dbadmin/public/index.php");
+/// The one-time sign-in page; `__TOOL__` is which program it signs in to.
+const LAUNCHER: &str = include_str!("../../dbadmin/public/acp-login.php");
+/// How long a sign-in token is good for.
+const LOGIN_SECONDS: u64 = 120;
 /// Newest first.
 const PHP_BINARIES: [&str; 2] = ["/usr/bin/php8.4", "/usr/bin/php8.3"];
 /// phpMyAdmin 5.2 does not support PHP 8.4, so only this one runs it.
@@ -182,6 +188,77 @@ impl<R: CommandRunner> Dispatcher<R> {
         })
     }
 
+    /// Opens one database in the manager: makes a sign-in that reaches that
+    /// database only, with a password that is new every time, leaves it for
+    /// the manager's sign-in page and answers with the token that names it.
+    pub(super) async fn open_db_manager(&self, site_id: SiteId, database_id: i64) -> Outcome {
+        let _gate = self.gate.lock().await;
+        if !self.db_manager_on().await {
+            return Err((
+                ErrorCode::Conflict,
+                "the database manager is off: the administrator turns it on".into(),
+            ));
+        }
+        let tool = self.db_manager_tool().await;
+        let database = services::list_databases(&self.pool, site_id)
+            .await
+            .map_err(|e| internal("database list")(&e))?
+            .into_iter()
+            .find(|database| database.id == database_id)
+            .ok_or_else(|| (ErrorCode::NotFound, "no such database".to_owned()))?;
+        if database.status != DatabaseStatus::Active {
+            return Err((ErrorCode::Conflict, "the database is not ready yet".into()));
+        }
+        let engine = database.engine();
+        if tool == DbTool::PhpMyAdmin && engine == DbEngine::Postgresql {
+            return Err((
+                ErrorCode::Unsupported,
+                "phpMyAdmin does not open PostgreSQL: the administrator picks Adminer".into(),
+            ));
+        }
+        let credential = new_credential(engine).map_err(|e| internal("database password")(&e))?;
+        database::set_manager_user(self.runner.as_ref(), &database, &credential.verifier)
+            .await
+            .map_err(|error| {
+                tracing::error!(%error, "the manager's sign-in could not be made");
+                (
+                    ErrorCode::Internal,
+                    "the sign-in could not be made; is the engine running?".into(),
+                )
+            })?;
+
+        let token = random_token().map_err(|e| refused("making a token", e))?;
+        let token = token[..32].to_owned();
+        let expires = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_secs())
+            + LOGIN_SECONDS;
+        let login = serde_json::json!({
+            "engine": engine.as_str(),
+            "user": database::manager_user(database.id),
+            "password": credential.password,
+            "db": database.name.as_str(),
+            "expires": expires,
+        });
+        let run = &self.layout.dbadmin_run;
+        fs::create_dir_all(run).map_err(|e| refused("preparing its folder", e))?;
+        let file = run.join(format!("{token}.json"));
+        put_mode(&file, &login.to_string(), 0o600)
+            .map_err(|e| refused("leaving the sign-in", e))?;
+        let owner = format!("{USER}:{USER}");
+        let done = self
+            .runner
+            .as_ref()
+            .run("chown", &[&owner, &file.display().to_string()])
+            .await
+            .map_err(|e| refused("handing over the sign-in", e))?;
+        if !done.success {
+            return Err(refused("handing over the sign-in", done.stderr));
+        }
+        tracing::info!(site_id = %site_id, database_id, "database opened in the manager");
+        Ok(DaemonResponse::DbManagerLogin { token })
+    }
+
     async fn install_db_manager(&self, tool: DbTool) -> Result<(), (ErrorCode, String)> {
         let runner = self.runner.as_ref();
         let Some(php) = self.php_binary(tool) else {
@@ -288,6 +365,11 @@ impl<R: CommandRunner> Dispatcher<R> {
             .commit()
             .and_then(|done| done.discard())
             .map_err(|e| refused("writing its front page", e))?;
+        put(
+            &public.join("acp-login.php"),
+            &LAUNCHER.replace("__TOOL__", "adminer"),
+        )
+        .map_err(|e| refused("writing its sign-in page", e))?;
         put(&dir.join("adminer.php"), ADMINER).map_err(|e| refused("writing Adminer", e))?;
         Ok(())
     }
@@ -308,6 +390,11 @@ impl<R: CommandRunner> Dispatcher<R> {
         let target = dir.join("config.inc.php");
         // Only root and the service read the cookie secret.
         put_mode(&target, &config, 0o640).map_err(|e| refused("writing its settings", e))?;
+        put(
+            &dir.join("acp-login.php"),
+            &LAUNCHER.replace("__TOOL__", "pma"),
+        )
+        .map_err(|e| refused("writing its sign-in page", e))?;
         let owner = format!("root:{USER}");
         let done = self
             .runner
@@ -405,6 +492,161 @@ mod tests {
         assert!(dispatcher.db_manager_on().await);
     }
 
+    fn code(reply: DaemonResponse) -> Option<ErrorCode> {
+        match reply {
+            DaemonResponse::Error { code, .. } => Some(code),
+            _ => None,
+        }
+    }
+
+    /// A database of the site, ready, and the manager on.
+    async fn with_database(
+        engine: DbEngine,
+    ) -> (tempfile::TempDir, Dispatcher<MockRunner>, SiteId, i64) {
+        let (dir, dispatcher, site) =
+            dispatcher_for_tests(MockRunner::default(), RuntimeMode::Fpm).await;
+        let name = acpalius_core::validation::DbName::new(site, "shop").unwrap();
+        let credential = new_credential(engine).unwrap();
+        let (id, _) =
+            services::create_database(&dispatcher.pool, site, &name, &name, &credential.verifier)
+                .await
+                .unwrap();
+        services::set_database_status(&dispatcher.pool, id, DatabaseStatus::Active)
+            .await
+            .unwrap();
+        dispatcher.store(DB_MANAGER_SETTING, "on").await.unwrap();
+        (dir, dispatcher, site, id)
+    }
+
+    #[tokio::test]
+    async fn opening_a_database_leaves_a_one_time_sign_in_that_reaches_only_that_database() {
+        let (_dir, dispatcher, site, id) = with_database(DbEngine::Mariadb).await;
+        let reply = dispatcher
+            .handle(DaemonRequest::OpenDbManager {
+                site_id: site,
+                database_id: id,
+            })
+            .await;
+        let DaemonResponse::DbManagerLogin { token } = reply else {
+            panic!("{reply:?}");
+        };
+        assert_eq!(token.len(), 32);
+        let file = dispatcher.layout.dbadmin_run.join(format!("{token}.json"));
+        let login: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(file).unwrap()).unwrap();
+        assert_eq!(login["user"], format!("acpm_{id}"));
+        assert_eq!(login["db"], "s1_shop");
+        assert_eq!(login["engine"], "mariadb");
+        let password = login["password"].as_str().unwrap().to_owned();
+        assert!(password.len() >= 16);
+
+        // The engine got the sign-in, limited to the one database, as a hash;
+        // the password is in no command line.
+        let inputs = dispatcher.runner.inputs();
+        let sql = inputs.last().unwrap();
+        assert!(
+            sql.contains("CREATE OR REPLACE USER `acpm_1`@`localhost`"),
+            "{sql}"
+        );
+        assert!(sql.contains("GRANT ALL PRIVILEGES ON `s1\\_shop`.* TO `acpm_1`@`localhost`"));
+        assert!(!sql.contains(&password));
+        assert!(
+            dispatcher
+                .runner
+                .calls()
+                .iter()
+                .all(|call| !call.contains(&password))
+        );
+
+        // A second opening is a new password: nothing is kept.
+        let again = dispatcher
+            .handle(DaemonRequest::OpenDbManager {
+                site_id: site,
+                database_id: id,
+            })
+            .await;
+        assert_ne!(again, DaemonResponse::DbManagerLogin { token });
+    }
+
+    #[tokio::test]
+    async fn a_postgresql_sign_in_acts_as_the_databases_own_role() {
+        let (_dir, dispatcher, site, id) = with_database(DbEngine::Postgresql).await;
+        dispatcher
+            .handle(DaemonRequest::OpenDbManager {
+                site_id: site,
+                database_id: id,
+            })
+            .await;
+        let inputs = dispatcher.runner.inputs();
+        let sql = inputs.last().unwrap();
+        assert!(sql.contains("GRANT \"s1_shop\" TO \"acpm_1\""), "{sql}");
+        assert!(sql.contains("ALTER ROLE \"acpm_1\" SET role = 's1_shop'"));
+    }
+
+    #[tokio::test]
+    async fn it_is_refused_while_off_for_a_stranger_and_for_the_wrong_program() {
+        let (_dir, dispatcher, site, id) = with_database(DbEngine::Mariadb).await;
+        let ask = |site_id, database_id| DaemonRequest::OpenDbManager {
+            site_id,
+            database_id,
+        };
+        // Another database id of this site.
+        assert_eq!(
+            code(dispatcher.handle(ask(site, id + 1)).await),
+            Some(ErrorCode::NotFound)
+        );
+        dispatcher.store(DB_MANAGER_SETTING, "off").await.unwrap();
+        assert_eq!(
+            code(dispatcher.handle(ask(site, id)).await),
+            Some(ErrorCode::Conflict)
+        );
+        assert!(fs::read_dir(&dispatcher.layout.dbadmin_run).is_err());
+
+        let (_dir, dispatcher, site, id) = with_database(DbEngine::Postgresql).await;
+        dispatcher
+            .store(DB_MANAGER_TOOL_SETTING, "phpmyadmin")
+            .await
+            .unwrap();
+        assert_eq!(
+            code(dispatcher.handle(ask(site, id)).await),
+            Some(ErrorCode::Unsupported)
+        );
+    }
+
+    #[test]
+    fn the_sign_in_page_takes_a_token_once_and_checks_its_shape() {
+        for needle in [
+            "preg_match('/^[0-9a-f]{32}$/'",
+            "@rename($file, $taken)",
+            "$login['expires'] < time()",
+            "JSON_HEX_TAG",
+            "__TOOL__",
+        ] {
+            assert!(LAUNCHER.contains(needle), "{needle}");
+        }
+    }
+
+    #[tokio::test]
+    async fn turning_it_on_also_writes_the_sign_in_page_with_its_program() {
+        let (_dir, dispatcher, _) = dispatcher_for_tests(
+            MockRunner::failing_exactly("id -u acpalius-dbadmin"),
+            RuntimeMode::Fpm,
+        )
+        .await;
+        with_php(&dispatcher);
+        dispatcher
+            .handle(DaemonRequest::SetDbManager {
+                enabled: true,
+                tool: DbTool::Adminer,
+            })
+            .await;
+        let page =
+            fs::read_to_string(dispatcher.layout.dbadmin_dir.join("public/acp-login.php")).unwrap();
+        assert!(page.contains("const ACP_TOOL = 'adminer';"));
+        assert!(!page.contains("__TOOL__"));
+        let unit = fs::read_to_string(dispatcher.layout.unit_dir.join(UNIT)).unwrap();
+        assert!(unit.contains("RuntimeDirectory=acpalius-dbadmin"));
+    }
     #[tokio::test]
     async fn without_php_it_says_so_and_stays_off() {
         let (_dir, dispatcher, _) =

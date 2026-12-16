@@ -456,6 +456,10 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
                 answer(self.set_db_manager(enabled, tool).await)
             }
             DaemonRequest::ResetDbAdmin { engine } => answer(self.reset_db_admin(engine).await),
+            DaemonRequest::OpenDbManager {
+                site_id,
+                database_id,
+            } => answer(self.open_db_manager(site_id, database_id).await),
             DaemonRequest::InstallWordpress { site_id, install } => {
                 answer(self.install_wordpress(site_id, install).await)
             }

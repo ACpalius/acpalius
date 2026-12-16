@@ -23,6 +23,7 @@ pub(super) fn routes() -> Router<AppState> {
     Router::new()
         .route("/sites/{id}/security", get(security_tab))
         .route("/sites/{id}/security/auth", post(save_auth))
+        .route("/sites/{id}/security/cloudflare", post(save_cloudflare))
         .route("/sites/{id}/security/users", post(add_user))
         .route(
             "/sites/{id}/security/users/{user}/delete",
@@ -82,6 +83,22 @@ async fn save_auth(
     answer(
         &site.to_string(),
         access::set_basic_auth(&state.pool, site, enabled).await,
+    )
+}
+
+async fn save_cloudflare(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    request: Protected<AuthForm>,
+) -> Page {
+    let Some(site) = parse_site_id(&id) else {
+        return not_found();
+    };
+    let enabled = request.form.enabled == "yes";
+    tracing::info!(user = %request.user.username, site_id = %site, enabled, "cloudflare only changed");
+    answer(
+        &site.to_string(),
+        access::set_cloudflare_only(&state.pool, site, enabled).await,
     )
 }
 

@@ -1,3 +1,20 @@
+<div class="card mb-3">
+  {% call ui::card_header(t.cloudflare_only) %}{% endcall %}
+  <div class="card-body">
+    <p class="text-secondary">{{ t.cloudflare_only_intro }}</p>
+    <form method="post" action="/sites/{{ site.id }}/security/cloudflare" class="row g-3">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <div class="col-12">
+        <label class="form-check form-switch mb-0">
+          <input class="form-check-input" type="checkbox" name="enabled" value="yes"{% if access.cloudflare_only %} checked{% endif %}>
+          <span class="form-check-label">{{ t.cloudflare_only_enable }}</span>
+        </label>
+      </div>
+      <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.save }}</button></div>
+    </form>
+  </div>
+</div>
+
 <div class="card">
   {% call ui::card_header(t.basic_auth) %}{% endcall %}
   <div class="card-body">

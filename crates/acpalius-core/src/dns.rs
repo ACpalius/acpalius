@@ -23,6 +23,10 @@ pub enum DnsProblem {
     Foreign,
     #[error("Cloudflare did not accept the token")]
     Token,
+    /// The token is good, but not for this: a permission it lacks, or an
+    /// address it is limited to.
+    #[error("the token is not allowed to do this")]
+    Permission,
     #[error("Cloudflare refused or could not be reached")]
     Api,
     #[error("Email Routing works on the whole zone, so only for a domain that is a zone itself")]
@@ -32,12 +36,13 @@ pub enum DnsProblem {
 }
 
 impl DnsProblem {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::NotConnected,
         Self::NoZone,
         Self::Invalid,
         Self::Foreign,
         Self::Token,
+        Self::Permission,
         Self::Api,
         Self::NotApex,
         Self::Unverified,
@@ -50,6 +55,7 @@ impl DnsProblem {
             Self::Invalid => "dns_invalid",
             Self::Foreign => "dns_foreign",
             Self::Token => "dns_token",
+            Self::Permission => "dns_permission",
             Self::Api => "dns_api",
             Self::NotApex => "email_apex",
             Self::Unverified => "email_unverified",

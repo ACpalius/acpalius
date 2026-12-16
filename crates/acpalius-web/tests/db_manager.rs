@@ -31,12 +31,22 @@ const ALL: Installed = Installed {
 
 /// A daemon that only remembers what it was asked to switch.
 #[derive(Default)]
-struct Daemon(Mutex<Vec<bool>>);
+struct Daemon(Mutex<Vec<bool>>, Mutex<Vec<(i64, i64)>>);
 
 impl Handler for Daemon {
     async fn handle(&self, request: DaemonRequest) -> DaemonResponse {
         if let DaemonRequest::SetDbManager { enabled, .. } = request {
             self.0.lock().unwrap().push(enabled);
+        }
+        if let DaemonRequest::OpenDbManager {
+            site_id,
+            database_id,
+        } = request
+        {
+            self.1.lock().unwrap().push((site_id.get(), database_id));
+            return DaemonResponse::DbManagerLogin {
+                token: "0123456789abcdef0123456789abcdef".into(),
+            };
         }
         DaemonResponse::Done
     }
@@ -113,10 +123,10 @@ async fn an_unknown_change_asks_the_daemon_for_nothing() {
 async fn links_to_it_appear_only_while_it_is_on() {
     let (app, login, _) = panel().await;
     add_site(&app, &login).await;
-    let link = format!(":{DB_MANAGER_PORT}/?server=localhost&#38;username=s1_shop&#38;db=s1_shop");
 
     let off = app.get("/sites/1/databases", Some(&login)).await.body;
     assert!(!off.contains(&format!(":{DB_MANAGER_PORT}")));
+    assert!(!off.contains("/open"));
     let admin = app.get("/admin/databases", Some(&login)).await.body;
     assert!(!admin.contains(&format!(":{DB_MANAGER_PORT}")));
     assert!(admin.contains("name=\"change\" value=\"enable\""));
@@ -125,7 +135,8 @@ async fn links_to_it_appear_only_while_it_is_on() {
         .await
         .unwrap();
     let on = app.get("/sites/1/databases", Some(&login)).await.body;
-    assert!(on.contains(&link), "{on}");
+    assert!(on.contains("/sites/1/databases/1/open"), "{on}");
+    assert!(!on.contains("username=s1_shop"));
     let admin = app.get("/admin/databases", Some(&login)).await.body;
     assert!(admin.contains(&format!(":{DB_MANAGER_PORT}/\"")));
     assert!(admin.contains("name=\"change\" value=\"disable\""));
@@ -159,5 +170,39 @@ async fn a_postgresql_database_opens_with_the_postgresql_address() {
         .await
         .unwrap();
     let page = app.get("/sites/1/databases", Some(&login)).await.body;
-    assert!(page.contains("pgsql=127.0.0.1%3A5432&#38;username=s1_stats&#38;db=s1_stats"));
+    assert!(page.contains("/databases/2/open\""), "{page}");
+}
+
+#[tokio::test]
+async fn opening_a_database_signs_in_through_a_one_time_token() {
+    let (app, login, daemon) = panel().await;
+    add_site(&app, &login).await;
+    let off = app.submit("/sites/1/databases/1/open", &login, &[]).await;
+    assert_eq!(
+        off.header("location"),
+        "/sites/1/databases?error=manager_off"
+    );
+    assert!(daemon.1.lock().unwrap().is_empty());
+
+    config::set_setting(&app.pool, DB_MANAGER_SETTING, "on")
+        .await
+        .unwrap();
+    let reply = app.submit("/sites/1/databases/1/open", &login, &[]).await;
+    let location = reply.header("location");
+    assert!(
+        location.ends_with(&format!(
+            ":{DB_MANAGER_PORT}/acp-login.php?t=0123456789abcdef0123456789abcdef"
+        )),
+        "{location}"
+    );
+    assert_eq!(*daemon.1.lock().unwrap(), vec![(1, 1)]);
+    let entries = audit::latest(&app.pool, 20).await.unwrap();
+    assert!(entries.iter().any(|entry| entry.action == "database.open"));
+    // The sign-in never shows on a page, and nothing is shown for another site.
+    assert!(
+        !app.get("/sites/1/databases", Some(&login))
+            .await
+            .body
+            .contains("0123456789abcdef")
+    );
 }

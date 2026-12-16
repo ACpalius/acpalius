@@ -273,7 +273,6 @@
       );
       const actions = element("td", "text-end text-nowrap");
       if (!entry.opens && IMAGES[extension(entry.name)]) actions.append(entryButton(text("preview"), () => openFile(entry)));
-      else if (!entry.opens && editable(entry.name)) actions.append(entryButton(text("edit"), () => openFile(entry)));
       const more = entryButton("⋯", (event) => {
         event.stopPropagation();
         if (!selected.has(entry.name)) { selected.clear(); selected.add(entry.name); updateToolbar(); }

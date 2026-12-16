@@ -29,6 +29,8 @@ pub struct IpRule {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Access {
     pub auth_enabled: bool,
+    /// Only traffic that came through Cloudflare is let in.
+    pub cloudflare_only: bool,
     pub users: Vec<AuthUser>,
     pub rules: Vec<IpRule>,
 }
@@ -53,12 +55,14 @@ fn checked_hash(hash: &str) -> Result<(), DbError> {
 /// Stored values are validated again: the web process can write this file.
 pub async fn access(pool: &SqlitePool, id: SiteId) -> Result<Access, DbError> {
     let key = id.get();
-    let auth_enabled = sqlx::query_scalar!(
-        r#"SELECT basic_auth_enabled AS "enabled: bool" FROM sites WHERE id = ?"#,
+    let (auth_enabled, cloudflare_only) = sqlx::query!(
+        r#"SELECT basic_auth_enabled AS "auth: bool", cloudflare_only AS "cloudflare: bool"
+           FROM sites WHERE id = ?"#,
         key
     )
     .fetch_optional(pool)
     .await?
+    .map(|row| (row.auth, row.cloudflare))
     .ok_or(DbError::NotFound)?;
 
     let users = sqlx::query!(
@@ -98,6 +102,7 @@ pub async fn access(pool: &SqlitePool, id: SiteId) -> Result<Access, DbError> {
 
     Ok(Access {
         auth_enabled,
+        cloudflare_only,
         users,
         rules,
     })
@@ -105,6 +110,27 @@ pub async fn access(pool: &SqlitePool, id: SiteId) -> Result<Access, DbError> {
 
 async fn apply_site(conn: &mut SqliteConnection, id: SiteId) -> Result<i64, DbError> {
     queue(conn, id, JobKind::ApplySite).await
+}
+
+/// Lets in only what came through Cloudflare, or everyone again.
+pub async fn set_cloudflare_only(
+    pool: &SqlitePool,
+    id: SiteId,
+    enabled: bool,
+) -> Result<i64, DbError> {
+    let key = id.get();
+    let mut tx = pool.begin().await?;
+    ensure_site_accepts(&mut tx, id, JobKind::ApplySite).await?;
+    sqlx::query!(
+        "UPDATE sites SET cloudflare_only = ? WHERE id = ?",
+        enabled,
+        key
+    )
+    .execute(&mut *tx)
+    .await?;
+    let job = apply_site(&mut tx, id).await?;
+    tx.commit().await?;
+    Ok(job)
 }
 
 /// Basic Auth without a user would lock everyone out, so it is refused.

@@ -4,6 +4,23 @@ All notable changes. English first, Türkçe below each entry.
 
 ## [Unreleased]
 
+### Added · Eklenenler
+
+- **Only Cloudflare traffic** (site → Security): the site takes only requests that came through Cloudflare; direct hits on the server address get 403, the visitor's address is read from `CF-Connecting-IP`, and the Let's Encrypt challenge is let through. The address list is Cloudflare's own and ships with the release.
+  **Yalnızca Cloudflare trafiği** (site → Güvenlik): site yalnızca Cloudflare üzerinden gelen istekleri alır; sunucu adresine doğrudan gelenler 403 alır, ziyaretçinin adresi `CF-Connecting-IP` başlığından okunur, Let's Encrypt denetimi geçirilir. Adres listesi Cloudflare'in kendi listesidir ve sürümle gelir.
+
+### Changed · Değişenler
+
+- **The database button signs straight in**: no password to type. The daemon makes a one-time login (120 seconds) for a manager user limited to that database; opening a database changes that manager user's password.
+  **Veritabanı düğmesi doğrudan içeri alır**: parola yazılmaz. Daemon, yalnızca o veritabanıyla sınırlı bir yönetici kullanıcı için tek kullanımlık (120 saniye) giriş açar; veritabanını açmak o kullanıcının parolasını yeniler.
+- **File manager**: the editor's Close button is red, and the file list no longer has an Edit button (right-click → Edit).
+  **Dosya yöneticisi**: düzenleyicideki Kapat düğmesi kırmızı, dosya listesinde artık Düzenle düğmesi yok (sağ tık → Düzenle).
+
+### Fixed · Düzeltilenler
+
+- **E-mail routing said "reconnect" when the token only lacked a permission**: a 403 from Cloudflare now says which permissions the token needs (Zone Read, DNS Edit, Email Routing Rules Edit, and Account → Email Routing Addresses Edit) and that an IP filter must allow the server's IPv4 address.
+  **E-posta yönlendirme, token yalnızca bir izinden yoksunken "yeniden bağlayın" diyordu**: Cloudflare'in 403'ü artık token'ın hangi izinlere ihtiyacı olduğunu söylüyor (Zone Read, DNS Edit, Email Routing Rules Edit ve Account → Email Routing Addresses Edit) ve IP süzgecinin sunucunun IPv4 adresine izin vermesi gerektiğini belirtiyor.
+
 ## [1.0.6] - 2026-12-16
 
 ### Fixed · Düzeltilenler
