@@ -2,6 +2,23 @@
 
 All notable changes. English first, Türkçe below each entry.
 
+## [Unreleased]
+
+### Fixed · Düzeltilenler
+
+- **The "last task" card** no longer shows on every page of a site; only while a task runs or after it failed. / **"Son işlem" kartı** artık sitenin her sayfasında görünmez; yalnızca iş sürerken ya da başarısız olunca görünür.
+- **Firefox "resend the form" prompt** after creating a database password: a page that shows a password once no longer reloads itself when the task ends. / Veritabanı parolası oluşturunca çıkan **Firefox "formu yeniden gönder" penceresi**: parolayı bir kez gösteren sayfa, iş bitince kendini yenilemez.
+- **SSH/FTP page layout:** definition lists lost their browser indent; **the page width** now grows on wide screens. / **SSH/FTP sayfa düzeni:** tanım listelerinin tarayıcı girintisi kaldırıldı; **sayfa genişliği** geniş ekranda büyür.
+
+### Changed · Değişenler
+
+- **Database and FTP passwords have no strength rule**; a bar shows how strong the one you typed is. / **Veritabanı ve FTP parolalarında güç kuralı yok**; çubuk yazdığınız parolanın gücünü gösterir.
+- **Caches** are one card: Redis and Varnish each have a switch, and a "Connection details" button (opens a dialog) appears next to the one that is on. / **Önbellek** tek kart: Redis ve Varnish'in ayrı anahtarı var, açık olanın yanında "Bağlantı bilgileri" düğmesi (pencere açar) çıkar.
+
+### Added · Eklenenler
+
+- **Header:** a Users link and a **search box** that looks through sites, accounts and every text of every page, including the help lines of settings. Results respect what the signed-in account may open. / **Üst menü:** Kullanıcılar bağlantısı ve siteleri, hesapları ve ayarlardaki yardım satırları dahil her sayfanın her metnini tarayan **arama kutusu**. Sonuçlar, giriş yapan hesabın açabildiği yerlerle sınırlıdır.
+
 ## [1.0.4] - 2026-12-17
 
 ### Added · Eklenenler

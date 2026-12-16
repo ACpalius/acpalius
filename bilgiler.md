@@ -486,3 +486,13 @@ Tek çıktıda dört denetim; hiçbiri diğerini gizlemez:
 - **Panel alan adı tek tık SSL.** Settings → Panel Access: alan adı DNS ile bu sunucuyu gösteriyorsa panel ona geçer ve Let's Encrypt alınır. Elle ayar "gelişmiş" bölümüne taşındı. Let's Encrypt deneme sunucuları ayarı da "gelişmiş"te: gerçek sunucuların haftalık sınırlarına takılmadan kurulumu denemek içindir, tarayıcılar sertifikasına güvenmez.
 - **Gerçek sunucuda denenecek:** Pure-FTPd'nin `$6$` özetini kabul etmesi, TLS ile FileZilla girişi, pasif port aralığı (sağlayıcı güvenlik duvarı), klasör kısıtının sızdırmaması, phpMyAdmin girişi.
 - **Test durumu:** fmt, clippy ve tüm testler temiz (WSL). FTP için yeni birim testi yazılmadı; gerçek sunucuda denenmedi.
+
+## Aşama 11: Küçük düzeltmeler, önbellek kartı, üst menü ve arama (yayınlanmadı)
+
+- **Son işlem kartı** yalnızca iş sürerken ya da başarısızken görünür (`Task::needs_attention`). Bir kez parola gösteren sayfa (`keep_task`) kartın `?keep=1` ile yoklamasını sağlar; iş bitince sayfa kendini yenilemez (yenileme POST'u yeniden gönderiyordu).
+- **Parola kuralı yok.** `CHOSEN_LENGTH` 1-128, yalnızca denetim karakterleri reddedilir. Güç yüzdesi tarayıcıda `ui.js` içinde hesaplanır; hiçbir şeyi engellemez.
+- **Önbellek** `site/cache.html` tek kart: Redis ve Varnish ayrı anahtar; açık olanın yanında "Bağlantı bilgileri" düğmesi pencere açar. Ayarlar sekmesi de aynı kartı içerir.
+- **Sayfa genişliği** `--container-max: clamp(1200px, 92vw, 1920px)`; `dl`/`dd` tarayıcı girintisi sıfırlandı.
+- **Arama** (`ui/search.rs`, `GET /search`): site alan adları, hesaplar (yalnızca Admin) ve sayfa metinleri. Sayfa metinleri şablonlardan (`include_str!`) ve çeviri tablosundan (`Texts::lookup`) çıkarılır, ayrı bir liste tutulmaz. Siteye ait sekmeler, aramanın yapıldığı sitede (htmx `HX-Current-URL`) ya da kişinin ilk sitesinde sunulur. Hesabın açamayacağı yerler gösterilmez (`session::area_open`, istek korumasıyla aynı kural). Yeni bir sayfa eklenirse `ENTRIES` listesine yazılmalıdır.
+- **Test durumu:** fmt, clippy ve tüm testler temiz (WSL). Gerçek sunucuda denenmedi.
+- **Henüz yapılmayan (istek):** site türü seçimi (WordPress, Statik, Reverse Proxy; Node.js ve Python `CLAUDE.md`'de kapsam dışı), türe özel OpenResty şablonları ve WordPress kurulum formu.
