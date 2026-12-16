@@ -9,7 +9,14 @@
       {% call ui::copy(password, t.copied) %}{% endcall %}
     </div>
     {% endif %}
-    <a class="btn btn-primary" href="{{ wp.admin_url }}" target="_blank" rel="noopener">{{ t.wp_open_admin }}</a>
+    <div class="d-flex flex-wrap gap-2">
+      <form method="post" action="/sites/{{ site.id }}/wordpress/login" target="_blank">
+        {% call ui::csrf_field(csrf) %}{% endcall %}
+        <button class="btn btn-primary">{{ t.wp_login_now }}</button>
+      </form>
+      <a class="btn btn-white" href="{{ wp.admin_url }}" target="_blank" rel="noopener">{{ t.wp_open_admin }}</a>
+    </div>
+    <small class="form-hint d-block mt-2">{{ t.wp_login_hint }}</small>
     {% else %}
     <p class="text-secondary">{{ t.wp_card_hint }}</p>
     <form method="post" action="/sites/{{ site.id }}/wordpress">

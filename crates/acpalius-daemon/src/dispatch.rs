@@ -438,6 +438,9 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
                 site_id,
                 database_id,
             } => answer(self.open_db_manager(site_id, database_id).await),
+            DaemonRequest::WordpressLogin { site_id } => {
+                answer(self.wordpress_login(site_id).await)
+            }
             DaemonRequest::InstallWordpress { site_id, install } => {
                 answer(self.install_wordpress(site_id, install).await)
             }
