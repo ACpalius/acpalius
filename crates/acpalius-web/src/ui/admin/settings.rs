@@ -385,6 +385,7 @@ impl NotifyForm {
             },
             Channel::Discord => NotifyTarget::Discord { url: url()? },
             Channel::Webhook => NotifyTarget::Webhook { url: url()? },
+            Channel::Ntfy => NotifyTarget::Ntfy { url: url()? },
             Channel::Email => NotifyTarget::Email {
                 host: DomainName::parse(self.host.trim()).ok()?,
                 port: self.port.trim().parse().ok().filter(|port| *port > 0)?,

@@ -159,7 +159,7 @@
     {% for entry in channels %}
     <div class="list-group-item">
       <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-        <strong>{% if entry.channel.as_str() == "telegram" %}Telegram{% elif entry.channel.as_str() == "discord" %}Discord{% elif entry.channel.as_str() == "email" %}{{ t.email }}{% else %}Webhook{% endif %}</strong>
+        <strong>{% if entry.channel.as_str() == "telegram" %}Telegram{% elif entry.channel.as_str() == "discord" %}Discord{% elif entry.channel.as_str() == "email" %}{{ t.email }}{% elif entry.channel.as_str() == "ntfy" %}ntfy{% else %}Webhook{% endif %}</strong>
         {% if entry.saved %}{% call ui::badge("ok", t.saved) %}{% endcall %}{% else %}{% call ui::badge("off", t.not_set) %}{% endcall %}{% endif %}
         {% if entry.saved %}
         <form method="post" action="/admin/settings/notify/test" class="ms-auto">
@@ -188,7 +188,7 @@
         <div class="col-sm-6"><input class="form-control" type="email" name="from" aria-label="{{ t.mail_from }}" placeholder="{{ t.mail_from }}" autocomplete="off" required></div>
         <div class="col-sm-6"><input class="form-control" type="email" name="to" aria-label="{{ t.mail_to }}" placeholder="{{ t.mail_to }}" autocomplete="off" required></div>
         {% else %}
-        <div class="col-sm-10"><input class="form-control" type="password" name="url" aria-label="Webhook URL" placeholder="https://…" autocomplete="off" required></div>
+        <div class="col-sm-10"><input class="form-control" type="password" name="url" aria-label="URL" placeholder="{% if entry.channel.as_str() == "ntfy" %}https://ntfy.sh/{{ t.ntfy_topic }}{% else %}https://…{% endif %}" autocomplete="off" required></div>
         {% endif %}
         <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.save }}</button></div>
       </form>

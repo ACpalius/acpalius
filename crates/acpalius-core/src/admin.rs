@@ -551,17 +551,25 @@ pub enum Channel {
     Telegram,
     Discord,
     Webhook,
+    Ntfy,
     Email,
 }
 
 impl Channel {
-    pub const ALL: [Self; 4] = [Self::Telegram, Self::Discord, Self::Webhook, Self::Email];
+    pub const ALL: [Self; 5] = [
+        Self::Telegram,
+        Self::Discord,
+        Self::Webhook,
+        Self::Ntfy,
+        Self::Email,
+    ];
 
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Telegram => "telegram",
             Self::Discord => "discord",
             Self::Webhook => "webhook",
+            Self::Ntfy => "ntfy",
             Self::Email => "email",
         }
     }
@@ -579,6 +587,7 @@ impl Channel {
             Self::Telegram => "notify_telegram",
             Self::Discord => "notify_discord",
             Self::Webhook => "notify_webhook",
+            Self::Ntfy => "notify_ntfy",
             Self::Email => "notify_email",
         }
     }
@@ -595,6 +604,11 @@ pub enum NotifyTarget {
         url: HookUrl,
     },
     Webhook {
+        url: HookUrl,
+    },
+    /// A topic address of ntfy.sh or of an own ntfy server; a phone that
+    /// follows the topic gets a push.
+    Ntfy {
         url: HookUrl,
     },
     /// Sent to the mail server itself, always over TLS.
@@ -614,6 +628,7 @@ impl NotifyTarget {
             Self::Telegram { .. } => Channel::Telegram,
             Self::Discord { .. } => Channel::Discord,
             Self::Webhook { .. } => Channel::Webhook,
+            Self::Ntfy { .. } => Channel::Ntfy,
             Self::Email { .. } => Channel::Email,
         }
     }

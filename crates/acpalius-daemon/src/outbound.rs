@@ -138,6 +138,19 @@ fn request(target: &NotifyTarget, notice: &Notice) -> Option<(String, Value)> {
                 "text": notice.text,
             }),
         ),
+        // Published as JSON to the server's root, so that a title and a priority
+        // go along; the topic is the last part of the address.
+        NotifyTarget::Ntfy { url } => {
+            let (server, topic) = url.expose().trim_end_matches('/').rsplit_once('/')?;
+            (
+                server.to_owned(),
+                json!({
+                    "topic": topic,
+                    "title": subject(notice),
+                    "message": notice.text,
+                }),
+            )
+        }
         NotifyTarget::Email { .. } => return None,
     })
 }
@@ -240,5 +253,12 @@ mod tests {
         let (_, body) = request(&other, &notice).unwrap();
         assert_eq!(body["severity"], "critical");
         assert!(body.get("attachments").is_none());
+        let ntfy = NotifyTarget::Ntfy {
+            url: hook("https://ntfy.sh/my-topic"),
+        };
+        let (url, body) = request(&ntfy, &notice).unwrap();
+        assert_eq!(url, "https://ntfy.sh");
+        assert_eq!(body["topic"], "my-topic");
+        assert_eq!(body["message"], "down");
     }
 }
