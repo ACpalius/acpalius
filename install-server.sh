@@ -262,16 +262,17 @@ fi
 mv "$cred.new" "$cred"
 chmod 600 "$cred"
 
-# Shown to root at every SSH login: where the panel is, never the password.
-cat >/etc/profile.d/acpalius-welcome.sh <<WELCOME
-# Written by the ACpalius installer.
-if [ "\$(id -u)" -eq 0 ] && [ -t 1 ] && [ -f $cred ]; then
-  printf '\n  ACpalius panel: $panel_url\n'
-  printf '  Panel details:   sudo cat $cred\n'
-  printf '  Health check:    acpalius-cli health\n\n'
-fi
-WELCOME
-chmod 644 /etc/profile.d/acpalius-welcome.sh
+# The welcome of every SSH login: the panel address, the commands and the
+# state of the server, never the password. It reads the live state at each
+# login. Ubuntu's own notices are switched off so only this one shows; a
+# re-run keeps them off.
+install -m 0755 -o root -g root "$SRC/templates/motd/00-acpalius" /etc/update-motd.d/00-acpalius
+for part in /etc/update-motd.d/*; do
+  [ -e "$part" ] || continue
+  [ "$part" = /etc/update-motd.d/00-acpalius ] || chmod -x "$part"
+done
+# The welcome an earlier installer wrote.
+rm -f /etc/profile.d/acpalius-welcome.sh
 
 step "Health check"
 systemctl is-active acpalius-daemon acpalius-web openresty || die "a service is not running; see: journalctl -u acpalius-daemon -u acpalius-web"

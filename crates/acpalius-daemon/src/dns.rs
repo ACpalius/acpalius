@@ -53,6 +53,9 @@ impl Transport for Http {
         Box::pin(async move {
             let client = reqwest::Client::builder()
                 .timeout(TIMEOUT)
+                // A token may be limited to IPv4 addresses; Cloudflare sees the
+                // address of the connection, so the connection is IPv4.
+                .local_address(std::net::IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED))
                 .https_only(true)
                 .redirect(reqwest::redirect::Policy::none())
                 .build()

@@ -4,6 +4,14 @@ All notable changes. English first, Türkçe below each entry.
 
 ## [Unreleased]
 
+### Fixed · Düzeltilenler
+
+- **Cloudflare tokens limited to IPv4 addresses** are accepted: every request to Cloudflare now leaves over IPv4. Before, a server that preferred IPv6 was refused with "Cannot use the access token from location". / **IPv4 adresleriyle sınırlı Cloudflare token'ları** artık kabul ediliyor: Cloudflare'e giden her istek IPv4 üzerinden çıkıyor. Önceden IPv6'yı tercih eden sunucu "Cannot use the access token from location" ile reddediliyordu.
+
+### Changed · Değişenler
+
+- **The SSH login welcome** is the ACpalius banner with the panel address, the commands and the server's state (load, disk, memory, swap, processes, users, addresses). It is a script in `/etc/update-motd.d/` that reads the live state, so the address is right once the panel has a domain. Ubuntu's own notices are switched off. / **SSH giriş karşılaması** ACpalius afişi oldu: panel adresi, komutlar ve sunucunun durumu (yük, disk, bellek, takas, işlem, kullanıcı, adresler). `/etc/update-motd.d/` içinde canlı durumu okuyan bir betik; panele alan adı verilince adres de doğru çıkar. Ubuntu'nun kendi bildirimleri kapatıldı.
+
 ## [1.0.5] - 2026-12-16
 
 ### Fixed · Düzeltilenler

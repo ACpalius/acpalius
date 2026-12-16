@@ -60,9 +60,21 @@ fn client() -> Result<reqwest::Client, OutboundError> {
         .build()?)
 }
 
+/// A client for Cloudflare, over IPv4. A token that is limited to addresses
+/// is checked against the address of the connection, and a list of IPv4
+/// addresses never matches the IPv6 one a server may prefer.
+fn cloudflare_client() -> Result<reqwest::Client, OutboundError> {
+    Ok(reqwest::Client::builder()
+        .timeout(TIMEOUT)
+        .https_only(true)
+        .redirect(reqwest::redirect::Policy::none())
+        .local_address(std::net::IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED))
+        .build()?)
+}
+
 /// Asks Cloudflare whether `token` is a working API token.
 pub async fn verify_cloudflare(token: &Secret) -> Result<(), OutboundError> {
-    let reply = client()?
+    let reply = cloudflare_client()?
         .get(CLOUDFLARE_VERIFY)
         .bearer_auth(token.expose())
         .send()
@@ -73,7 +85,7 @@ pub async fn verify_cloudflare(token: &Secret) -> Result<(), OutboundError> {
         return Err(OutboundError::Refused(status.as_u16()));
     }
     // An active token that cannot list zones is of no use to the panel.
-    let zones = client()?
+    let zones = cloudflare_client()?
         .get(CLOUDFLARE_ZONES)
         .bearer_auth(token.expose())
         .send()

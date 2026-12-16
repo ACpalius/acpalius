@@ -1,0 +1,76 @@
+#!/bin/bash
+# The welcome shown at every SSH login. Written by the ACpalius installer to
+# /etc/update-motd.d/; it reads the live state each time, so the panel address
+# is right after a domain has been given to the panel.
+
+db=/var/lib/acpalius/state.db
+forum=https://www.cpalius.com/tr/forums/forum/acpalius
+
+# The interface that reaches the internet, and its addresses.
+iface="$(ip -o -4 route show to default 2>/dev/null | awk '{print $5; exit}')"
+ipv4=""
+ipv6=""
+if [ -n "$iface" ]; then
+  ipv4="$(ip -o -4 addr show dev "$iface" scope global 2>/dev/null | awk '{print $4; exit}' | cut -d/ -f1)"
+  ipv6="$(ip -o -6 addr show dev "$iface" scope global 2>/dev/null | awk '{print $4; exit}' | cut -d/ -f1)"
+fi
+
+# With a domain the panel is behind HTTPS; until then it is on port 8870.
+domain=""
+if [ -r "$db" ] && command -v sqlite3 >/dev/null 2>&1; then
+  domain="$(timeout 2 sqlite3 -readonly "$db" "SELECT value FROM settings WHERE name = 'panel_domain'" 2>/dev/null | head -n 1)"
+fi
+case "$domain" in
+  "" | *[!a-z0-9.-]*) panel="http://${ipv4:-<server-ip>}:8870" ;;
+  *) panel="https://$domain" ;;
+esac
+
+load="$(cut -d' ' -f1 /proc/loadavg)"
+disk="$(df -P -B1 / | awk 'NR == 2 {printf "%.1f%% of %.2fGB", $3 * 100 / $2, $2 / 1e9}')"
+memory="$(awk '/^MemTotal:/ {t = $2} /^MemAvailable:/ {a = $2} END {if (t > 0) printf "%.0f%%", (t - a) * 100 / t}' /proc/meminfo)"
+swap="$(awk '/^SwapTotal:/ {t = $2} /^SwapFree:/ {f = $2} END {if (t > 0) printf "%.0f%%", (t - f) * 100 / t; else printf "0%%"}' /proc/meminfo)"
+processes="$(ps -e --no-headers 2>/dev/null | wc -l)"
+users="$(who 2>/dev/null | wc -l)"
+
+cat <<'BANNER'
+
+########################################################
+###            Welcome to ACpalius                   ###
+########################################################
+
+  ______    ______                       __  __
+ /      \  /      \                     |  \|  \
+|  $$$$$$\|  $$$$$$\  ______    ______  | $$ \$$ __    __   _______
+| $$__| $$| $$   \$$ /      \  |      \ | $$|  \|  \  |  \ /       \
+| $$    $$| $$      |  $$$$$$\  \$$$$$$\| $$| $$| $$  | $$|  $$$$$$$
+| $$$$$$$$| $$   __ | $$  | $$ /      $$| $$| $$| $$  | $$ \$$    \
+| $$  | $$| $$__/  \| $$__/ $$|  $$$$$$$| $$| $$| $$__/ $$ _\$$$$$$\
+| $$  | $$ \$$    $$| $$    $$ \$$    $$| $$| $$ \$$    $$|       $$
+ \$$   \$$  \$$$$$$ | $$$$$$$   \$$$$$$$ \$$ \$$  \$$$$$$  \$$$$$$$
+                    | $$
+                    | $$
+                     \$$
+
+BANNER
+
+printf '* Website:                https://www.cpalius.com\n'
+printf '* Documentation:          %s\n' "$forum"
+printf '* Panel:                  %s\n' "$panel"
+printf '* Health check any time:  acpalius-cli health\n'
+printf '* Rebuild every config:   acpalius-cli rebuild-all\n'
+printf '* Sign-in details:        cat /root/acpalius-admin.txt\n'
+
+printf '\n\nServer Informations\n\n'
+printf '  System load:           %s\n' "$load"
+printf '  Usage of /:            %s\n' "$disk"
+printf '  Memory usage:          %s\n' "$memory"
+printf '  Swap usage:            %s\n' "$swap"
+printf '  Processes:             %s\n' "$processes"
+printf '  Users logged in:       %s\n' "$users"
+[ -z "$ipv4" ] || printf '  IPv4 address for %s: %s\n' "$iface" "$ipv4"
+[ -z "$ipv6" ] || printf '  IPv6 address for %s: %s\n' "$iface" "$ipv6"
+
+if [ -f /var/run/reboot-required ]; then
+  printf '\n  *** System restart required ***\n'
+fi
+printf '\n'
