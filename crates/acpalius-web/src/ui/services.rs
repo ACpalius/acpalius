@@ -34,6 +34,7 @@ impl From<NewPassword> for Shown {
         let (host, port) = services::address(new.engine);
         Self {
             name: new.name.as_str().to_owned(),
+            user: new.user.as_str().to_owned(),
             password: new.password,
             host,
             port,
@@ -87,6 +88,9 @@ fn refused(tab: &str, reason: Refused) -> Page {
 struct DatabaseForm {
     engine: String,
     name: String,
+    /// Empty: the same as the database name.
+    #[serde(default)]
+    user: String,
     /// Empty: a random one is made.
     #[serde(default)]
     password: String,
@@ -107,6 +111,7 @@ async fn create(
         site.id,
         &form.engine,
         form.name.trim(),
+        form.user.trim(),
         Some(&form.password),
     )
     .await

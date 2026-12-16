@@ -39,25 +39,58 @@
 </div>
 
 
+{% if let Some(login) = made %}
+<div class="alert alert-success d-block" role="status">
+  <p class="mb-2"><strong>{{ t.db_admin_shown }}: {{ login.engine }}</strong> · {{ t.password_once }}</p>
+  <dl class="row mb-2">
+    <dt class="col-sm-3">{{ t.host }}</dt><dd class="col-sm-9"><code>{{ login.host }}</code></dd>
+    <dt class="col-sm-3">{{ t.username }}</dt><dd class="col-sm-9"><code>{{ login.user }}</code></dd>
+    <dt class="col-sm-3">{{ t.password }}</dt><dd class="col-sm-9 mb-0"><button type="button" class="acp-copy" data-copy="{{ login.password }}" data-copied="{{ t.copied }}"><code class="text-break" data-password="{{ login.password }}">{{ login.password }}</code></button></dd>
+  </dl>
+  <p class="mb-0 text-secondary">{{ t.db_admin_warning }}</p>
+</div>
+{% endif %}
+
 <div class="card" id="manager">
   {% call ui::card_header(t.db_manager) %}
     {% if manager.is_some() %}{% call ui::badge("ok", t.on) %}{% endcall %}{% else %}{% call ui::badge("off", t.off) %}{% endcall %}{% endif %}
-    <form method="post" action="/admin/databases/manager" class="ms-auto d-inline-flex gap-2">
-      {% call ui::csrf_field(csrf) %}{% endcall %}
-      {% if let Some(link) = manager %}
-      <a class="btn btn-md btn-primary" href="{{ link }}/" target="_blank" rel="noopener">{{ t.db_manager_open }}</a>
-      <input type="hidden" name="change" value="disable">
-      <button class="btn btn-md btn-gray">{{ t.turn_off }}</button>
-      {% else %}
-      <input type="hidden" name="change" value="enable">
-      <button class="btn btn-md btn-primary">{{ t.turn_on }}</button>
-      {% endif %}
-    </form>
   {% endcall %}
   <div class="card-body">
     <p class="mb-2">{{ t.db_manager_text }}</p>
-    <p class="text-secondary mb-2">{{ t.db_manager_admin_hint }}</p>
-    <p class="text-secondary mb-0">{{ t.db_manager_warning }}</p>
+    <p class="text-secondary">{{ t.db_manager_warning }}</p>
+    <form method="post" action="/admin/databases/manager" class="row g-3 align-items-end">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <div class="col-md-6">
+        <label class="form-label" for="db_tool">{{ t.db_tool }}</label>
+        <select class="form-select" id="db_tool" name="tool">
+          <option value="adminer"{% if tool.as_str() == "adminer" %} selected{% endif %}>{{ t.db_tool_adminer }}</option>
+          <option value="phpmyadmin"{% if tool.as_str() == "phpmyadmin" %} selected{% endif %}>{{ t.db_tool_pma }}</option>
+        </select>
+      </div>
+      <div class="col-md-6 acp-actions">
+        {% if let Some(link) = manager %}
+        <a class="btn btn-md btn-primary" href="{{ link.base() }}/" target="_blank" rel="noopener">{{ t.db_manager_open }}</a>
+        <button class="btn btn-md btn-white" name="change" value="enable">{{ t.apply }}</button>
+        <button class="btn btn-md btn-gray" name="change" value="disable">{{ t.turn_off }}</button>
+        {% else %}
+        <button class="btn btn-md btn-primary" name="change" value="enable">{{ t.turn_on }}</button>
+        {% endif %}
+      </div>
+    </form>
+  </div>
+  <div class="card-body border-top">
+    <h4 class="card-title">{{ t.db_admin_title }}</h4>
+    <p class="text-secondary">{{ t.db_admin_text }}</p>
+    {% for engine in installed.engines() %}
+    <form method="post" action="/admin/databases/admin-login" class="row g-2 align-items-end mb-2">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <input type="hidden" name="engine" value="{{ engine.as_str() }}">
+      <div class="col-md-2"><strong>{% if engine.as_str() == "mariadb" %}MariaDB{% else %}PostgreSQL{% endif %}</strong></div>
+      <div class="col-md-4"><input class="form-control" type="password" name="password" autocomplete="current-password" placeholder="{{ t.current_password }}" aria-label="{{ t.current_password }}" required></div>
+      <div class="col-md-2"><input class="form-control" name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="2FA" aria-label="2FA"></div>
+      <div class="col-md-4 acp-actions"><button class="btn btn-md btn-white">{{ t.db_admin_make }}</button></div>
+    </form>
+    {% endfor %}
   </div>
 </div>
 <div class="card">

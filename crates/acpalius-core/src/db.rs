@@ -10,6 +10,7 @@ pub mod config;
 pub mod cron;
 pub mod events;
 pub mod firewall;
+pub mod ftp;
 pub mod panel;
 pub mod roles;
 pub mod services;

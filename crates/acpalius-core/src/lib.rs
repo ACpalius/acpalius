@@ -13,6 +13,7 @@ pub mod dns;
 pub mod email;
 pub mod files;
 pub mod firewall_policy;
+pub mod ftp;
 pub mod ipc;
 pub mod logs;
 pub mod metrics;

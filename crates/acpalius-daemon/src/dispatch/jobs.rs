@@ -81,7 +81,11 @@ impl<R: CommandRunner> Dispatcher<R> {
         let _gate = self.gate.lock().await;
         match kind {
             JobKind::ProvisionSite => self.provision(payload.site_id).await,
-            JobKind::DeleteSite => self.delete(payload.site_id).await,
+            JobKind::DeleteSite => {
+                self.delete(payload.site_id).await?;
+                // Its FTP accounts went with it.
+                self.sync_ftp().await
+            }
             JobKind::SyncSshKeys => self.sync_ssh_keys(payload.site_id).await,
             JobKind::SyncDatabases => self.sync_databases(payload.site_id).await,
             JobKind::SyncRedis => self.sync_redis(payload.site_id).await,
@@ -89,6 +93,7 @@ impl<R: CommandRunner> Dispatcher<R> {
             JobKind::FlushRedis => self.flush_redis(payload.site_id).await,
             JobKind::PurgeVarnish => self.purge_varnish(payload.site_id).await,
             JobKind::SyncCron => self.sync_cron(payload.site_id).await,
+            JobKind::SyncFtp => self.sync_ftp().await,
         }
     }
 

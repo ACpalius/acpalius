@@ -14,6 +14,8 @@ pub struct Database {
     pub id: i64,
     pub site_id: SiteId,
     pub name: DbName,
+    /// The user the application signs in as; limited to this database.
+    pub user: DbName,
     pub verifier: DbVerifier,
     pub status: DatabaseStatus,
     pub created_at: String,
@@ -30,6 +32,7 @@ struct DatabaseRow {
     site_id: i64,
     engine: String,
     db_name: String,
+    db_user: String,
     password_hash: String,
     status: String,
     created_at: String,
@@ -47,6 +50,7 @@ impl TryFrom<DatabaseRow> for Database {
             id: row.id,
             site_id,
             name: DbName::parse(site_id, &row.db_name)?,
+            user: DbName::parse(site_id, &row.db_user)?,
             verifier: DbVerifier::parse(engine, &row.password_hash)?,
             status: DatabaseStatus::parse(&row.status)?,
             created_at: row.created_at,
@@ -58,7 +62,7 @@ pub async fn list_databases(pool: &SqlitePool, site: SiteId) -> Result<Vec<Datab
     let key = site.get();
     let rows = sqlx::query_as!(
         DatabaseRow,
-        r#"SELECT id AS "id!", site_id, engine, db_name, password_hash, status, created_at
+        r#"SELECT id AS "id!", site_id, engine, db_name, db_user, password_hash, status, created_at
            FROM databases WHERE site_id = ? ORDER BY id"#,
         key
     )
@@ -72,11 +76,12 @@ pub async fn create_database(
     pool: &SqlitePool,
     site: SiteId,
     name: &DbName,
+    user: &DbName,
     verifier: &DbVerifier,
 ) -> Result<(i64, i64), DbError> {
     let key = site.get();
     let engine = verifier.engine().as_str();
-    let (name, hash) = (name.as_str(), verifier.as_str());
+    let (name, user, hash) = (name.as_str(), user.as_str(), verifier.as_str());
     let mut tx = pool.begin().await?;
     ensure_site_accepts(&mut tx, site, JobKind::SyncDatabases).await?;
     let inserted = sqlx::query!(
@@ -85,7 +90,7 @@ pub async fn create_database(
         key,
         engine,
         name,
-        name,
+        user,
         hash
     )
     .execute(&mut *tx)

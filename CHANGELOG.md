@@ -2,6 +2,14 @@
 
 All notable changes. English first, Türkçe below each entry.
 
+## [1.0.4] - 2026-12-17
+
+### Added · Eklenenler
+
+- **Plain FTP** (Pure-FTPd, virtual users, TLS required by default): per-site accounts with a user name, password and one chosen folder of the site (or the whole project folder). Off until an administrator turns it on under Admin Area > Settings. / **Düz FTP** (Pure-FTPd, sanal kullanıcı, varsayılan TLS zorunlu): site başına kullanıcı adı, parola ve sitenin seçilen tek klasörüne (ya da projenin tamamına) erişen hesaplar. Yönetici Yönetim Alanı > Ayarlar'dan açana kadar kapalıdır.
+- **Database user separate from the database name**, and **Adminer or phpMyAdmin** chosen by the administrator, with an "open the database manager" button always visible. / **Veritabanı kullanıcısı artık ad'dan ayrı**; yönetici **Adminer ya da phpMyAdmin** seçer ve "veritabanı yöneticisini aç" düğmesi her zaman görünür.
+- **One-click SSL for the panel domain** (DNS must point to this server). / **Panel alan adı için tek tık SSL** (DNS bu sunucuyu göstermeli).
+
 ## [1.0.3] - 2026-12-17
 
 ### Fixed · Düzeltilenler

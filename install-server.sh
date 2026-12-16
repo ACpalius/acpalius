@@ -11,7 +11,7 @@
 #   --php 8.3|8.4        PHP version for new sites (default 8.3)
 #   --minimal            only MariaDB and Redis (default: everything below)
 #   --without-postgresql  --without-varnish  --without-crowdsec
-#   --without-mariadb  --without-redis
+#   --without-mariadb  --without-redis  --without-phpmyadmin  --without-ftp
 #   --admin NAME         make the first administrator now, with a generated
 #                        password (default: you create it in the browser)
 #   --branch NAME        branch to install (default: main)
@@ -33,6 +33,8 @@ REDIS=1
 POSTGRESQL=1
 VARNISH=1
 CROWDSEC=1
+PHPMYADMIN=1
+FTP=1
 ADMIN=
 BRANCH=main
 REPO=https://github.com/ACpalius/acpalius.git
@@ -48,6 +50,8 @@ while [ $# -gt 0 ]; do
     --without-varnish) VARNISH=0; shift ;;
     --without-crowdsec) CROWDSEC=0; shift ;;
     --without-mariadb) MARIADB=0; shift ;;
+    --without-phpmyadmin) PHPMYADMIN=0; shift ;;
+    --without-ftp) FTP=0; shift ;;
     --without-redis) REDIS=0; shift ;;
     --admin) ADMIN="${2:-}"; shift 2 ;;
     --branch) BRANCH="${2:-}"; shift 2 ;;
@@ -120,6 +124,7 @@ args=(--php "$PHP")
 [ "$POSTGRESQL" -eq 0 ] || args+=(--with-postgresql)
 [ "$VARNISH" -eq 0 ] || args+=(--with-varnish)
 [ "$CROWDSEC" -eq 0 ] || args+=(--with-crowdsec)
+[ "$FTP" -eq 0 ] || args+=(--with-ftp)
 bash ./scripts/dev-setup-ubuntu.sh "${args[@]}"
 
 step "Rust toolchain"
@@ -153,6 +158,39 @@ cargo build --release --locked
 
 step "Installing the services"
 bash ./scripts/install.sh "$SRC/target/release"
+
+step "phpMyAdmin (the database manager can use it instead of Adminer)"
+# A release with a pinned checksum, put where the daemon looks. phpMyAdmin 5.2
+# does not support PHP 8.4, so it needs PHP 8.3 next to the sites' PHP.
+PMA_VERSION=5.2.3
+PMA_SHA256=03de2640bb25c9a6f96bc94eae316080b5fd5bd58d769e1318ba9dd94c83364c
+PMA_DIR=/usr/share/acpalius/phpmyadmin
+if [ "$PHPMYADMIN" -eq 0 ] || [ "$MARIADB" -eq 0 ]; then
+  echo "skipped"
+elif [ -f "$PMA_DIR/index.php" ]; then
+  echo "already installed"
+else
+  if [ ! -x /usr/bin/php8.3 ]; then
+    apt-get install -y -o DPkg::Lock::Timeout=900 php8.3-cli php8.3-mysql php8.3-mbstring php8.3-xml >/dev/null \
+      || echo "warning: PHP 8.3 could not be installed; phpMyAdmin is left out"
+  fi
+  if [ -x /usr/bin/php8.3 ]; then
+    tmp="$(mktemp -d)"
+    if curl -fsSL -o "$tmp/pma.tar.gz" \
+        "https://files.phpmyadmin.net/phpMyAdmin/$PMA_VERSION/phpMyAdmin-$PMA_VERSION-english.tar.gz" \
+      && echo "$PMA_SHA256  $tmp/pma.tar.gz" | sha256sum -c --quiet -; then
+      mkdir -p "$PMA_DIR"
+      tar -xzf "$tmp/pma.tar.gz" --strip-components=1 -C "$PMA_DIR"
+      # Not needed to run it, and not worth serving.
+      rm -rf "$PMA_DIR/setup" "$PMA_DIR/examples" "$PMA_DIR/test"
+      chown -R root:root "$PMA_DIR"
+      echo "phpMyAdmin $PMA_VERSION installed"
+    else
+      echo "warning: phpMyAdmin could not be downloaded or its checksum did not match; it is left out"
+    fi
+    rm -rf "$tmp"
+  fi
+fi
 
 step "Administrator"
 db=/var/lib/acpalius/state.db

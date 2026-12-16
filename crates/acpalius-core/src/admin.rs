@@ -600,6 +600,33 @@ pub type Banned = IpNetwork;
 pub const ROOT_LOGIN_SETTING: &str = "root_login";
 /// "on" while the database manager (Adminer) is running on its own port.
 pub const DB_MANAGER_SETTING: &str = "db_manager";
+/// Which program the database manager runs: the administrator picks one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DbTool {
+    /// One file, MariaDB and PostgreSQL.
+    Adminer,
+    /// MariaDB only, and only where PHP 8.3 is installed.
+    PhpMyAdmin,
+}
+
+impl DbTool {
+    pub const ALL: [Self; 2] = [Self::Adminer, Self::PhpMyAdmin];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Adminer => "adminer",
+            Self::PhpMyAdmin => "phpmyadmin",
+        }
+    }
+
+    pub fn parse(text: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|tool| tool.as_str() == text)
+    }
+}
+
+/// The program chosen for the database manager; Adminer when nothing is set.
+pub const DB_MANAGER_TOOL_SETTING: &str = "db_manager_tool";
 /// Where the database manager listens.
 pub const DB_MANAGER_PORT: u16 = 8871;
 pub const PANEL_DOMAIN_SETTING: &str = "panel_domain";

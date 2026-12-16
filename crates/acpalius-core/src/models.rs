@@ -81,6 +81,7 @@ text_enum!(
         FlushRedis => "flush_redis",
         PurgeVarnish => "purge_varnish",
         SyncCron => "sync_cron",
+        SyncFtp => "sync_ftp",
     }
 );
 

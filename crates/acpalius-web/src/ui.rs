@@ -33,6 +33,7 @@ mod dashboard;
 mod dns;
 mod email;
 mod files;
+mod ftp;
 mod logs;
 mod protection;
 mod services;
@@ -64,6 +65,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .merge(dns::routes())
         .merge(email::routes())
         .merge(cron::routes())
+        .merge(ftp::routes())
         .merge(logs::routes())
         .merge(admin::routes())
         .merge(styleguide::routes())
@@ -185,10 +187,56 @@ async fn server_ips(state: &AppState) -> Result<Vec<String>, AppError> {
     })
 }
 
-/// Where the database manager answers, when it is on: the name the browser
-/// used for the panel, on the manager's own port. Only a plain host name or
+/// Where the database manager answers and which program it is.
+pub(crate) struct ManagerLink {
+    base: String,
+    pub tool: acpalius_core::admin::DbTool,
+}
+
+impl ManagerLink {
+    /// The address of the manager itself.
+    pub fn base(&self) -> &str {
+        &self.base
+    }
+
+    /// Opens one database, with what can be filled in already; `None` where
+    /// the program cannot (phpMyAdmin does not know PostgreSQL). Names are of
+    /// a checked alphabet, so they carry nothing into the address.
+    pub fn url(&self, engine: &str, user: &str, db: &str) -> Option<String> {
+        let postgres = engine == "postgresql";
+        let base = &self.base;
+        match (self.tool, postgres) {
+            (acpalius_core::admin::DbTool::PhpMyAdmin, true) => None,
+            (acpalius_core::admin::DbTool::PhpMyAdmin, false) => Some(format!(
+                "{base}/index.php?route=/database/structure&db={db}"
+            )),
+            (acpalius_core::admin::DbTool::Adminer, true) => Some(format!(
+                "{base}/?pgsql=127.0.0.1%3A5432&username={user}&db={db}"
+            )),
+            (acpalius_core::admin::DbTool::Adminer, false) => {
+                Some(format!("{base}/?server=localhost&username={user}&db={db}"))
+            }
+        }
+    }
+}
+
+/// The chosen program, on or off.
+async fn manager_tool(state: &AppState) -> Result<acpalius_core::admin::DbTool, AppError> {
+    Ok(
+        config::setting(&state.pool, acpalius_core::admin::DB_MANAGER_TOOL_SETTING)
+            .await?
+            .and_then(|name| acpalius_core::admin::DbTool::parse(&name))
+            .unwrap_or(acpalius_core::admin::DbTool::Adminer),
+    )
+}
+
+/// Where the database manager is, when it is on: the name the browser used
+/// for the panel, on the manager's own port. Only a plain host name or
 /// address from the request is let into the link.
-async fn manager_base(state: &AppState, headers: &HeaderMap) -> Result<Option<String>, AppError> {
+async fn manager_base(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<Option<ManagerLink>, AppError> {
     let on = config::setting(&state.pool, acpalius_core::admin::DB_MANAGER_SETTING).await?;
     if on.as_deref() != Some("on") {
         return Ok(None);
@@ -212,10 +260,10 @@ async fn manager_base(state: &AppState, headers: &HeaderMap) -> Result<Option<St
     } else {
         server_ip(state).await?
     };
-    Ok(Some(format!(
-        "http://{name}:{}",
-        acpalius_core::admin::DB_MANAGER_PORT
-    )))
+    Ok(Some(ManagerLink {
+        base: format!("http://{name}:{}", acpalius_core::admin::DB_MANAGER_PORT),
+        tool: manager_tool(state).await?,
+    }))
 }
 
 /// The first of them, for one-line uses such as the SFTP command.

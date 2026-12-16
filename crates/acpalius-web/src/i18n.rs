@@ -393,8 +393,11 @@ texts! {
     fm_not_found: "That file or folder is not there.", "Bu dosya veya klasör yok.";
     fm_exists: "Something with that name already exists.", "Bu adda bir öğe zaten var.";
     fm_refused: "That is not allowed. The main folders and the project folder (htdocs/your-domain) stay in place: delete what is inside them, or delete the site.", "Buna izin verilmiyor. Ana klasörler ve proje klasörü (htdocs/alan-adiniz) yerinde kalır: içindekileri silin ya da siteyi silin.";
-    db_login_hint: "The user name is the same as the database name. The password is shown once, when it is made; set a new one below if you lose it.", "Kullanıcı adı veritabanı adıyla aynıdır. Parola oluşturulurken bir kez gösterilir; kaybederseniz yenisini verin.";
-    db_user_hint: "Same as the database name.", "Veritabanı adıyla aynı.";
+    db_login_hint: "Sign in to the database with the user shown next to it. The password is shown once, when it is made; set a new one below if you lose it.", "Veritabanına yanındaki kullanıcıyla girin. Parola oluşturulurken bir kez gösterilir; kaybederseniz aşağıdan yenisini verin.";
+    db_user_hint: "The name the application signs in with. Leave empty to use the database name.", "Uygulamanın giriş yaptığı ad. Boş bırakırsanız veritabanı adı kullanılır.";
+    db_user_placeholder: "same as the database", "veritabanıyla aynı";
+    db_manager_off_admin: "The database manager is off. Open the page to turn it on.", "Veritabanı yöneticisi kapalı. Açmak için sayfaya gidin.";
+    db_manager_off_ask: "The database manager is off. Ask an administrator to turn it on.", "Veritabanı yöneticisi kapalı. Bir yöneticiden açmasını isteyin.";
     db_password_hint: "12 to 64 characters. Leave empty to make a strong one.", "12 ile 64 karakter. Güçlü bir tanesi üretilsin diye boş bırakın.";
     db_password_placeholder: "empty = generate", "boş = üret";
     fm_filter: "Filter this folder", "Bu klasörü süz";
@@ -500,6 +503,14 @@ texts! {
     database_engines: "Database engines", "Veritabanı motorları";
     databases_in_sites: "The databases of a site are managed in its own Databases tab.",
         "Sitelerin veritabanları her sitenin kendi Veritabanları sekmesinden yönetilir.";
+    error_dns_not_here: "This name does not point to this server yet. Add an A record with this server's address at your DNS provider, wait a few minutes, and try again.", "Bu ad henüz bu sunucuyu göstermiyor. DNS sağlayıcınızda bu sunucunun adresiyle bir A kaydı ekleyin, birkaç dakika bekleyin ve yeniden deneyin.";
+    panel_secure_title: "Sign in over HTTPS with a name", "Bir adla HTTPS üzerinden girin";
+    panel_secure_text: "Type the name you want for this panel (for example panel.example.com) and press the button. If the name points to this server, the panel gets a free Let's Encrypt certificate and you sign in at https://that-name from then on. The address with the port closes.", "Bu panel için istediğiniz adı yazın (örneğin panel.example.com) ve düğmeye basın. Ad bu sunucuyu gösteriyorsa panel ücretsiz bir Let's Encrypt sertifikası alır ve bundan sonra https://o-ad üzerinden girersiniz. Port'lu adres kapanır.";
+    panel_secure_get: "Get SSL and switch to this name", "SSL al ve bu ada geç";
+    panel_secure_need_dns: "Before you press it: the name's A record has to point to", "Düğmeye basmadan önce: adın A kaydı şunu göstermelidir";
+    panel_manual: "Manual setup (port, own certificate)", "Elle ayar (port, kendi sertifikanız)";
+    acme_advanced: "Advanced: test servers", "Gelişmiş: deneme sunucuları";
+    acme_advanced_text: "Let's Encrypt limits how many certificates and failed tries a name may have per week. If you are only trying the setup, switch the test servers on: they have no such limit, but browsers do not trust their certificates. Leave it off for a real server.", "Let's Encrypt, bir ad için haftalık sertifika ve başarısız deneme sayısını sınırlar. Kurulumu yalnızca deniyorsanız deneme sunucularını açın: bu sınırlar yoktur ama tarayıcılar sertifikalarına güvenmez. Gerçek sunucuda kapalı bırakın.";
     roles_title: "Roles and permissions", "Roller ve izinler";
     roles_intro: "A role is a name and what it lets someone do with sites. A user can hold several roles and gets everything they allow together. A user with no role still sees only the sites assigned to them.", "Rol, bir ad ve sitelerle ilgili neye izin verdiğidir. Bir kullanıcı birden fazla role sahip olabilir ve hepsinin izinlerini birlikte alır. Rolü olmayan kullanıcı yine yalnızca kendine atanmış siteleri görür.";
     roles_limits: "Roles only reach sites. Server pages (users, security, settings, backups, database engines), the vhost editor and API keys stay with administrators. A role that only reads cannot open the file manager, the logs or the SSH keys, since those can hold passwords.", "Roller yalnızca sitelere uzanır. Sunucu sayfaları (kullanıcılar, güvenlik, ayarlar, yedekler, veritabanı motorları), vhost düzenleyicisi ve API anahtarları yöneticilerde kalır. Yalnızca okuyan rol dosya yöneticisini, günlükleri ve SSH anahtarlarını açamaz; çünkü bunlar parola içerebilir.";
@@ -519,6 +530,15 @@ texts! {
     db_manager_open: "Open the database manager", "Veritabanı yöneticisini aç";
     db_manager_admin_hint: "Each database has its own user, shown in its site's Databases tab. The manager signs in as that user, so it only shows that database.", "Her veritabanının kendi kullanıcısı vardır ve sitesinin Veritabanları sekmesinde görünür. Yönetici o kullanıcıyla girer, bu yüzden yalnızca o veritabanını gösterir.";
     db_manager_site_hint: "Opens the manager with this database filled in. Type the password there.", "Yöneticiyi bu veritabanı doldurulmuş olarak açar. Parolayı orada yazın.";
+    db_manager_pma_only: "phpMyAdmin opens MariaDB only. Choose Adminer in the Admin Area to open PostgreSQL.", "phpMyAdmin yalnızca MariaDB açar. PostgreSQL için Admin Area'dan Adminer seçin.";
+    db_tool: "Program", "Program";
+    db_tool_adminer: "Adminer (MariaDB and PostgreSQL, one small file)", "Adminer (MariaDB ve PostgreSQL, tek küçük dosya)";
+    db_tool_pma: "phpMyAdmin (MariaDB only, needs PHP 8.3)", "phpMyAdmin (yalnızca MariaDB, PHP 8.3 ister)";
+    db_admin_title: "Administrator login for the manager", "Yönetici için giriş bilgisi";
+    db_admin_text: "A database's own user sees only that database. To see every database of an engine, make an administrator login here: the manager signs in with it. The password is shown once and is not kept; make a new one whenever you need it.", "Bir veritabanının kendi kullanıcısı yalnızca o veritabanını görür. Bir motorun tüm veritabanlarını görmek için burada yönetici girişi oluşturun; yönetici bununla girer. Parola bir kez gösterilir ve saklanmaz; gerektikçe yenisini oluşturun.";
+    db_admin_make: "Make or renew the login", "Girişi oluştur ya da yenile";
+    db_admin_shown: "Administrator login", "Yönetici girişi";
+    db_admin_warning: "This login can change every database of the engine. Over plain HTTP the password is not encrypted.", "Bu giriş motorun tüm veritabanlarını değiştirebilir. Düz HTTP üzerinde parola şifrelenmez.";
     engine_running: "running", "çalışıyor";
     engine_stopped: "stopped", "durdu";
     engine_unknown: "unknown", "bilinmiyor";
@@ -845,6 +865,40 @@ texts! {
     le_proxy_hint: "This domain is behind Cloudflare's proxy. Choose Full (strict) below, so Cloudflare checks this certificate.", "Bu alan adı Cloudflare proxy'sinin arkasında. Cloudflare'ın bu sertifikayı denetlemesi için aşağıdan Full (strict) seçin.";
     le_staging_on: "Test mode is on: Let's Encrypt's test servers are used and browsers do not trust what they issue.", "Test kipi açık: Let's Encrypt'in deneme sunucuları kullanılıyor ve verdikleri sertifikalara tarayıcılar güvenmez.";
     email_user_hint: "Let's Encrypt writes to this address about your certificates.", "Let's Encrypt sertifikalarınızla ilgili bu adrese yazar.";
+    ftp_title: "FTP server", "FTP sunucusu";
+    ftp_on: "On", "Açık";
+    ftp_off: "Off", "Kapalı";
+    ftp_text: "Plain FTP for programs such as FileZilla that cannot use SFTP. Every account is shut into one folder of its own site. SFTP with a key stays the safer way and is always on.", "FileZilla gibi SFTP kullanamayan programlar için düz FTP. Her hesap yalnızca kendi sitesinin seçtiği klasörüne kapatılır. Anahtarlı SFTP daha güvenli yoldur ve her zaman açıktır.";
+    ftp_enable: "Run the FTP server", "FTP sunucusunu çalıştır";
+    ftp_tls: "Require an encrypted connection (FTP over TLS)", "Şifreli bağlantıyı zorunlu tut (TLS üzerinden FTP)";
+    ftp_tls_hint: "Recommended. Without it, passwords and files cross the network unencrypted. The certificate is self-signed, so the FTP program asks you to trust it once.", "Önerilir. Kapalıyken parolalar ve dosyalar şifresiz gider. Sertifika kendinden imzalıdır, FTP programı bir kez güvenmenizi ister.";
+    ftp_ports: "Opens port 21 and the passive ports 40000-40049 in the firewall. Pure-FTPd must be installed (the installer does it).", "Güvenlik duvarında 21 ve pasif 40000-40049 portlarını açar. Pure-FTPd kurulu olmalıdır (kurulum betiği kurar).";
+    ftp_site_title: "FTP accounts", "FTP hesapları";
+    ftp_hint: "For programs that cannot use SFTP, such as FileZilla. Each account sees only the folder you choose.", "FileZilla gibi SFTP kullanamayan programlar içindir. Her hesap yalnızca seçtiğiniz klasörü görür.";
+    ftp_user: "FTP user", "FTP kullanıcısı";
+    ftp_user_hint: "Lowercase letters and digits, up to 16.", "Küçük harf ve rakam, en çok 16.";
+    ftp_folder: "Folder", "Klasör";
+    ftp_folder_hint: "Below the project folder. It is created if it is not there. Leave it empty for the whole project folder.", "Proje klasörünün altında. Yoksa oluşturulur. Boş bırakırsanız projenin tamamı olur.";
+    ftp_access: "What may this account reach?", "Bu hesap nereye erişsin?";
+    ftp_scope_root: "The whole project folder", "Proje klasörünün tamamı";
+    ftp_scope_folder: "Only this folder", "Yalnızca şu klasör";
+    ftp_password_hint: "12 to 64 characters. Empty makes a strong one.", "12-64 karakter. Boş bırakırsanız güçlü bir parola üretilir.";
+    ftp_add: "Add an FTP account", "FTP hesabı ekle";
+    ftp_create: "Add the account", "Hesabı ekle";
+    ftp_new_password: "New password", "Yeni parola";
+    ftp_renewed: "The password was changed.", "Parola değiştirildi.";
+    ftp_encryption: "Encryption", "Şifreleme";
+    ftp_explicit_tls: "Required: choose \"Require explicit FTP over TLS\"", "Zorunlu: \"Açık TLS üzerinden FTP gerektir\" seçeneğini seçin";
+    ftp_tls_optional: "Optional (the administrator allows plain FTP)", "İsteğe bağlı (yönetici düz FTP'ye izin veriyor)";
+    ftp_passive: "Passive ports", "Pasif portlar";
+    ftp_server_off: "The FTP server is off. Accounts are saved and start working when an administrator turns it on under Admin Area > Settings.", "FTP sunucusu kapalı. Hesaplar kaydedilir, yönetici Yönetim Alanı > Ayarlar'dan açınca çalışır.";
+    ftp_delete_confirm: "Delete this FTP account? Its files stay in the site.", "Bu FTP hesabı silinsin mi? Dosyalar sitede kalır.";
+    error_ftp_name: "The user name must be lowercase letters and digits and start with a letter.", "Kullanıcı adı küçük harf ve rakamdan oluşmalı, harfle başlamalı.";
+    error_ftp_folder: "That folder is not allowed. Use plain names below the project folder, without dots at the start.", "Bu klasöre izin yok. Proje klasörünün altında, başında nokta olmayan düz adlar kullanın.";
+    error_ftp_password: "The password must be 12 to 64 characters.", "Parola 12-64 karakter olmalı.";
+    error_ftp_limit: "A site can have at most 20 FTP accounts.", "Bir siteye en fazla 20 FTP hesabı eklenebilir.";
+    error_ftp_taken: "That FTP user name is taken, or the site is not set up.", "Bu FTP kullanıcı adı alınmış ya da site kurulu değil.";
+    error_ftp_failed: "The password could not be made. Try again.", "Parola üretilemedi. Yeniden deneyin.";
     acme_server_title: "Let's Encrypt server", "Let's Encrypt sunucusu";
     acme_staging: "Use the test servers", "Deneme sunucularını kullan";
     acme_staging_on: "Test mode", "Test kipi";
@@ -1042,6 +1096,12 @@ impl Texts {
             "conflict" => Some(self.error_conflict),
             "cron_inactive" => Some(self.error_cron_inactive),
             "cron_limit" => Some(self.error_cron_limit),
+            "ftp_name" => Some(self.error_ftp_name),
+            "ftp_folder" => Some(self.error_ftp_folder),
+            "ftp_password" => Some(self.error_ftp_password),
+            "ftp_limit" => Some(self.error_ftp_limit),
+            "ftp_taken" => Some(self.error_ftp_taken),
+            "ftp_failed" => Some(self.error_ftp_failed),
             "daemon" => Some(self.error_daemon),
             "gone" => Some(self.error_gone),
             "refused" => Some(self.error_refused),
@@ -1062,6 +1122,7 @@ impl Texts {
             "ssl_expired" => Some(self.error_ssl_expired),
             "ssl_early" => Some(self.error_ssl_early),
             "ssl_config" => Some(self.error_ssl_config),
+            "dns_not_here" => Some(self.error_dns_not_here),
             "acme_no_email" => Some(self.error_acme_no_email),
             "acme_challenge" => Some(self.error_acme_challenge),
             "acme_server" => Some(self.error_acme_server),

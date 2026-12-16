@@ -26,6 +26,7 @@ pub(crate) struct NewPassword {
     pub job_id: i64,
     pub engine: DbEngine,
     pub name: DbName,
+    pub user: DbName,
     pub password: String,
 }
 
@@ -44,21 +45,29 @@ pub(crate) async fn add_database(
     site: SiteId,
     engine: &str,
     suffix: &str,
+    // Empty: the same as the database name.
+    user_suffix: &str,
     chosen: Option<&str>,
 ) -> Result<NewPassword, Refused> {
     let engine = DbEngine::parse(engine).map_err(|_| Refused::Invalid)?;
     let name = DbName::new(site, suffix).map_err(|_| Refused::Invalid)?;
+    let user = if user_suffix.trim().is_empty() {
+        name.clone()
+    } else {
+        DbName::new(site, user_suffix.trim()).map_err(|_| Refused::Invalid)?
+    };
     if !state.installed.has(engine) {
         return Err(Refused::NotInstalled);
     }
     let credential = credential_for(engine, chosen)?.ok_or(Refused::Invalid)?;
     let (database_id, job_id) =
-        services::create_database(&state.pool, site, &name, &credential.verifier).await?;
+        services::create_database(&state.pool, site, &name, &user, &credential.verifier).await?;
     Ok(NewPassword {
         database_id,
         job_id,
         engine,
         name,
+        user,
         password: credential.password,
     })
 }
@@ -84,6 +93,7 @@ pub(crate) async fn reset_password(
         job_id,
         engine,
         name: database.name,
+        user: database.user,
         password: credential.password,
     })
 }

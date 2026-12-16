@@ -130,6 +130,18 @@ impl<R: CommandRunner> Dispatcher<R> {
     /// The panel's port is open to everyone while the panel has no domain, so
     /// turning the firewall on cannot lock the administrator out of it.
     async fn with_panel_port(&self, mut open: Vec<PortRule>) -> Vec<PortRule> {
+        if self.ftp_on().await {
+            let tcp = acpalius_core::admin::Protocol::Tcp;
+            let (low, high) = acpalius_core::ftp::PASSIVE_PORTS;
+            for port in std::iter::once(acpalius_core::ftp::FTP_PORT).chain(low..=high) {
+                open.push(PortRule {
+                    port,
+                    protocol: tcp,
+                });
+            }
+            open.sort();
+            open.dedup();
+        }
         if self.db_manager_on().await {
             open.push(PortRule {
                 port: acpalius_core::admin::DB_MANAGER_PORT,

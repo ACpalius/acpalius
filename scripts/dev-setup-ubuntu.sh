@@ -3,7 +3,7 @@
 #
 #   sudo ./scripts/dev-setup-ubuntu.sh [--php 8.3|8.4] [--with-rust]
 #       [--with-mariadb] [--with-postgresql] [--with-redis] [--with-varnish]
-#       [--with-crowdsec]
+#       [--with-crowdsec] [--with-ftp]
 #
 # Database engines, Redis and Varnish are installed only when asked for; the panel offers
 # only what is installed. --with-rust also installs rustup for the user who ran
@@ -17,6 +17,7 @@ WITH_POSTGRESQL=0
 WITH_REDIS=0
 WITH_VARNISH=0
 WITH_CROWDSEC=0
+WITH_FTP=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --php) PHP="${2:-}"; shift 2 ;;
@@ -26,6 +27,7 @@ while [ $# -gt 0 ]; do
     --with-redis) WITH_REDIS=1; shift ;;
     --with-varnish) WITH_VARNISH=1; shift ;;
     --with-crowdsec) WITH_CROWDSEC=1; shift ;;
+    --with-ftp) WITH_FTP=1; shift ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -78,6 +80,7 @@ engines=()
 [ "$WITH_VARNISH" -eq 0 ] || engines+=(varnish)
 # The panel shows its bans; blocking them needs a CrowdSec bouncer as well.
 [ "$WITH_CROWDSEC" -eq 0 ] || engines+=(crowdsec)
+[ "$WITH_FTP" -eq 0 ] || engines+=(pure-ftpd)
 [ "${#engines[@]}" -eq 0 ] || apt-get install -y "${engines[@]}"
 # PHP needs a client for every engine here, also one from an earlier run.
 extensions=()
@@ -102,6 +105,12 @@ fi
 if [ "$WITH_VARNISH" -eq 1 ] && [ ! -f /etc/systemd/system/varnish.service.d/acpalius.conf ]; then
   systemctl disable --now varnish varnishncsa
   systemctl reset-failed varnish varnishncsa 2>/dev/null || true
+fi
+# The package starts a server with its own defaults on port 21. The daemon
+# configures it and starts it only when an administrator turns FTP on.
+ftp_state=$(sqlite3 /var/lib/acpalius/state.db "SELECT value FROM settings WHERE name = 'ftp'" 2>/dev/null || true)
+if [ "$WITH_FTP" -eq 1 ] && [ "$ftp_state" != on ]; then
+  systemctl disable --now pure-ftpd 2>/dev/null || true
 fi
 # Sites that already run load new PHP extensions.
 [ "${#extensions[@]}" -eq 0 ] || systemctl try-restart 'acpalius-fpm-*.service'

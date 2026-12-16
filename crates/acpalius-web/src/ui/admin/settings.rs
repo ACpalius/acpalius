@@ -54,7 +54,9 @@ page!("web/admin/settings.html" SettingsTemplate {
     panel_port: String,
     channels: Vec<ChannelState>,
     acme_staging: bool,
-    panel_le: PanelLe
+    panel_le: PanelLe,
+    ftp_on: bool,
+    ftp_tls_required: bool
 });
 
 /// The zones the server knows, from the table that ships with them.
@@ -101,6 +103,9 @@ pub(super) async fn page(
         });
     }
     let acme_staging = read(ACME_STAGING_SETTING).await?.is_some_and(|v| v == "1");
+    let ftp_on = read(acpalius_core::ftp::FTP_SETTING).await?.as_deref() == Some("on");
+    let ftp_tls_required =
+        read(acpalius_core::ftp::FTP_TLS_SETTING).await?.as_deref() != Some("off");
     let renewal = acme_store::panel_renewal(&state.pool).await?;
     let panel_le = PanelLe {
         active: renewal.as_ref().is_some_and(|r| r.domain == panel_domain),
@@ -133,6 +138,8 @@ pub(super) async fn page(
         channels,
         acme_staging,
         panel_le,
+        ftp_on,
+        ftp_tls_required,
     ))
 }
 
@@ -451,4 +458,137 @@ mod tests {
         );
         assert_eq!(certificate_failure(ErrorCode::Internal, "x"), "daemon");
     }
+}
+
+#[derive(Deserialize)]
+pub(super) struct SecureForm {
+    domain: String,
+    #[serde(default)]
+    method: String,
+}
+
+/// Whether `domain` answers with one of this server's own addresses.
+async fn points_here(state: &AppState, domain: &str) -> Result<bool, crate::error::AppError> {
+    let ours = crate::ui::server_ips(state).await?;
+    let lookup = tokio::net::lookup_host((domain, 80));
+    let found = tokio::time::timeout(std::time::Duration::from_secs(8), lookup).await;
+    Ok(match found {
+        Ok(Ok(mut addresses)) => addresses.any(|address| ours.contains(&address.ip().to_string())),
+        _ => false,
+    })
+}
+
+/// One step for the panel: gives it this name and gets a Let's Encrypt
+/// certificate for it. With the HTTP proof the name has to point here already,
+/// so a name that does not is refused before anything changes. Afterwards the
+/// browser goes to the new address, since the old one stops answering.
+pub(super) async fn secure_panel(
+    State(state): State<AppState>,
+    request: Protected<SecureForm>,
+) -> Page {
+    let (user, form) = (request.user, request.form);
+    let text = form.domain.trim().to_ascii_lowercase();
+    let Ok(domain) = DomainName::parse(&text) else {
+        return redirect("/admin/settings?error=invalid#panel");
+    };
+    let method = if form.method.is_empty() {
+        AcmeMethod::Http
+    } else if let Some(method) = AcmeMethod::parse(&form.method) {
+        method
+    } else {
+        return redirect("/admin/settings?error=invalid#panel");
+    };
+    if method == AcmeMethod::Http && !points_here(&state, domain.as_str()).await? {
+        return redirect("/admin/settings?error=dns_not_here#panel");
+    }
+    let port = config::setting(&state.pool, PANEL_PORT_SETTING)
+        .await?
+        .and_then(|port| port.parse().ok())
+        .unwrap_or(8870);
+    let current = config::setting(&state.pool, PANEL_DOMAIN_SETTING).await?;
+    let mut failure = None;
+    if current.as_deref() != Some(domain.as_str()) {
+        let access = PanelAccess {
+            port,
+            domain: Some(domain.clone()),
+            certificate: Certificate::SelfSigned,
+        };
+        let ask = DaemonRequest::SetPanelAccess { access };
+        failure = match ipc_client::request(&state.daemon_socket, ask, LE_WAIT).await {
+            Some(DaemonResponse::Done) => None,
+            Some(DaemonResponse::Error { code, message }) => {
+                Some(certificate_failure(code, &message))
+            }
+            _ => Some("daemon"),
+        };
+        audit::record(
+            &state,
+            user.username.as_str(),
+            "panel.access",
+            &format!("port {port}, {}", domain.as_str()),
+            failure.is_none(),
+        )
+        .await;
+    }
+    if failure.is_none() {
+        let ask = DaemonRequest::IssuePanelLetsEncrypt {
+            user_id: user.id,
+            method,
+        };
+        failure = match ipc_client::request(&state.daemon_socket, ask, LE_WAIT).await {
+            Some(DaemonResponse::Done) => None,
+            Some(DaemonResponse::Error { code, message }) => {
+                Some(certificate_failure(code, &message))
+            }
+            _ => Some("daemon"),
+        };
+        audit::record(
+            &state,
+            user.username.as_str(),
+            "panel.letsencrypt",
+            method.as_str(),
+            failure.is_none(),
+        )
+        .await;
+    }
+    // The panel now answers on its name only.
+    let name = domain.as_str();
+    match failure {
+        None => redirect(&format!("https://{name}/admin/settings?done=1#panel")),
+        Some(code) => redirect(&format!("https://{name}/admin/settings?error={code}#panel")),
+    }
+}
+
+#[derive(Deserialize)]
+pub(super) struct FtpForm {
+    #[serde(default)]
+    enabled: String,
+    #[serde(default)]
+    tls: String,
+}
+
+/// Starts or stops the FTP server for every site. Plain FTP carries
+/// passwords unencrypted, so TLS stays required unless it is switched off on
+/// purpose.
+pub(super) async fn ftp(State(state): State<AppState>, request: Protected<FtpForm>) -> Page {
+    let enabled = request.form.enabled == "yes";
+    let require_tls = request.form.tls == "yes";
+    let detail = match (enabled, require_tls) {
+        (false, _) => "off",
+        (true, true) => "on, tls required",
+        (true, false) => "on, plain allowed",
+    };
+    let change = DaemonRequest::SetFtp {
+        enabled,
+        require_tls,
+    };
+    order(
+        &state,
+        &request.user,
+        "/admin/settings#ftp",
+        "ftp.server",
+        detail,
+        change,
+    )
+    .await
 }

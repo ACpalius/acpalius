@@ -256,6 +256,18 @@ pub enum DaemonRequest {
     /// Starts or stops the database manager (Adminer) on its own port.
     SetDbManager {
         enabled: bool,
+        tool: crate::admin::DbTool,
+    },
+    /// Makes the database manager's administrator account in an engine, or gives it
+    /// a new password, and answers with it once.
+    /// Starts or stops the FTP server; `require_tls` refuses plain, unencrypted
+    /// FTP.
+    SetFtp {
+        enabled: bool,
+        require_tls: bool,
+    },
+    ResetDbAdmin {
+        engine: crate::models::DbEngine,
     },
     ManageFirewall {
         change: FirewallChange,
@@ -368,6 +380,11 @@ pub enum DaemonResponse {
     },
     Firewall {
         status: FirewallStatus,
+    },
+    /// The administrator account of the database manager, shown once.
+    DbAdminLogin {
+        user: String,
+        password: crate::admin::Credential,
     },
     RootLogin {
         valid: bool,

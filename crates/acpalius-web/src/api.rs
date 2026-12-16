@@ -297,6 +297,9 @@ async fn list_databases(
 struct AddDatabase {
     engine: String,
     name: String,
+    /// The user the application signs in as; the name of the database if left out.
+    #[serde(default)]
+    user: String,
 }
 
 async fn add_database(
@@ -307,14 +310,15 @@ async fn add_database(
 ) -> Result<Response, ApiError> {
     let id = site_id(id)?;
     let input = body(input)?;
-    let created = services::add_database(&state, id, &input.engine, &input.name, None).await?;
+    let created =
+        services::add_database(&state, id, &input.engine, &input.name, &input.user, None).await?;
     tracing::info!(api_key = %key.name, site_id = %id, database = %created.name, "database requested");
     let (host, port) = services::address(created.engine);
     let reply = Json(json!({
         "database_id": created.database_id,
         "job_id": created.job_id,
         "database": created.name.as_str(),
-        "user": created.name.as_str(),
+        "user": created.user.as_str(),
         "password": created.password,
         "host": host,
         "port": port,

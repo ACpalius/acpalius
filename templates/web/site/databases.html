@@ -5,7 +5,7 @@
     <dt class="col-sm-3">{{ t.host }}</dt><dd class="col-sm-9"><code>{{ new.host }}</code></dd>
     {% if let Some(port) = new.port %}<dt class="col-sm-3">{{ t.port }}</dt><dd class="col-sm-9"><code>{{ port }}</code></dd>{% endif %}
     <dt class="col-sm-3">{{ t.database_name }}</dt><dd class="col-sm-9"><code>{{ new.name }}</code></dd>
-    <dt class="col-sm-3">{{ t.database_user }}</dt><dd class="col-sm-9"><code>{{ new.name }}</code></dd>
+    <dt class="col-sm-3">{{ t.database_user }}</dt><dd class="col-sm-9"><code>{{ new.user }}</code></dd>
     <dt class="col-sm-3">{{ t.password }}</dt><dd class="col-sm-9 mb-0"><button type="button" class="acp-copy" data-copy="{{ new.password }}" data-copied="{{ t.copied }}"><code class="text-break" data-password="{{ new.password }}">{{ new.password }}</code></button></dd>
   </dl>
 </div>
@@ -24,7 +24,7 @@
         {% for database in databases %}
         <tr>
           <td><strong class="text-break">{{ database.name }}</strong></td>
-          <td><code class="text-break">{{ database.name }}</code></td>
+          <td><code class="text-break">{{ database.user }}</code></td>
           <td>{% if database.engine().as_str() == "mariadb" %}MariaDB{% else %}PostgreSQL{% endif %}</td>
           <td><code>{% if database.engine().as_str() == "mariadb" %}localhost{% else %}127.0.0.1:5432{% endif %}</code></td>
           <td>
@@ -35,7 +35,15 @@
           <td class="text-end">
             <div class="acp-actions">
               {% if let Some(link) = manager %}
-              <a class="btn btn-sm btn-primary" href="{{ link }}/?{% if database.engine().as_str() == "mariadb" %}server=localhost{% else %}pgsql=127.0.0.1%3A5432{% endif %}&amp;username={{ database.name }}&amp;db={{ database.name }}" target="_blank" rel="noopener" title="{{ t.db_manager_site_hint }}">{{ t.db_manager_open }}</a>
+              {% if let Some(url) = link.url(database.engine().as_str(), database.user.as_str(), database.name.as_str()) %}
+              <a class="btn btn-sm btn-primary" href="{{ url }}" target="_blank" rel="noopener" title="{{ t.db_manager_site_hint }}">{{ t.db_manager_open }}</a>
+              {% else %}
+              <span class="btn btn-sm btn-white disabled" title="{{ t.db_manager_pma_only }}">{{ t.db_manager_open }}</span>
+              {% endif %}
+              {% elif admin %}
+              <a class="btn btn-sm btn-white" href="/admin/databases#manager" title="{{ t.db_manager_off_admin }}">{{ t.db_manager_open }}</a>
+              {% else %}
+              <span class="btn btn-sm btn-white disabled" title="{{ t.db_manager_off_ask }}">{{ t.db_manager_open }}</span>
               {% endif %}
               <form method="post" action="/sites/{{ site.id }}/databases/{{ database.id }}/password" class="d-flex gap-2">
                 {% call ui::csrf_field(csrf) %}{% endcall %}
@@ -83,8 +91,11 @@
         {% endcall %}
       </div>
       <div class="col-md-6">
-        {% call ui::field(t.database_user, "db_user_shown", t.db_user_hint) %}
-          <input class="form-control" id="db_user_shown" value="s{{ site.id }}_…" disabled>
+        {% call ui::field(t.database_user, "db_user", t.db_user_hint) %}
+          <div class="input-group">
+            <span class="input-group-text">s{{ site.id }}_</span>
+            <input class="form-control" id="db_user" name="user" maxlength="20" pattern="[a-z][a-z0-9_]*" autocapitalize="none" spellcheck="false" placeholder="{{ t.db_user_placeholder }}">
+          </div>
         {% endcall %}
       </div>
       <div class="col-md-6">

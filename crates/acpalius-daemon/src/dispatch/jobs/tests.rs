@@ -208,7 +208,7 @@ async fn the_worker_resumes_interrupted_jobs_and_stops_on_request() {
 async fn add_database(f: &Fixture, engine: DbEngine, suffix: &str) -> i64 {
     let name = DbName::new(f.id, suffix).unwrap();
     let credential = new_credential(engine).unwrap();
-    services::create_database(&f.pool, f.id, &name, &credential.verifier)
+    services::create_database(&f.pool, f.id, &name, &name, &credential.verifier)
         .await
         .unwrap()
         .0

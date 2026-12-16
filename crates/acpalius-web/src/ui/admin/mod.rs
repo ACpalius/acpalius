@@ -133,6 +133,7 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/admin/databases/service", post(databases::control))
         .route("/admin/databases/profile", post(databases::apply_profile))
         .route("/admin/databases/manager", post(databases::manager))
+        .route("/admin/databases/admin-login", post(databases::admin_login))
         .route("/admin/roles", get(roles::page).post(roles::create))
         .route("/admin/roles/{id}", post(roles::save))
         .route("/admin/roles/{id}/delete", post(roles::delete))
@@ -164,6 +165,8 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/admin/settings/timezone", post(settings::timezone))
         .route("/admin/settings/panel", post(settings::panel))
         .route("/admin/settings/acme", post(settings::acme))
+        .route("/admin/settings/ftp", post(settings::ftp))
+        .route("/admin/settings/panel/secure", post(settings::secure_panel))
         .route(
             "/admin/settings/panel/letsencrypt",
             post(settings::panel_letsencrypt),

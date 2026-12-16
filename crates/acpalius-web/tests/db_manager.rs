@@ -35,7 +35,7 @@ struct Daemon(Mutex<Vec<bool>>);
 
 impl Handler for Daemon {
     async fn handle(&self, request: DaemonRequest) -> DaemonResponse {
-        if let DaemonRequest::SetDbManager { enabled } = request {
+        if let DaemonRequest::SetDbManager { enabled, .. } = request {
             self.0.lock().unwrap().push(enabled);
         }
         DaemonResponse::Done
@@ -113,7 +113,7 @@ async fn an_unknown_change_asks_the_daemon_for_nothing() {
 async fn links_to_it_appear_only_while_it_is_on() {
     let (app, login, _) = panel().await;
     add_site(&app, &login).await;
-    let link = format!(":{DB_MANAGER_PORT}/?server=localhost&amp;username=s1_shop&amp;db=s1_shop");
+    let link = format!(":{DB_MANAGER_PORT}/?server=localhost&#38;username=s1_shop&#38;db=s1_shop");
 
     let off = app.get("/sites/1/databases", Some(&login)).await.body;
     assert!(!off.contains(&format!(":{DB_MANAGER_PORT}")));
@@ -159,5 +159,5 @@ async fn a_postgresql_database_opens_with_the_postgresql_address() {
         .await
         .unwrap();
     let page = app.get("/sites/1/databases", Some(&login)).await.body;
-    assert!(page.contains("pgsql=127.0.0.1%3A5432&amp;username=s1_stats&amp;db=s1_stats"));
+    assert!(page.contains("pgsql=127.0.0.1%3A5432&#38;username=s1_stats&#38;db=s1_stats"));
 }

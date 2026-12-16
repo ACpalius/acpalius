@@ -15,6 +15,7 @@ fn database(engine: DbEngine, verifier: &str) -> Database {
         id: 1,
         site_id: site,
         name: DbName::new(site, "my_app").unwrap(),
+        user: DbName::new(site, "my_app").unwrap(),
         verifier: DbVerifier::parse(engine, verifier).unwrap(),
         status: DatabaseStatus::Pending,
         created_at: String::new(),

@@ -83,7 +83,7 @@ impl CurrentUser {
 
 /// Parts of a site a site manager may use. Anything not named is refused, so
 /// a new page is closed to them until it is added here.
-const MANAGER_AREAS: [&str; 21] = [
+const MANAGER_AREAS: [&str; 22] = [
     "",
     "settings",
     "metrics",
@@ -95,6 +95,7 @@ const MANAGER_AREAS: [&str; 21] = [
     "php",
     "ssh",
     "ssh-keys",
+    "ftp",
     "files",
     "fs",
     "databases",

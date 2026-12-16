@@ -108,6 +108,7 @@ fn credential(engine: DbEngine, site: i64, suffix: &str) -> (Database, String) {
         id: site,
         site_id,
         name: DbName::new(site_id, suffix).unwrap(),
+        user: DbName::new(site_id, suffix).unwrap(),
         verifier: DbVerifier::parse(engine, credential.verifier.as_str()).unwrap(),
         status: DatabaseStatus::Pending,
         created_at: String::new(),

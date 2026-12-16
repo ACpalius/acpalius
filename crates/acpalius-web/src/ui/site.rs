@@ -89,6 +89,7 @@ pub(super) struct VhostView {
 /// A password to show on this response and never again.
 pub(super) struct Shown {
     pub name: String,
+    pub user: String,
     pub password: String,
     pub host: &'static str,
     pub port: Option<u16>,
@@ -167,12 +168,13 @@ pub(super) struct SiteTemplate {
     pub engines: Vec<DbEngine>,
     pub shown: Option<Shown>,
     /// Where the database manager is, when it is on.
-    pub manager: Option<String>,
+    pub manager: Option<crate::ui::ManagerLink>,
     pub redis_memory_mb: u32,
     pub redis_socket: String,
     pub access: Access,
     pub exclusions: String,
     pub cron: Option<super::cron::CronPage>,
+    pub ftp: Option<super::ftp::FtpPage>,
     pub logs: Option<super::logs::LogView>,
     pub cert: Option<super::ssl::CertView>,
     pub dns: Option<super::dns::DnsPage>,
@@ -254,6 +256,7 @@ impl SiteTemplate {
             access: Access::default(),
             exclusions: String::new(),
             cron: None,
+            ftp: None,
             logs: None,
             cert: None,
             dns: None,
@@ -467,6 +470,7 @@ async fn ssh_tab(
     };
     let mut page = SiteTemplate::new(&state, user, &headers, site, "ssh", &query.error).await?;
     page.keys = panel::list_ssh_keys(&state.pool, page.site.id).await?;
+    page.ftp = Some(super::ftp::load(&state, &page.site, None).await?);
     render(&page)
 }
 

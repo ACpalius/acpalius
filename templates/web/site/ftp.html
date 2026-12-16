@@ -1,0 +1,96 @@
+<div class="card" id="ftp">
+  {% call ui::card_header(t.ftp_site_title) %}
+    {% if let Some(ftp) = ftp %}{% if ftp.server_on %}{% call ui::badge("ok", t.ftp_on) %}{% endcall %}{% else %}{% call ui::badge("off", t.ftp_off) %}{% endcall %}{% endif %}{% endif %}
+  {% endcall %}
+  {% if let Some(ftp) = ftp %}
+  {% if let Some(new) = ftp.fresh %}
+  <div class="card-body pb-0">
+    <div class="alert alert-success d-block mb-0" role="status">
+      <p class="mb-2">{% if new.renewed %}{{ t.ftp_renewed }}{% endif %} {{ t.password_once }}</p>
+      <dl class="row mb-0">
+        <dt class="col-sm-3">{{ t.host }}</dt><dd class="col-sm-9"><code>{{ ip }}</code></dd>
+        <dt class="col-sm-3">{{ t.port }}</dt><dd class="col-sm-9"><code>{{ ftp.port }}</code></dd>
+        <dt class="col-sm-3">{{ t.ftp_user }}</dt><dd class="col-sm-9"><code>{{ new.name }}</code></dd>
+        <dt class="col-sm-3">{{ t.password }}</dt><dd class="col-sm-9"><button type="button" class="acp-copy" data-copy="{{ new.password }}" data-copied="{{ t.copied }}"><code class="text-break" data-password="{{ new.password }}">{{ new.password }}</code></button></dd>
+        <dt class="col-sm-3">{{ t.ftp_folder }}</dt><dd class="col-sm-9 mb-0"><code>{{ new.folder }}</code></dd>
+      </dl>
+    </div>
+  </div>
+  {% endif %}
+  <div class="card-body">
+    <p class="text-secondary mb-2">{{ t.ftp_hint }}</p>
+    <dl class="row mb-0">
+      <dt class="col-sm-3">{{ t.host }}</dt><dd class="col-sm-9">{% for address in ips %}{% call ui::copy(address, t.copied) %}{% endcall %} {% endfor %}</dd>
+      <dt class="col-sm-3">{{ t.port }}</dt><dd class="col-sm-9"><code>{{ ftp.port }}</code></dd>
+      <dt class="col-sm-3">{{ t.ftp_encryption }}</dt><dd class="col-sm-9">{% if ftp.tls_required %}{{ t.ftp_explicit_tls }}{% else %}{{ t.ftp_tls_optional }}{% endif %}</dd>
+      <dt class="col-sm-3">{{ t.ftp_passive }}</dt><dd class="col-sm-9 mb-0"><code>{{ ftp.passive }}</code></dd>
+    </dl>
+    {% if !ftp.server_on %}<div class="alert alert-warning mt-3 mb-0">{{ t.ftp_server_off }}</div>{% endif %}
+  </div>
+  {% if !ftp.rows.is_empty() %}
+  <div class="table-responsive border-top">
+    <table class="table table-vcenter card-table">
+      <thead><tr><th>{{ t.ftp_user }}</th><th>{{ t.ftp_folder }}</th><th class="text-end">{{ t.actions }}</th></tr></thead>
+      <tbody>
+        {% for row in ftp.rows %}
+        <tr>
+          <td><strong class="text-break">{{ row.name }}</strong>{% if !row.enabled %} {% call ui::badge("off", t.cron_paused) %}{% endcall %}{% endif %}</td>
+          <td><code class="text-break">{{ row.folder }}</code></td>
+          <td class="text-end">
+            <div class="d-flex gap-2 justify-content-end flex-wrap">
+              <form method="post" action="/sites/{{ site.id }}/ftp/{{ row.id }}/password" class="d-flex gap-1">
+                {% call ui::csrf_field(csrf) %}{% endcall %}
+                <input class="form-control form-control-sm" name="password" type="password" autocomplete="new-password" placeholder="{{ t.db_password_placeholder }}" aria-label="{{ t.password }}">
+                <button class="btn btn-sm btn-white">{{ t.ftp_new_password }}</button>
+              </form>
+              <form method="post" action="/sites/{{ site.id }}/ftp/{{ row.id }}/toggle">
+                {% call ui::csrf_field(csrf) %}{% endcall %}
+                <input type="hidden" name="enabled" value="{% if row.enabled %}no{% else %}yes{% endif %}">
+                <button class="btn btn-sm btn-white">{% if row.enabled %}{{ t.cron_pause }}{% else %}{{ t.cron_resume }}{% endif %}</button>
+              </form>
+              <form method="post" action="/sites/{{ site.id }}/ftp/{{ row.id }}/delete">
+                {% call ui::csrf_field(csrf) %}{% endcall %}
+                <button class="btn btn-sm btn-white text-danger" data-confirm="{{ t.ftp_delete_confirm }}" data-title="{{ t.remove }}: {{ row.name }}">{{ t.remove }}</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+  <div class="card-body border-top">
+    <h4 class="card-title">{{ t.ftp_add }}</h4>
+    <form method="post" action="/sites/{{ site.id }}/ftp" class="row g-3">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <div class="col-md-6">
+        {% call ui::field(t.ftp_user, "ftp_suffix", t.ftp_user_hint) %}
+          <div class="input-group">
+            <span class="input-group-text">{{ ftp.prefix }}</span>
+            <input class="form-control" id="ftp_suffix" name="suffix" value="{{ ftp.suffix }}" maxlength="16" pattern="[a-z][a-z0-9]*" required>
+          </div>
+        {% endcall %}
+      </div>
+      <div class="col-md-6">
+        {% call ui::field(t.password, "ftp_password", t.ftp_password_hint) %}
+          <input class="form-control" id="ftp_password" name="password" type="password" autocomplete="new-password" placeholder="{{ t.db_password_placeholder }}">
+        {% endcall %}
+      </div>
+      <div class="col-12">
+        <label class="form-label">{{ t.ftp_access }}</label>
+        <label class="form-check"><input class="form-check-input" type="radio" name="scope" value="root"><span class="form-check-label">{{ t.ftp_scope_root }} <code>/{{ site.domain }}</code></span></label>
+        <label class="form-check"><input class="form-check-input" type="radio" name="scope" value="folder" checked><span class="form-check-label">{{ t.ftp_scope_folder }}</span></label>
+      </div>
+      <div class="col-12">
+        <div class="input-group">
+          <span class="input-group-text">/{{ site.domain }}/</span>
+          <input class="form-control" name="folder" value="{{ ftp.folder }}" maxlength="200" placeholder="public/uploads" spellcheck="false">
+        </div>
+        <small class="form-hint">{{ t.ftp_folder_hint }}</small>
+      </div>
+      <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.ftp_create }}</button></div>
+    </form>
+  </div>
+  {% endif %}
+</div>

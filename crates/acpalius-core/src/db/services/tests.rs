@@ -43,7 +43,7 @@ async fn add(
 ) -> Result<i64, DbError> {
     let name = DbName::new(id, suffix).unwrap();
     let credential = new_credential(engine).unwrap();
-    create_database(pool, id, &name, &credential.verifier)
+    create_database(pool, id, &name, &name, &credential.verifier)
         .await
         .map(|(database, _)| database)
 }

@@ -1,21 +1,33 @@
-//! The database manager: Adminer, one tool for MariaDB and PostgreSQL, on its
-//! own port. Off until the administrator turns it on.
+//! The database manager: Adminer (MariaDB and PostgreSQL) or phpMyAdmin
+//! (MariaDB), whichever the administrator picks, on its own port. Off until
+//! the administrator turns it on.
 //!
 //! It runs as a service account of its own, under PHP's built-in server, in a
 //! locked-down unit. Adminer sits outside the web root and the front page in
 //! it holds every visitor to this server's own databases, so the page is no
-//! way to reach other machines.
+//! way to reach other machines. phpMyAdmin is not shipped in the binary: the
+//! installer puts a release with a pinned checksum in `pma_dir`, and here its
+//! settings are written so it can only reach this server's MariaDB.
+//!
+//! The manager also gets an administrator account in each engine, made on
+//! request: its password is shown once and not kept.
 
 use std::fs;
 use std::path::Path;
 
-use acpalius_core::admin::{DB_MANAGER_PORT, DB_MANAGER_SETTING};
+use acpalius_core::admin::{
+    Credential, DB_MANAGER_PORT, DB_MANAGER_SETTING, DB_MANAGER_TOOL_SETTING, DbTool,
+};
+use acpalius_core::auth::random_token;
+use acpalius_core::dbauth::new_credential;
 use acpalius_core::ipc::{DaemonResponse, ErrorCode};
+use acpalius_core::models::DbEngine;
 use askama::Template;
 
 use super::Dispatcher;
 use super::admin::{Outcome, internal};
 use crate::atomic::StagedFile;
+use crate::database;
 use crate::system::CommandRunner;
 
 const USER: &str = "acpalius-dbadmin";
@@ -25,14 +37,27 @@ const ADMINER: &str = include_str!("../../dbadmin/adminer.php");
 const FRONT_PAGE: &str = include_str!("../../dbadmin/public/index.php");
 /// Newest first.
 const PHP_BINARIES: [&str; 2] = ["/usr/bin/php8.4", "/usr/bin/php8.3"];
+/// phpMyAdmin 5.2 does not support PHP 8.4, so only this one runs it.
+const PMA_PHP: &str = "/usr/bin/php8.3";
 
 #[derive(Template)]
 #[template(path = "systemd/dbadmin.service", escape = "none")]
 struct UnitTemplate<'a> {
+    title: &'a str,
     user: &'a str,
     php: &'a str,
-    docroot: &'a str,
+    /// What the built-in server serves.
+    root: &'a str,
+    workdir: &'a str,
     port: u16,
+}
+
+/// What phpMyAdmin is told: this server's MariaDB, a cookie secret of its own,
+/// no way to type another server in.
+#[derive(Template)]
+#[template(path = "php/phpmyadmin.config.inc.php", escape = "none")]
+struct PmaConfig<'a> {
+    secret: &'a str,
 }
 
 fn refused(what: &str, error: impl std::fmt::Display) -> (ErrorCode, String) {
@@ -43,8 +68,8 @@ fn refused(what: &str, error: impl std::fmt::Display) -> (ErrorCode, String) {
     )
 }
 
-/// Writes `contents` through a staged file, readable by everyone.
-fn put(target: &Path, contents: &str) -> std::io::Result<()> {
+/// Writes `contents` through a staged file with the given mode.
+fn put_mode(target: &Path, contents: &str, mode: u32) -> std::io::Result<()> {
     let mut staged = target.as_os_str().to_owned();
     staged.push(".tmp");
     StagedFile::write(target.to_path_buf(), staged.into(), contents)?
@@ -53,9 +78,16 @@ fn put(target: &Path, contents: &str) -> std::io::Result<()> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(target, fs::Permissions::from_mode(0o644))?;
+        fs::set_permissions(target, fs::Permissions::from_mode(mode))?;
     }
+    #[cfg(not(unix))]
+    let _ = mode;
     Ok(())
+}
+
+/// Writes `contents` through a staged file, readable by everyone.
+fn put(target: &Path, contents: &str) -> std::io::Result<()> {
+    put_mode(target, contents, 0o644)
 }
 
 impl<R: CommandRunner> Dispatcher<R> {
@@ -68,17 +100,35 @@ impl<R: CommandRunner> Dispatcher<R> {
             == Some("on")
     }
 
-    fn php_binary(&self) -> Option<&'static str> {
+    /// The program chosen; Adminer until the administrator picks.
+    pub(super) async fn db_manager_tool(&self) -> DbTool {
+        self.setting(DB_MANAGER_TOOL_SETTING)
+            .await
+            .ok()
+            .flatten()
+            .and_then(|name| DbTool::parse(&name))
+            .unwrap_or(DbTool::Adminer)
+    }
+
+    fn php_binary(&self, tool: DbTool) -> Option<&'static str> {
         let root = &self.layout.root;
-        PHP_BINARIES
-            .into_iter()
+        let wanted: &[&'static str] = match tool {
+            DbTool::Adminer => &PHP_BINARIES,
+            DbTool::PhpMyAdmin => &[PMA_PHP],
+        };
+        wanted
+            .iter()
+            .copied()
             .find(|binary| root.join(binary.trim_start_matches('/')).exists())
     }
 
-    pub(super) async fn set_db_manager(&self, enabled: bool) -> Outcome {
+    pub(super) async fn set_db_manager(&self, enabled: bool, tool: DbTool) -> Outcome {
         let _gate = self.gate.lock().await;
         if enabled {
-            self.install_db_manager().await?;
+            self.install_db_manager(tool).await?;
+            self.store(DB_MANAGER_TOOL_SETTING, tool.as_str())
+                .await
+                .map_err(|e| internal("database manager tool")(&e))?;
         } else {
             // A manager that was never installed has nothing to stop.
             let runner = self.runner.as_ref();
@@ -91,7 +141,7 @@ impl<R: CommandRunner> Dispatcher<R> {
             .map_err(|e| internal("database manager setting")(&e))?;
         // Its port is open to everyone while it is on.
         self.restore_firewall().await;
-        tracing::info!(enabled, "database manager changed");
+        tracing::info!(enabled, tool = tool.as_str(), "database manager changed");
         Ok(DaemonResponse::Done)
     }
 
@@ -100,17 +150,50 @@ impl<R: CommandRunner> Dispatcher<R> {
         if !self.db_manager_on().await {
             return;
         }
-        if let Err((_, message)) = self.install_db_manager().await {
+        let tool = self.db_manager_tool().await;
+        if let Err((_, message)) = self.install_db_manager(tool).await {
             tracing::error!(%message, "the database manager could not be restored");
         }
     }
 
-    async fn install_db_manager(&self) -> Result<(), (ErrorCode, String)> {
+    /// Makes the administrator account of an engine, or gives it a new
+    /// password, and hands the login back. Nothing keeps the password.
+    pub(super) async fn reset_db_admin(&self, engine: DbEngine) -> Outcome {
+        let _gate = self.gate.lock().await;
+        let credential = new_credential(engine).map_err(|e| internal("database password")(&e))?;
+        database::set_admin(self.runner.as_ref(), engine, &credential.verifier)
+            .await
+            .map_err(|error| {
+                tracing::error!(%error, engine = engine.as_str(), "database administrator failed");
+                (
+                    ErrorCode::Internal,
+                    "the database administrator could not be made; is the engine running?".into(),
+                )
+            })?;
+        let password = Credential::parse(&credential.password)
+            .map_err(|e| internal("database password")(&e))?;
+        tracing::info!(
+            engine = engine.as_str(),
+            "database administrator account reset"
+        );
+        Ok(DaemonResponse::DbAdminLogin {
+            user: database::ADMIN_USER.to_owned(),
+            password,
+        })
+    }
+
+    async fn install_db_manager(&self, tool: DbTool) -> Result<(), (ErrorCode, String)> {
         let runner = self.runner.as_ref();
-        let Some(php) = self.php_binary() else {
+        let Some(php) = self.php_binary(tool) else {
             return Err((
                 ErrorCode::Unsupported,
-                "PHP is not installed: the database manager runs on it".into(),
+                match tool {
+                    DbTool::Adminer => "PHP is not installed: the database manager runs on it",
+                    DbTool::PhpMyAdmin => {
+                        "phpMyAdmin needs PHP 8.3, which is not installed: it does not support 8.4"
+                    }
+                }
+                .into(),
             ));
         };
         let account = runner.run("id", &["-u", USER]).await;
@@ -137,31 +220,32 @@ impl<R: CommandRunner> Dispatcher<R> {
             }
         }
 
-        let dir = &self.layout.dbadmin_dir;
-        let public = dir.join("public");
-        fs::create_dir_all(&public).map_err(|e| refused("creating its folder", e))?;
-        // The front page is tested before it replaces the old one.
-        let front = public.join("index.php");
-        let staged_path = public.join("index.php.check");
-        let staged = StagedFile::write(front.clone(), staged_path, FRONT_PAGE)
-            .map_err(|e| refused("writing its front page", e))?;
-        let check = runner
-            .run("php", &["-l", &staged.path().display().to_string()])
-            .await
-            .map_err(|e| refused("checking its front page", e))?;
-        if !check.success {
-            return Err(refused("checking its front page", check.stdout));
-        }
-        staged
-            .commit()
-            .and_then(|done| done.discard())
-            .map_err(|e| refused("writing its front page", e))?;
-        put(&dir.join("adminer.php"), ADMINER).map_err(|e| refused("writing Adminer", e))?;
-
+        let (title, root, workdir) = match tool {
+            DbTool::Adminer => {
+                let dir = &self.layout.dbadmin_dir;
+                self.write_adminer(dir).await?;
+                (
+                    "Adminer",
+                    dir.join("public").display().to_string(),
+                    dir.display().to_string(),
+                )
+            }
+            DbTool::PhpMyAdmin => {
+                let dir = &self.layout.pma_dir;
+                self.write_phpmyadmin(dir).await?;
+                (
+                    "phpMyAdmin",
+                    dir.display().to_string(),
+                    dir.display().to_string(),
+                )
+            }
+        };
         let unit = UnitTemplate {
+            title,
             user: USER,
             php,
-            docroot: &dir.display().to_string(),
+            root: &root,
+            workdir: &workdir,
             port: DB_MANAGER_PORT,
         }
         .render()
@@ -183,6 +267,59 @@ impl<R: CommandRunner> Dispatcher<R> {
         }
         Ok(())
     }
+
+    async fn write_adminer(&self, dir: &Path) -> Result<(), (ErrorCode, String)> {
+        let runner = self.runner.as_ref();
+        let public = dir.join("public");
+        fs::create_dir_all(&public).map_err(|e| refused("creating its folder", e))?;
+        // The front page is tested before it replaces the old one.
+        let front = public.join("index.php");
+        let staged_path = public.join("index.php.check");
+        let staged = StagedFile::write(front.clone(), staged_path, FRONT_PAGE)
+            .map_err(|e| refused("writing its front page", e))?;
+        let check = runner
+            .run("php", &["-l", &staged.path().display().to_string()])
+            .await
+            .map_err(|e| refused("checking its front page", e))?;
+        if !check.success {
+            return Err(refused("checking its front page", check.stdout));
+        }
+        staged
+            .commit()
+            .and_then(|done| done.discard())
+            .map_err(|e| refused("writing its front page", e))?;
+        put(&dir.join("adminer.php"), ADMINER).map_err(|e| refused("writing Adminer", e))?;
+        Ok(())
+    }
+
+    /// phpMyAdmin itself comes from the installer; only its settings are ours.
+    async fn write_phpmyadmin(&self, dir: &Path) -> Result<(), (ErrorCode, String)> {
+        if !dir.join("index.php").is_file() {
+            return Err((
+                ErrorCode::Unsupported,
+                "phpMyAdmin is not installed: run the installer again with --phpmyadmin".into(),
+            ));
+        }
+        let mut secret = random_token().map_err(|e| refused("making its secret", e))?;
+        secret.truncate(32);
+        let config = PmaConfig { secret: &secret }
+            .render()
+            .map_err(|e| refused("rendering its settings", e))?;
+        let target = dir.join("config.inc.php");
+        // Only root and the service read the cookie secret.
+        put_mode(&target, &config, 0o640).map_err(|e| refused("writing its settings", e))?;
+        let owner = format!("root:{USER}");
+        let done = self
+            .runner
+            .as_ref()
+            .run("chown", &[&owner, &target.display().to_string()])
+            .await
+            .map_err(|e| refused("setting its owner", e))?;
+        if !done.success {
+            return Err(refused("setting its owner", done.stderr));
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -191,6 +328,7 @@ mod tests {
     use super::*;
     use crate::ipc_server::Handler;
     use crate::testutil::MockRunner;
+    use acpalius_core::admin::DbTool;
     use acpalius_core::ipc::DaemonRequest;
     use acpalius_core::models::RuntimeMode;
     use sha2::{Digest, Sha256};
@@ -233,7 +371,10 @@ mod tests {
         .await;
         with_php(&dispatcher);
         let reply = dispatcher
-            .handle(DaemonRequest::SetDbManager { enabled: true })
+            .handle(DaemonRequest::SetDbManager {
+                enabled: true,
+                tool: DbTool::Adminer,
+            })
             .await;
         assert_eq!(reply, DaemonResponse::Done);
 
@@ -269,7 +410,10 @@ mod tests {
         let (_dir, dispatcher, _) =
             dispatcher_for_tests(MockRunner::default(), RuntimeMode::Fpm).await;
         let reply = dispatcher
-            .handle(DaemonRequest::SetDbManager { enabled: true })
+            .handle(DaemonRequest::SetDbManager {
+                enabled: true,
+                tool: DbTool::Adminer,
+            })
             .await;
         assert!(matches!(
             reply,
@@ -288,7 +432,10 @@ mod tests {
             dispatcher_for_tests(MockRunner::failing("php -l"), RuntimeMode::Fpm).await;
         with_php(&dispatcher);
         let reply = dispatcher
-            .handle(DaemonRequest::SetDbManager { enabled: true })
+            .handle(DaemonRequest::SetDbManager {
+                enabled: true,
+                tool: DbTool::Adminer,
+            })
             .await;
         assert!(matches!(reply, DaemonResponse::Error { .. }));
         assert!(
@@ -307,10 +454,16 @@ mod tests {
             dispatcher_for_tests(MockRunner::default(), RuntimeMode::Fpm).await;
         with_php(&dispatcher);
         dispatcher
-            .handle(DaemonRequest::SetDbManager { enabled: true })
+            .handle(DaemonRequest::SetDbManager {
+                enabled: true,
+                tool: DbTool::Adminer,
+            })
             .await;
         let reply = dispatcher
-            .handle(DaemonRequest::SetDbManager { enabled: false })
+            .handle(DaemonRequest::SetDbManager {
+                enabled: false,
+                tool: DbTool::Adminer,
+            })
             .await;
         assert_eq!(reply, DaemonResponse::Done);
         assert!(
