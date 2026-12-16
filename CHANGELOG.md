@@ -24,6 +24,8 @@ All notable changes. English first, Türkçe below each entry.
   **Yönetici kendini kilitleyemez**: giriş yaptığı adres yedi gün boyunca engellenmez.
 - **See what a scheduled task printed** (*Cron* tab); only lines written by the site's own account.
   Zamanlanmış görevin **çıktısını görme** (*Cron* sekmesi); yalnızca sitenin kendi hesabının yazdığı satırlar.
+- **Keep a copy of the server's secret key**: `acpalius-cli secret-key export` and `import`, so a rebuilt server can open its backups.
+  Sunucunun **gizli anahtarının kopyası**: `acpalius-cli secret-key export` ve `import`; yeniden kurulan sunucu yedeklerini açabilir.
 - **ntfy notifications**: a push on your phone.
   **ntfy bildirimleri**: telefonunuza anlık bildirim.
 - **Reset file permissions** with one button (site → Settings).

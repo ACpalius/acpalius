@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 acpalius-core.workspace = true
 clap.workspace = true
+data-encoding.workspace = true
 rpassword.workspace = true
 thiserror.workspace = true
 tokio.workspace = true

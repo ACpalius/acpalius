@@ -8,6 +8,7 @@ version = "1.0.8"
 dependencies = [
  "acpalius-core",
  "clap",
+ "data-encoding",
  "rpassword",
  "tempfile",
  "thiserror",
