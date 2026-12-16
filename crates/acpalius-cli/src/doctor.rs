@@ -100,6 +100,15 @@ pub fn mode_of(_path: &Path) -> Option<(u32, u32)> {
     None
 }
 
+/// The key is made when the first secret is stored, so a new server has none.
+#[cfg_attr(not(unix), allow(dead_code))]
+pub fn key(found: Option<(u32, u32)>) -> Check {
+    match found {
+        None => Check::new("secret.key", Level::Ok, "not made yet: no secret is stored"),
+        found => permissions("secret.key", found, 0o600),
+    }
+}
+
 /// `found` is (mode, owner) of a file that must be root's alone to write.
 pub fn permissions(name: &'static str, found: Option<(u32, u32)>, wanted: u32) -> Check {
     match found {
@@ -211,7 +220,7 @@ pub fn checks(database: &Path, sites: Result<Vec<Site>, String>) -> Vec<Check> {
     } else {
         Check::new("systemd", Level::Ok, "units are loaded")
     });
-    list.push(permissions("secret.key", mode_of(Path::new(SECRET)), 0o600));
+    list.push(key(mode_of(Path::new(SECRET))));
     list.push(permissions("state file", mode_of(database), 0o660));
     list.push(if Path::new(SOCKET_DIR).is_dir() {
         Check::new("socket dir", Level::Ok, SOCKET_DIR)
@@ -269,5 +278,7 @@ mod tests {
             Level::Fail
         );
         assert_eq!(permissions("k", None, 0o600).level, Level::Fail);
+        assert_eq!(key(None).level, Level::Ok);
+        assert_eq!(key(Some((0o644, 0))).level, Level::Fail);
     }
 }
