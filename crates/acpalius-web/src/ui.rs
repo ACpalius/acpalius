@@ -30,6 +30,7 @@ use crate::state::AppState;
 pub(crate) const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 mod admin;
+mod advice;
 mod backups;
 mod cron;
 mod dashboard;
