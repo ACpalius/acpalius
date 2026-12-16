@@ -3,7 +3,7 @@
 use acpalius_core::admin::{PhpConfiguration, PhpExtension};
 use acpalius_core::ipc::{DaemonRequest, DaemonResponse};
 use acpalius_core::models::PhpVersion;
-use acpalius_core::php::{DirectiveInput, PhpIni, SERVER_DIRECTIVES, directive_input};
+use acpalius_core::php::{DirectiveInput, PhpIni, PhpPreset, SERVER_DIRECTIVES, directive_input};
 use axum::extract::{Query, State};
 use axum::http::HeaderMap;
 use serde::Deserialize;
@@ -338,6 +338,50 @@ pub(super) async fn save_fields(
         DaemonRequest::SetPhpCustomIni {
             version,
             custom_ini,
+        },
+    )
+    .await
+}
+
+#[derive(Deserialize)]
+pub(super) struct PresetForm {
+    version: String,
+    preset: String,
+}
+
+/// Writes a ready-made profile over the version's overrides.
+pub(super) async fn apply_preset(
+    State(state): State<AppState>,
+    request: Protected<PresetForm>,
+) -> Page {
+    let installed = state.php_installed().await;
+    let version = PhpVersion::parse(&request.form.version)
+        .ok()
+        .filter(|version| installed.contains(version));
+    let (Some(version), Ok(preset)) = (version, PhpPreset::parse(&request.form.preset)) else {
+        return redirect(&format!("{PAGE}?error=invalid"));
+    };
+    let back = format!("{PAGE}?version={}", version.as_str());
+    let current = match ask(&state, DaemonRequest::PhpConfiguration { version }).await {
+        Some(DaemonResponse::PhpConfiguration { configuration })
+            if configuration.version == version =>
+        {
+            configuration.custom_ini.unwrap_or_default()
+        }
+        _ => return redirect(&format!("{back}&error=daemon")),
+    };
+    let Ok(next) = preset.apply(&current) else {
+        return redirect(&format!("{back}&error=invalid"));
+    };
+    order(
+        &state,
+        &request.user,
+        &back,
+        "php.preset",
+        &format!("{} {}", version.as_str(), request.form.preset),
+        DaemonRequest::SetPhpCustomIni {
+            version,
+            custom_ini: Some(next),
         },
     )
     .await

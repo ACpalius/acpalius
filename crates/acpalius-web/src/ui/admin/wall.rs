@@ -15,7 +15,7 @@ use crate::auth::session::Protected;
 use crate::state::AppState;
 use crate::ui::{Page, redirect};
 
-const PAGE: &str = "/admin/security";
+const PAGE: &str = "/admin/security/firewall";
 
 fn invalid() -> Page {
     redirect(&format!("{PAGE}?error=invalid#firewall-policy"))

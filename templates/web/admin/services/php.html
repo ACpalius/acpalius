@@ -92,41 +92,22 @@
 {% if let Some(configuration) = configuration %}
 <div class="row g-3">
   <div class="col-lg-8">
-    <div class="card">
-      <div class="card-header acp-card-header">
-        <h2 class="card-title">{{ t.php_settings }}</h2>
-        {% if custom_active %}{% call ui::badge("brand", t.php_custom_active) %}{% endcall %}{% else %}{% call ui::badge("off", t.php_default_active) %}{% endcall %}{% endif %}
-      </div>
+    <div class="card mb-3">
+      {% call ui::card_header(t.php_presets) %}{% endcall %}
       <div class="card-body">
-        <form method="post" action="/admin/instance/settings/php/custom">
+        <p class="text-secondary">{{ t.php_presets_hint }}</p>
+        <form method="post" action="/admin/instance/settings/php/preset" class="row g-3">
           {% call ui::csrf_field(csrf) %}{% endcall %}
           <input type="hidden" name="version" value="{{ selected_version.as_str() }}">
-          <div class="acp-field">
-            <label class="form-label" for="custom-php-ini">PHP {{ selected_version.as_str() }} · php.ini override</label>
-            <textarea class="form-control font-monospace" id="custom-php-ini" name="custom_ini" rows="15" maxlength="16384" aria-describedby="php-ini-hint">{{ custom_ini }}</textarea>
-            <span class="form-hint" id="php-ini-hint">{{ t.php_ini_editor_hint }}</span>
-            <details class="mt-2">
-              <summary>{{ t.php_supported_directives }}</summary>
-              <p class="small text-secondary mt-2 mb-0">{{ acpalius_core::php::SERVER_DIRECTIVES.join(" · ") }}</p>
-            </details>
-          </div>
-          <div class="acp-actions mt-3">
-            <button class="btn btn-primary">{{ t.php_save_custom }}</button>
-          </div>
-        </form>
-        <form method="post" action="/admin/instance/settings/php/reset" class="mt-3">
-          {% call ui::csrf_field(csrf) %}{% endcall %}
-          <input type="hidden" name="version" value="{{ selected_version.as_str() }}">
-          <button class="btn btn-white" data-confirm="{{ t.php_reset_confirm }}" data-title="{{ t.php_reset_custom }}"{% if !custom_active %} disabled{% endif %}>{{ t.php_reset_custom }}</button>
+          <div class="col-md-4"><button class="btn btn-primary w-100" name="preset" value="security">{{ t.php_preset_security }}</button><p class="form-hint">{{ t.php_preset_security_hint }}</p></div>
+          <div class="col-md-4"><button class="btn btn-primary w-100" name="preset" value="balanced">{{ t.php_preset_balanced }}</button><p class="form-hint">{{ t.php_preset_balanced_hint }}</p></div>
+          <div class="col-md-4"><button class="btn btn-primary w-100" name="preset" value="performance">{{ t.php_preset_performance }}</button><p class="form-hint">{{ t.php_preset_performance_hint }}</p></div>
         </form>
       </div>
     </div>
-  </div>
-
-  <div class="col-lg-4">
     <div class="card">
-      {% call ui::card_header(t.php_extensions) %}{% endcall %}
-      <div class="card-body">
+      <details class="card-body">
+        <summary><strong>{{ t.php_modules_of }}</strong> · PHP {{ selected_version.as_str() }} ({{ configuration.extensions.len() }})</summary>
         <p class="text-secondary">{{ t.php_extensions_hint }}</p>
         <div class="table-responsive">
           <table class="table table-vcenter card-table">
@@ -160,6 +141,37 @@
             </tbody>
           </table>
         </div>
+      </details>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card">
+      <div class="card-header acp-card-header">
+        <h2 class="card-title">{{ t.php_settings }}</h2>
+        {% if custom_active %}{% call ui::badge("brand", t.php_custom_active) %}{% endcall %}{% else %}{% call ui::badge("off", t.php_default_active) %}{% endcall %}{% endif %}
+      </div>
+      <div class="card-body">
+        <form method="post" action="/admin/instance/settings/php/custom">
+          {% call ui::csrf_field(csrf) %}{% endcall %}
+          <input type="hidden" name="version" value="{{ selected_version.as_str() }}">
+          <div class="acp-field">
+            <label class="form-label" for="custom-php-ini">PHP {{ selected_version.as_str() }} · php.ini override</label>
+            <textarea class="form-control font-monospace" id="custom-php-ini" name="custom_ini" rows="15" maxlength="16384" aria-describedby="php-ini-hint">{{ custom_ini }}</textarea>
+            <span class="form-hint" id="php-ini-hint">{{ t.php_ini_editor_hint }}</span>
+            <details class="mt-2">
+              <summary>{{ t.php_supported_directives }}</summary>
+              <p class="small text-secondary mt-2 mb-0">{{ acpalius_core::php::SERVER_DIRECTIVES.join(" · ") }}</p>
+            </details>
+          </div>
+          <div class="acp-actions mt-3">
+            <button class="btn btn-primary">{{ t.php_save_custom }}</button>
+          </div>
+        </form>
+        <form method="post" action="/admin/instance/settings/php/reset" class="mt-3">
+          {% call ui::csrf_field(csrf) %}{% endcall %}
+          <input type="hidden" name="version" value="{{ selected_version.as_str() }}">
+          <button class="btn btn-white" data-confirm="{{ t.php_reset_confirm }}" data-title="{{ t.php_reset_custom }}"{% if !custom_active %} disabled{% endif %}>{{ t.php_reset_custom }}</button>
+        </form>
       </div>
     </div>
   </div>

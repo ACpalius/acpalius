@@ -44,6 +44,24 @@ pub enum ValidationError {
 pub struct DomainName(String);
 
 impl DomainName {
+    /// Second-level names under which country codes hand out domains.
+    const SECOND_LEVEL: [&'static str; 18] = [
+        "ac", "av", "bbs", "bel", "co", "com", "dr", "edu", "gen", "gov", "info", "k12", "name",
+        "net", "org", "pol", "tv", "web",
+    ];
+
+    /// Whether this is a name below a registered one, for counting. The list
+    /// above stands in for the public suffix list, so a rare suffix may be
+    /// counted wrong.
+    pub fn is_subdomain(&self) -> bool {
+        let labels: Vec<&str> = self.0.split('.').collect();
+        let registered = match labels.as_slice() {
+            [.., second, country] if country.len() == 2 && Self::SECOND_LEVEL.contains(second) => 3,
+            _ => 2,
+        };
+        labels.len() > registered
+    }
+
     pub fn parse(input: &str) -> Result<Self, ValidationError> {
         let fail = |reason| Err(ValidationError::Domain(reason));
         if input.is_empty() || input.len() > 253 {
@@ -539,6 +557,21 @@ impl CacheExclusions {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_name_below_a_registered_one_is_a_subdomain() {
+        for (name, expected) in [
+            ("example.com", false),
+            ("shop.example.com", true),
+            ("magaza.com.tr", false),
+            ("blog.magaza.com.tr", true),
+            ("example.co.uk", false),
+            ("a.b.example.de", true),
+        ] {
+            let domain = super::DomainName::parse(name).unwrap();
+            assert_eq!(domain.is_subdomain(), expected, "{name}");
+        }
+    }
 
     #[test]
     fn accepts_ordinary_domains() {

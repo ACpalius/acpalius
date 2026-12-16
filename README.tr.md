@@ -33,7 +33,7 @@ Bitince (5 ile 15 dakika, yavaş olan ilk derlemedir) kurulum betiği aynı SSH 
 http://SUNUCU-IP:8870
 ```
 
-Adresi tarayıcıya yapıştırın. İlk sayfada **yöneticinin kullanıcı adını ve parolasını kendiniz seçersiniz**; hesap oluşunca bu sayfa kalıcı olarak kapanır. Tünel yok, kopyalanacak üretilmiş parola yok. Sonra panele HTTPS'li bir alan adı verin (*Admin Area → Settings → Panel Access*, tek düğme, Let's Encrypt dahil). Ayrıntılar, seçenekler ve güncelleme: [KURULUM.md](KURULUM.md).
+Adresi tarayıcıya yapıştırın. İlk sayfada **yöneticinin kullanıcı adını ve parolasını kendiniz seçersiniz**; hesap oluşunca bu sayfa kalıcı olarak kapanır. Yazılan adres tek kullanımlık bir token taşır, sayfayı sizden önce başkası alamaz. Tünel yok, kopyalanacak üretilmiş parola yok. Sonra panele HTTPS'li bir alan adı verin (*Admin Area → Settings → Panel Access*, tek düğme, Let's Encrypt dahil). Ayrıntılar, seçenekler ve güncelleme: [KURULUM.md](KURULUM.md).
 
 ## Neden ACpalius
 

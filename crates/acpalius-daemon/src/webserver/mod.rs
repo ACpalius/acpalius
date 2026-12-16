@@ -37,6 +37,8 @@ pub enum ApplyError {
     MissingInclude(PathBuf),
     #[error("the edited vhost is not allowed: {0}")]
     Vhost(#[from] VhostError),
+    #[error("state.db: {0}")]
+    State(#[from] acpalius_core::db::DbError),
 }
 
 /// Runs a config checker and turns a non-zero exit into `Rejected`.

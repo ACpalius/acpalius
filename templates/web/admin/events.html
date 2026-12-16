@@ -33,7 +33,9 @@
 </div>
 
 <div class="card">
-  {% call ui::card_header(t.audit_log) %}{% endcall %}
+  {% call ui::card_header(t.audit_log) %}
+  <a class="btn btn-sm btn-white ms-auto" href="/admin/events/audit.csv" download>{{ t.export_csv }}</a>
+  {% endcall %}
   {% if entries.is_empty() %}
   <div class="card-body text-secondary">{{ t.no_events }}</div>
   {% else %}

@@ -109,6 +109,7 @@ pub const SERVER_DIRECTIVES: &[&str] = &[
     "session.use_only_cookies",
     "session.gc_probability",
     "session.gc_divisor",
+    "disable_functions",
 ];
 
 /// What a server directive takes. The settings form and the check of a value
@@ -237,9 +238,16 @@ impl PhpDirectiveValue {
                 "opcache.jit" => {
                     matches!(
                         input.to_ascii_lowercase().as_str(),
-                        "off" | "function" | "tracing"
+                        "disable" | "off" | "function" | "tracing"
                     ) || input.parse::<u32>().is_ok_and(|number| number <= 65_535)
                 }
+                // Function names only.
+                "disable_functions" => input.split(',').all(|name| {
+                    !name.is_empty()
+                        && name
+                            .bytes()
+                            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+                }),
                 _ => true,
             },
         };
@@ -566,6 +574,75 @@ impl WebRoot {
         } else {
             format!("{base}/{}", self.0)
         }
+    }
+}
+
+/// A ready-made set of server settings. Settings a site has of its own
+/// (memory, upload size, run time) are not part of it: they would win anyway.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PhpPreset {
+    Security,
+    Balanced,
+    Performance,
+}
+
+impl PhpPreset {
+    pub fn parse(text: &str) -> Result<Self, ValidationError> {
+        match text {
+            "security" => Ok(Self::Security),
+            "balanced" => Ok(Self::Balanced),
+            "performance" => Ok(Self::Performance),
+            _ => Err(ValidationError::Unsupported("PHP preset")),
+        }
+    }
+
+    /// Each directive any preset touches, and its value in this one; `None`
+    /// leaves it to PHP, so switching presets takes the stricter ones back.
+    fn values(self) -> [(&'static str, Option<&'static str>); 22] {
+        let strict = self == Self::Security;
+        let fast = self == Self::Performance;
+        let pick = |normal, performance| Some(if fast { performance } else { normal });
+        [
+            ("expose_php", Some("Off")),
+            ("display_errors", Some("Off")),
+            ("display_startup_errors", Some("Off")),
+            ("log_errors", Some("On")),
+            ("zend.exception_ignore_args", Some("On")),
+            ("allow_url_fopen", Some(if strict { "Off" } else { "On" })),
+            (
+                "disable_functions",
+                strict.then_some("exec,passthru,shell_exec,system,proc_open,popen"),
+            ),
+            ("session.use_strict_mode", Some("On")),
+            ("session.use_only_cookies", Some("On")),
+            ("session.cookie_httponly", Some("On")),
+            ("session.cookie_secure", strict.then_some("On")),
+            ("session.cookie_samesite", Some("Lax")),
+            ("opcache.enable", Some("On")),
+            ("opcache.memory_consumption", pick("128", "192")),
+            (
+                "opcache.interned_strings_buffer",
+                Some(match self {
+                    Self::Security => "8",
+                    Self::Balanced => "16",
+                    Self::Performance => "32",
+                }),
+            ),
+            ("opcache.max_accelerated_files", pick("10000", "20000")),
+            ("opcache.validate_timestamps", Some("On")),
+            ("opcache.revalidate_freq", pick("2", "60")),
+            ("opcache.jit", pick("disable", "tracing")),
+            ("opcache.jit_buffer_size", pick("0", "64M")),
+            ("realpath_cache_size", pick("4096K", "8192K")),
+            ("realpath_cache_ttl", pick("120", "600")),
+        ]
+    }
+
+    /// `ini` with this preset written into it.
+    pub fn apply(self, ini: &PhpIni) -> Result<PhpIni, ValidationError> {
+        self.values()
+            .iter()
+            .try_fold(ini.clone(), |ini, (name, value)| ini.with(name, *value))
     }
 }
 

@@ -126,4 +126,63 @@
   <p class="text-secondary">{{ t.bk_remote_note }}</p>
   <div class="acp-actions"><button class="btn btn-lg btn-primary">{{ t.bk_save }}</button></div>
 </form>
+
+<div class="card">
+  {% call ui::card_header(t.bk_schedule) %}{% endcall %}
+  <div class="card-body">
+    <p class="text-secondary">{{ t.bk_schedule_intro }}</p>
+    {% if places.is_empty() %}<div class="alert alert-warning" role="status">{{ t.bk_no_place }}</div>{% endif %}
+    {% for site in sites %}
+    <details class="mb-2">
+      <summary><strong>{{ site.domain }}</strong> <span class="text-secondary">{% if site.policy.enabled %}{% if site.frequency == "daily" %}{{ t.bk_daily }}{% elif site.frequency == "weekly" %}{{ t.bk_weekly }}{% else %}{{ t.bk_monthly }}{% endif %}{% else %}{{ t.bk_schedule_off }}{% endif %}</span></summary>
+      <form method="post" action="/admin/backups/policy/{{ site.id }}" class="row g-3 mt-1">
+        {% call ui::csrf_field(csrf) %}{% endcall %}
+        <div class="col-12">
+          <label class="form-check">
+            <input class="form-check-input" type="checkbox" name="enabled" value="yes"{% if site.policy.enabled %} checked{% endif %}>
+            <span class="form-check-label">{{ t.bk_schedule_on }}</span>
+          </label>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="bk_frequency_{{ site.id }}">{{ t.bk_frequency }}</label>
+          <select class="form-select" id="bk_frequency_{{ site.id }}" name="frequency">
+            <option value="daily"{% if site.frequency == "daily" %} selected{% endif %}>{{ t.bk_daily }}</option>
+            <option value="weekly"{% if site.frequency == "weekly" %} selected{% endif %}>{{ t.bk_weekly }}</option>
+            <option value="monthly"{% if site.frequency == "monthly" %} selected{% endif %}>{{ t.bk_monthly }}</option>
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="bk_weekday_{{ site.id }}">{{ t.bk_weekday }}</label>
+          <select class="form-select" id="bk_weekday_{{ site.id }}" name="weekday">
+            {% for name in t.bk_weekday_names.split(',') %}<option value="{{ loop.index0 }}"{% if site.policy.weekday as usize == loop.index0 %} selected{% endif %}>{{ name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="bk_scope_{{ site.id }}">{{ t.bk_what }}</label>
+          <select class="form-select" id="bk_scope_{{ site.id }}" name="scope">
+            <option value="all"{% if site.scope == "all" %} selected{% endif %}>{{ t.bk_scope_all }}</option>
+            <option value="files"{% if site.scope == "files" %} selected{% endif %}>{{ t.bk_scope_files }}</option>
+            <option value="databases"{% if site.scope == "databases" %} selected{% endif %}>{{ t.bk_scope_databases }}</option>
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="bk_keep_{{ site.id }}">{{ t.bk_keep }}</label>
+          <input class="form-control" id="bk_keep_{{ site.id }}" name="keep" type="number" min="1" max="{{ settings.max_keep }}" required value="{{ site.policy.keep }}">
+        </div>
+        <div class="col-12">
+          <div class="form-label">{{ t.bk_places }}</div>
+          {% for place in places %}
+          <label class="form-check form-check-inline">
+            <input class="form-check-input" type="checkbox" name="{{ place }}" value="yes"{% for chosen in site.policy.targets %}{% if chosen.as_str() == *place %} checked{% endif %}{% endfor %}>
+            <span class="form-check-label">{% if *place == "local" %}{{ t.bk_place_local }}{% elif *place == "s3" %}{{ t.bk_place_s3 }}{% else %}{{ t.bk_place_r2 }}{% endif %}</span>
+          </label>
+          {% endfor %}
+        </div>
+        <div class="col-12 acp-actions"><button class="btn btn-primary">{{ t.bk_save_schedule }}</button></div>
+      </form>
+    </details>
+    {% endfor %}
+    {% if sites.is_empty() %}<p class="text-secondary mb-0">{{ t.bk_no_sites }}</p>{% endif %}
+  </div>
+</div>
 {% endblock %}

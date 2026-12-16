@@ -292,7 +292,10 @@ async fn an_api_key_is_shown_once_and_stored_hashed() {
             ],
         )
         .await;
-    assert_eq!(reply.header("location"), "/admin/security?error=invalid");
+    assert_eq!(
+        reply.header("location"),
+        "/admin/security/api-keys?error=invalid"
+    );
 
     app.submit(&format!("/api-keys/{}/delete", keys[0].id), &login, &[])
         .await;
@@ -348,7 +351,7 @@ async fn two_factor_is_turned_on_from_the_security_page() {
         .to_owned();
     let page = app
         .get(
-            "/admin/security",
+            "/admin/security/two-factor",
             Some(&Login {
                 cookie: cookie.clone(),
                 csrf: String::new(),
@@ -372,7 +375,10 @@ async fn two_factor_is_turned_on_from_the_security_page() {
             &[("password", "wrong password!!")],
         )
         .await;
-    assert_eq!(reply.header("location"), "/admin/security?error=password");
+    assert_eq!(
+        reply.header("location"),
+        "/admin/security/two-factor?error=password"
+    );
 
     let reply = app
         .submit(
@@ -397,10 +403,13 @@ async fn two_factor_is_turned_on_from_the_security_page() {
     let reply = app
         .submit("/security/2fa/confirm", &login, &[("code", &code)])
         .await;
-    assert_eq!(reply.header("location"), "/admin/security");
+    assert_eq!(reply.header("location"), "/admin/security/two-factor");
     assert_eq!(two_factor_secret(&app).await, Some(secret));
     // The secret is not shown again.
-    let page = app.get("/admin/security", Some(&login)).await.body;
+    let page = app
+        .get("/admin/security/two-factor", Some(&login))
+        .await
+        .body;
     assert!(!page.contains("data-secret") && page.contains("/security/2fa/disable"));
 }
 
@@ -423,7 +432,7 @@ async fn turning_two_factor_off_needs_password_and_code() {
             .await;
         assert_eq!(
             reply.header("location"),
-            format!("/admin/security?error={error}")
+            format!("/admin/security/two-factor?error={error}")
         );
         assert!(two_factor_secret(&app).await.is_some());
     }
@@ -435,7 +444,7 @@ async fn turning_two_factor_off_needs_password_and_code() {
             &[("password", common::PASSWORD), ("code", &code)],
         )
         .await;
-    assert_eq!(reply.header("location"), "/admin/security");
+    assert_eq!(reply.header("location"), "/admin/security/two-factor");
     assert_eq!(two_factor_secret(&app).await, None);
 }
 

@@ -36,7 +36,7 @@ pub struct Check {
 }
 
 impl Check {
-    fn new(name: &'static str, level: Level, detail: impl Into<String>) -> Self {
+    pub fn new(name: &'static str, level: Level, detail: impl Into<String>) -> Self {
         Self {
             name,
             level,
@@ -122,6 +122,32 @@ pub fn disk(answer: Result<SystemInfo, String>) -> Check {
             info.disk_used_mb, info.disk_total_mb
         ),
     )
+}
+
+/// Protocols the installer keeps out of the kernel.
+const BLOCKED_MODULES: [&str; 4] = ["sctp", "dccp", "rds", "tipc"];
+
+/// `loaded` is `/proc/modules`. One of those still loaded is worth a
+/// warning; a reboot clears it.
+pub fn modules(loaded: Result<String, String>) -> Check {
+    let text = match loaded {
+        Ok(text) => text,
+        Err(reason) => return Check::new("modules", Level::Warn, reason),
+    };
+    let found: Vec<&str> = text
+        .lines()
+        .filter_map(|line| line.split_whitespace().next())
+        .filter(|name| BLOCKED_MODULES.contains(name))
+        .collect();
+    if found.is_empty() {
+        Check::new("modules", Level::Ok, "no unused network protocol is loaded")
+    } else {
+        Check::new(
+            "modules",
+            Level::Warn,
+            format!("loaded until a reboot: {}", found.join(", ")),
+        )
+    }
 }
 
 pub fn healthy(checks: &[Check]) -> bool {
@@ -250,6 +276,16 @@ mod tests {
         assert_eq!(disk(Ok(info(92, 100))).level, Level::Fail);
         assert_eq!(disk(Ok(info(0, 0))).level, Level::Warn);
         assert_eq!(disk(Err("no answer".into())).level, Level::Fail);
+    }
+
+    #[test]
+    fn a_blocked_module_that_is_loaded_is_a_warning() {
+        let fine = modules(Ok("nf_tables 1 0 - Live\nsctp_diag 1 0 - Live\n".into()));
+        assert_eq!(fine.level, Level::Ok);
+        let found = modules(Ok("sctp 4 0 - Live\nrds 1 0 - Live\n".into()));
+        assert_eq!(found.level, Level::Warn);
+        assert!(found.detail.ends_with("sctp, rds"), "{}", found.detail);
+        assert_eq!(modules(Err("unreadable".into())).level, Level::Warn);
     }
 
     #[test]

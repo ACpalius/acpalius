@@ -123,7 +123,7 @@ fn server_settings_accept_only_the_listed_directives() {
     // Harmless or not, a directive nobody has listed is refused.
     for input in [
         "ffi.enable = true",
-        "disable_functions = exec",
+        "disable_functions = exec;rm",
         "apc.preload_path = x",
         "error_prepend_string = x",
         "opcache.lockfile_path = x",
@@ -148,6 +148,7 @@ fn every_server_directive_has_an_input_its_own_check_accepts() {
             DirectiveInput::Text => match *name {
                 "date.timezone" => "Europe/Istanbul".to_owned(),
                 "opcache.jit" => "off".to_owned(),
+                "disable_functions" => "exec".to_owned(),
                 _ => "E_ALL".to_owned(),
             },
         };
@@ -187,4 +188,18 @@ fn one_directive_is_set_or_removed_and_the_rest_stay() {
     assert_eq!(ini.text().lines().count(), 2);
     assert!(ini.with("memory_limit", Some("lots")).is_err());
     assert!(ini.with("auto_prepend_file", Some("x")).is_err());
+}
+
+#[test]
+fn every_preset_is_accepted_and_switching_takes_the_strict_values_back() {
+    let own = PhpIni::parse("date.timezone = Europe/Istanbul").unwrap();
+    let strict = PhpPreset::Security.apply(&own).unwrap();
+    assert_eq!(strict.get("allow_url_fopen"), Some("Off"));
+    assert!(strict.get("disable_functions").is_some());
+    for preset in [PhpPreset::Balanced, PhpPreset::Performance] {
+        let next = preset.apply(&strict).unwrap();
+        assert_eq!(next.get("disable_functions"), None);
+        assert_eq!(next.get("session.cookie_secure"), None);
+        assert_eq!(next.get("date.timezone"), Some("Europe/Istanbul"));
+    }
 }

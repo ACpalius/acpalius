@@ -1,0 +1,9 @@
+{% if let Some(totals) = totals %}
+<div class="row g-3 mb-3">
+  <div class="col-md-4"><div class="card h-100"><div class="card-body"><div class="text-secondary">{{ t.total_sites }}</div><div class="h2 mb-0" data-total="sites">{{ totals.sites }}</div></div></div></div>
+  {% if let Some(users) = totals.users %}
+  <div class="col-md-4"><div class="card h-100"><div class="card-body"><div class="text-secondary">{{ t.total_users }}</div><div class="h2 mb-0" data-total="users">{{ users }}</div></div></div></div>
+  {% endif %}
+  <div class="col-md-4"><div class="card h-100"><div class="card-body"><div class="text-secondary">{{ t.total_subdomains }}</div><div class="h2 mb-0" data-total="subdomains">{{ totals.subdomains }}</div></div></div></div>
+</div>
+{% endif %}

@@ -59,6 +59,10 @@ pub(super) fn routes() -> Router<AppState> {
         )
         .route(php::PAGE, get(php::page))
         .route(
+            "/admin/instance/settings/php/preset",
+            post(php::apply_preset),
+        )
+        .route(
             "/admin/instance/settings/php/custom",
             post(php::save_custom),
         )
@@ -155,9 +159,23 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/admin/users/password", post(users::change_password))
         .route("/admin/users/{id}/delete", post(users::delete))
         .route("/admin/users/{id}/access", post(users::change_access))
-        .route("/admin/security", get(security::page))
-        .route("/admin/security/firewall", post(security::firewall))
-        .route("/admin/security/root-login", post(security::root_login))
+        .route("/admin/security", security::page(""))
+        .route(
+            "/admin/security/firewall",
+            security::page("firewall").post(security::firewall),
+        )
+        .route(
+            "/admin/security/root-login",
+            security::page("root-login").post(security::root_login),
+        )
+        .route("/admin/security/crowdsec", security::page("crowdsec"))
+        .route("/admin/security/malware", security::page("malware"))
+        .route("/admin/security/two-factor", security::page("two-factor"))
+        .route("/admin/security/api-keys", security::page("api-keys"))
+        .route(
+            "/admin/security/firewall/confirm",
+            post(security::confirm_firewall),
+        )
         .route("/admin/security/firewall/policy", post(wall::policy))
         .route("/admin/security/firewall/rule", post(wall::add_rule))
         .route(
@@ -168,10 +186,12 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/admin/security/crowdsec/ban", post(guard::ban))
         .route("/admin/security/unban", post(security::unban))
         .route("/admin/events", get(events::page))
+        .route("/admin/events/audit.csv", get(events::audit_csv))
         .route("/admin/events/read", post(events::mark_read))
         .route("/admin/backups", get(backups::page))
         .route("/admin/backups/settings", post(backups::save))
         .route("/admin/backups/test", post(backups::test))
+        .route("/admin/backups/policy/{id}", post(backups::save_policy))
         .route(
             "/admin/settings",
             get(settings::page).post(settings::save_address),

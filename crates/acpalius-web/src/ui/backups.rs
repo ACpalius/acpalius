@@ -1,13 +1,13 @@
 //! The Backups tab: a site's backups on this server, AWS S3 or Cloudflare R2.
-//! A person starts a backup, picks the schedule, restores one with a click,
-//! or asks for a file to download. Everything is queued in `state.db` and done
+//! A person starts a backup, restores one with a click, or asks for a file to
+//! download. Automatic backups are set up in the Admin Area; only an
+//! administrator deletes a backup. Everything is queued in `state.db` and done
 //! by the daemon in the background; the page never names a path. A download
 //! is a file the daemon prepared in a folder of its own, handed out here under
 //! a name that comes from the backup, never from the request.
 
 use acpalius_core::backup::{
-    BackupFrequency, BackupOrigin, BackupRun, BackupScope, BackupSettings, BackupTarget,
-    BackupTask, Policy, RunItem, TaskAction, TaskStatus,
+    BackupOrigin, BackupRun, BackupScope, BackupTarget, BackupTask, RunItem, TaskAction, TaskStatus,
 };
 use acpalius_core::db::{DbError, backup as store};
 use acpalius_core::models::Site;
@@ -33,7 +33,6 @@ const RECENT_TASKS: i64 = 8;
 pub(super) fn routes() -> Router<AppState> {
     Router::new()
         .route("/sites/{id}/backups", get(tab).post(start))
-        .route("/sites/{id}/backups/policy", post(save_policy))
         .route("/sites/{id}/backups/file/{task}", get(file))
         .route("/sites/{id}/backups/{run}/restore", post(restore))
         .route("/sites/{id}/backups/{run}/delete", post(delete))
@@ -73,20 +72,16 @@ pub(super) struct Activity {
 pub(super) struct BackupsPage {
     pub rows: Vec<Row>,
     pub activity: Vec<Activity>,
-    pub policy: Policy,
+    /// Only an administrator deletes a backup.
+    pub may_delete: bool,
     /// The places the administrator switched on.
     pub places: Vec<String>,
-    pub window: (u8, u8),
     /// Something is waiting or running, so the page keeps asking.
     pub open: bool,
     pub has_database: bool,
-    pub frequency: &'static str,
-    pub scope: &'static str,
-    /// What the most a site may keep is, written for the field.
-    pub keep_hint: String,
 }
 
-fn place(target: BackupTarget) -> &'static str {
+pub(super) fn place(target: BackupTarget) -> &'static str {
     target.as_str()
 }
 
@@ -105,7 +100,7 @@ fn human(bytes: u64) -> String {
     }
 }
 
-fn scope_key(scope: BackupScope) -> &'static str {
+pub(super) fn scope_key(scope: BackupScope) -> &'static str {
     match scope {
         BackupScope::All => "all",
         BackupScope::Files => "files",
@@ -164,9 +159,8 @@ fn part(item: &RunItem, run: &BackupRun, tasks: &[BackupTask]) -> Part {
     }
 }
 
-async fn load(state: &AppState, site: &Site) -> Result<BackupsPage, AppError> {
+async fn load(state: &AppState, site: &Site, may_delete: bool) -> Result<BackupsPage, AppError> {
     let settings = store::settings(&state.pool).await?;
-    let policy = store::policy(&state.pool, site.id).await?;
     let runs = store::runs(&state.pool, site.id).await?;
     let tasks = store::tasks(&state.pool, site.id, 60).await?;
     let has_database = !acpalius_core::db::services::list_databases(&state.pool, site.id)
@@ -212,17 +206,9 @@ async fn load(state: &AppState, site: &Site) -> Result<BackupsPage, AppError> {
             .into_iter()
             .map(|target| place(target).to_owned())
             .collect(),
-        window: (settings.window_start, settings.window_end),
         open,
         has_database,
-        frequency: match policy.frequency {
-            BackupFrequency::Daily => "daily",
-            BackupFrequency::Weekly => "weekly",
-            BackupFrequency::Monthly => "monthly",
-        },
-        scope: scope_key(policy.scope),
-        keep_hint: format!("1 - {}", settings.max_keep),
-        policy,
+        may_delete,
     })
 }
 
@@ -244,7 +230,7 @@ async fn tab(
     if !backs_up(&site) {
         return not_found();
     }
-    let backups = load(&state, &site).await?;
+    let backups = load(&state, &site, user.is_admin()).await?;
     let mut page = SiteTemplate::new(&state, user, &headers, site, "backups", &query.error).await?;
     page.backups = Some(backups);
     render(&page)
@@ -312,90 +298,6 @@ async fn start(
     }
 }
 
-#[derive(Deserialize)]
-struct PolicyForm {
-    #[serde(default)]
-    enabled: String,
-    frequency: String,
-    #[serde(default)]
-    weekday: String,
-    scope: String,
-    keep: String,
-    #[serde(default)]
-    local: String,
-    #[serde(default)]
-    s3: String,
-    #[serde(default)]
-    r2: String,
-}
-
-fn policy_of(form: &PolicyForm, settings: &BackupSettings) -> Result<Policy, &'static str> {
-    let mut targets = Vec::new();
-    for (checked, target) in [
-        (&form.local, BackupTarget::Local),
-        (&form.s3, BackupTarget::S3),
-        (&form.r2, BackupTarget::R2),
-    ] {
-        if checked == "yes" {
-            if !settings.enabled(target) {
-                return Err("backup_place");
-            }
-            targets.push(target);
-        }
-    }
-    let policy = Policy {
-        enabled: form.enabled == "yes",
-        frequency: BackupFrequency::parse(&form.frequency).map_err(|_| "invalid")?,
-        weekday: if form.weekday.is_empty() {
-            0
-        } else {
-            form.weekday.parse().map_err(|_| "backup_range")?
-        },
-        scope: BackupScope::parse(&form.scope).map_err(|_| "invalid")?,
-        keep: form.keep.trim().parse().map_err(|_| "backup_range")?,
-        targets,
-    };
-    policy.check(settings).map_err(|_| "backup_range")?;
-    Ok(policy)
-}
-
-async fn save_policy(
-    State(state): State<AppState>,
-    Path(id): Path<String>,
-    request: Protected<PolicyForm>,
-) -> Page {
-    let Some(site) = find_site(&state, &id).await? else {
-        return not_found();
-    };
-    if !backs_up(&site) {
-        return not_found();
-    }
-    let settings = store::settings(&state.pool).await?;
-    let policy = match policy_of(&request.form, &settings) {
-        Ok(policy) => policy,
-        Err(code) => return redirect(&back(site.id, code)),
-    };
-    let saved = store::set_policy(&state.pool, site.id, &policy).await;
-    audit::record(
-        &state,
-        request.user.username.as_str(),
-        "backup.policy",
-        &format!(
-            "site {}: {} {} keep {}",
-            site.id,
-            if policy.enabled { "on" } else { "off" },
-            policy.targets_text(),
-            policy.keep
-        ),
-        saved.is_ok(),
-    )
-    .await;
-    match saved {
-        Ok(()) => redirect(&back(site.id, "")),
-        Err(error) => refusal(site.id, error),
-    }
-}
-
 async fn restore(
     State(state): State<AppState>,
     Path((id, run)): Path<(String, i64)>,
@@ -427,6 +329,9 @@ async fn delete(
     Path((id, run)): Path<(String, i64)>,
     request: Protected<Nothing>,
 ) -> Page {
+    if !request.user.is_admin() {
+        return Ok(StatusCode::FORBIDDEN.into_response());
+    }
     let Some(site) = find_site(&state, &id).await? else {
         return not_found();
     };

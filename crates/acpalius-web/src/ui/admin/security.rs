@@ -13,6 +13,7 @@ use acpalius_core::models::ApiScope;
 use acpalius_core::validation::Label;
 use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
+use axum::routing::{MethodRouter, get};
 use qrcode::QrCode;
 use qrcode::render::svg;
 use serde::Deserialize;
@@ -58,6 +59,8 @@ impl Enrolment {
 }
 
 page!("web/admin/security.html" SecurityTemplate {
+    tab: &'static str,
+    auto_updates: bool,
     firewall: Option<FirewallStatus>,
     crowdsec: Option<CrowdsecStatus>,
     two_factor: bool,
@@ -81,37 +84,67 @@ async fn show(
     outcome: &Outcome,
     enrolment: Option<Enrolment>,
     token: Option<String>,
+    // The tool whose page is open; empty for the overview.
+    tab: &'static str,
 ) -> Page {
     let two_factor = account(state, &user).await?.totp_secret.is_some();
     // Site managers only have their second factor, on the account page.
     if !user.is_admin() {
         return account_enrolment(state, headers, user, outcome, two_factor, enrolment).await;
     }
-    let firewall = match ask(state, DaemonRequest::FirewallStatus).await {
-        Some(DaemonResponse::Firewall { status }) => Some(status),
-        _ => None,
-    };
-    let crowdsec = match ask(state, DaemonRequest::CrowdsecStatus).await {
-        Some(DaemonResponse::Crowdsec { status }) => Some(status),
-        _ => None,
-    };
+    // Only what the open page shows is asked for.
+    let shows = |name: &str| tab.is_empty() || tab == name;
+    let mut firewall = None;
+    if shows("firewall")
+        && let Some(DaemonResponse::Firewall { status }) =
+            ask(state, DaemonRequest::FirewallStatus).await
+    {
+        firewall = Some(status);
+    }
+    let mut crowdsec = None;
+    if shows("crowdsec")
+        && let Some(DaemonResponse::Crowdsec { status }) =
+            ask(state, DaemonRequest::CrowdsecStatus).await
+    {
+        crowdsec = Some(status);
+    }
     let keys = accounts::list_api_keys(&state.pool).await?;
     let root_login = root_login_enabled(state).await?;
-    let malware = Some(super::super::malware::for_admin(state).await?);
+    let malware = if tab == "malware" {
+        Some(super::super::malware::for_admin(state).await?)
+    } else {
+        None
+    };
+    // World readable; the installer writes it and the owner may change it.
+    let auto_updates = std::fs::read_to_string("/etc/apt/apt.conf.d/20auto-upgrades")
+        .is_ok_and(|text| text.contains("Unattended-Upgrade \"1\""));
     let frame = Frame::new(state, headers, user, outcome).await;
     render(&SecurityTemplate::of(
-        frame, "security", firewall, crowdsec, two_factor, root_login, malware, enrolment, keys,
+        frame,
+        "security",
+        tab,
+        auto_updates,
+        firewall,
+        crowdsec,
+        two_factor,
+        root_login,
+        malware,
+        enrolment,
+        keys,
         token,
     ))
 }
 
-pub(super) async fn page(
-    user: CurrentUser,
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Query(outcome): Query<Outcome>,
-) -> Page {
-    show(&state, &headers, user, &outcome, None, None).await
+/// The overview (`tab` empty) or one tool's page.
+pub(super) fn page(tab: &'static str) -> MethodRouter<AppState> {
+    get(
+        move |user: CurrentUser,
+              State(state): State<AppState>,
+              headers: HeaderMap,
+              Query(outcome): Query<Outcome>| async move {
+            show(&state, &headers, user, &outcome, None, None, tab).await
+        },
+    )
 }
 
 #[derive(Deserialize)]
@@ -122,6 +155,24 @@ pub(super) struct FirewallForm {
     #[serde(default)]
     protocol: String,
 }
+
+pub(super) async fn confirm_firewall(
+    State(state): State<AppState>,
+    request: Protected<NoFields>,
+) -> Page {
+    order(
+        &state,
+        &request.user,
+        "/admin/security/firewall",
+        "firewall.confirm",
+        "",
+        DaemonRequest::ConfirmFirewall,
+    )
+    .await
+}
+
+#[derive(serde::Deserialize)]
+pub(super) struct NoFields {}
 
 pub(super) async fn firewall(
     State(state): State<AppState>,
@@ -135,12 +186,12 @@ pub(super) async fn firewall(
         ("disable", _) => (FirewallChange::Disable, String::new()),
         ("open", Ok(rule)) => (FirewallChange::Open { rule }, port(&rule)),
         ("close", Ok(rule)) => (FirewallChange::Close { rule }, port(&rule)),
-        _ => return redirect("/admin/security?error=invalid"),
+        _ => return redirect("/admin/security/firewall?error=invalid"),
     };
     order(
         &state,
         &request.user,
-        "/admin/security",
+        "/admin/security/firewall",
         &format!("firewall.{}", form.change),
         &detail,
         DaemonRequest::ManageFirewall { change },
@@ -155,12 +206,12 @@ pub(super) struct UnbanForm {
 
 pub(super) async fn unban(State(state): State<AppState>, request: Protected<UnbanForm>) -> Page {
     let Ok(address) = Banned::parse(&request.form.address) else {
-        return redirect("/admin/security?error=invalid");
+        return redirect("/admin/security/crowdsec?error=invalid");
     };
     order(
         &state,
         &request.user,
-        "/admin/security",
+        "/admin/security/crowdsec",
         "crowdsec.unban",
         &address.to_string(),
         DaemonRequest::Unban { address },
@@ -187,18 +238,27 @@ pub(super) async fn create_api_key(
         ApiScope::parse(&form.scope),
         forms::address_list(&form.allowed_ips),
     ) else {
-        return redirect("/admin/security?error=invalid");
+        return redirect("/admin/security/api-keys?error=invalid");
     };
     let token = new_token()?;
     match accounts::create_api_key(&state.pool, &name, &token_digest(&token), scope, &ips).await {
         Ok(_) => {}
-        Err(DbError::Conflict) => return redirect("/admin/security?error=exists"),
+        Err(DbError::Conflict) => return redirect("/admin/security/api-keys?error=exists"),
         Err(error) => return Err(error.into()),
     }
     let actor = request.user.username.as_str().to_owned();
     audit::record(&state, &actor, "api_key.create", &name.to_string(), true).await;
     let outcome = Outcome::default();
-    show(&state, &headers, request.user, &outcome, None, Some(token)).await
+    show(
+        &state,
+        &headers,
+        request.user,
+        &outcome,
+        None,
+        Some(token),
+        "api-keys",
+    )
+    .await
 }
 
 pub(super) async fn delete_api_key(
@@ -210,9 +270,9 @@ pub(super) async fn delete_api_key(
         Ok(()) => {
             let actor = request.user.username.as_str();
             audit::record(&state, actor, "api_key.delete", &format!("#{id}"), true).await;
-            redirect("/admin/security?done=1")
+            redirect("/admin/security/api-keys?done=1")
         }
-        Err(DbError::NotFound) => redirect("/admin/security"),
+        Err(DbError::NotFound) => redirect("/admin/security/api-keys"),
         Err(error) => Err(error.into()),
     }
 }
@@ -220,7 +280,7 @@ pub(super) async fn delete_api_key(
 /// Where the second factor is managed by the person asking.
 fn security_path(user: &CurrentUser) -> &'static str {
     if user.is_admin() {
-        "/admin/security"
+        "/admin/security/two-factor"
     } else {
         "/account"
     }
@@ -249,7 +309,16 @@ pub(super) async fn start(
     accounts::set_pending_totp(&state.pool, found.id, &secret).await?;
     let enrolment = Enrolment::new(&secret, found.username.as_str())?;
     let outcome = Outcome::default();
-    show(&state, &headers, user, &outcome, Some(enrolment), None).await
+    show(
+        &state,
+        &headers,
+        user,
+        &outcome,
+        Some(enrolment),
+        None,
+        "two-factor",
+    )
+    .await
 }
 
 #[derive(Deserialize)]
@@ -274,7 +343,16 @@ pub(super) async fn confirm(
             error: "code".into(),
             done: String::new(),
         };
-        return show(&state, &headers, user, &outcome, Some(enrolment), None).await;
+        return show(
+            &state,
+            &headers,
+            user,
+            &outcome,
+            Some(enrolment),
+            None,
+            "two-factor",
+        )
+        .await;
     };
     accounts::enable_totp(&state.pool, found.id, step, user.token_hash()).await?;
     audit::record(&state, user.username.as_str(), "2fa.on", "", true).await;
@@ -299,7 +377,7 @@ pub(super) async fn root_login(
     let user = request.user;
     let form = request.form;
     let enable = form.enable == "yes";
-    let path = security_path(&user);
+    let path = "/admin/security/root-login";
     if let Err(reason) = reauthenticate(&state, &user, form.password, Some(&form.code)).await? {
         return denied(path, &reason);
     }
@@ -323,7 +401,7 @@ pub(super) async fn root_login(
     };
     audit::record(&state, user.username.as_str(), action, "", true).await;
     tracing::warn!(user = %user.username, enabled = enable, "root sign-in to the panel changed");
-    redirect("/admin/security?done=1")
+    redirect("/admin/security/root-login?done=1")
 }
 
 #[derive(Deserialize)]

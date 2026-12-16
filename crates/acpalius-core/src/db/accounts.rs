@@ -1,5 +1,6 @@
 //! Panel accounts, browser sessions and API keys.
 
+use super::config;
 use std::net::IpAddr;
 
 use sqlx::sqlite::{SqliteConnection, SqlitePool};
@@ -81,6 +82,31 @@ pub async fn create_first_admin(
     .execute(pool)
     .await?;
     Ok((result.rows_affected() == 1).then(|| result.last_insert_rowid()))
+}
+
+/// Where the digest of the first-run token is kept.
+const SETUP_TOKEN: &str = "setup_token";
+
+/// Keeps the digest of the token that opens the first-run page; an empty one
+/// closes it.
+pub async fn set_setup_token(pool: &SqlitePool, digest: &str) -> Result<(), DbError> {
+    config::set_setting(pool, SETUP_TOKEN, digest).await
+}
+
+/// Whether `token` is the one that opens the first-run page. Compared in the
+/// same time wherever it differs.
+pub async fn setup_token_matches(pool: &SqlitePool, token: &str) -> Result<bool, DbError> {
+    let Some(stored) = config::setting(pool, SETUP_TOKEN).await? else {
+        return Ok(false);
+    };
+    let given = crate::auth::token_digest(token);
+    let difference = stored
+        .bytes()
+        .zip(given.bytes())
+        .fold(stored.len() ^ given.len(), |all, (a, b)| {
+            all | usize::from(a ^ b)
+        });
+    Ok(difference == 0)
 }
 
 pub async fn find_user(pool: &SqlitePool, username: &str) -> Result<Option<User>, DbError> {

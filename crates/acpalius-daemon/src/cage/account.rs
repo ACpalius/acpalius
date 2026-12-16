@@ -16,7 +16,9 @@ use std::path::Path;
 
 use acpalius_core::models::{Framework, Site, SiteKind};
 use acpalius_core::validation::{SiteId, SiteUser};
+use sqlx::sqlite::SqlitePool;
 
+use super::ids;
 use crate::layout::Layout;
 use crate::system::CommandRunner;
 use crate::webserver::ApplyError;
@@ -120,6 +122,7 @@ fn belongs_to_someone(path: &Path) -> bool {
 pub(crate) async fn ensure<R: CommandRunner>(
     runner: &R,
     layout: &Layout,
+    pool: &SqlitePool,
     site: &Site,
 ) -> Result<(), ApplyError> {
     let user = &site.site_user;
@@ -148,12 +151,19 @@ pub(crate) async fn ensure<R: CommandRunner>(
             });
         }
         None => {
-            run(
+            // Never a number that was used before: see `ids`.
+            let id = ids::reserve(runner, layout, pool).await?.to_string();
+            run(runner, "groupadd", &["--gid", &id, user_name]).await?;
+            let added = run(
                 runner,
                 "useradd",
                 &[
                     "--system",
-                    "--user-group",
+                    "--no-user-group",
+                    "--uid",
+                    &id,
+                    "--gid",
+                    &id,
                     "--no-create-home",
                     "--home-dir",
                     &root,
@@ -164,7 +174,14 @@ pub(crate) async fn ensure<R: CommandRunner>(
                     user_name,
                 ],
             )
-            .await?;
+            .await;
+            if added.is_err() {
+                // Left behind, the group would block the next attempt.
+                if let Err(error) = run(runner, "groupdel", &[user_name]).await {
+                    tracing::warn!(%error, "the group of a failed account stays");
+                }
+            }
+            added?;
         }
     }
 

@@ -11,6 +11,7 @@
   </button>
 {% endcall %}
 {% if let Some(message) = error %}<div class="alert alert-danger" role="alert">{{ message }}</div>{% endif %}
+{% include "web/parts/totals.html" %}
 
 <section class="card" data-site-list aria-label="{{ t.site_filters }}">
   <div class="card-header acp-filter">

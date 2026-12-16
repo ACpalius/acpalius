@@ -392,3 +392,10 @@ impl crate::acme::Http for Ca {
         Box::pin(async move { Ok(answer) })
     }
 }
+
+/// An empty state database in the layout's temporary directory.
+pub async fn pool(dir: &tempfile::TempDir) -> sqlx::sqlite::SqlitePool {
+    acpalius_core::db::connect(&dir.path().join("state.db"))
+        .await
+        .unwrap()
+}

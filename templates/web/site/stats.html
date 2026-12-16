@@ -8,6 +8,7 @@
     {% else %}
     <div class="text-secondary">{{ t.unknown_size }}</div>
     {% endif %}
+    <button class="btn btn-sm btn-white mt-2" type="button" hx-get="/sites/{{ site_id }}/stats?fresh=1" hx-target="#site-stats" hx-swap="outerHTML" hx-disabled-elt="this">{{ t.measure_now }}</button>
   </div></div>
 </div>
 <div class="mb-3" id="site-databases" hx-swap-oob="true">

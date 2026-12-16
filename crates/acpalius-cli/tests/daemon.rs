@@ -9,11 +9,12 @@ use std::path::Path;
 use std::process::{Command, Output};
 
 use acpalius_core::admin::{ServiceDetail, ServiceRef};
-use acpalius_core::db;
+use acpalius_core::db::{self, accounts, config};
 use acpalius_core::ipc::{
     DaemonRequest, DaemonResponse, RebuildReport, SiteRebuild, read_message, write_message,
 };
 use acpalius_core::metrics::SystemInfo;
+use acpalius_core::validation::Username;
 use tokio::io::BufReader;
 use tokio::net::UnixListener;
 
@@ -233,4 +234,28 @@ async fn health_fails_on_a_missing_database() {
     );
     assert!(!output.status.success());
     assert!(text(&output.stdout).contains("[FAIL] state.db"));
+}
+
+#[tokio::test]
+async fn setup_token_is_printed_stored_hashed_and_refused_once_somebody_exists() {
+    let dir = tempfile::tempdir().unwrap();
+    let database = dir.path().join("state.db");
+    let socket = dir.path().join("none.sock");
+
+    let output = run(&database, &socket, "setup-token");
+    assert!(output.status.success(), "{}", text(&output.stderr));
+    let token = text(&output.stdout).trim().to_owned();
+    assert_eq!(token.len(), 64, "{token}");
+    let pool = db::connect(&database).await.unwrap();
+    assert!(accounts::setup_token_matches(&pool, &token).await.unwrap());
+    let stored = config::setting(&pool, "setup_token").await.unwrap();
+    assert_ne!(stored.as_deref(), Some(token.as_str()));
+
+    accounts::create_user(&pool, &Username::parse("owner").unwrap(), "!")
+        .await
+        .unwrap();
+    pool.close().await;
+    let output = run(&database, &socket, "setup-token");
+    assert!(!output.status.success());
+    assert!(text(&output.stdout).is_empty());
 }

@@ -357,6 +357,9 @@ pub struct FirewallStatus {
     /// The presets, switches and rule table.
     #[serde(default)]
     pub policy: crate::firewall_policy::FirewallPolicy,
+    /// Seconds left to confirm a change before it is taken back.
+    #[serde(default)]
+    pub confirm_secs: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

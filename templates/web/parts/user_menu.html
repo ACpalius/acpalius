@@ -6,7 +6,7 @@
   <div class="app-user-menu">
     <span class="dropdown-header">{{ account }}</span>
     <a class="dropdown-item" href="/account">{{ t.account_settings }}</a>
-    <a class="dropdown-item" href="{% if admin %}/admin/security#two-factor{% else %}/account#two-factor{% endif %}">{{ t.two_factor_menu }}</a>
+    <a class="dropdown-item" href="{% if admin %}/admin/security/two-factor{% else %}/account#two-factor{% endif %}">{{ t.two_factor_menu }}</a>
     <div class="dropdown-divider"></div>
     <form method="post" action="/logout">
       <input type="hidden" name="_csrf" value="{{ token }}">

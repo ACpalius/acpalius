@@ -1,6 +1,7 @@
 //! `acpalius-cli`: emergency and installation tool, run as root on the server.
 
 mod daemon;
+mod doctor;
 mod health;
 mod update;
 
@@ -9,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
-use acpalius_core::auth::{AuthError, hash_password};
+use acpalius_core::auth::{AuthError, hash_password, random_token, token_digest};
 use acpalius_core::db::{self, DbError, SqlitePool, accounts};
 use acpalius_core::ipc::{DaemonRequest, DaemonResponse, RebuildReport};
 use acpalius_core::statefile::STATE_DB;
@@ -44,14 +45,38 @@ enum Command {
         #[arg(long)]
         password_stdin: bool,
     },
+    /// Print a new one-time token for the first-run page (/setup?token=...)
+    #[command(name = "setup-token")]
+    SetupToken,
     /// Turn an administrator's two-factor login off and log them out
     #[command(name = "reset-2fa")]
     Reset2fa { username: String },
+    /// Set a panel account's password and end its sessions
+    #[command(name = "reset-password")]
+    ResetPassword {
+        username: String,
+        /// Read the password from standard input instead of asking for it
+        #[arg(long)]
+        password_stdin: bool,
+    },
     /// Write every server and site file again from state.db
     #[command(name = "rebuild-all")]
     RebuildAll,
     /// Report the daemon, state.db, the services and the disk
     Health,
+    /// Look for known breakages; writes nothing
+    Doctor,
+    /// Fix what doctor finds; without a flag it only reports
+    Repair {
+        /// The fixes that cannot lose anything
+        #[arg(long)]
+        auto: bool,
+        /// Also write every generated file again; hand edits are lost
+        #[arg(long, requires = "yes")]
+        all: bool,
+        #[arg(long)]
+        yes: bool,
+    },
     /// Bring the server to the newest version and run the installer again
     Update {
         /// Only say whether a newer version exists
@@ -92,6 +117,8 @@ enum CliError {
     Exists(Username),
     #[error("no such user: {0}")]
     NoSuchUser(Username),
+    #[error("an account exists already; the first-run page stays closed")]
+    AccountExists,
     #[error("{0} does not exist; is acpalius installed?")]
     NoDatabase(PathBuf),
     #[cfg(unix)]
@@ -149,6 +176,16 @@ async fn create_admin(
     Ok(())
 }
 
+async fn setup_token(pool: &SqlitePool) -> Result<(), CliError> {
+    if accounts::has_users(pool).await? {
+        return Err(CliError::AccountExists);
+    }
+    let token = random_token()?;
+    accounts::set_setup_token(pool, &token_digest(&token)).await?;
+    println!("{token}");
+    Ok(())
+}
+
 async fn reset_2fa(pool: &SqlitePool, username: Username) -> Result<(), CliError> {
     match accounts::reset_totp(pool, &username).await {
         Ok(()) => {}
@@ -156,6 +193,21 @@ async fn reset_2fa(pool: &SqlitePool, username: Username) -> Result<(), CliError
         Err(error) => return Err(error.into()),
     }
     println!("Two-factor login of '{username}' is off and its sessions ended.");
+    Ok(())
+}
+
+async fn reset_password(
+    pool: &SqlitePool,
+    username: Username,
+    password: &str,
+) -> Result<(), CliError> {
+    let hash = hash_password(password)?;
+    let Some(user) = accounts::find_user(pool, username.as_str()).await? else {
+        return Err(CliError::NoSuchUser(username));
+    };
+    // No session's token hash is empty, so every one ends.
+    accounts::set_password(pool, user.id, &hash, "").await?;
+    println!("Password of '{username}' changed and its sessions ended.");
     Ok(())
 }
 
@@ -243,7 +295,67 @@ async fn health(database: &Path, socket: &Path) -> Vec<health::Check> {
         health::database(database, integrity),
         health::services(services),
         health::disk(disk),
+        health::modules(
+            std::fs::read_to_string("/proc/modules").map_err(|error| error.to_string()),
+        ),
     ]
+}
+
+async fn doctor_report(database: &Path, socket: &Path) -> Vec<health::Check> {
+    let mut checks = health(database, socket).await;
+    let daemon = match daemon::call(socket, DaemonRequest::Ping, ASK_WAIT).await {
+        Ok(DaemonResponse::Pong { version }) => Ok(version),
+        _ => Err("the daemon does not answer"),
+    };
+    checks.push(doctor::versions(
+        daemon.as_deref().map_err(|reason| *reason),
+        env!("CARGO_PKG_VERSION"),
+    ));
+    let sites = match db::open_existing(database).await {
+        Ok(pool) => {
+            let sites = db::panel::list_sites(&pool)
+                .await
+                .map_err(|error| error.to_string());
+            pool.close().await;
+            sites
+        }
+        Err(error) => Err(error.to_string()),
+    };
+    checks.extend(doctor::checks(database, sites));
+    checks
+}
+
+fn said(what: &str, done: bool) {
+    println!("{}: {what}", if done { "done" } else { "FAILED" });
+}
+
+/// The fixes that only put back what is expected; nothing is overwritten.
+fn repair_safely(database: &Path) -> Result<(), CliError> {
+    prepare(database)?;
+    said("state.db permissions", true);
+    if doctor::mode_of(Path::new(doctor::SECRET)).is_some_and(|(mode, _)| mode != 0o600) {
+        said(
+            "secret.key permissions",
+            doctor::succeeds("chmod", &["600", doctor::SECRET]),
+        );
+    }
+    if doctor::needs_reload() {
+        said(
+            "systemctl daemon-reload",
+            doctor::succeeds("systemctl", &["daemon-reload"]),
+        );
+    }
+    let socket_gone = !Path::new(doctor::SOCKET_DIR).is_dir();
+    for unit in doctor::ESSENTIAL {
+        let down = !doctor::succeeds("systemctl", &["is-active", "--quiet", unit]);
+        if down || (socket_gone && unit == "acpalius-daemon") {
+            said(
+                &format!("restart {unit}"),
+                doctor::succeeds("systemctl", &["restart", unit]),
+            );
+        }
+    }
+    Ok(())
 }
 
 #[tokio::main(flavor = "current_thread")]
@@ -261,6 +373,13 @@ async fn run(cli: Cli) -> Result<(), CliError> {
             pool.close().await;
             result
         }
+        Command::SetupToken => {
+            prepare(&cli.db)?;
+            let pool = db::connect(&cli.db).await?;
+            let result = setup_token(&pool).await;
+            pool.close().await;
+            result
+        }
         Command::Reset2fa { username } => {
             let username = Username::parse(&username)?;
             if !cli.db.try_exists()? {
@@ -272,12 +391,51 @@ async fn run(cli: Cli) -> Result<(), CliError> {
             pool.close().await;
             result
         }
+        Command::ResetPassword {
+            username,
+            password_stdin,
+        } => {
+            let username = Username::parse(&username)?;
+            if !cli.db.try_exists()? {
+                return Err(CliError::NoDatabase(cli.db));
+            }
+            let password = read_password(password_stdin)?;
+            prepare(&cli.db)?;
+            let pool = db::connect(&cli.db).await?;
+            let result = reset_password(&pool, username, &password).await;
+            pool.close().await;
+            result
+        }
         Command::RebuildAll => rebuild_all(&cli.socket).await,
         Command::Update {
             check,
             force,
             branch,
         } => Ok(update::run(check, force, branch)?),
+        Command::Doctor => {
+            let checks = doctor_report(&cli.db, &cli.socket).await;
+            print!("{}", health::render(&checks));
+            if health::healthy(&checks) {
+                Ok(())
+            } else {
+                Err(CliError::Unhealthy)
+            }
+        }
+        Command::Repair { auto, all, yes: _ } => {
+            if auto || all {
+                repair_safely(&cli.db)?;
+            }
+            if all {
+                rebuild_all(&cli.socket).await?;
+            }
+            let checks = doctor_report(&cli.db, &cli.socket).await;
+            print!("{}", health::render(&checks));
+            if health::healthy(&checks) {
+                Ok(())
+            } else {
+                Err(CliError::Unhealthy)
+            }
+        }
         Command::Health => {
             let checks = health(&cli.db, &cli.socket).await;
             print!("{}", health::render(&checks));

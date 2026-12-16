@@ -9,9 +9,14 @@
     <div class="card-status-top bg-primary"></div>
     <div class="card-body">
       <h1 class="h2 text-center mb-2">{{ t.setup_title }}</h1>
+      {% if token.is_empty() %}
+      <div class="alert alert-warning" role="alert">{{ t.setup_closed }}</div>
+      <p class="text-center mb-0"><code>sudo acpalius-cli setup-token</code></p>
+      {% else %}
       <p class="text-secondary text-center mb-4">{{ t.setup_intro }}</p>
       {% if let Some(message) = error %}<div class="alert alert-danger" role="alert">{{ message }}</div>{% endif %}
       <form method="post" action="/setup">
+        <input type="hidden" name="token" value="{{ token }}">
         <div class="mb-3">
           <label class="form-label" for="username">{{ t.username }}</label>
           <input class="form-control" id="username" name="username" value="{{ username }}" autocomplete="username" pattern="[a-z][a-z0-9._-]{2,31}" required autofocus>
@@ -31,11 +36,12 @@
           <button class="btn btn-primary w-100">{{ t.setup_create }}</button>
         </div>
       </form>
+      {% endif %}
     </div>
   </div>
   <div class="d-flex justify-content-center gap-3 mt-3">
-    <a href="/lang/tr" lang="tr">Türkçe</a>
-    <a href="/lang/en" lang="en">English</a>
+    <a href="{% if token.is_empty() %}/lang/tr{% else %}/setup?token={{ token }}&lang=tr{% endif %}" lang="tr">Türkçe</a>
+    <a href="{% if token.is_empty() %}/lang/en{% else %}/setup?token={{ token }}&lang=en{% endif %}" lang="en">English</a>
   </div>
 </div>
 {% endblock %}

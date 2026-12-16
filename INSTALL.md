@@ -34,7 +34,7 @@ The installer finishes with the panel address, in the same SSH session:
 ```
 
 - Paste the address into your browser. No SSH tunnel is needed.
-- **The first page asks you to create the administrator:** choose your own user name and password. That page closes for good once the account exists, so do it right away: whoever opens the address first becomes the administrator.
+- **The first page asks you to create the administrator:** choose your own user name and password. That page closes for good once the account exists, The address the installer prints ends in a one-time token and only that address opens the page; lost it? Run `sudo acpalius-cli setup-token` and open `/setup?token=` followed by the result.
 - Want a ready-made account instead? Install with `--admin NAME`: the installer then generates a password, prints it and saves it in `/root/acpalius-admin.txt` (mode `0600`, root only).
 - At every root SSH login a short reminder shows the panel address.
 - Two-factor login can be turned on under *Security*.
@@ -73,6 +73,9 @@ curl -fsSL https://raw.githubusercontent.com/ACpalius/acpalius/main/install-serv
 
 ```bash
 acpalius-cli health                  # daemon, state.db integrity, services, disk
+acpalius-cli doctor                  # look for known breakages, writes nothing
+acpalius-cli repair --auto           # fix what is safe to fix
+acpalius-cli reset-password USER     # set a new panel password
 acpalius-cli rebuild-all             # regenerate every config from state.db
 acpalius-cli create-admin NAME       # new administrator (asks for the password)
 acpalius-cli reset-2fa USER          # turn two-factor login off for a locked-out user

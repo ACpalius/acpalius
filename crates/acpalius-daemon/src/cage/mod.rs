@@ -1,6 +1,7 @@
 //! The per-site cage: Linux account, directories, PHP-FPM pool and a hardened
 //! systemd unit.
 
+use sqlx::sqlite::SqlitePool;
 use std::fs;
 use std::sync::Arc;
 
@@ -17,6 +18,7 @@ use crate::systemd;
 use crate::webserver::{ApplyError, check};
 
 mod account;
+mod ids;
 
 #[derive(Template)]
 #[template(path = "systemd/php-fpm-site.service", escape = "none")]
@@ -119,14 +121,17 @@ pub fn render_pool(layout: &Layout, site: &Site, php: &PhpSettings) -> Result<St
 pub struct CageProvisioner<R> {
     layout: Arc<Layout>,
     runner: Arc<R>,
+    /// Where the numbers of new accounts are counted.
+    pool: SqlitePool,
     lock: Mutex<()>,
 }
 
 impl<R: CommandRunner> CageProvisioner<R> {
-    pub fn new(layout: Arc<Layout>, runner: Arc<R>) -> Self {
+    pub fn new(layout: Arc<Layout>, runner: Arc<R>, pool: SqlitePool) -> Self {
         Self {
             layout,
             runner,
+            pool,
             lock: Mutex::new(()),
         }
     }
@@ -163,7 +168,7 @@ impl<R: CommandRunner> CageProvisioner<R> {
             None
         };
         let _guard = self.lock.lock().await;
-        account::ensure(self.runner.as_ref(), &self.layout, site).await?;
+        account::ensure(self.runner.as_ref(), &self.layout, &self.pool, site).await?;
 
         let user = site.site_user.as_str();
         let unit = unit_name(&site.site_user);

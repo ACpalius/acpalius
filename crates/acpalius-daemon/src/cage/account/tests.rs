@@ -1,7 +1,7 @@
 use acpalius_core::models::Framework;
 
 use super::*;
-use crate::testutil::{MockRunner, layout, site};
+use crate::testutil::{MockRunner, layout, pool, site};
 
 /// What `getent` prints for an account of the test site.
 fn passwd(layout: &Layout, comment: &str, shell: &str) -> String {
@@ -27,7 +27,11 @@ fn shortened(runner: &MockRunner, layout: &Layout) -> Vec<String> {
 }
 
 async fn ensured(framework: Framework, runner: MockRunner, layout: &Layout) -> Vec<String> {
-    ensure(&runner, layout, &site(framework)).await.unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let pool = pool(&dir).await;
+    ensure(&runner, layout, &pool, &site(framework))
+        .await
+        .unwrap();
     shortened(&runner, layout)
 }
 
@@ -43,10 +47,12 @@ async fn creates_a_marked_shell_less_account_when_missing() {
     let (_dir, layout) = layout();
     let calls = ensured(Framework::Generic, MockRunner::default(), &layout).await;
     assert_eq!(calls[0], "getent passwd site_1");
-    assert_eq!(
-        calls[1],
-        "useradd --system --user-group --no-create-home --home-dir /home/site_1 \
-         --shell /usr/sbin/nologin --comment ACpalius site site_1"
+    // A number of its own, never one a removed account had.
+    has(&calls, "groupadd --gid 400000 site_1");
+    has(
+        &calls,
+        "useradd --system --no-user-group --uid 400000 --gid 400000 --no-create-home \
+         --home-dir /home/site_1 --shell /usr/sbin/nologin --comment ACpalius site site_1",
     );
     // No shared group: that would break the isolation between sites.
     assert!(
@@ -69,7 +75,9 @@ async fn an_account_that_is_not_ours_is_never_taken_over() {
         "site_1:x:1000:1000:ACpalius site:/root:/usr/sbin/nologin\n".to_owned(),
     ] {
         let runner = MockRunner::answering(&[("getent passwd site_1", &line)]);
-        let result = ensure(&runner, &layout, &site(Framework::Generic)).await;
+        let dir = tempfile::tempdir().unwrap();
+        let pool = pool(&dir).await;
+        let result = ensure(&runner, &layout, &pool, &site(Framework::Generic)).await;
         assert!(
             matches!(result, Err(ApplyError::CommandFailed { .. })),
             "{line}"
@@ -185,7 +193,9 @@ async fn a_project_with_files_gets_no_welcome_page() {
 async fn a_failing_command_stops_provisioning() {
     let (_dir, layout) = layout();
     let runner = MockRunner::failing("setfacl");
-    let result = ensure(&runner, &layout, &site(Framework::Generic)).await;
+    let dir = tempfile::tempdir().unwrap();
+    let pool = pool(&dir).await;
+    let result = ensure(&runner, &layout, &pool, &site(Framework::Generic)).await;
     assert!(matches!(result, Err(ApplyError::CommandFailed { .. })));
     assert!(!runner.calls().iter().any(|c| c.contains(" tee ")));
 }

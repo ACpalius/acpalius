@@ -29,10 +29,12 @@
                 {% call ui::csrf_field(csrf) %}{% endcall %}
                 <button class="btn btn-sm btn-primary" data-confirm="{{ t.bk_restore_confirm }}" data-title="{{ t.bk_restore }}">{{ t.bk_restore }}</button>
               </form>
+              {% if bk.may_delete %}
               <form method="post" action="/sites/{{ site.id }}/backups/{{ run.id }}/delete">
                 {% call ui::csrf_field(csrf) %}{% endcall %}
                 <button class="btn btn-sm btn-danger" data-confirm="{{ t.bk_delete_confirm }}" data-title="{{ t.delete }}">{{ t.delete }}</button>
               </form>
+              {% endif %}
             </div>
           </td>
         </tr>
@@ -113,62 +115,6 @@
       <div class="col-md-2 d-flex align-items-end"><button class="btn btn-lg btn-primary w-100">{{ t.bk_start }}</button></div>
     </form>
     <p class="text-secondary mt-3 mb-0">{{ t.bk_queued }} {{ t.bk_disk_note }}</p>
-  </div>
-</div>
-
-<div class="card">
-  {% call ui::card_header(t.bk_schedule) %}{% endcall %}
-  <div class="card-body">
-    <p class="text-secondary">{{ t.bk_window_now }} <code>{{ bk.window.0 }}:00 &ndash; {{ bk.window.1 }}:00</code></p>
-    <form method="post" action="/sites/{{ site.id }}/backups/policy" class="row g-3">
-      {% call ui::csrf_field(csrf) %}{% endcall %}
-      <div class="col-12">
-        <label class="form-check">
-          <input class="form-check-input" type="checkbox" name="enabled" value="yes"{% if bk.policy.enabled %} checked{% endif %}>
-          <span class="form-check-label">{{ t.bk_schedule_on }}</span>
-        </label>
-      </div>
-      <div class="col-md-3">
-        {% call ui::field(t.bk_frequency, "bk_frequency", "") %}
-          <select class="form-select" id="bk_frequency" name="frequency">
-            <option value="daily"{% if bk.frequency == "daily" %} selected{% endif %}>{{ t.bk_daily }}</option>
-            <option value="weekly"{% if bk.frequency == "weekly" %} selected{% endif %}>{{ t.bk_weekly }}</option>
-            <option value="monthly"{% if bk.frequency == "monthly" %} selected{% endif %}>{{ t.bk_monthly }}</option>
-          </select>
-        {% endcall %}
-      </div>
-      <div class="col-md-3">
-        {% call ui::field(t.bk_weekday, "bk_weekday", "") %}
-          <select class="form-select" id="bk_weekday" name="weekday">
-            {% for name in t.bk_weekday_names.split(',') %}<option value="{{ loop.index0 }}"{% if bk.policy.weekday as usize == loop.index0 %} selected{% endif %}>{{ name }}</option>{% endfor %}
-          </select>
-        {% endcall %}
-      </div>
-      <div class="col-md-3">
-        {% call ui::field(t.bk_what, "bk_pscope", "") %}
-          <select class="form-select" id="bk_pscope" name="scope">
-            <option value="all"{% if bk.scope == "all" %} selected{% endif %}>{{ t.bk_scope_all }}</option>
-            <option value="files"{% if bk.scope == "files" %} selected{% endif %}>{{ t.bk_scope_files }}</option>
-            <option value="databases"{% if bk.scope == "databases" %} selected{% endif %}>{{ t.bk_scope_databases }}</option>
-          </select>
-        {% endcall %}
-      </div>
-      <div class="col-md-3">
-        {% call ui::field(t.bk_keep, "bk_keep", bk.keep_hint) %}
-          <input class="form-control" id="bk_keep" name="keep" inputmode="numeric" pattern="[0-9]*" required value="{{ bk.policy.keep }}">
-        {% endcall %}
-      </div>
-      <div class="col-12">
-        <div class="form-label">{{ t.bk_places }}</div>
-        {% for place in bk.places %}
-        <label class="form-check form-check-inline">
-          <input class="form-check-input" type="checkbox" name="{{ place }}" value="yes"{% for chosen in bk.policy.targets %}{% if chosen.as_str() == place.to_string() %} checked{% endif %}{% endfor %}>
-          <span class="form-check-label">{% call place_name(t, place) %}{% endcall %}</span>
-        </label>
-        {% endfor %}
-      </div>
-      <div class="col-12 acp-actions"><button class="btn btn-primary">{{ t.bk_save_schedule }}</button></div>
-    </form>
   </div>
 </div>
 {% endif %}

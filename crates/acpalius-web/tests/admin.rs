@@ -801,7 +801,7 @@ async fn the_firewall_level_and_rules_send_typed_policies_and_keep_each_other() 
             &[("mode", "preset"), ("preset", "maximum")],
         )
         .await;
-    assert_eq!(to, "/admin/security?done=1");
+    assert_eq!(to, "/admin/security/firewall?done=1");
 
     // A rule is added to what is stored; the level keeps its switches.
     let kept = FirewallPolicy::preset(Preset::Medium, Vec::new());
@@ -941,7 +941,7 @@ async fn firewall_input_that_does_not_fit_never_reaches_the_daemon() {
             .submit(&format!("/admin/security/firewall/{uri}"), &fields)
             .await;
         assert!(
-            to.starts_with("/admin/security?error=invalid"),
+            to.starts_with("/admin/security/firewall?error=invalid"),
             "{uri} {fields:?}: {to}"
         );
     }
@@ -1010,7 +1010,7 @@ async fn crowdsec_settings_and_bans_are_typed_and_bounded() {
             .submit(&format!("/admin/security/crowdsec/{uri}"), &fields)
             .await;
         assert!(
-            to.starts_with("/admin/security?error=invalid"),
+            to.starts_with("/admin/security/crowdsec?error=invalid"),
             "{uri} {fields:?}: {to}"
         );
     }
