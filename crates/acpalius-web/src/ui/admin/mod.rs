@@ -34,6 +34,7 @@ mod roles;
 mod security;
 mod settings;
 mod tweaks;
+mod update;
 mod users;
 mod wall;
 
@@ -52,6 +53,7 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/admin/instance/processes", get(instance::processes))
         .route("/admin/instance/service", post(instance::control))
         .route("/admin/instance/signal", post(instance::signal))
+        .route(update::PAGE, get(update::page).post(update::start))
         // Service Settings, part of Instance: one page per service.
         .route(
             "/admin/instance/settings",

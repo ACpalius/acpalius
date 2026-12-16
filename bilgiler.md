@@ -544,3 +544,10 @@ Tek çıktıda dört denetim; hiçbiri diğerini gizlemez:
   - Önbellek sekmesi menüden kalktı (kart yalnızca Ayarlar'da). Email Routing kaldırıldı.
   - **CLAUDE.md:** "PHP 7.x için varsayılan destek yok" kuralı korunur (varsayılan yalnızca 8.3-8.5); 7.x-8.2 admin tercihiyle isteğe bağlıdır. İstisna 3'e `PhpExtension` adı, panelin PHP sürümü kuyruğu eklenmeli.
 - **Gerçek sunucuda denenecek:** restic ile gerçek S3/R2, geri yükleme takası, `tar --acls`, `pg_dump`/`mariadb-dump`; LMD kurulumu ve taraması; PPA'dan eski PHP sürümlerinin kurulumu (7.0-7.4 Ubuntu 24.04'te PPA'dan gelir), modül paketlerinin adları, ionCube indirmesi, `phpenmod` önceliği.
+
+## Aşama 14: imzalı sürümler ve güncelleme (v1.1.0)
+
+- `.github/workflows/release.yml`: `vX.Y.Z` etiketi amd64 ve arm64 için derler, `SHA256SUMS`'ı ed25519 ile imzalar (`ACPALIUS_SIGNING_KEY` sırrı). Anahtarı depo sahibi `scripts/release-key.sh` ile bir kez üretir; açık yarısı `install-server.sh` içindeki `RELEASE_KEY`'e yazılır. Anahtar yoksa her şey eskisi gibi kaynaktan derlenir.
+- Kurulum betiği imzayı ve özeti denetlemeden indirilen hiçbir şeyi çalıştırmaz; eski sürümü `--allow-downgrade` olmadan reddeder. Başka anahtara güvenmek yalnızca sunucuda root'un işidir: `/etc/acpalius/release.pub`.
+- Geri alma `scripts/install.sh` içinde: eski ikililer, birimler ve `state.db` `/var/lib/acpalius-previous/` altında tutulur; yeni sürüm açılmazsa geri konur.
+- Panelden güncelleme: web yalnızca `Update {status|check|start}` gönderir. Daemon `systemd-run --unit=acpalius-update` ile `acpalius-cli update` başlatır. Web indirilen dosyaya hiç dokunmaz, bu yüzden ikinci bir doğrulamaya gerek yoktur.

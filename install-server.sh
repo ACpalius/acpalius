@@ -14,7 +14,10 @@
 #   --without-mariadb  --without-redis  --without-phpmyadmin  --without-ftp  --without-maldet
 #   --admin NAME         make the first administrator now, with a generated
 #                        password (default: you create it in the browser)
-#   --branch NAME        branch to install (default: main)
+#   --branch vX.Y.Z      install that release (default: the newest release)
+#   --from-source        build --branch (default main) here instead of
+#                        downloading a signed release (5 to 15 minutes)
+#   --allow-downgrade    let an older release replace a newer one
 #   --repo URL           repository (default: https://github.com/ACpalius/acpalius.git)
 #
 # While the repository is private, give a token that can read it:
@@ -22,6 +25,10 @@
 #
 # Running it again upgrades: it pulls, rebuilds and restarts. Nothing is lost.
 set -euo pipefail
+
+# Releases are signed with this ed25519 key. Root can trust another one (a fork,
+# an own build) by putting its public key in /etc/acpalius/release.pub.
+RELEASE_KEY=''
 
 # Everything is in one function, so that bash has read the whole script before
 # it runs anything: `curl | bash` must not have a command eat the rest of it.
@@ -37,7 +44,11 @@ PHPMYADMIN=1
 FTP=1
 MALDET=1
 ADMIN=
-BRANCH=main
+BRANCH=
+FROM_SOURCE=0
+ALLOW_DOWNGRADE=0
+VERIFIED=0
+ARGS=("$@")
 REPO=https://github.com/ACpalius/acpalius.git
 SRC=/opt/acpalius-src
 LOG=/var/log/acpalius-install.log
@@ -58,7 +69,11 @@ while [ $# -gt 0 ]; do
     --admin) ADMIN="${2:-}"; shift 2 ;;
     --branch) BRANCH="${2:-}"; shift 2 ;;
     --repo) REPO="${2:-}"; shift 2 ;;
-    -h | --help) sed -n '2,25p' "$0"; exit 0 ;;
+    --from-source) FROM_SOURCE=1; shift ;;
+    --allow-downgrade) ALLOW_DOWNGRADE=1; shift ;;
+    # Set by this script for the copy inside a release it has checked.
+    --verified) VERIFIED=1; shift ;;
+    -h | --help) sed -n '2,28p' "$0"; exit 0 ;;
     *) echo "unknown option: $1 (see --help)" >&2; exit 2 ;;
   esac
 done
@@ -67,7 +82,9 @@ done
 # repeats it. The first administrator is not kept, an update never makes one.
 if [ "$(id -u)" -eq 0 ] && { [ -d /etc/acpalius ] || mkdir -p /etc/acpalius; }; then
   {
-    printf '%s\n' --php "$PHP" --branch "$BRANCH" --repo "$REPO"
+    printf '%s\n' --php "$PHP" --repo "$REPO"
+    # A release is never pinned: the next update takes the newest one.
+    [ "$FROM_SOURCE" = 0 ] || printf '%s\n' --from-source --branch "${BRANCH:-main}"
     [ "$MARIADB" = 1 ] || echo --without-mariadb
     [ "$REDIS" = 1 ] || echo --without-redis
     [ "$POSTGRESQL" = 1 ] || echo --without-postgresql
@@ -94,7 +111,22 @@ for web in nginx apache2; do
   ! systemctl is-active --quiet "$web" || die "$web is running; ACpalius needs a blank server"
 done
 disk_free_mb="$(df -Pm /opt | awk 'NR==2 {print $4}')"
-[ "$disk_free_mb" -ge 6000 ] || die "at least 6 GB of free disk is needed (building takes space), found ${disk_free_mb} MB"
+disk_needed=2000
+[ "$FROM_SOURCE" = 0 ] || disk_needed=6000
+[ "$disk_free_mb" -ge "$disk_needed" ] ||
+  die "at least $disk_needed MB of free disk is needed, found ${disk_free_mb} MB"
+
+# The key a release must be signed with; empty while there is none, and then
+# everything is built from source.
+release_key=$RELEASE_KEY
+if [ -f /etc/acpalius/release.pub ]; then
+  release_key="$(cat /etc/acpalius/release.pub)"
+fi
+[ -n "$release_key" ] || FROM_SOURCE=1
+
+if [ "$FROM_SOURCE" = 0 ] && [ "$VERIFIED" = 0 ]; then
+  fetch_release
+fi
 
 mkdir -p "$(dirname "$LOG")"
 exec > >(tee -a "$LOG") 2>&1
@@ -112,28 +144,39 @@ if command -v cloud-init >/dev/null 2>&1; then
 fi
 printf 'DPkg::Lock::Timeout "900";\n' >/etc/apt/apt.conf.d/99acpalius-lock-wait
 
-step "Tools for fetching and building"
-apt-get update -qq
-apt-get install -y -qq --no-install-recommends git curl ca-certificates build-essential pkg-config \
-  openssl sqlite3 >/dev/null
-
-step "Source code ($REPO, $BRANCH)"
-# A token goes in a header for this one command, never into the remote URL.
-git_auth=()
-if [ -n "${GITHUB_TOKEN:-}" ]; then
-  basic="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
-  git_auth=(-c "http.extraheader=Authorization: Basic $basic")
-fi
-if [ -d "$SRC/.git" ]; then
-  git -C "$SRC" remote set-url origin "$REPO"
-  git -C "$SRC" "${git_auth[@]}" fetch --depth 1 origin "$BRANCH"
-  git -C "$SRC" checkout -q -B "$BRANCH" FETCH_HEAD
+if [ "$VERIFIED" = 1 ]; then
+  step "Tools"
+  apt-get update -qq
+  apt-get install -y -qq --no-install-recommends git curl ca-certificates openssl sqlite3 >/dev/null
+  cd "$SRC"
+  echo "version: $(cat VERSION) (signed release)"
 else
-  git "${git_auth[@]}" clone --depth 1 --branch "$BRANCH" "$REPO" "$SRC" ||
-    die "could not fetch $REPO; if it is private, run with GITHUB_TOKEN=<token that can read it>"
+  BRANCH="${BRANCH:-main}"
+  step "Tools for fetching and building"
+  apt-get update -qq
+  apt-get install -y -qq --no-install-recommends git curl ca-certificates build-essential pkg-config \
+    openssl sqlite3 >/dev/null
+
+  step "Source code ($REPO, $BRANCH)"
+  # A token goes in a header for this one command, never into the remote URL.
+  git_auth=()
+  if [ -n "${GITHUB_TOKEN:-}" ]; then
+    basic="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+    git_auth=(-c "http.extraheader=Authorization: Basic $basic")
+  fi
+  if [ -d "$SRC/.git" ]; then
+    git -C "$SRC" remote set-url origin "$REPO"
+    git -C "$SRC" "${git_auth[@]}" fetch --depth 1 origin "$BRANCH"
+    git -C "$SRC" checkout -q -B "$BRANCH" FETCH_HEAD
+  else
+    # What a release left behind is not a clone.
+    rm -rf "$SRC"
+    git "${git_auth[@]}" clone --depth 1 --branch "$BRANCH" "$REPO" "$SRC" ||
+      die "could not fetch $REPO; if it is private, run with GITHUB_TOKEN=<token that can read it>"
+  fi
+  cd "$SRC"
+  echo "version: $(git rev-parse --short HEAD)"
 fi
-cd "$SRC"
-echo "version: $(git rev-parse --short HEAD)"
 
 step "System packages (OpenResty, PHP $PHP, databases, firewall tools)"
 args=(--php "$PHP")
@@ -146,37 +189,42 @@ args=(--php "$PHP")
 [ "$MALDET" -eq 0 ] || args+=(--with-maldet)
 bash ./scripts/dev-setup-ubuntu.sh "${args[@]}"
 
-step "Rust toolchain"
-export CARGO_HOME=/opt/acpalius-cargo RUSTUP_HOME=/opt/acpalius-rustup
-if [ ! -x "$CARGO_HOME/bin/cargo" ]; then
-  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --no-modify-path
-fi
-export PATH="$CARGO_HOME/bin:$PATH"
-cargo --version
+bin="$SRC/bin"
+if [ "$VERIFIED" = 0 ]; then
+  bin="$SRC/target/release"
 
-# Linking the panel needs about 2 GB. A small server gets a swap file for the
-# build only.
-swapfile=""
-mem_mb="$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)"
-swap_mb="$(awk '/SwapTotal/ {print int($2/1024)}' /proc/meminfo)"
-if [ $((mem_mb + swap_mb)) -lt 3500 ]; then
-  step "Temporary swap file for the build (${mem_mb} MB memory)"
-  swapfile=/var/tmp/acpalius-build.swap
-  fallocate -l 3G "$swapfile" 2>/dev/null || dd if=/dev/zero of="$swapfile" bs=1M count=3072 status=none
-  chmod 600 "$swapfile"
-  mkswap "$swapfile" >/dev/null
-  swapon "$swapfile"
-fi
-cleanup() {
-  if [ -n "$swapfile" ]; then swapoff "$swapfile" 2>/dev/null || true; rm -f "$swapfile"; fi
-}
-trap cleanup EXIT
+  step "Rust toolchain"
+  export CARGO_HOME=/opt/acpalius-cargo RUSTUP_HOME=/opt/acpalius-rustup
+  if [ ! -x "$CARGO_HOME/bin/cargo" ]; then
+    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --no-modify-path
+  fi
+  export PATH="$CARGO_HOME/bin:$PATH"
+  cargo --version
 
-step "Building (about 5 to 15 minutes the first time)"
-cargo build --release --locked
+  # Linking the panel needs about 2 GB. A small server gets a swap file for the
+  # build only.
+  swapfile=""
+  mem_mb="$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)"
+  swap_mb="$(awk '/SwapTotal/ {print int($2/1024)}' /proc/meminfo)"
+  if [ $((mem_mb + swap_mb)) -lt 3500 ]; then
+    step "Temporary swap file for the build (${mem_mb} MB memory)"
+    swapfile=/var/tmp/acpalius-build.swap
+    fallocate -l 3G "$swapfile" 2>/dev/null || dd if=/dev/zero of="$swapfile" bs=1M count=3072 status=none
+    chmod 600 "$swapfile"
+    mkswap "$swapfile" >/dev/null
+    swapon "$swapfile"
+  fi
+  cleanup() {
+    if [ -n "$swapfile" ]; then swapoff "$swapfile" 2>/dev/null || true; rm -f "$swapfile"; fi
+  }
+  trap cleanup EXIT
+
+  step "Building (about 5 to 15 minutes the first time)"
+  cargo build --release --locked
+fi
 
 step "Installing the services"
-bash ./scripts/install.sh "$SRC/target/release"
+bash ./scripts/install.sh "$bin"
 
 step "WP-CLI (installs WordPress sites)"
 # One PHP archive with a pinned checksum, run by the daemon as the site's user.
@@ -299,7 +347,8 @@ rm -f /etc/profile.d/acpalius-welcome.sh
 
 step "Health check"
 systemctl is-active acpalius-daemon acpalius-web openresty || die "a service is not running; see: journalctl -u acpalius-daemon -u acpalius-web"
-curl -fsS -o /dev/null http://127.0.0.1:8870/login && echo "panel answers on 127.0.0.1:8870"
+curl -fsS -o /dev/null http://127.0.0.1:8870/login && echo "panel answers on 127.0.0.1:8870" ||
+  echo "note: nothing answers on port 8870 (a changed panel port is fine)"
 acpalius-cli health || echo "acpalius-cli health reported a problem (see above)"
 
 if [ -n "$password" ]; then
@@ -334,6 +383,54 @@ $signin
  Help and forum:          https://www.cpalius.com/tr/forums/forum/acpalius
 DONE
 
+}
+
+# Downloads the release, checks its signature and contents, and hands over to
+# the installer inside it. Nothing from the download runs before the checks.
+fetch_release() {
+  local web tag arch name work installed wanted
+  command -v curl >/dev/null 2>&1 && command -v openssl >/dev/null 2>&1 ||
+    { apt-get update -qq && apt-get install -y -qq --no-install-recommends curl ca-certificates openssl; }
+  web="${REPO%.git}"
+  tag="$BRANCH"
+  if [ -z "$tag" ] || [ "$tag" = main ]; then
+    tag="$(curl -fsSL -o /dev/null -w '%{url_effective}' "$web/releases/latest")" ||
+      die "cannot ask $web for the newest release"
+    tag="${tag##*/}"
+  fi
+  [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
+    die "'$tag' is not a release; to build a branch add --from-source"
+  wanted="${tag#v}"
+  installed="$(/usr/local/sbin/acpalius-cli --version 2>/dev/null | awk '{print $2}' || true)"
+  if [ -n "$installed" ] && [ "$ALLOW_DOWNGRADE" = 0 ] && [ "$installed" != "$wanted" ] &&
+    [ "$(printf '%s\n%s\n' "$wanted" "$installed" | sort -V | head -n1)" = "$wanted" ]; then
+    die "$installed is installed and $wanted is older; an old release brings back fixed holes (--allow-downgrade to do it anyway)"
+  fi
+
+  arch="$(dpkg --print-architecture)"
+  name="acpalius-$tag-linux-$arch.tar.gz"
+  work="$(mktemp -d /var/tmp/acpalius-release.XXXXXX)"
+  echo "downloading ACpalius $wanted ($arch)"
+  for file in "$name" SHA256SUMS SHA256SUMS.sig; do
+    curl -fsSL --retry 3 -o "$work/$file" "$web/releases/download/$tag/$file" ||
+      die "release $tag has no $file (--from-source builds it instead)"
+  done
+  printf '%s\n' "$release_key" >"$work/release.pub"
+  openssl pkeyutl -verify -pubin -inkey "$work/release.pub" -rawin \
+    -in "$work/SHA256SUMS" -sigfile "$work/SHA256SUMS.sig" >/dev/null ||
+    die "the signature of release $tag is wrong; nothing was installed"
+  # The name carries the version, so a signed older file cannot pose as this one.
+  awk -v name="$name" '$2 == name' "$work/SHA256SUMS" >"$work/wanted"
+  [ -s "$work/wanted" ] || die "$name is not in the signed list; nothing was installed"
+  (cd "$work" && sha256sum -c --quiet wanted) || die "$name is damaged; nothing was installed"
+
+  rm -rf "$SRC.new"
+  mkdir -m 0755 "$SRC.new"
+  tar -xzf "$work/$name" -C "$SRC.new" --no-same-owner
+  rm -rf "$SRC"
+  mv "$SRC.new" "$SRC"
+  rm -rf "$work"
+  exec bash "$SRC/install-server.sh" "${ARGS[@]}" --verified </dev/null
 }
 
 main "$@" </dev/null

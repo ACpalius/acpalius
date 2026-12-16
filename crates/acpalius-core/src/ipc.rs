@@ -266,6 +266,11 @@ pub enum DaemonRequest {
     /// Keeps the firewall change that waits to be confirmed.
     ConfirmFirewall,
     CrowdsecStatus,
+    /// The panel's own update: how it stands, whether a newer release exists,
+    /// or starting it.
+    Update {
+        action: crate::admin::UpdateAction,
+    },
     /// How long bans last, the logs CrowdSec reads, its collections and the
     /// networks it never bans.
     SetCrowdsecSettings {
@@ -383,6 +388,9 @@ pub enum DaemonResponse {
     },
     Crowdsec {
         status: CrowdsecStatus,
+    },
+    Update {
+        info: crate::admin::UpdateInfo,
     },
     Dns {
         view: crate::dns::DnsView,

@@ -1,0 +1,76 @@
+name: Release
+
+# A tag vX.Y.Z builds the programs for both architectures, signs the list of
+# their checksums and publishes them. The private key lives only in the
+# repository secret; the public one is in install-server.sh.
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, arch: amd64 }
+          - { runner: ubuntu-24.04-arm, arch: arm64 }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: The tag is the version that is built
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --release --locked
+      - name: Package
+        run: |
+          mkdir -p package/bin
+          git archive HEAD | tar -x -C package
+          echo "$GITHUB_REF_NAME" > package/VERSION
+          cp target/release/acpalius-daemon target/release/acpalius-web target/release/acpalius-cli package/bin/
+          tar -czf "acpalius-$GITHUB_REF_NAME-linux-${{ matrix.arch }}.tar.gz" -C package .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.arch }}
+          path: acpalius-*.tar.gz
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    # No third-party action runs in the job that sees the signing key.
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Checksums
+        run: cd out && sha256sum *.tar.gz > SHA256SUMS
+      - name: Sign
+        env:
+          SIGNING_KEY: ${{ secrets.ACPALIUS_SIGNING_KEY }}
+        run: |
+          if [ -z "$SIGNING_KEY" ]; then
+            echo "::warning::no ACPALIUS_SIGNING_KEY secret: the release is not signed and servers build it from source"
+            exit 0
+          fi
+          umask 077
+          printf '%s\n' "$SIGNING_KEY" > key
+          openssl pkeyutl -sign -inkey key -rawin -in out/SHA256SUMS -out out/SHA256SUMS.sig
+          rm key
+          # A release the installers would refuse must not be published.
+          sed -n "/^RELEASE_KEY='/,/'$/p" install-server.sh | sed "s/^RELEASE_KEY='//; s/'$//" > release.pub
+          openssl pkeyutl -verify -pubin -inkey release.pub -rawin -in out/SHA256SUMS -sigfile out/SHA256SUMS.sig
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          awk -v v="${GITHUB_REF_NAME#v}" '$0 ~ "^## \\[" v "\\]" {on=1; next} /^## \[/ {on=0} on' CHANGELOG.md > notes.md
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --draft --title "ACpalius ${GITHUB_REF_NAME#v}" --notes-file notes.md
+          gh release upload "$GITHUB_REF_NAME" out/* --clobber
+          gh release edit "$GITHUB_REF_NAME" --draft=false --latest

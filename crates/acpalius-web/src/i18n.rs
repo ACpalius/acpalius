@@ -473,6 +473,18 @@ texts! {
     firewall_confirm: "Keep this change", "Bu değişikliği koru";
     firewall_confirm_hint: "Still reaching the panel? Confirm within a minute, or the previous firewall settings come back.", "Panele hâlâ ulaşabiliyor musunuz? Bir dakika içinde onaylayın, yoksa önceki güvenlik duvarı ayarları geri gelir.";
     export_csv: "Export as CSV", "CSV olarak indir";
+    panel_update: "Update", "Güncelleme";
+    installed_version: "Installed version", "Kurulu sürüm";
+    check_for_update: "Check for a new version", "Yeni sürüm var mı bak";
+    update_available: "New version", "Yeni sürüm";
+    up_to_date: "Up to date", "Güncel";
+    update_now: "Update now", "Şimdi güncelle";
+    update_confirm: "Update the panel now? Sites keep running; the panel restarts.", "Panel şimdi güncellensin mi? Siteler çalışmaya devam eder, panel yeniden başlar.";
+    update_hint: "The release is downloaded and checked by the server itself. If the new version does not start, the previous one comes back.", "Sürümü sunucu kendisi indirir ve denetler. Yeni sürüm açılmazsa öncekine geri dönülür.";
+    update_running: "Updating", "Güncelleniyor";
+    update_log: "Log of the last update", "Son güncellemenin günlüğü";
+    update_no_answer: "The server does not answer, which is normal while it restarts.", "Sunucu yanıt vermiyor; yeniden başlarken bu normaldir.";
+    refresh: "Refresh", "Yenile";
     security_overview: "Overview", "Genel bakış";
     scan_title: "Malware scan", "Zararlı yazılım taraması";
     scan_intro: "Linux Malware Detect looks through the files for known malware. It only reports: nothing is moved, cleaned or deleted. Scans run in the background at the lowest priority.", "Linux Malware Detect dosyalarda bilinen zararlı yazılımları arar. Yalnızca raporlar: hiçbir şey taşınmaz, temizlenmez veya silinmez. Taramalar arka planda en düşük öncelikle çalışır.";

@@ -455,6 +455,7 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
                 answer(self.verify_root_login(&password).await)
             }
             DaemonRequest::ConfirmFirewall => answer(self.confirm_firewall().await),
+            DaemonRequest::Update { action } => answer(self.update(action).await),
             DaemonRequest::ManageFirewall { change } => answer(self.manage_firewall(change).await),
             DaemonRequest::SetFirewallPolicy { policy } => {
                 answer(self.set_firewall_policy(policy).await)
@@ -658,6 +659,7 @@ mod letsencrypt;
 mod rebuild;
 mod rootlogin;
 mod stats;
+mod update;
 mod wordpress;
 
 #[cfg(test)]
