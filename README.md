@@ -33,7 +33,7 @@ When it finishes (5 to 15 minutes, the first build is the slow part), the instal
 http://YOUR-SERVER-IP:8870
 ```
 
-Paste it into your browser. The first page lets you **choose the administrator's user name and password**, and it closes for good once the account exists. No tunnel, no generated password to copy. Then give the panel a domain with HTTPS (*Admin Area → Settings → Panel Access*, one button, Let's Encrypt is built in). Details, options and upgrades: [INSTALL.md](INSTALL.md).
+Paste it into your browser. The first page lets you **choose the administrator's user name and password**, and it closes for good once the account exists. The printed address carries a one-time token, so nobody else can take the page first. No tunnel, no generated password to copy. Then give the panel a domain with HTTPS (*Admin Area → Settings → Panel Access*, one button, Let's Encrypt is built in). Details, options and upgrades: [INSTALL.md](INSTALL.md).
 
 ## Why ACpalius
 

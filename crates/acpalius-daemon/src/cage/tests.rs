@@ -3,13 +3,17 @@ use acpalius_core::models::{Framework, RuntimeMode};
 use super::*;
 use crate::testutil::{MockRunner, layout, site};
 
-fn provisioner(
+async fn provisioner(
     layout: &Layout,
     runner: MockRunner,
 ) -> (CageProvisioner<MockRunner>, Arc<MockRunner>) {
     let runner = Arc::new(runner);
+    let dir = tempfile::tempdir().unwrap().keep();
+    let pool = acpalius_core::db::connect(&dir.join("state.db"))
+        .await
+        .unwrap();
     (
-        CageProvisioner::new(Arc::new(layout.clone()), runner.clone()),
+        CageProvisioner::new(Arc::new(layout.clone()), runner.clone(), pool),
         runner,
     )
 }
@@ -118,7 +122,7 @@ fn frankenphp_is_refused_for_now() {
 async fn apply_tests_both_files_then_reloads_systemd() {
     let (_dir, layout) = layout();
     with_quotas(&layout);
-    let (cage, runner) = provisioner(&layout, MockRunner::default());
+    let (cage, runner) = provisioner(&layout, MockRunner::default()).await;
 
     cage.apply(&site(Framework::Laravel), &Default::default())
         .await
@@ -171,7 +175,7 @@ async fn apply_tests_both_files_then_reloads_systemd() {
 async fn unavailable_disk_quotas_refuse_to_start_the_site() {
     let (_dir, layout) = layout();
     with_quotas(&layout);
-    let (cage, runner) = provisioner(&layout, MockRunner::failing("setquota"));
+    let (cage, runner) = provisioner(&layout, MockRunner::failing("setquota")).await;
 
     let result = cage
         .apply(&site(Framework::Generic), &Default::default())
@@ -191,7 +195,7 @@ async fn unavailable_disk_quotas_refuse_to_start_the_site() {
 #[tokio::test]
 async fn a_filesystem_without_quotas_still_hosts_sites() {
     let (_dir, layout) = layout();
-    let (cage, runner) = provisioner(&layout, MockRunner::default());
+    let (cage, runner) = provisioner(&layout, MockRunner::default()).await;
 
     cage.apply(&site(Framework::Generic), &Default::default())
         .await
@@ -205,7 +209,7 @@ async fn a_filesystem_without_quotas_still_hosts_sites() {
 async fn a_rejected_file_installs_neither() {
     for failing in ["php-fpm8.3 -t", "systemd-analyze verify"] {
         let (_dir, layout) = layout();
-        let (cage, runner) = provisioner(&layout, MockRunner::failing(failing));
+        let (cage, runner) = provisioner(&layout, MockRunner::failing(failing)).await;
 
         let result = cage
             .apply(&site(Framework::Generic), &Default::default())
@@ -235,7 +239,7 @@ async fn a_failed_daemon_reload_restores_both_files() {
     let unit = layout.unit_dir.join("acpalius-fpm-site_1.service");
     std::fs::write(&pool, "; old pool").unwrap();
     std::fs::write(&unit, "# old unit").unwrap();
-    let (cage, _) = provisioner(&layout, MockRunner::failing("daemon-reload"));
+    let (cage, _) = provisioner(&layout, MockRunner::failing("daemon-reload")).await;
 
     let result = cage
         .apply(&site(Framework::Generic), &Default::default())
@@ -249,7 +253,7 @@ async fn a_failed_daemon_reload_restores_both_files() {
 #[tokio::test]
 async fn a_new_site_whose_service_does_not_start_leaves_nothing_behind() {
     let (_dir, layout) = layout();
-    let (cage, runner) = provisioner(&layout, MockRunner::failing("systemctl restart"));
+    let (cage, runner) = provisioner(&layout, MockRunner::failing("systemctl restart")).await;
 
     let result = cage
         .apply(&site(Framework::Generic), &Default::default())
@@ -273,7 +277,7 @@ async fn a_failed_restart_brings_the_previous_service_back() {
     let unit = layout.unit_dir.join("acpalius-fpm-site_1.service");
     std::fs::write(&pool, "; old pool").unwrap();
     std::fs::write(&unit, "# old unit").unwrap();
-    let (cage, runner) = provisioner(&layout, MockRunner::failing("systemctl restart"));
+    let (cage, runner) = provisioner(&layout, MockRunner::failing("systemctl restart")).await;
 
     let result = cage
         .apply(&site(Framework::Generic), &Default::default())
@@ -312,7 +316,7 @@ async fn removal_empties_user_directories_as_the_site_user() {
     std::fs::write(layout.pool_dir.join("site_1.conf"), "pool").unwrap();
     let line = account(&layout);
     let answers = [("getent passwd site_1", line.as_str())];
-    let (provisioner, runner) = provisioner(&layout, MockRunner::answering(&answers));
+    let (provisioner, runner) = provisioner(&layout, MockRunner::answering(&answers)).await;
 
     let site = site(Framework::Generic);
     provisioner.remove(site.id, &site.site_user).await.unwrap();
@@ -354,7 +358,7 @@ async fn removal_stops_when_the_user_directories_cannot_be_emptied() {
     let account = account(&layout);
     let answers = [("getent passwd site_1", account.as_str())];
     let runner = MockRunner::answering(&answers).and_failing(&line);
-    let (provisioner, runner) = provisioner(&layout, runner);
+    let (provisioner, runner) = provisioner(&layout, runner).await;
     let site = site(Framework::Generic);
 
     assert!(provisioner.remove(site.id, &site.site_user).await.is_err());
@@ -371,7 +375,7 @@ async fn removal_stops_when_the_user_directories_cannot_be_emptied() {
 #[tokio::test]
 async fn removal_of_a_site_that_never_existed_succeeds() {
     let (_dir, layout) = layout();
-    let (provisioner, runner) = provisioner(&layout, MockRunner::default());
+    let (provisioner, runner) = provisioner(&layout, MockRunner::default()).await;
 
     let site = site(Framework::Generic);
     provisioner.remove(site.id, &site.site_user).await.unwrap();

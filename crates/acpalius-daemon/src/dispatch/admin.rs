@@ -102,6 +102,23 @@ fn interface_addresses(printed: &str) -> Vec<IpAddr> {
         .collect()
 }
 
+const FIREWALL_PENDING: &str = "firewall_pending";
+const CONFIRM_SECS: u64 = 60;
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct PendingFirewall {
+    /// The stored policy text from before; empty for none.
+    policy: String,
+    was_on: bool,
+    deadline: u64,
+}
+
+fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs())
+}
+
 impl<R: CommandRunner> Dispatcher<R> {
     pub(super) async fn setting(&self, name: &str) -> Result<Option<String>, DbError> {
         config::setting(&self.pool, name).await
@@ -547,6 +564,7 @@ impl<R: CommandRunner> Dispatcher<R> {
             firewall::enable(runner, layout, &open, &policy)
                 .await
                 .map_err(|e| fail(&e))?;
+            self.await_confirmation(true).await.map_err(|e| fail(&e))?;
         }
         // Recorded only now that the server took it.
         let text = serde_json::to_string(&policy).map_err(|e| fail(&e))?;
@@ -568,6 +586,10 @@ impl<R: CommandRunner> Dispatcher<R> {
                     .await,
                 rules: rules::rules(&self.pool).await.map_err(|e| fail(&e))?,
                 policy: self.firewall_policy().await,
+                confirm_secs: self
+                    .pending_firewall()
+                    .await
+                    .map(|pending| pending.deadline.saturating_sub(now())),
             },
         })
     }
@@ -613,6 +635,9 @@ impl<R: CommandRunner> Dispatcher<R> {
                 .await
                 .map_err(|e| fail(&e))?;
         }
+        if change == FirewallChange::Enable && !on {
+            self.await_confirmation(false).await.map_err(|e| fail(&e))?;
+        }
         // Recorded only now that the server took it.
         let stored = match change {
             FirewallChange::Enable => self.store(FIREWALL_SETTING, "1").await,
@@ -623,6 +648,81 @@ impl<R: CommandRunner> Dispatcher<R> {
         stored.map_err(|e| fail(&e))?;
         tracing::info!(?change, "firewall changed");
         Ok(DaemonResponse::Done)
+    }
+
+    async fn pending_firewall(&self) -> Option<PendingFirewall> {
+        let text = self.setting(FIREWALL_PENDING).await.ok()??;
+        serde_json::from_str(&text).ok()
+    }
+
+    /// Remembers what was there before, so an administrator who locked
+    /// themselves out gets it back. Called before the new setting is stored.
+    async fn await_confirmation(&self, was_on: bool) -> Result<(), DbError> {
+        // A second change keeps the last state that was ever confirmed.
+        let pending = match self.pending_firewall().await {
+            Some(pending) => PendingFirewall {
+                deadline: now() + CONFIRM_SECS,
+                ..pending
+            },
+            None => PendingFirewall {
+                policy: self
+                    .setting(FIREWALL_POLICY_SETTING)
+                    .await?
+                    .unwrap_or_default(),
+                was_on,
+                deadline: now() + CONFIRM_SECS,
+            },
+        };
+        let text = serde_json::to_string(&pending).unwrap_or_default();
+        self.store(FIREWALL_PENDING, &text).await
+    }
+
+    pub(super) async fn confirm_firewall(&self) -> Outcome {
+        let _gate = self.gate.lock().await;
+        self.store(FIREWALL_PENDING, "")
+            .await
+            .map_err(|e| internal("firewall confirmation")(&e))?;
+        Ok(DaemonResponse::Done)
+    }
+
+    /// Takes an unconfirmed change back once its time is up.
+    pub async fn revert_firewall(&self, now: u64) {
+        let _gate = self.gate.lock().await;
+        let Some(pending) = self.pending_firewall().await else {
+            return;
+        };
+        if now < pending.deadline {
+            return;
+        }
+        if let Err(reason) = self.take_firewall_back(&pending).await {
+            tracing::error!(%reason, "cannot take the firewall change back");
+            return;
+        }
+        tracing::warn!("unconfirmed firewall change taken back");
+    }
+
+    async fn take_firewall_back(&self, pending: &PendingFirewall) -> Result<(), String> {
+        let (runner, layout) = (self.runner.as_ref(), self.server.layout());
+        let said = |e: &dyn std::fmt::Display| e.to_string();
+        self.store(FIREWALL_POLICY_SETTING, &pending.policy)
+            .await
+            .map_err(|e| said(&e))?;
+        if pending.was_on {
+            let open = rules::rules(&self.pool).await.map_err(|e| said(&e))?;
+            let open = self.with_panel_port(open).await;
+            let policy = self.firewall_policy().await;
+            firewall::enable(runner, layout, &open, &policy)
+                .await
+                .map_err(|e| said(&e))?;
+        } else {
+            firewall::disable(runner, layout)
+                .await
+                .map_err(|e| said(&e))?;
+            self.store(FIREWALL_SETTING, "")
+                .await
+                .map_err(|e| said(&e))?;
+        }
+        self.store(FIREWALL_PENDING, "").await.map_err(|e| said(&e))
     }
 
     pub(super) async fn crowdsec_status(&self) -> Outcome {

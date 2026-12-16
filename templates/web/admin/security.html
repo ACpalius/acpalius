@@ -3,6 +3,66 @@
 {% import "web/components/scans.html" as sc %}
 
 {% block section %}
+{% if tab == "" %}
+<div class="acp-tools">
+  <a class="acp-tool" href="/admin/security/firewall">
+    {% include "web/icons/wall.svg" %}
+    <span class="acp-tool-name">{{ t.firewall }}</span>
+    {% if let Some(wall) = firewall %}{% if wall.available %}{% if wall.enabled %}{% call ui::badge("ok", t.on) %}{% endcall %}{% else %}{% call ui::badge("off", t.off) %}{% endcall %}{% endif %}{% endif %}{% endif %}
+  </a>
+  <a class="acp-tool" href="/admin/security/crowdsec">
+    {% include "web/icons/guard.svg" %}
+    <span class="acp-tool-name">CrowdSec</span>
+    {% if let Some(guard) = crowdsec %}{% if guard.installed %}{% if guard.running %}{% call ui::badge("ok", t.engine_running) %}{% endcall %}{% else %}{% call ui::badge("err", t.engine_stopped) %}{% endcall %}{% endif %}{% endif %}{% endif %}
+  </a>
+  <a class="acp-tool" href="/admin/security/malware">
+    {% include "web/icons/bug.svg" %}
+    <span class="acp-tool-name">{{ t.scan_title }}</span>
+  </a>
+  <a class="acp-tool" href="/admin/security/root-login">
+    {% include "web/icons/key.svg" %}
+    <span class="acp-tool-name">{{ t.root_login_title }}</span>
+    {% if root_login %}{% call ui::badge("warn", t.on) %}{% endcall %}{% else %}{% call ui::badge("off", t.off) %}{% endcall %}{% endif %}
+  </a>
+  <a class="acp-tool" href="/admin/security/two-factor">
+    {% include "web/icons/phone.svg" %}
+    <span class="acp-tool-name">{{ t.two_factor }}</span>
+    {% if two_factor %}{% call ui::badge("ok", t.on) %}{% endcall %}{% else %}{% call ui::badge("off", t.off) %}{% endcall %}{% endif %}
+  </a>
+  <a class="acp-tool" href="/admin/security/api-keys">
+    {% include "web/icons/plug.svg" %}
+    <span class="acp-tool-name">{{ t.api_keys }}</span>
+    {% call ui::badge("info", keys.len()) %}{% endcall %}
+  </a>
+  <div class="acp-tool">
+    {% include "web/icons/shield-lock.svg" %}
+    <span class="acp-tool-name">{{ t.auto_updates }}</span>
+    {% if auto_updates %}{% call ui::badge("ok", t.on) %}{% endcall %}{% else %}{% call ui::badge("off", t.off) %}{% endcall %}{% endif %}
+    <span class="text-secondary">{{ t.auto_updates_hint }} <code>/etc/apt/apt.conf.d/20auto-upgrades</code></span>
+  </div>
+</div>
+{% else %}
+<nav class="acp-tabs" aria-label="{{ t.security }}">
+  <a href="/admin/security">{{ t.security_overview }}</a>
+  <a href="/admin/security/firewall"{% if tab == "firewall" %} class="active" aria-current="page"{% endif %}>{{ t.firewall }}</a>
+  <a href="/admin/security/crowdsec"{% if tab == "crowdsec" %} class="active" aria-current="page"{% endif %}>CrowdSec</a>
+  <a href="/admin/security/malware"{% if tab == "malware" %} class="active" aria-current="page"{% endif %}>{{ t.scan_title }}</a>
+  <a href="/admin/security/root-login"{% if tab == "root-login" %} class="active" aria-current="page"{% endif %}>{{ t.root_login_title }}</a>
+  <a href="/admin/security/two-factor"{% if tab == "two-factor" %} class="active" aria-current="page"{% endif %}>{{ t.two_factor }}</a>
+  <a href="/admin/security/api-keys"{% if tab == "api-keys" %} class="active" aria-current="page"{% endif %}>{{ t.api_keys }}</a>
+</nav>
+{% endif %}
+
+{% if tab == "firewall" %}
+{% if let Some(wall) = firewall %}{% if let Some(seconds) = wall.confirm_secs %}
+<div class="alert alert-warning" role="alert">
+  <form method="post" action="/admin/security/firewall/confirm" class="acp-actions">
+    {% call ui::csrf_field(csrf) %}{% endcall %}
+    <span>{{ t.firewall_confirm_hint }} ({{ seconds }} s)</span>
+    <button class="btn btn-primary ms-auto">{{ t.firewall_confirm }}</button>
+  </form>
+</div>
+{% endif %}{% endif %}
 <div class="card" id="firewall">
   {% call ui::card_header(t.firewall) %}
     {% if let Some(wall) = firewall %}
@@ -208,7 +268,9 @@
   </div>
 </div>
 {% endif %}{% endif %}
+{% endif %}
 
+{% if tab == "crowdsec" %}
 <div class="card" id="crowdsec">
   {% call ui::card_header("CrowdSec") %}
     {% if let Some(guard) = crowdsec %}{% if guard.installed %}
@@ -295,7 +357,9 @@
   <div class="card-body text-secondary">{{ t.daemon_silent }}</div>
   {% endif %}
 </div>
+{% endif %}
 
+{% if tab == "root-login" %}
 <div class="card" id="root-login">
   {% call ui::card_header(t.root_login_title) %}
     {% if root_login %}{% call ui::badge("warn", t.on) %}{% endcall %}{% else %}{% call ui::badge("off", t.off) %}{% endcall %}{% endif %}
@@ -322,9 +386,14 @@
     </form>
   </div>
 </div>
+{% endif %}
 
+{% if tab == "two-factor" %}
 {% include "web/admin/two_factor.html" %}
+{% endif %}
+{% if tab == "api-keys" %}
 {% include "web/admin/api_keys_card.html" %}
+{% endif %}
 
 {% if let Some(scans) = malware %}
 <div class="card" id="malware">
@@ -396,7 +465,7 @@
     <p class="text-secondary mt-3 mb-0">{{ t.scan_note }}</p>
   </div>
 
-  <div id="scan-live"{% if scans.open %} hx-get="/admin/security" hx-trigger="every 3s" hx-select="#scan-live" hx-target="#scan-live" hx-swap="outerHTML"{% endif %} class="border-top">
+  <div id="scan-live"{% if scans.open %} hx-get="/admin/security/malware" hx-trigger="every 3s" hx-select="#scan-live" hx-target="#scan-live" hx-swap="outerHTML"{% endif %} class="border-top">
     {% call sc::scan_list(t, &scans.rows, true) %}{% endcall %}
   </div>
 </div>

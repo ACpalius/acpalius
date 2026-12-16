@@ -15,6 +15,10 @@ use crate::system::CommandRunner;
 /// Counting a big site's files takes a while; a fresh reading is not needed
 /// every time the page is opened.
 const KEEP: Duration = Duration::from_secs(120);
+/// Asked to measure again, a reading younger than this is still the answer.
+const FRESH_GAP: Duration = Duration::from_secs(10);
+/// How many sites may be counted at once.
+pub(super) const AT_ONCE: usize = 2;
 
 /// The size a `du -sb` line starts with.
 fn du_bytes(output: &str) -> Option<u64> {
@@ -36,10 +40,15 @@ fn megabytes(bytes: u64) -> f32 {
 }
 
 impl<R: CommandRunner> Dispatcher<R> {
-    pub(super) async fn site_stats(&self, id: SiteId) -> Result<DaemonResponse, Failure> {
+    pub(super) async fn site_stats(
+        &self,
+        id: SiteId,
+        fresh: bool,
+    ) -> Result<DaemonResponse, Failure> {
+        let keep = if fresh { FRESH_GAP } else { KEEP };
         if let Ok(cache) = self.stats_cache.lock()
             && let Some((at, stats)) = cache.get(&id)
-            && at.elapsed() < KEEP
+            && at.elapsed() < keep
         {
             return Ok(DaemonResponse::SiteStats {
                 stats: stats.clone(),
@@ -48,17 +57,18 @@ impl<R: CommandRunner> Dispatcher<R> {
         let site = db::get_site(&self.pool, id).await?;
         // Inside the site's own directory, so it is read as the site user.
         let home = self.layout.site_dir(&site.site_user);
-        let disk = match self
-            .runner
-            .run(
-                "runuser",
-                &["-u", site.site_user.as_str(), "--", "du", "-sb", &home],
-            )
-            .await
-        {
+        // A walk over a big site must not slow the others down. The semaphore
+        // is never closed, so a permit always comes.
+        let permit = self.counting.acquire().await.ok();
+        let user = site.site_user.as_str();
+        let du = [
+            "-u", user, "--", "nice", "-n", "19", "ionice", "-c", "3", "du", "-sb", &home,
+        ];
+        let disk = match self.runner.run("runuser", &du).await {
             Ok(output) if output.success => du_bytes(&output.stdout).map(|bytes| bytes >> 20),
             _ => None,
         };
+        drop(permit);
 
         let mut databases = Vec::new();
         for database in services::list_databases(&self.pool, id).await? {

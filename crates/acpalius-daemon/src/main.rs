@@ -115,7 +115,22 @@ mod daemon {
             dispatcher.work_malware(shutdown(stopped.clone())),
             dispatcher.work_php_versions(shutdown(stopped.clone())),
             dispatcher.renew(shutdown(stopped.clone())),
-            dispatcher.watch(shutdown(stopped)),
+            dispatcher.watch(shutdown(stopped.clone())),
+            async {
+                let mut tick = tokio::time::interval(std::time::Duration::from_secs(5));
+                let mut stopped = stopped;
+                loop {
+                    tokio::select! {
+                        _ = stopped.wait_for(|stop| *stop) => break,
+                        _ = tick.tick() => {
+                            let now = std::time::SystemTime::now()
+                                .duration_since(std::time::UNIX_EPOCH)
+                                .map_or(0, |elapsed| elapsed.as_secs());
+                            dispatcher.revert_firewall(now).await;
+                        }
+                    }
+                }
+            },
         );
         tracing::info!("acpalius-daemon stopped");
         Ok(())

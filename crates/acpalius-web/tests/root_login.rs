@@ -86,7 +86,10 @@ async fn it_is_off_by_default_and_the_daemon_is_not_even_asked() {
     let (app, login, daemon) = panel().await;
     assert!(root_signs_in(&app, ROOT_PASSWORD).await.is_none());
     assert_eq!(*daemon.0.lock().unwrap(), 0);
-    let page = app.get("/admin/security", Some(&login)).await.body;
+    let page = app
+        .get("/admin/security/root-login", Some(&login))
+        .await
+        .body;
     assert!(page.contains("action=\"/admin/security/root-login\""));
     assert!(page.contains("name=\"enable\" value=\"yes\""));
 }
@@ -95,7 +98,7 @@ async fn it_is_off_by_default_and_the_daemon_is_not_even_asked() {
 async fn turning_it_on_needs_the_administrators_own_password() {
     let (app, login, _) = panel().await;
     let back = switch(&app, &login, "yes", "not my password at all").await;
-    assert_eq!(back, "/admin/security?error=password");
+    assert_eq!(back, "/admin/security/root-login?error=password");
     assert_eq!(
         config::setting(&app.pool, ROOT_LOGIN_SETTING)
             .await
@@ -104,7 +107,7 @@ async fn turning_it_on_needs_the_administrators_own_password() {
     );
 
     let back = switch(&app, &login, "yes", PASSWORD).await;
-    assert_eq!(back, "/admin/security?done=1");
+    assert_eq!(back, "/admin/security/root-login?done=1");
     assert_eq!(
         config::setting(&app.pool, ROOT_LOGIN_SETTING)
             .await
@@ -174,7 +177,7 @@ async fn turning_it_off_closes_the_door_and_ends_the_root_session() {
     );
 
     let back = switch(&app, &login, "no", PASSWORD).await;
-    assert_eq!(back, "/admin/security?done=1");
+    assert_eq!(back, "/admin/security/root-login?done=1");
     assert!(root_signs_in(&app, ROOT_PASSWORD).await.is_none());
     let after = app.get("/admin/security", Some(&root)).await;
     assert_eq!(

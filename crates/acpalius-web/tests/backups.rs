@@ -280,12 +280,12 @@ async fn the_schedule_is_checked_against_what_the_administrator_allows() {
     };
     // More than the server's most.
     let over = app
-        .submit("/sites/1/backups/policy", &admin, &form("6", ""))
+        .submit("/admin/backups/policy/1", &admin, &form("6", ""))
         .await;
     assert!(over.header("location").contains("error=backup_range"));
     // A place that is off.
     let off = app
-        .submit("/sites/1/backups/policy", &admin, &form("3", "yes"))
+        .submit("/admin/backups/policy/1", &admin, &form("3", "yes"))
         .await;
     assert!(off.header("location").contains("error=backup_place"));
     assert_eq!(
@@ -293,9 +293,9 @@ async fn the_schedule_is_checked_against_what_the_administrator_allows() {
         Policy::default()
     );
     let good = app
-        .submit("/sites/1/backups/policy", &admin, &form("3", ""))
+        .submit("/admin/backups/policy/1", &admin, &form("3", ""))
         .await;
-    assert_eq!(good.header("location"), "/sites/1/backups");
+    assert_eq!(good.header("location"), "/admin/backups");
     let saved = store::policy(&app.pool, site(1)).await.unwrap();
     assert!(saved.enabled);
     assert_eq!(saved.keep, 3);
@@ -451,4 +451,61 @@ async fn the_server_settings_are_for_the_administrator_and_keep_secrets_out() {
     let page = app.get("/admin/backups", Some(&admin)).await;
     assert_eq!(page.status, StatusCode::OK);
     assert!(!page.body.contains(secret));
+}
+
+#[tokio::test]
+async fn automatic_backups_are_set_up_by_the_administrator_alone() {
+    let (app, admin, manager) = setup().await;
+    let form = [
+        ("enabled", "yes"),
+        ("frequency", "daily"),
+        ("scope", "all"),
+        ("keep", "2"),
+        ("local", "yes"),
+    ];
+    // Not even for their own site.
+    let refused = app.submit("/admin/backups/policy/1", &manager, &form).await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN);
+    // The old address on the site is gone.
+    let old = app.submit("/sites/1/backups/policy", &manager, &form).await;
+    assert_ne!(old.status, StatusCode::SEE_OTHER);
+    assert_eq!(
+        store::policy(&app.pool, site(1)).await.unwrap(),
+        Policy::default()
+    );
+    for login in [&admin, &manager] {
+        let page = app.get("/sites/1/backups", Some(login)).await;
+        assert!(!page.body.contains("name=\"frequency\""));
+        assert!(!page.body.contains("name=\"keep\""));
+    }
+    let page = app.get("/admin/backups", Some(&admin)).await;
+    assert!(page.body.contains("action=\"/admin/backups/policy/2\""));
+    assert!(page.body.contains("mine.example.com"));
+}
+
+#[tokio::test]
+async fn a_manager_takes_downloads_and_restores_but_does_not_delete() {
+    let (app, admin, manager) = setup().await;
+    let run = a_backup(&app, site(1)).await;
+    let action = format!("/sites/1/backups/{run}/delete");
+    let page = app.get("/sites/1/backups", Some(&manager)).await;
+    assert!(!page.body.contains(&action));
+    assert!(
+        page.body
+            .contains(&format!("/sites/1/backups/{run}/restore"))
+    );
+    let refused = app.submit(&action, &manager, &[]).await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN);
+    assert!(
+        store::tasks(&app.pool, site(1), 5)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    let page = app.get("/sites/1/backups", Some(&admin)).await;
+    assert!(page.body.contains(&action));
+    let restore = app
+        .submit(&format!("/sites/1/backups/{run}/restore"), &manager, &[])
+        .await;
+    assert_eq!(restore.header("location"), "/sites/1/backups");
 }

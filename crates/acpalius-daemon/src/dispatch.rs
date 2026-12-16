@@ -94,6 +94,8 @@ pub struct Dispatcher<R> {
     /// The last disk and database sizes of each site, and when they were read.
     /// When the root password was last guessed wrong, newest last.
     root_failures: std::sync::Mutex<std::collections::VecDeque<Instant>>,
+    /// Sites whose files are being counted right now.
+    counting: tokio::sync::Semaphore,
     stats_cache: std::sync::Mutex<
         std::collections::HashMap<SiteId, (Instant, acpalius_core::metrics::SiteStats)>,
     >,
@@ -116,13 +118,14 @@ impl<R: CommandRunner> Dispatcher<R> {
             layout: layout.clone(),
             gate: Mutex::new(()),
             vhosts: VhostWriter::new(layout.clone(), runner.clone()),
-            cages: CageProvisioner::new(layout.clone(), runner.clone()),
+            cages: CageProvisioner::new(layout.clone(), runner.clone(), pool.clone()),
             cron: crate::cron::CronManager::new(layout.clone(), runner.clone()),
             redis: RedisProvisioner::new(layout.clone(), runner.clone()),
             varnish: Varnish::new(layout.clone(), runner.clone()),
             sampler: std::sync::Mutex::new(Sampler::new(layout.root.clone())),
             root_failures: std::sync::Mutex::default(),
             stats_cache: std::sync::Mutex::default(),
+            counting: tokio::sync::Semaphore::new(stats::AT_ONCE),
             runner: runner.clone(),
             backups: crate::backup::Backups::new(pool.clone(), layout.clone(), runner.clone()),
             malware: crate::malware::Scanner::new(pool.clone(), layout.clone(), runner.clone()),
@@ -380,13 +383,15 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
                     metrics: sampler.site_metrics(site_id, range, unix_now()),
                 })
             }
-            DaemonRequest::SiteStats { site_id } => match self.site_stats(site_id).await {
-                Ok(response) => response,
-                Err(error) => {
-                    let (code, message) = error.public();
-                    DaemonResponse::Error { code, message }
+            DaemonRequest::SiteStats { site_id, fresh } => {
+                match self.site_stats(site_id, fresh).await {
+                    Ok(response) => response,
+                    Err(error) => {
+                        let (code, message) = error.public();
+                        DaemonResponse::Error { code, message }
+                    }
                 }
-            },
+            }
             DaemonRequest::Processes => self.measured(|sampler| DaemonResponse::Processes {
                 processes: sampler.processes(),
             }),
@@ -449,6 +454,7 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
             DaemonRequest::VerifyRootLogin { password } => {
                 answer(self.verify_root_login(&password).await)
             }
+            DaemonRequest::ConfirmFirewall => answer(self.confirm_firewall().await),
             DaemonRequest::ManageFirewall { change } => answer(self.manage_firewall(change).await),
             DaemonRequest::SetFirewallPolicy { policy } => {
                 answer(self.set_firewall_policy(policy).await)

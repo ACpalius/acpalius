@@ -4,6 +4,7 @@
 use std::time::Duration;
 
 use acpalius_core::db::accounts::{self, Account};
+use acpalius_core::db::panel;
 use acpalius_core::ipc::{DaemonRequest, DaemonResponse};
 use acpalius_core::metrics::{MetricRange, SystemInfo};
 use acpalius_core::models::{Framework, PhpVersion, Role};
@@ -16,7 +17,7 @@ use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::json;
 
-use super::{Page, redirect, render};
+use super::{Page, Totals, redirect, render};
 use crate::auth::session::CurrentUser;
 use crate::i18n::{self, Texts};
 use crate::ipc_client;
@@ -67,6 +68,7 @@ struct DashboardTemplate {
     account: String,
     admin: bool,
     system: Option<System>,
+    totals: Option<Totals>,
     ranges: &'static [MetricRange],
     /// For the "Add new" dialog, which creates a site or a user.
     managers: Vec<Account>,
@@ -91,8 +93,12 @@ async fn dashboard(user: CurrentUser, State(state): State<AppState>, headers: He
             }),
             _ => None,
         };
-    let managers = accounts::list_users(&state.pool)
-        .await?
+    let accounts = accounts::list_users(&state.pool).await?;
+    let totals = Some(Totals::of(
+        &panel::list_sites(&state.pool).await?,
+        Some(accounts.len()),
+    ));
+    let managers = accounts
         .into_iter()
         .filter(|account| account.role == Role::SiteManager)
         .collect();
@@ -102,6 +108,7 @@ async fn dashboard(user: CurrentUser, State(state): State<AppState>, headers: He
         admin: true,
         csrf: Some(user.csrf),
         system,
+        totals,
         ranges: &MetricRange::ALL,
         managers,
         frameworks: Framework::ALL,

@@ -150,6 +150,9 @@ pub enum DaemonRequest {
     /// for on its own.
     SiteStats {
         site_id: SiteId,
+        /// Measure again rather than answer from memory.
+        #[serde(default)]
+        fresh: bool,
     },
     /// What runs right now.
     Processes,
@@ -260,6 +263,8 @@ pub enum DaemonRequest {
     SetFirewallPolicy {
         policy: crate::firewall_policy::FirewallPolicy,
     },
+    /// Keeps the firewall change that waits to be confirmed.
+    ConfirmFirewall,
     CrowdsecStatus,
     /// How long bans last, the logs CrowdSec reads, its collections and the
     /// networks it never bans.

@@ -89,9 +89,34 @@ struct LoginTemplate {
     error: Option<&'static str>,
 }
 
+/// The counts shown in cards above the dashboard and the list of sites.
+pub(super) struct Totals {
+    pub sites: usize,
+    /// Only an administrator is told how many accounts there are.
+    pub users: Option<usize>,
+    pub subdomains: usize,
+}
+
+impl Totals {
+    pub(super) fn of<'a>(sites: impl IntoIterator<Item = &'a Site>, users: Option<usize>) -> Self {
+        let (mut count, mut subdomains) = (0, 0);
+        for site in sites {
+            count += 1;
+            subdomains += usize::from(site.domain.is_subdomain());
+        }
+        Self {
+            sites: count,
+            users,
+            subdomains,
+        }
+    }
+}
+
 #[derive(Template)]
 #[template(path = "web/sites.html")]
 struct SitesTemplate {
+    /// A manager's own counts; an administrator has them on the dashboard.
+    totals: Option<Totals>,
     t: &'static Texts,
     csrf: Option<String>,
     account: String,
@@ -369,6 +394,12 @@ async fn sites(
         own_sites = assigned;
         Vec::new()
     };
+    let totals = (!user.is_admin()).then(|| {
+        Totals::of(
+            listed.iter().filter(|site| own_sites.contains(&site.id)),
+            None,
+        )
+    });
     let sites = listed
         .into_iter()
         .map(|site| {
@@ -392,6 +423,7 @@ async fn sites(
         })
         .collect();
     render(&SitesTemplate {
+        totals,
         t,
         account: user.username.as_str().to_owned(),
         admin: user.is_admin(),

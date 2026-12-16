@@ -811,3 +811,10 @@ body.modal-open { overflow: hidden; }
 .acp-strength[data-level="3"] .acp-strength-bar { background: var(--cp-primary); }
 .acp-strength[data-level="4"] .acp-strength-bar { background: var(--cp-success); }
 .acp-strength-label { min-width: 7em; text-align: right; }
+
+/* The tools of the Security page. */
+.acp-tools { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 1rem; }
+.acp-tool { display: flex; flex-direction: column; align-items: flex-start; gap: .6rem; padding: 1.25rem; background: var(--cp-white); border: 1px solid var(--cp-border-light); border-left: 3px solid var(--cp-border); color: var(--cp-dark); }
+.acp-tool:hover, .acp-tool:focus-visible { border-left-color: var(--ac-brand); text-decoration: none; }
+.acp-tool .icon { width: 2rem; height: 2rem; color: var(--cp-primary); }
+.acp-tool-name { font-family: var(--cp-font-heading); font-weight: 700; }

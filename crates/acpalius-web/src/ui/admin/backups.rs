@@ -1,30 +1,63 @@
 //! Where backups go and when scheduled ones may run. The three places (a folder
 //! on this server, AWS S3, Cloudflare R2) are typed fields; the secret keys go
-//! to the daemon, which stores them encrypted, and are never shown again.
+//! to the daemon, which stores them encrypted, and are never shown again. Automatic backups of each site are set up here too:
+//! neither the site's manager nor its pages can change them.
 
 use acpalius_core::backup::{
-    AccessKeyId, AccountId, BackupSecrets, BackupSettings, BackupTarget, Bucket, KeyPrefix,
-    LocalConfig, LocalDir, R2_SECRET_SETTING, R2Config, Region, S3_SECRET_SETTING, S3Config,
-    SecretKey,
+    AccessKeyId, AccountId, BackupFrequency, BackupScope, BackupSecrets, BackupSettings,
+    BackupTarget, Bucket, KeyPrefix, LocalConfig, LocalDir, Policy, R2_SECRET_SETTING, R2Config,
+    Region, S3_SECRET_SETTING, S3Config, SecretKey,
 };
-use acpalius_core::db::{backup as store, config};
+use acpalius_core::db::{DbError, backup as store, config, panel};
 use acpalius_core::ipc::DaemonRequest;
-use axum::extract::{Query, State};
+use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
 use serde::Deserialize;
 
 use super::{Frame, Outcome, order, page};
+use crate::audit;
 use crate::auth::session::{CurrentUser, Protected};
 use crate::state::AppState;
-use crate::ui::{Page, redirect, render};
+use crate::ui::backups::{place, scope_key};
+use crate::ui::{Page, find_site, not_found, redirect, render};
 
 const PAGE: &str = "/admin/backups";
+
+/// A site and when it is backed up on its own.
+struct SiteSchedule {
+    id: i64,
+    domain: String,
+    policy: Policy,
+    frequency: &'static str,
+    scope: &'static str,
+}
+
+async fn schedules(state: &AppState) -> Result<Vec<SiteSchedule>, DbError> {
+    let mut rows = Vec::new();
+    for site in panel::list_sites(&state.pool).await? {
+        // A proxy has nothing on this server to back up.
+        if site.kind.upstream().is_some() {
+            continue;
+        }
+        let policy = store::policy(&state.pool, site.id).await?;
+        rows.push(SiteSchedule {
+            id: site.id.get(),
+            domain: site.domain.as_str().to_owned(),
+            frequency: policy.frequency.as_str(),
+            scope: scope_key(policy.scope),
+            policy,
+        });
+    }
+    Ok(rows)
+}
 
 page!("web/admin/backups.html" BackupsTemplate {
     settings: BackupSettings,
     s3_hint: &'static str,
     r2_hint: &'static str,
-    kept: i64
+    kept: i64,
+    sites: Vec<SiteSchedule>,
+    places: Vec<&'static str>
 });
 
 pub(super) async fn page(
@@ -50,8 +83,10 @@ pub(super) async fn page(
     let s3_hint = hint(saved(S3_SECRET_SETTING).await?);
     let r2_hint = hint(saved(R2_SECRET_SETTING).await?);
     let kept = store::count_runs(&state.pool).await?;
+    let sites = schedules(&state).await?;
+    let places = settings.enabled_targets().into_iter().map(place).collect();
     render(&BackupsTemplate::of(
-        frame, "backups", settings, s3_hint, r2_hint, kept,
+        frame, "backups", settings, s3_hint, r2_hint, kept, sites, places,
     ))
 }
 
@@ -186,4 +221,86 @@ pub(super) async fn test(State(state): State<AppState>, request: Protected<TestF
         DaemonRequest::TestBackupTarget { target },
     )
     .await
+}
+
+#[derive(Deserialize)]
+pub(super) struct PolicyForm {
+    #[serde(default)]
+    enabled: String,
+    frequency: String,
+    #[serde(default)]
+    weekday: String,
+    scope: String,
+    keep: String,
+    #[serde(default)]
+    local: String,
+    #[serde(default)]
+    s3: String,
+    #[serde(default)]
+    r2: String,
+}
+
+fn policy_of(form: &PolicyForm, settings: &BackupSettings) -> Result<Policy, &'static str> {
+    let mut targets = Vec::new();
+    for (checked, target) in [
+        (&form.local, BackupTarget::Local),
+        (&form.s3, BackupTarget::S3),
+        (&form.r2, BackupTarget::R2),
+    ] {
+        if checked == "yes" {
+            if !settings.enabled(target) {
+                return Err("backup_place");
+            }
+            targets.push(target);
+        }
+    }
+    let policy = Policy {
+        enabled: form.enabled == "yes",
+        frequency: BackupFrequency::parse(&form.frequency).map_err(|_| "invalid")?,
+        weekday: if form.weekday.is_empty() {
+            0
+        } else {
+            form.weekday.parse().map_err(|_| "backup_range")?
+        },
+        scope: BackupScope::parse(&form.scope).map_err(|_| "invalid")?,
+        keep: form.keep.trim().parse().map_err(|_| "backup_range")?,
+        targets,
+    };
+    policy.check(settings).map_err(|_| "backup_range")?;
+    Ok(policy)
+}
+
+pub(super) async fn save_policy(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    request: Protected<PolicyForm>,
+) -> Page {
+    let Some(site) = find_site(&state, &id).await? else {
+        return not_found();
+    };
+    if site.kind.upstream().is_some() {
+        return not_found();
+    }
+    let settings = store::settings(&state.pool).await?;
+    let policy = match policy_of(&request.form, &settings) {
+        Ok(policy) => policy,
+        Err(code) => return redirect(&format!("{PAGE}?error={code}")),
+    };
+    let saved = store::set_policy(&state.pool, site.id, &policy).await;
+    audit::record(
+        &state,
+        request.user.username.as_str(),
+        "backup.policy",
+        &format!(
+            "site {}: {} {} keep {}",
+            site.id,
+            if policy.enabled { "on" } else { "off" },
+            policy.targets_text(),
+            policy.keep
+        ),
+        saved.is_ok(),
+    )
+    .await;
+    saved?;
+    redirect(PAGE)
 }

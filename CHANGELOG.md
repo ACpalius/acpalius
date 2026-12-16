@@ -4,6 +4,41 @@ All notable changes. English first, Türkçe below each entry.
 
 ## [Unreleased]
 
+### Added · Eklenenler
+
+- **PHP profiles**: *Maximum security*, *Balanced* and *Maximum performance* for each PHP version. Modules moved into a folding box, the override field to the side.
+  **PHP hazır profilleri**: her PHP sürümü için *Maksimum güvenlik*, *Dengeli* ve *Maksimum performans*. Modüller açılır kutuya, override alanı yana taşındı.
+- **Totals**: sites, users and subdomains on the dashboard and the sites page.
+  **Genel sayılar**: gösterge panelinde ve siteler sayfasında site, kullanıcı ve alt alan adı sayısı.
+- **`acpalius-cli doctor` and `repair`** (`--auto`, `--all --yes`): find and fix known breakages.
+  **`acpalius-cli doctor` ve `repair`** (`--auto`, `--all --yes`): bilinen bozulmaları bulur ve onarır.
+- **`acpalius-cli reset-password` and `setup-token`**.
+  **`acpalius-cli reset-password` ve `setup-token`** komutları.
+- **Firewall changes must be confirmed** within a minute, or the previous settings come back.
+  **Güvenlik duvarı değişiklikleri** bir dakika içinde onaylanmazsa önceki ayarlar geri gelir.
+- **Audit log as CSV** (*Events*).
+  **Denetim kaydını CSV olarak indirme** (*Olaylar*).
+
+### Changed · Değişenler
+
+- **Automatic backups are set by the administrator only**; a site's users back up, download and restore.
+  **Otomatik yedeği yalnızca yönetici ayarlar**; site kullanıcıları yedek alır, indirir ve geri yükler.
+- **The Security page is split into tabs.**
+  **Güvenlik sayfası sekmelere bölündü.**
+- **Site sizes are counted on demand** at low priority, two at a time.
+  **Site boyutları isteğe bağlı**, düşük öncelikle ve aynı anda en çok iki tane ölçülür.
+- Cron tasks start with a random delay of up to 30 seconds.
+  Zamanlanmış görevler en çok 30 saniyelik rastgele gecikmeyle başlar.
+
+### Security · Güvenlik
+
+- The first-run page opens only with the one-time token the installer prints.
+  İlk kurulum sayfası yalnızca kurulumun yazdığı tek kullanımlık token ile açılır.
+- A deleted site's user number is never given to a new site.
+  Silinen sitenin kullanıcı numarası yeni siteye verilmez.
+- The installer blocks unused network protocols and switches on automatic security updates.
+  Kurulum betiği kullanılmayan ağ protokollerini engeller ve otomatik güvenlik güncellemelerini açar.
+
 ## [1.0.8] - 2026-12-16
 
 ### Added · Eklenenler

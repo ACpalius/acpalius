@@ -437,7 +437,10 @@ async fn the_dashboard_stats_count_the_files_as_the_site_user_and_size_the_datab
 
     let DaemonResponse::SiteStats { stats } = f
         .dispatcher
-        .handle(DaemonRequest::SiteStats { site_id: f.id })
+        .handle(DaemonRequest::SiteStats {
+            site_id: f.id,
+            fresh: false,
+        })
         .await
     else {
         panic!("not stats");
@@ -460,15 +463,36 @@ async fn the_dashboard_stats_count_the_files_as_the_site_user_and_size_the_datab
     // Root never walks the site's own directory.
     let calls = f.dispatcher.runner.calls();
     let du = calls.iter().find(|call| call.contains("du -sb")).unwrap();
-    assert!(du.starts_with("runuser -u site_1 -- du -sb "), "{du}");
+    // Behind everything the sites are doing.
+    assert!(
+        du.starts_with("runuser -u site_1 -- nice -n 19 ionice -c 3 du -sb "),
+        "{du}"
+    );
 
     // Asked again at once, the answer comes from memory.
     let before = calls.len();
     let _ = f
         .dispatcher
-        .handle(DaemonRequest::SiteStats { site_id: f.id })
+        .handle(DaemonRequest::SiteStats {
+            site_id: f.id,
+            fresh: false,
+        })
         .await;
     assert_eq!(f.dispatcher.runner.calls().len(), before);
+
+    // "Measure now" does not repeat a reading that is seconds old,
+    let fresh = DaemonRequest::SiteStats {
+        site_id: f.id,
+        fresh: true,
+    };
+    let _ = f.dispatcher.handle(fresh.clone()).await;
+    assert_eq!(f.dispatcher.runner.calls().len(), before);
+    // but measures again once it is older than that.
+    for (at, _) in f.dispatcher.stats_cache.lock().unwrap().values_mut() {
+        *at = at.checked_sub(std::time::Duration::from_secs(30)).unwrap();
+    }
+    let _ = f.dispatcher.handle(fresh).await;
+    assert!(f.dispatcher.runner.calls().len() > before);
 }
 
 #[tokio::test]
@@ -478,6 +502,7 @@ async fn stats_of_a_site_that_does_not_exist_are_not_found() {
         .dispatcher
         .handle(DaemonRequest::SiteStats {
             site_id: SiteId::new(999).unwrap(),
+            fresh: false,
         })
         .await;
     assert!(matches!(

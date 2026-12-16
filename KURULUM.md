@@ -34,7 +34,7 @@ Betik aynı SSH oturumunda panel adresini yazar:
 ```
 
 - Adresi tarayıcıya yapıştırın. SSH tüneli gerekmez.
-- **İlk sayfa yöneticiyi oluşturmanızı ister:** kullanıcı adını ve parolayı kendiniz seçersiniz. Hesap oluşunca bu sayfa kalıcı olarak kapanır; bu yüzden hemen yapın: adresi ilk açan kişi yönetici olur.
+- **İlk sayfa yöneticiyi oluşturmanızı ister:** kullanıcı adını ve parolayı kendiniz seçersiniz. Hesap oluşunca bu sayfa kalıcı olarak kapanır; Kurulumun yazdığı adres tek kullanımlık bir token ile biter ve sayfayı yalnızca o adres açar; kaybettiyseniz `sudo acpalius-cli setup-token` çalıştırıp çıktısını `/setup?token=` sonuna ekleyin.
 - Hazır bir hesap isterseniz `--admin AD` ile kurun: betik parola üretir, ekrana yazar ve `/root/acpalius-admin.txt` dosyasına (izin `0600`, yalnızca root) kaydeder.
 - Her root SSH girişinde kısa bir hatırlatma panel adresini gösterir.
 - İki adımlı giriş *Security* altından açılabilir.
@@ -73,6 +73,9 @@ curl -fsSL https://raw.githubusercontent.com/ACpalius/acpalius/main/install-serv
 
 ```bash
 acpalius-cli health                  # daemon, state.db bütünlüğü, servisler, disk
+acpalius-cli doctor                  # bilinen bozulmaları arar, hiçbir şey yazmaz
+acpalius-cli repair --auto           # güvenli olanları onarır
+acpalius-cli reset-password KULLANICI # panel parolasını yeniler
 acpalius-cli rebuild-all             # tüm ayarları state.db'den yeniden üretir
 acpalius-cli create-admin AD         # yeni yönetici (parola sorar)
 acpalius-cli reset-2fa KULLANICI     # kilitlenen kullanıcının iki adımlı girişini kapatır

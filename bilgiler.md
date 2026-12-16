@@ -68,6 +68,18 @@ Lisans MIT'dir. Depo, proje tamamlanana kadar kapalı (private) kalacaktır; `LI
 - Cache sekmesi: site başına Varnish (`--with-varnish`), önbellek dışı yollar ve temizleme. Akış: OpenResty (80) → Varnish → OpenResty, yalnızca Unix soketleriyle.
 - Security sekmesi: HTTP Basic Auth kullanıcıları ve IP izin/engel listesi. Parolalar SHA-512 crypt özeti olarak saklanır (salt 16 karakter: `crypt()` fazlasını keser).
 
+## Sürüm sonrası eklenenler (yayınlanmadı)
+
+- Otomatik yedek zamanlaması ve yedek silme yalnızca Admin'de (`POST /admin/backups/policy/{id}`).
+- Güvenlik sayfası sekmeli (`/admin/security/<sekme>`).
+- PHP: üç hazır profil (`PhpPreset`, `acpalius-core/src/php.rs`), mevcut `SetPhpCustomIni` yoluyla yazılır; `disable_functions` izin listesinde (yalnızca fonksiyon adı listesi).
+- Site kullanıcı numaraları 400000'den başlar ve yeniden kullanılmaz (`cage/ids.rs`).
+- `/setup` tek kullanımlık token ister (`acpalius-cli setup-token`).
+- `acpalius-cli doctor` yazma yapmaz; `repair --auto` güvenli onarımlar, `--all --yes` `rebuild-all`.
+- Güvenlik duvarı kural/açma değişikliği 60 saniye içinde `ConfirmFirewall` ile onaylanmazsa geri alınır.
+- `SiteStats { fresh }`: "şimdi ölç"; `du` düşük öncelikle, aynı anda iki tane.
+- Denetim kaydı CSV: `GET /admin/events/audit.csv`.
+
 ## Mimari
 
 ```

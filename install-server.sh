@@ -261,7 +261,11 @@ elif [ -n "$ADMIN" ]; then
   password="$(openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | head -c 20)"
   printf '%s\n' "$password" | acpalius-cli create-admin "$ADMIN" --password-stdin
 else
-  echo "no account yet: the panel opens a setup page for the first one"
+  # The setup page opens only with this one-time token, so it is part of the
+  # address: nobody who merely finds the panel can claim it.
+  token="$(acpalius-cli setup-token)"
+  panel_url="$panel_url/setup?token=$token"
+  echo "no account yet: the address below opens the setup page for the first one"
 fi
 
 # Everything the person needs, in a file only root reads. A re-run keeps the
@@ -304,9 +308,8 @@ elif [ "$users" -gt 0 ]; then
   signin=" An account exists already: sign in with it."
 else
   signin=" The page asks you to create the administrator: choose your own user
- name and password there. It closes for good once the account exists, so
- do it right away (anyone who opens the address first would become the
- administrator)."
+ name and password there. The address above holds a one-time token and only
+ it opens that page; the page closes for good once the account exists."
 fi
 cat <<DONE
 

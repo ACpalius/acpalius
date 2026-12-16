@@ -166,6 +166,20 @@ if [ "$WITH_RUST" -eq 1 ]; then
   fi
 fi
 
+step "Hardening"
+# Network protocols no hosting server speaks, each with a history of kernel
+# holes. A module that is already loaded stays until the next reboot.
+printf 'install %s /bin/false\n' sctp dccp rds tipc >/etc/modprobe.d/acpalius.conf
+chmod 0644 /etc/modprobe.d/acpalius.conf
+# Security updates install on their own. Set up once: an owner who switches
+# them off afterwards is not overruled by the next update of the panel.
+apt-get install -y unattended-upgrades
+if [ ! -e /etc/acpalius/auto-upgrades.configured ]; then
+  printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' \
+    >/etc/apt/apt.conf.d/20auto-upgrades
+  touch /etc/acpalius/auto-upgrades.configured
+fi
+
 step "Done"
 echo "Build:       . ~/.cargo/env && cargo build --release"
 echo "Install:     sudo ./scripts/install.sh"

@@ -437,6 +437,7 @@ struct DatabaseRow {
 #[template(path = "web/site/stats.html")]
 struct StatsTemplate {
     t: &'static Texts,
+    site_id: SiteId,
     known: bool,
     disk_used: String,
     disk_limit: String,
@@ -444,16 +445,26 @@ struct StatsTemplate {
     databases: Vec<DatabaseRow>,
 }
 
+#[derive(Deserialize)]
+struct Measure {
+    #[serde(default)]
+    fresh: String,
+}
+
 async fn site_stats(
     _: CurrentUser,
     State(state): State<AppState>,
     headers: HeaderMap,
     Path(id): Path<String>,
+    Query(measure): Query<Measure>,
 ) -> Page {
     let Some(site) = find_site(&state, &id).await? else {
         return not_found();
     };
-    let request = DaemonRequest::SiteStats { site_id: site.id };
+    let request = DaemonRequest::SiteStats {
+        site_id: site.id,
+        fresh: measure.fresh == "1",
+    };
     let stats = match ipc_client::request(&state.daemon_socket, request, STATS_WAIT).await {
         Some(DaemonResponse::SiteStats { stats }) => Some(stats),
         _ => None,
@@ -463,6 +474,7 @@ async fn site_stats(
     let SiteStats { disk_mb, databases } = stats.clone().unwrap_or_default();
     render(&StatsTemplate {
         t,
+        site_id: site.id,
         known: stats.is_some() && disk_mb.is_some(),
         disk_used: disk_mb.map_or_else(|| "–".into(), super::dashboard::size),
         disk_limit: super::dashboard::size(limit_mb),
