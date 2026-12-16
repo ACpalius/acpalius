@@ -5,25 +5,23 @@
 
 {% block shell %}
 {% if let Some(token) = csrf %}
+<aside class="app-sidebar" id="sidebar" aria-label="{{ t.admin_area }}">
+  {% include "web/parts/logo.html" %}
+  <nav class="app-menu">
+    <a class="app-back" href="/">{% include "web/icons/grid.svg" %}<span>{{ t.dashboard }}</span></a>
+    <a href="/sites">{% include "web/icons/world.svg" %}<span>{{ t.sites }}</span></a>
+    {% include "web/parts/admin_menu.html" %}
+  </nav>
+</aside>
 <header class="app-header">
   <button class="app-toggler d-lg-none" type="button" data-ui-toggle="drawer" data-ui-target="#sidebar" aria-controls="sidebar" aria-expanded="false" aria-label="{{ t.menu }}"><span class="navbar-toggler-icon"></span></button>
-  {% include "web/parts/logo.html" %}
-  <nav class="app-nav d-none d-lg-flex" aria-label="{{ t.menu }}">
-    <a href="/">{{ t.dashboard }}</a>
-    <a href="/sites">{{ t.sites }}</a>
-    <a{% if section == "users" %} class="active"{% endif %} href="/admin/users">{{ t.users }}</a>
-  </nav>
   {% include "web/parts/search.html" %}
   <div class="app-band d-none d-lg-flex">
     {% if let Some(band) = server %}
-    <div><span>IPv4</span> {% if let Some(address) = band.info.ipv4 %}{{ address }}{% else %}–{% endif %}</div>
-    <div><span>OS</span> {{ band.info.os }}</div>
-    <div><span>{{ t.hostname }}</span> {{ band.info.hostname }}</div>
-    <div><span>{{ t.timezone }}</span> {{ band.info.timezone }}</div>
-    <div><span>CPU</span> {{ band.info.cores }} {{ t.cores }}</div>
-    <div><span>RAM</span> {{ band.ram }}</div>
+    <span>{{ band.info.hostname }}</span>
+    {% if let Some(address) = band.info.ipv4 %}<code>{{ address }}</code>{% endif %}
     {% else %}
-    <div><span>{{ t.daemon_silent }}</span></div>
+    <span>{{ t.daemon_silent }}</span>
     {% endif %}
   </div>
   <div class="app-header-right">
@@ -37,27 +35,14 @@
   </div>
 </header>
 {% endif %}
-<div class="app-admin">
-  <aside class="app-sidebar" id="sidebar" aria-label="{{ t.admin_area }}">
-      <nav class="app-menu">
-        <a class="app-back" href="/">‹ {{ t.back_to_dashboard }}</a>
-        <a{% if section == "instance" %} class="active" aria-current="page"{% endif %} href="/admin/instance">{{ t.instance }}</a>
-        <a{% if section == "databases" %} class="active" aria-current="page"{% endif %} href="/admin/databases">{{ t.database_engines }}</a>
-        <a{% if section == "users" %} class="active" aria-current="page"{% endif %} href="/admin/users">{{ t.users }}</a>
-        <a{% if section == "roles" %} class="active" aria-current="page"{% endif %} href="/admin/roles">{{ t.roles_title }}</a>
-        <a{% if section == "events" %} class="active" aria-current="page"{% endif %} href="/admin/events">{{ t.events }}</a>
-        <a{% if section == "backups" %} class="active" aria-current="page"{% endif %} href="/admin/backups">{{ t.backups }}</a>
-        <a{% if section == "security" %} class="active" aria-current="page"{% endif %} href="/admin/security">{{ t.security }}</a>
-        <a{% if section == "settings" %} class="active" aria-current="page"{% endif %} href="/admin/settings">{{ t.settings }}</a>
-      </nav>
-  </aside>
-  <main class="app-content">
+<main class="app-main">
+  <div class="app-container">
     <div class="acp-page-header">
       <h1 class="app-page-title">{% if section == "instance" %}{{ t.instance }}{% elif section == "databases" %}{{ t.database_engines }}{% elif section == "users" %}{{ t.users }}{% elif section == "events" %}{{ t.events }}{% elif section == "backups" %}{{ t.backups }}{% elif section == "security" %}{{ t.security }}{% elif section == "settings" %}{{ t.settings }}{% endif %}</h1>
     </div>
     {% if let Some(message) = error %}<div class="alert alert-danger" role="alert">{{ message }}</div>{% endif %}
     {% if done %}<div class="alert alert-success" role="status">{{ t.change_done }}</div>{% endif %}
     {% block section %}{% endblock %}
-  </main>
-</div>
+  </div>
+</main>
 {% endblock %}

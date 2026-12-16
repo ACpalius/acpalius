@@ -1,220 +1,190 @@
-/* The two page shells: layout-main and layout-admin. Colours come from
-   tokens.css. */
+/* The page shell: a navy rail on the left, a white bar on top. Colours come
+   from tokens.css. */
 body {
   display: flex;
   flex-direction: column;
   min-height: 100vh;
 }
+body:has(> .app-sidebar) { padding-left: var(--sidebar-w); }
 
-/* Navbar: a white logo block in line with the admin sidebar, then the dark
-   frame. */
-.app-header {
+/* The rail */
+.app-sidebar {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 35;
   display: flex;
-  align-items: stretch;
-  flex: none;
-  height: var(--navbar-h);
+  flex-direction: column;
+  width: var(--sidebar-w);
+  overflow-y: auto;
   background: var(--cp-darker);
-  border-bottom: 1px solid var(--ac-line-on-dark);
-  position: relative;
-  z-index: 30;
 }
 
 .app-logo {
   display: flex;
-  align-items: center;
-  justify-content: center;
   flex: none;
-  width: var(--sidebar-w);
-  padding: 0 16px;
-  background: var(--cp-white);
-  border-right: 1px solid var(--cp-border-light);
-  border-bottom: 3px solid var(--ac-brand);
+  align-items: center;
+  gap: 11px;
+  height: var(--navbar-h);
+  padding: 0 20px;
+  color: var(--cp-white);
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
 }
+.app-logo:hover { color: var(--cp-white); }
+.app-logo img { width: 36px; height: 36px; }
 
-.app-logo img { width: auto; max-width: 100%; height: 40px; }
+.app-menu { display: flex; flex-direction: column; gap: 2px; padding: 14px 12px 20px; }
 
-.app-nav { display: flex; margin-left: 8px; }
-
-.app-nav a {
+.app-menu a {
+  position: relative;
   display: flex;
   align-items: center;
-  padding: 0 18px;
-  border-bottom: 3px solid transparent;
+  gap: 12px;
+  padding: 9px 12px;
+  border-radius: var(--radius);
   color: var(--cp-steel-light);
-  font-family: var(--cp-font-heading);
-  font-size: var(--fs-md);
-  font-weight: 700;
-  letter-spacing: 1px;
-  text-transform: uppercase;
+  font-weight: 500;
+}
+.app-menu a svg { flex: none; width: 19px; height: 19px; opacity: 0.75; }
+.app-menu a:hover { background: var(--ac-hover-on-dark); color: var(--cp-white); }
+.app-menu a.active { background: var(--ac-brand); color: var(--cp-white); }
+.app-menu a.active svg { opacity: 1; }
+/* The mark of the logo: a small hexagon beside where you are. */
+.app-menu a.active::after {
+  content: "";
+  width: 7px;
+  height: 8px;
+  margin-left: auto;
+  background: var(--cp-white);
+  clip-path: var(--ac-hex);
 }
 
-.app-nav a:hover, .app-nav a.active {
-  border-bottom-color: var(--ac-brand);
-  color: var(--cp-white);
+.app-menu .app-group {
+  margin-top: 16px;
+  padding: 14px 12px 6px;
+  border-top: 1px solid var(--ac-line-on-dark);
+  border-radius: 0;
+  color: var(--cp-steel);
+  font-size: var(--fs-xs);
+}
+.app-menu .app-group:hover { background: none; color: var(--cp-white); }
+
+/* The top bar */
+.app-header {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  flex: none;
+  align-items: stretch;
+  gap: 16px;
+  height: var(--navbar-h);
+  padding: 0 24px;
+  background: var(--cp-white);
+  border-bottom: 1px solid var(--cp-border-light);
 }
 
-/* What the server is, in the admin navbar. */
 .app-band {
   display: flex;
-  flex: 1;
-  flex-wrap: wrap;
-  align-content: center;
-  justify-content: flex-end;
-  gap: 0 18px;
+  align-items: center;
+  gap: 10px;
   min-width: 0;
   overflow: hidden;
-  padding: 0 18px;
-  color: var(--cp-steel-light);
-  font-family: var(--cp-font-mono);
+  color: var(--cp-text-secondary);
   font-size: var(--fs-sm);
-  line-height: 1.5;
+  white-space: nowrap;
 }
 
-.app-band span { color: var(--cp-steel); text-transform: uppercase; }
-
-.app-header-right { display: flex; flex: none; margin-left: auto; }
+.app-header-right { display: flex; flex: none; align-items: center; gap: 6px; margin-left: auto; }
 
 .app-header-item {
   display: flex;
   align-items: center;
   gap: 0.4rem;
-  height: 100%;
-  padding: 0 18px;
+  height: 36px;
+  padding: 0 10px;
   border: 0;
-  border-left: 1px solid var(--ac-line-on-dark);
+  border-radius: var(--radius);
   background: none;
-  color: var(--cp-steel-light);
-  font-family: var(--cp-font-heading);
-  letter-spacing: 1px;
-  text-transform: uppercase;
+  color: var(--cp-text-secondary);
   white-space: nowrap;
   list-style: none;
+  cursor: pointer;
 }
-
 .app-header-item::-webkit-details-marker { display: none; }
-
 a.app-header-item:hover, button.app-header-item:hover, summary.app-header-item:hover {
-  background: var(--ac-hover-on-dark);
-  color: var(--cp-white);
+  background: var(--cp-light);
+  color: var(--cp-dark);
 }
 
+.app-lang { cursor: default; font-size: var(--fs-sm); }
 .app-lang a { color: var(--cp-steel); font-weight: 700; }
-.app-lang a.active { color: var(--cp-white); }
+.app-lang a.active { color: var(--cp-dark); }
 
 .app-avatar {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 32px;
-  height: 32px;
-  border-radius: var(--radius);
-  background: var(--ac-brand);
+  height: 36px;
+  background: var(--cp-dark);
+  clip-path: var(--ac-hex);
   color: var(--cp-white);
-  font-family: var(--cp-font-heading);
   font-weight: 700;
 }
 
 /* User menu: <details>, closed again by ui.js on an outside click. */
 .app-user { position: relative; display: flex; }
-
 .app-user-menu {
   position: absolute;
-  top: 100%;
+  top: calc(100% + 8px);
   right: 0;
   z-index: 40;
   display: flex;
   flex-direction: column;
-  width: 230px;
+  width: 240px;
+  padding: 6px;
   background: var(--cp-white);
-  border: 1px solid var(--cp-border);
-  border-top: 3px solid var(--ac-brand);
+  border: 1px solid var(--cp-border-light);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
 }
-
-.dropdown-header {
-  padding: 10px 16px;
-  color: var(--cp-text-muted);
-  font-family: var(--cp-font-mono);
-  font-size: var(--fs-sm);
-}
-
+.dropdown-header { padding: 8px 10px; color: var(--cp-text-muted); font-size: var(--fs-sm); }
 .dropdown-item {
   display: flex;
   align-items: center;
   width: 100%;
-  padding: 9px 16px;
+  padding: 8px 10px;
   border: 0;
+  border-radius: var(--radius);
   background: none;
   color: var(--cp-text);
   text-align: left;
 }
-
-.dropdown-item:hover { background: var(--cp-lighter); color: var(--ac-brand); }
-.dropdown-divider { height: 0; margin: 4px 0; border-top: 1px solid var(--cp-border-light); }
+.dropdown-item:hover { background: var(--cp-light); color: var(--cp-dark); }
+.dropdown-divider { height: 0; margin: 6px 0; border-top: 1px solid var(--cp-border-light); }
 
 .app-toggler {
   align-self: center;
-  margin-left: 8px;
-  padding: 6px 10px;
+  padding: 10px;
   background: none;
-  border: 1px solid var(--ac-line-on-dark);
-  color: var(--cp-white);
+  border: 1px solid var(--cp-border);
+  border-radius: var(--radius);
 }
-
 .navbar-toggler-icon {
   display: block;
-  width: 18px;
+  width: 16px;
   height: 2px;
-  background: var(--cp-white);
-  box-shadow: 0 -6px 0 var(--cp-white), 0 6px 0 var(--cp-white);
+  background: var(--cp-dark);
+  box-shadow: 0 -5px 0 var(--cp-dark), 0 5px 0 var(--cp-dark);
 }
 
 /* Main area */
-.app-main { flex: 1; padding: 24px 0; }
-.app-container { max-width: var(--container-max); margin: 0 auto; padding: 0 16px; }
-
-/* Admin area */
-.app-admin { display: flex; flex: 1; }
-
-.app-sidebar {
-  flex: none;
-  width: var(--sidebar-w);
-  background: var(--cp-dark);
-}
-
-.app-menu { display: flex; flex-direction: column; width: 100%; padding: 0 0 8px; }
-
-.app-menu a {
-  display: block;
-  padding: 12px 17px;
-  border-left: 3px solid transparent;
-  color: var(--cp-steel-light);
-  font-family: var(--cp-font-heading);
-  font-size: var(--fs-base);
-  font-weight: 700;
-  letter-spacing: 1px;
-  text-transform: uppercase;
-}
-
-.app-menu a:hover { background: var(--ac-hover-on-dark); color: var(--cp-white); }
-
-.app-menu a.active {
-  background: var(--ac-hover-on-dark);
-  border-left-color: var(--ac-brand);
-  color: var(--cp-white);
-}
-
-.app-menu .app-back {
-  margin-bottom: 8px;
-  border-bottom: 1px solid var(--ac-line-on-dark);
-  color: var(--cp-steel);
-  font-size: var(--fs-sm);
-}
-
-.app-content { flex: 1; min-width: 0; padding: 0 24px 24px; }
-
+.app-main { flex: 1; min-width: 0; padding: 4px 8px 32px; }
+.app-container { max-width: var(--container-max); margin: 0 auto; padding: 0 24px; }
 .app-page-title { margin: 0; }
 
-/* Footer: dark, with the brand line above it. */
 .app-footer {
   flex: none;
   display: flex;
@@ -222,54 +192,29 @@ a.app-header-item:hover, button.app-header-item:hover, summary.app-header-item:h
   align-items: center;
   justify-content: center;
   gap: 8px 14px;
-  padding: 14px 16px;
-  background: var(--cp-darkest);
-  border-top: 3px solid var(--ac-brand);
-  color: var(--cp-steel);
+  padding: 18px 16px;
+  color: var(--cp-text-muted);
   font-size: var(--fs-sm);
 }
+.app-footer .form-select { width: auto; height: 30px; padding: 2px 28px 2px 8px; font-size: var(--fs-sm); }
 
-.app-footer a { color: var(--cp-steel-light); }
-.app-footer a:hover { color: var(--cp-white); }
-
-.app-footer .form-select {
-  width: auto;
-  height: 28px;
-  padding: 2px 28px 2px 8px;
-  background-color: var(--cp-darker);
-  border-color: var(--ac-line-on-dark);
-  color: var(--cp-steel-light);
-}
-
-/* Below this width the menus become drawers, opened by ui.js. */
+/* Below this width the rail is a drawer, opened by ui.js. */
 @media (max-width: 991.98px) {
-  .app-logo { width: auto; padding: 0 12px; }
-  .app-logo img { height: 32px; }
-  .app-nav, .app-sidebar {
-    position: fixed;
-    top: var(--navbar-h);
-    bottom: 0;
-    left: 0;
-    z-index: 25;
-    width: var(--sidebar-w);
-    overflow-y: auto;
-    transform: translateX(-100%);
-    transition: transform var(--tr-fast);
-  }
-  .app-nav { flex-direction: column; margin: 0; background: var(--cp-dark); }
-  .app-nav a { padding: 14px 17px; }
-  .app-nav.open, .app-sidebar.open { transform: none; }
-  .app-header-item { padding: 0 10px; }
-  .app-content { padding: 0 12px 24px; }
+  body:has(> .app-sidebar) { padding-left: 0; }
+  .app-sidebar { transform: translateX(-100%); transition: transform var(--tr-fast); }
+  .app-sidebar.open { transform: none; box-shadow: var(--shadow-md); }
+  .app-header { gap: 8px; padding: 0 12px; }
+  .app-container { padding: 0 8px; }
+  .app-lang { display: none; }
 }
 
 /* ---------- Header search ---------- */
-.app-search { position: relative; flex: 1 1 14rem; max-width: 26rem; margin: 0 16px; }
+.app-search { position: relative; align-self: center; flex: 1 1 14rem; max-width: 30rem; }
 .app-search .form-control { width: 100%; }
 .app-search-results { position: absolute; top: 100%; left: 0; right: 0; z-index: 30; }
 .app-search-results:empty { display: none; }
-.acp-search-panel { max-height: 70vh; overflow: auto; background: var(--cp-white); color: var(--cp-text); border: 1px solid var(--cp-border-light); border-top: 3px solid var(--ac-brand); box-shadow: 0 8px 24px var(--ac-backdrop); }
-.acp-search-group { padding: 8px 12px 4px; font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; color: var(--cp-text-secondary); }
+.acp-search-panel { max-height: 70vh; overflow: auto; background: var(--cp-white); color: var(--cp-text); border: 1px solid var(--cp-border-light); border-radius: var(--radius); margin-top: 6px; box-shadow: var(--shadow-md); }
+.acp-search-group { padding: 8px 12px 4px; font-size: var(--fs-xs); font-weight: 700; color: var(--cp-text-secondary); }
 .acp-search-item { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; color: inherit; text-decoration: none; }
 .acp-search-item:hover, .acp-search-item:focus-visible { background: var(--cp-lighter); }
 .acp-search-snippet { color: var(--cp-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

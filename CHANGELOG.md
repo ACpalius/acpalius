@@ -2,7 +2,9 @@
 
 All notable changes. English first, Türkçe below each entry.
 
-## [1.1.0] - 2026-12-16
+## [1.1.0] - **New panel design**: one navy side menu, a server summary at the top of the dashboard, calmer cards and tables, and a new sign-in page, a brighter blue palette with the logo's red.
+  **Yeni panel tasarımı**: tek lacivert yan menü, gösterge panelinin başında sunucu özeti, daha sade kart ve tablolar, yeni giriş sayfası, logonun kırmızısıyla daha canlı bir mavi renk paleti.
+- 2026-12-16
 
 ### Added · Eklenenler
 

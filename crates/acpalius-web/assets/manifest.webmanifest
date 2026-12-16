@@ -3,7 +3,7 @@
   "short_name": "ACpalius",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0D1B2A",
-  "theme_color": "#0D1B2A",
+  "background_color": "#2E3D5F",
+  "theme_color": "#2E3D5F",
   "icons": [{ "src": "/assets/icon.png", "sizes": "any", "type": "image/png" }]
 }
