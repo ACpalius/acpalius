@@ -433,8 +433,8 @@ mod tests {
 
     #[cfg(unix)]
     mod php {
-        use std::fs;
-        use std::os::unix::fs::PermissionsExt;
+        use std::io::Write;
+        use std::process::{Command, Stdio};
 
         use super::*;
 
@@ -442,8 +442,22 @@ mod tests {
         /// not need PHP installed. It never runs the input either.
         fn fake(dir: &Path, body: &str) -> std::path::PathBuf {
             let path = dir.join("php");
-            fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
-            fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+            // Written by another process: a file this one holds open for
+            // writing, or that a test running beside it inherited, cannot be
+            // run ("text file busy").
+            let mut writer = Command::new("install")
+                .args(["-m", "755", "/dev/stdin"])
+                .arg(&path)
+                .stdin(Stdio::piped())
+                .spawn()
+                .unwrap();
+            writer
+                .stdin
+                .take()
+                .unwrap()
+                .write_all(format!("#!/bin/sh\n{body}\n").as_bytes())
+                .unwrap();
+            assert!(writer.wait().unwrap().success());
             path
         }
 

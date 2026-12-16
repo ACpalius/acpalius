@@ -128,6 +128,17 @@
 
 {% if site.kind.runs_php() %}{% include "web/site/cache.html" %}{% endif %}
 
+<div class="card">
+  {% call ui::card_header(t.permissions_reset) %}{% endcall %}
+  <div class="card-body">
+    <p class="text-secondary">{{ t.permissions_reset_hint }}</p>
+    <form method="post" action="/sites/{{ site.id }}/permissions" class="acp-actions" data-confirm="{{ t.permissions_reset_hint }}">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <button class="btn btn-lg btn-white">{{ t.permissions_reset }}</button>
+    </form>
+  </div>
+</div>
+
 {% if admin %}
 <div class="card border-danger">
   {% call ui::card_header(t.delete_site) %}{% endcall %}

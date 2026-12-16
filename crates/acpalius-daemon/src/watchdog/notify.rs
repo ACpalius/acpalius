@@ -74,12 +74,13 @@ impl Notifier {
             text: message.clone(),
         };
         // All at once, so one slow service does not hold up the others.
-        let [a, b, c, d] = Channel::ALL;
+        let [a, b, c, d, e] = Channel::ALL;
         tokio::join!(
             self.send(a, &notice),
             self.send(b, &notice),
             self.send(c, &notice),
             self.send(d, &notice),
+            self.send(e, &notice),
         );
     }
 }

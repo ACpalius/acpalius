@@ -5,7 +5,9 @@ use std::io;
 
 use acpalius_core::auth::token_digest;
 use acpalius_core::db::{self, DbError};
-use acpalius_core::files::{FileAction, FilePath, MAX_EDIT_BYTES, SearchQuery, sanitize_name};
+use acpalius_core::files::{
+    ChmodScope, FileAction, FilePath, MAX_EDIT_BYTES, SearchQuery, sanitize_name,
+};
 use acpalius_core::ipc::ErrorCode;
 use acpalius_core::validation::SiteId;
 use axum::Json;
@@ -22,7 +24,7 @@ use tokio::io::AsyncReadExt;
 use tokio_util::io::{ReaderStream, StreamReader};
 
 use super::parse_site_id;
-use crate::auth::session::CurrentUser;
+use crate::auth::session::{CurrentUser, Protected};
 use crate::ipc_client::{self, FileFailure, FileResponse};
 use crate::state::AppState;
 
@@ -38,6 +40,7 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/sites/{id}/fs/text", get(text))
         .route("/sites/{id}/fs/check", post(check))
         .route("/sites/{id}/fs/search", get(search))
+        .route("/sites/{id}/permissions", post(reset_permissions))
 }
 
 fn refuse(status: StatusCode, code: &str, message: &str) -> Response {
@@ -106,6 +109,55 @@ async fn ask(state: &AppState, site: SiteId, action: FileAction) -> Result<FileR
     )
     .await
     .map_err(failed)
+}
+
+#[derive(Deserialize)]
+struct Nothing {}
+
+/// Gives the project folder back to the site's account and sets what a web
+/// application expects: folders 755, files 644.
+async fn reset_permissions(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    request: Protected<Nothing>,
+) -> Result<Response, Response> {
+    let site = known_site(&state, &id).await?;
+    let domain = db::get_site(&state.pool, site)
+        .await
+        .map_err(|_| invalid())?
+        .domain;
+    let folder = FilePath::parse(&format!("htdocs/{}", domain.as_str())).map_err(|_| invalid())?;
+    let chmod = |mode, scope| FileAction::Chmod {
+        path: folder.clone(),
+        mode,
+        recursive: true,
+        scope,
+    };
+    let steps = [
+        FileAction::Repair {
+            paths: vec![folder.clone()],
+            recursive: true,
+        },
+        chmod(0o755, ChmodScope::Dirs),
+        chmod(0o644, ChmodScope::Files),
+    ];
+    let mut done = true;
+    for step in steps {
+        if ask(&state, site, step).await.is_err() {
+            done = false;
+            break;
+        }
+    }
+    crate::audit::record(
+        &state,
+        request.user.username.as_str(),
+        "files.reset_permissions",
+        &format!("site {site}"),
+        done,
+    )
+    .await;
+    let error = if done { "" } else { "?error=refused" };
+    Ok(axum::response::Redirect::to(&format!("/sites/{site}/settings{error}")).into_response())
 }
 
 async fn list(

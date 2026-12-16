@@ -14,6 +14,10 @@ All notable changes. English first, Türkçe below each entry.
   **Site başına sıkılaştırma** (*Güvenlik* sekmesi): güvenlik başlıkları, HSTS; WordPress'te `xmlrpc.php` engeli ve yavaşlatılan giriş denemeleri. Yedek, döküm ve anahtar dosyaları hiçbir zaman sunulmaz.
 - **`doctor` names generated files that were changed by hand.**
   **`doctor` elle değiştirilmiş üretilen dosyaları gösterir.**
+- **ntfy notifications**: a push on your phone.
+  **ntfy bildirimleri**: telefonunuza anlık bildirim.
+- **Reset file permissions** with one button (site → Settings).
+  Tek düğmeyle **dosya izinlerini sıfırlama** (site → Settings).
 - **"Do these next"** on the dashboard: two-factor, HTTPS, firewall, backups and notifications, until each is done.
   Gösterge panelinde **"Sırada bunlar var"**: iki adımlı doğrulama, HTTPS, güvenlik duvarı, yedekler ve bildirimler; yapılan listeden düşer.
 - **Rollback**: if a new version does not start, the previous programs and database come back.
