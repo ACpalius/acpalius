@@ -496,6 +496,17 @@ pub(crate) async fn open_session(
     )
     .await?;
     audit::record(state, username, "login", peer, true).await;
+    let admin = accounts::role_of(&state.pool, user_id).await? == Some(Role::Admin);
+    if let Ok(address) = peer.parse()
+        && admin
+    {
+        // Not waited for: signing in does not depend on CrowdSec.
+        let socket = state.daemon_socket.clone();
+        tokio::spawn(async move {
+            let request = DaemonRequest::TrustAddress { address };
+            ipc_client::request(&socket, request, ROOT_CHECK_WAIT).await;
+        });
+    }
     Ok(session_cookie(&token, LIFETIME_SECS))
 }
 

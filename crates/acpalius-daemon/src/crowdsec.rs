@@ -1,6 +1,7 @@
 //! CrowdSec, when the server has it: its bans and lifting one, through `cscli`.
 
 use std::fs;
+use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 
 use acpalius_core::admin::{Banned, CrowdsecStatus, Decision, MAX_DECISIONS};
@@ -125,6 +126,64 @@ fn whitelist(settings: &CrowdsecSettings) -> String {
         text.push_str(&format!("    - \"{network}\"\n"));
     }
     text
+}
+
+/// How long an administrator's address stays safe after a sign-in.
+const ADMIN_SECS: u64 = 7 * 24 * 60 * 60;
+const ADMINS_KEPT: usize = 5;
+
+/// The addresses in the administrators' whitelist with the time each ends.
+fn admins(text: &str) -> Vec<(IpAddr, u64)> {
+    text.lines()
+        .filter_map(|line| {
+            let (address, until) = line
+                .trim()
+                .strip_prefix("- \"")?
+                .split_once("\" # until ")?;
+            Some((address.parse().ok()?, until.parse().ok()?))
+        })
+        .collect()
+}
+
+/// Keeps the address an administrator just signed in from out of the bans, so
+/// that a few wrong passwords elsewhere cannot lock them out of the server.
+pub async fn trust<R: CommandRunner>(
+    runner: &R,
+    layout: &Layout,
+    address: IpAddr,
+    now: u64,
+) -> Result<(), ApplyError> {
+    if !installed(layout) || address.is_loopback() {
+        return Ok(());
+    }
+    let file = layout
+        .crowdsec_dir
+        .join("parsers/s02-enrich/acpalius-admins.yaml");
+    let mut known = admins(&fs::read_to_string(&file).unwrap_or_default());
+    // Recent enough: leave CrowdSec alone rather than reload on every sign-in.
+    if known
+        .iter()
+        .any(|(known, until)| *known == address && *until > now + ADMIN_SECS / 2)
+    {
+        return Ok(());
+    }
+    known.retain(|(known, until)| *known != address && *until > now);
+    known.insert(0, (address, now + ADMIN_SECS));
+    known.truncate(ADMINS_KEPT);
+    let mut text = String::from(
+        "name: acpalius/admins\ndescription: \"Where an administrator signed in from lately\"\nwhitelist:\n  reason: \"ACpalius administrator\"\n  ip:\n",
+    );
+    for (address, until) in known {
+        text.push_str(&format!("    - \"{address}\" # until {until}\n"));
+    }
+    let mut undo = Vec::new();
+    let result = write_all(runner, &[(file, Some(text))], &mut undo).await;
+    if result.is_err() {
+        for step in undo.into_iter().rev() {
+            step.revert();
+        }
+    }
+    result
 }
 
 fn sibling(path: &Path, suffix: &str) -> PathBuf {
@@ -303,6 +362,31 @@ mod tests {
                 .collect(),
         )
         .unwrap()
+    }
+
+    #[tokio::test]
+    async fn an_administrators_address_is_kept_out_of_the_bans() {
+        let (_dir, layout) = crate::testutil::layout();
+        let cscli = layout.root.join("usr/bin/cscli");
+        fs::create_dir_all(cscli.parent().unwrap()).unwrap();
+        fs::write(&cscli, "").unwrap();
+        let runner = MockRunner::default();
+        let file = layout
+            .crowdsec_dir
+            .join("parsers/s02-enrich/acpalius-admins.yaml");
+        for n in 1..=7u8 {
+            let address = IpAddr::from([203, 0, 113, n]);
+            trust(&runner, &layout, address, 100).await.unwrap();
+        }
+        let text = fs::read_to_string(&file).unwrap();
+        assert_eq!(admins(&text).len(), ADMINS_KEPT);
+        assert!(text.contains("\"203.0.113.7\" # until"), "{text}");
+
+        // Signing in again soon neither rewrites nor reloads.
+        let calls = runner.calls().len();
+        let again = IpAddr::from([203, 0, 113, 7]);
+        trust(&runner, &layout, again, 200).await.unwrap();
+        assert_eq!(runner.calls().len(), calls);
     }
 
     #[tokio::test]
