@@ -231,6 +231,9 @@ texts! {
     egress_watch: "Allow all, log unusual ports", "Hepsine izin ver, alışılmadık portları kaydet";
     egress_block: "Web and mail only", "Yalnızca web ve e-posta";
     egress_hint: "Web and mail means ports 53, 80, 443, 465 and 587. Refused and logged connections are in the system log as acp-egress.", "Web ve e-posta: 53, 80, 443, 465 ve 587 portları. Kaydedilen ve reddedilen bağlantılar sistem günlüğünde acp-egress adıyla görünür.";
+    copy_site: "Copy this site", "Siteyi kopyala";
+    copy_site_domain: "Domain of the copy", "Kopyanın alan adı";
+    copy_site_hint: "A new site with the same files and databases, for staging or for moving to another domain. WordPress is pointed at its new database and address by itself; for other applications, set a database password and update the settings.", "Aynı dosya ve veritabanlarıyla yeni bir site: deneme ortamı ya da alan adı taşımak için. WordPress yeni veritabanına ve adresine kendiliğinden geçer; diğer uygulamalarda veritabanı parolası belirleyip ayarları güncelleyin.";
     page_cache: "Page cache", "Sayfa önbelleği";
     page_cache_intro: "The web server keeps finished pages for ten minutes and serves them without starting PHP. Signed-in visitors, carts and forms always go to PHP.", "Web sunucusu hazır sayfaları on dakika saklar ve PHP çalıştırmadan sunar. Oturum açmış ziyaretçiler, sepetler ve formlar her zaman PHP'ye gider.";
     addresses: "Addresses and maintenance", "Adresler ve bakım";

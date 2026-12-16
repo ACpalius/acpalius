@@ -68,7 +68,33 @@ pub async fn search_sites(
 
 /// Inserts the site and queues its provisioning in one transaction.
 pub async fn create_site(pool: &SqlitePool, site: &NewSite) -> Result<(SiteId, i64), DbError> {
-    create_site_with_owner(pool, site, None).await
+    create_site_with_owner(pool, site, None, None).await
+}
+
+/// Same, for a site the daemon then fills with what `source` holds.
+pub async fn create_copy(
+    pool: &SqlitePool,
+    site: &NewSite,
+    source: SiteId,
+) -> Result<(SiteId, i64), DbError> {
+    create_site_with_owner(pool, site, None, Some(source)).await
+}
+
+/// The site `id` still has to be filled from.
+pub async fn copy_source(pool: &SqlitePool, id: SiteId) -> Result<Option<SiteId>, DbError> {
+    let source: Option<i64> = sqlx::query_scalar("SELECT copy_of FROM sites WHERE id = ?")
+        .bind(id.get())
+        .fetch_one(pool)
+        .await?;
+    Ok(source.map(SiteId::new).transpose()?)
+}
+
+pub async fn clear_copy(pool: &SqlitePool, id: SiteId) -> Result<(), DbError> {
+    sqlx::query("UPDATE sites SET copy_of = NULL WHERE id = ?")
+        .bind(id.get())
+        .execute(pool)
+        .await?;
+    Ok(())
 }
 
 /// The name suggested for the domain, numbered when a site has it already.
@@ -97,13 +123,14 @@ pub async fn create_site_for_user(
     site: &NewSite,
     user_id: i64,
 ) -> Result<(SiteId, i64), DbError> {
-    create_site_with_owner(pool, site, Some(user_id)).await
+    create_site_with_owner(pool, site, Some(user_id), None).await
 }
 
 async fn create_site_with_owner(
     pool: &SqlitePool,
     site: &NewSite,
     owner_user_id: Option<i64>,
+    copy_of: Option<SiteId>,
 ) -> Result<(SiteId, i64), DbError> {
     let domain = site.domain.as_str();
     let site_user = site.site_user.as_str();
@@ -182,6 +209,13 @@ async fn create_site_with_owner(
         .execute(&mut *tx)
         .await
         .map_err(conflict_on_duplicate)?;
+    }
+    if let Some(source) = copy_of {
+        sqlx::query("UPDATE sites SET copy_of = ? WHERE id = ?")
+            .bind(source.get())
+            .bind(id.get())
+            .execute(&mut *tx)
+            .await?;
     }
     let job = queue(&mut tx, id, JobKind::ProvisionSite).await?;
     tx.commit().await?;

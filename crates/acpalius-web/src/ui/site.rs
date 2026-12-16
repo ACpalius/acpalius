@@ -9,10 +9,13 @@ use std::time::Duration;
 use acpalius_core::db::access::{self, Access, Addresses, WwwRedirect};
 use acpalius_core::db::panel::{self, SshKey};
 use acpalius_core::db::services::{self as store, Database};
-use acpalius_core::db::{DbError, config, traffic};
+use acpalius_core::admin::PANEL_DOMAIN_SETTING;
+use acpalius_core::db::{self, DbError, config, traffic};
 use acpalius_core::ipc::{DaemonRequest, DaemonResponse};
 use acpalius_core::metrics::{MetricRange, SiteStats};
-use acpalius_core::models::{CageLimits, DbEngine, Egress, JobKind, PhpVersion, Site, SiteKind};
+use acpalius_core::models::{
+    CageLimits, DbEngine, Egress, JobKind, NewSite, PhpVersion, Site, SiteKind,
+};
 use acpalius_core::php::{PhpSettings, PhpValues, WebRoot};
 use acpalius_core::ssh::SshPublicKey;
 use acpalius_core::validation::{DomainName, Label, SiteId, ValidationError};
@@ -55,6 +58,8 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/sites/{id}/resume", post(resume))
         .route("/sites/{id}/domain", post(save_web_root))
         .route("/sites/{id}/domain/addresses", post(save_addresses))
+        .route("/sites/{id}/egress", post(save_egress))
+        .route("/sites/{id}/copy", post(copy_site))
         .route("/sites/{id}/limits", post(save_limits))
         .route("/sites/{id}/php", post(save_php))
         .route(
@@ -745,6 +750,55 @@ async fn save_egress(
     tracing::info!(user = %request.user.username, site_id = %id, egress = egress.as_str(), "outgoing rule changed");
     let result = access::set_egress(&state.pool, id, egress).await;
     after_change(&tab, result.map(drop))
+}
+
+#[derive(Deserialize)]
+struct CopyForm {
+    #[serde(default)]
+    domain: String,
+}
+
+/// A second site with the same settings, files and databases: for staging, or
+/// to move to another domain.
+async fn copy_site(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    request: Protected<CopyForm>,
+) -> Page {
+    let Some(id) = parse_site_id(&id) else {
+        return not_found();
+    };
+    if !request.user.is_admin() {
+        return not_found();
+    }
+    let tab = format!("/sites/{id}/settings");
+    let Ok(domain) = DomainName::parse(&request.form.domain.trim().to_ascii_lowercase()) else {
+        return redirect(&format!("{tab}?error=invalid"));
+    };
+    let panel_name = config::setting(&state.pool, PANEL_DOMAIN_SETTING).await?;
+    if panel_name.as_deref() == Some(domain.as_str()) {
+        return redirect(&format!("{tab}?error=exists"));
+    }
+    let source = db::get_site(&state.pool, id).await?;
+    let site = NewSite {
+        site_user: panel::free_site_user(&state.pool, &domain).await?,
+        domain,
+        framework: source.framework,
+        kind: source.kind,
+        php_version: source.php_version,
+        runtime_mode: source.runtime_mode,
+        limits: source.limits,
+        redis_enabled: source.redis_enabled,
+        varnish_enabled: false,
+    };
+    match panel::create_copy(&state.pool, &site, id).await {
+        Ok((copy, _)) => {
+            tracing::info!(user = %request.user.username, site_id = %copy, from = %id, "site copied");
+            redirect(&format!("/sites/{copy}/settings"))
+        }
+        Err(DbError::Conflict) => redirect(&format!("{tab}?error=exists")),
+        Err(error) => Err(error.into()),
+    }
 }
 
 #[derive(Deserialize)]

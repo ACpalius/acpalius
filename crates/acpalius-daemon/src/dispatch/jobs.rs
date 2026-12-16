@@ -104,6 +104,10 @@ impl<R: CommandRunner> Dispatcher<R> {
             return Err(error);
         }
         panel::set_site_status(&self.pool, id, SiteStatus::Active).await?;
+        if let Err(error) = self.copy_content(id).await {
+            panel::set_site_status(&self.pool, id, SiteStatus::Failed).await?;
+            return Err(error);
+        }
         if let Err(error) = self.sync_site_users(None).await {
             panel::set_site_status(&self.pool, id, SiteStatus::Failed).await?;
             return Err(error);

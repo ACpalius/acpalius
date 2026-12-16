@@ -55,6 +55,23 @@
   </div>
 </div>
 
+{% if admin %}
+<div class="card">
+  {% call ui::card_header(t.copy_site) %}{% endcall %}
+  <div class="card-body">
+    <form method="post" action="/sites/{{ site.id }}/copy" class="row g-3">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <div class="col-md-6">
+        <label class="form-label" for="copy-domain">{{ t.copy_site_domain }}</label>
+        <input class="form-control" id="copy-domain" name="domain" required placeholder="staging.{{ site.domain }}">
+        <small class="form-hint">{{ t.copy_site_hint }}</small>
+      </div>
+      <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.copy_site }}</button></div>
+    </form>
+  </div>
+</div>
+{% endif %}
+
 {% if admin && site.kind.runs_php() %}
 <div class="card">
   {% call ui::card_header(t.egress) %}{% endcall %}

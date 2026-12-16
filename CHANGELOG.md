@@ -40,6 +40,10 @@ All notable changes. English first, Türkçe below each entry.
   **Yedekleme kısıtlı çalışır**: restic yalnızca çalışma klasörlerine ve yerel depoya yazabilir (Linux Landlock).
 - **Outgoing connections per site** (nftables): log unusual ports, or allow only web and mail.
   **Site bazında dışarı giden bağlantı kuralı** (nftables): alışılmadık portları kaydet ya da yalnızca web ve e-postaya izin ver.
+- **Copy a site** (staging, or a change of domain): files and databases; WordPress is rewired and its addresses replaced.
+  **Site kopyalama** (deneme ortamı ya da alan adı değiştirme): dosyalar ve veritabanları; WordPress yeni adrese uyarlanır.
+- Fixed: restoring files from a backup could be refused because the site's user could not reach the archive.
+  Düzeltildi: site kullanıcısı arşive erişemediği için yedekten dosya geri yükleme reddedilebiliyordu.
 - **Page cache** for every PHP site: one switch, one button to empty it (*Cache*).
   Her PHP sitesi için **sayfa önbelleği**: tek anahtar, tek düğmeyle temizleme (*Cache*).
 - **Maintenance mode, www redirect and extra domains** for every site (*Settings*).

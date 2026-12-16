@@ -635,7 +635,9 @@ impl<R: CommandRunner> Backups<R> {
                 ))
             })?;
         let work = self.layout.backup_work.join(format!("restore_{}", task.id));
-        private_dir(&work, 0o700)?;
+        // The site's user passes through to the archive it is to read.
+        private_dir(&self.layout.backup_work, 0o711)?;
+        private_dir(&work, 0o711)?;
         let outcome = self.restore_items(site, &run.items, &place, &work).await;
         if let Err(error) = fs::remove_dir_all(&work) {
             tracing::warn!(%error, "the restore's working folder stays");
