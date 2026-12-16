@@ -3,6 +3,7 @@
 mod daemon;
 mod doctor;
 mod health;
+mod secret;
 mod update;
 
 use std::io::{self, BufRead};
@@ -59,6 +60,9 @@ enum Command {
         #[arg(long)]
         password_stdin: bool,
     },
+    /// Copy the key that stored secrets and backups depend on, or put it back
+    #[command(name = "secret-key", subcommand)]
+    SecretKey(SecretKey),
     /// Write every server and site file again from state.db
     #[command(name = "rebuild-all")]
     RebuildAll,
@@ -91,8 +95,22 @@ enum Command {
     },
 }
 
+#[derive(Subcommand)]
+enum SecretKey {
+    /// Print the key; keep it somewhere safe, away from this server
+    Export,
+    /// Read a key from standard input and install it
+    Import {
+        /// Replace a different key, keeping it as secret.key.old
+        #[arg(long)]
+        replace: bool,
+    },
+}
+
 #[derive(Debug, thiserror::Error)]
 enum CliError {
+    #[error(transparent)]
+    Key(#[from] secret::KeyError),
     #[error(transparent)]
     Name(#[from] ValidationError),
     #[error(transparent)]
@@ -407,6 +425,18 @@ async fn run(cli: Cli) -> Result<(), CliError> {
             result
         }
         Command::RebuildAll => rebuild_all(&cli.socket).await,
+        Command::SecretKey(SecretKey::Export) => {
+            println!("{}", secret::export(Path::new(doctor::SECRET))?);
+            eprintln!("Store it away from this server. Whoever has it can read your backups.");
+            Ok(())
+        }
+        Command::SecretKey(SecretKey::Import { replace }) => {
+            let mut line = String::new();
+            io::stdin().lock().read_line(&mut line)?;
+            secret::import(Path::new(doctor::SECRET), &line, replace)?;
+            println!("The key is in place.");
+            Ok(())
+        }
         Command::Update {
             check,
             force,
