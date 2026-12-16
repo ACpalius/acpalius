@@ -1,7 +1,7 @@
 //! `acpalius-cli`: emergency and installation tool, run as root on the server.
 
-mod daemon;
 mod confine;
+mod daemon;
 mod doctor;
 mod health;
 mod secret;

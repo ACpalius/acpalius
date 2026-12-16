@@ -15,10 +15,11 @@ pub async fn set_actor(pool: &SqlitePool, token_hash: &str, actor: &str) -> Resu
 
 /// Empty when the account is used by its owner.
 pub async fn actor(pool: &SqlitePool, token_hash: &str) -> Result<String, DbError> {
-    let actor: Option<String> = sqlx::query_scalar("SELECT actor FROM sessions WHERE token_hash = ?")
-        .bind(token_hash)
-        .fetch_optional(pool)
-        .await?;
+    let actor: Option<String> =
+        sqlx::query_scalar("SELECT actor FROM sessions WHERE token_hash = ?")
+            .bind(token_hash)
+            .fetch_optional(pool)
+            .await?;
     Ok(actor.unwrap_or_default())
 }
 
@@ -29,13 +30,15 @@ pub async fn create_link(
     ip: &str,
     expires_at: i64,
 ) -> Result<(), DbError> {
-    sqlx::query("INSERT INTO support_links (token_hash, user_id, ip, expires_at) VALUES (?, ?, ?, ?)")
-        .bind(token_hash)
-        .bind(user_id)
-        .bind(ip)
-        .bind(expires_at)
-        .execute(pool)
-        .await?;
+    sqlx::query(
+        "INSERT INTO support_links (token_hash, user_id, ip, expires_at) VALUES (?, ?, ?, ?)",
+    )
+    .bind(token_hash)
+    .bind(user_id)
+    .bind(ip)
+    .bind(expires_at)
+    .execute(pool)
+    .await?;
     Ok(())
 }
 

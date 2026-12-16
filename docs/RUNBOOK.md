@@ -45,6 +45,20 @@ version does not start. The log of a panel-started update:
 journalctl -u acpalius-update -n 200 --no-pager
 ```
 
+## "System files changed"
+
+`acpalius-cli integrity check` names them. If the change was yours (a package
+update, a new SSH setting), run `acpalius-cli integrity accept`. If it was not,
+treat the server as broken into: take it offline and restore from a backup onto
+a new one.
+
+## A site cannot reach a service
+
+With outgoing connections set to *Web and mail only*, other ports are refused.
+`journalctl -k | grep acp-egress` shows which. Switch the site to *log unusual
+ports* under *Settings*, or `nft delete table inet acpalius_egress` in an
+emergency (it returns with the next change to a limited site).
+
 ## Keep a copy of
 
 `/etc/acpalius/secret.key` and `/var/lib/acpalius/state.db`. Without the key,

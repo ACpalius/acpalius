@@ -14,6 +14,17 @@ changed.
   and no shared Redis.
 - **No shell.** Programs are started with argument lists.
 
+## Security choices
+
+- **Passkeys without attestation.** The browser gives the public key; which
+  device made it is of no use to a panel.
+- **The server's secret key is exported, not rotated.** Backup passwords derive
+  from it; a rotation would leave old backups unreadable.
+- **Integrity watch is built in**, not AIDE: a short list of the files that
+  decide who has root, hashed into a file only root writes.
+- **Restic is confined with Landlock**, so a backup tool cannot write outside
+  its work folders.
+
 ## Updates
 
 - **Releases are signed with ed25519**, checked with `openssl`, which every

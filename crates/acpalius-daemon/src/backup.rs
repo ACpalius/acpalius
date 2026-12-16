@@ -258,14 +258,7 @@ impl<R: CommandRunner> Backups<R> {
         if place.repo.starts_with('/') {
             full.extend(["--write", &place.repo]);
         }
-        full.extend([
-            "--",
-            "restic",
-            "-r",
-            &place.repo,
-            "--cache-dir",
-            &cache,
-        ]);
+        full.extend(["--", "restic", "-r", &place.repo, "--cache-dir", &cache]);
         full.extend_from_slice(args);
         let env: Vec<(&str, &str)> = place
             .env

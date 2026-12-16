@@ -137,7 +137,8 @@ async fn only_active_sites_have_their_cages_watched() {
         applications(&layout, &[running, waiting]),
         [
             "acpalius-fpm-site_1.service",
-            "acpalius-redis-site_1.service"
+            "acpalius-redis-site_1.service",
+            "acpalius-sessions-site_1.service"
         ]
     );
 }

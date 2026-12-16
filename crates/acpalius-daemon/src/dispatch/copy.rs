@@ -6,8 +6,8 @@ use std::fs;
 use std::path::Path;
 use std::time::Duration;
 
-use acpalius_core::dbauth::new_credential;
 use acpalius_core::db::{self, panel, services, wordpress as store};
+use acpalius_core::dbauth::new_credential;
 use acpalius_core::models::{DatabaseStatus, DbEngine, Site};
 use acpalius_core::validation::{DbName, SiteId};
 
@@ -77,8 +77,7 @@ impl<R: CommandRunner> Dispatcher<R> {
             }
             let prefix = format!("s{}_", from.id);
             let suffix = source.name.as_str().trim_start_matches(&prefix);
-            let name = DbName::new(to.id, suffix)
-                .map_err(|_| refused("copy", "database name"))?;
+            let name = DbName::new(to.id, suffix).map_err(|_| refused("copy", "database name"))?;
             let credential = new_credential(source.engine())
                 .map_err(|_| refused("copy", "database password"))?;
             let made = services::list_databases(&self.pool, to.id)
@@ -238,8 +237,11 @@ impl<R: CommandRunner> Dispatcher<R> {
                 )
                 .await?;
                 let read = format!("source {file}");
-                self.long("mariadb", &["--protocol=socket", "--batch", to, "-e", &read])
-                    .await
+                self.long(
+                    "mariadb",
+                    &["--protocol=socket", "--batch", to, "-e", &read],
+                )
+                .await
             }
             DbEngine::Postgresql => {
                 self.long("chown", &["postgres", &dir]).await?;
@@ -315,9 +317,19 @@ mod tests {
             .expect("copy");
         dispatcher.copy_content(to).await.expect("fill");
         let calls = dispatcher.runner.calls();
-        assert!(calls.iter().any(|call| call.starts_with("runuser -u site_1 -- tar --create")));
-        assert!(calls.iter().any(|call| call.starts_with("runuser -u staging -- tar --extract")));
-        let left = panel::copy_source(&dispatcher.pool, to).await.expect("read");
+        assert!(
+            calls
+                .iter()
+                .any(|call| call.starts_with("runuser -u site_1 -- tar --create"))
+        );
+        assert!(
+            calls
+                .iter()
+                .any(|call| call.starts_with("runuser -u staging -- tar --extract"))
+        );
+        let left = panel::copy_source(&dispatcher.pool, to)
+            .await
+            .expect("read");
         assert_eq!(left, None);
     }
 }

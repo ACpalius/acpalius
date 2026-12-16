@@ -13,31 +13,17 @@ ACpalius has two goals: **the safest defaults** and **the least overhead**, behi
 - `acpalius-cli doctor` and `repair`
 - Per-site hardening, admin-only backup schedule, firewall changes that undo themselves unless confirmed
 
-### Next: what people use every day
+### Done in 1.1
 
-- One-click sign-in to a WordPress site's admin
-- Full-page FastCGI cache with one-click purge
-- Staging copy of a site
-- Change a site's domain, `www` redirect, extra domains, maintenance page
-- Database backup before a WordPress update; real cron for WP-Cron
+- WordPress one-click sign-in, real cron, full-page cache, site copy for staging or a new domain, `www` redirect, extra domains, maintenance page
+- Outgoing connection rules, passkeys and recovery codes, a second look at the password, secret key export, integrity watch, confined backups
+- OpenAPI with a parity test, suspend/resume and sign-on for billing systems, Prometheus metrics, ntfy
 
-### Then: moving in
+### Next
 
-- Import from an existing CloudPanel server (read only; the old server keeps running until DNS is switched)
-
-### Later: deeper security
-
-- Outgoing firewall per site, watch first, enforce later
-- Passkeys and recovery codes
-- Ask for the password again before dangerous actions
-- Export and rotate the server's secret key
-- File integrity monitoring
-
-### Later: for automation
-
-- OpenAPI description, with a test that the API can do what the interface does
-- Provisioning endpoints for billing systems
-- Prometheus metrics
+- Importer for an existing CloudPanel server ([by hand today](docs/MIGRATE.md))
+- Database backup before a WordPress update
+- Outgoing rules by destination
 
 ### Not planned
 
@@ -56,31 +42,17 @@ ACpalius'un iki hedefi var: **en güvenli varsayılanlar** ve **en az yük**; bu
 - `acpalius-cli doctor` ve `repair`
 - Site başına sıkılaştırma, yalnızca yöneticinin ayarladığı otomatik yedek, onaylanmazsa geri dönen güvenlik duvarı değişiklikleri
 
-### Sırada: her gün kullanılanlar
+### 1.1 ile yapıldı
 
-- WordPress yönetimine tek tıkla giriş
-- Tek tıkla temizlenen FastCGI sayfa önbelleği
-- Sitenin staging kopyası
-- Alan adı değiştirme, `www` yönlendirmesi, ek alan adları, bakım sayfası
-- WordPress güncellemesinden önce veritabanı yedeği; WP-Cron yerine gerçek cron
+- WordPress'e tek tıkla giriş, gerçek cron, tam sayfa önbelleği, staging ya da yeni alan adı için site kopyalama, `www` yönlendirmesi, ek alan adları, bakım sayfası
+- Dışarı giden bağlantı kuralları, passkey ve kurtarma kodları, parolayı yeniden sorma, gizli anahtarı dışa aktarma, bütünlük izleme, kısıtlı çalışan yedekleme
+- Parite testli OpenAPI, faturalama için askıya alma ve tek tıkla giriş, Prometheus, ntfy
 
-### Sonra: taşınma
+### Sırada
 
-- Mevcut bir CloudPanel sunucusundan içe aktarma (yalnızca okur; eski sunucu DNS geçişine kadar çalışır)
-
-### Daha sonra: daha derin güvenlik
-
-- Site başına çıkış güvenlik duvarı, önce gözlem sonra zorlama
-- Passkey ve kurtarma kodları
-- Tehlikeli işlemlerden önce parolayı yeniden sorma
-- Sunucu gizli anahtarını dışa aktarma ve döndürme
-- Dosya bütünlüğü izleme
-
-### Daha sonra: otomasyon
-
-- OpenAPI tanımı ve arayüzde yapılanın API'de de yapılabildiğini denetleyen test
-- Faturalama sistemleri için hesap açma uçları
-- Prometheus ölçümleri
+- Mevcut bir CloudPanel sunucusundan içe aktarma ([bugün elle](docs/MIGRATE.md))
+- WordPress güncellemesinden önce veritabanı yedeği
+- Hedefe göre çıkış kuralları
 
 ### Planda yok
 

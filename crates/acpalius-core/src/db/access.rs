@@ -124,7 +124,7 @@ pub async fn set_addresses(
         sqlx::query_as("SELECT id, domain, www_redirect, redirect_domains FROM sites")
             .fetch_all(&mut *tx)
             .await?;
-    let panel: Option<String> = sqlx::query_scalar("SELECT value FROM settings WHERE key = ?")
+    let panel: Option<String> = sqlx::query_scalar("SELECT value FROM settings WHERE name = ?")
         .bind(crate::admin::PANEL_DOMAIN_SETTING)
         .fetch_optional(&mut *tx)
         .await?;

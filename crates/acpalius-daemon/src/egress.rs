@@ -111,6 +111,11 @@ mod tests {
             .expect("load");
         assert_eq!(mock.calls().len(), 2);
         apply(&mock, &layout, &[]).await.expect("clear");
-        assert!(!layout.nft_conf.with_file_name("nftables-egress.conf").exists());
+        assert!(
+            !layout
+                .nft_conf
+                .with_file_name("nftables-egress.conf")
+                .exists()
+        );
     }
 }

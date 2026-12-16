@@ -161,8 +161,7 @@ impl<R: CommandRunner> RedisProvisioner<R> {
                 .join(config_name(&site.site_user, sessions));
             let wanted = config_of(site, memory, &self.settings(), sessions)?;
             let unit = self.layout.unit_dir.join(unit);
-            if !same(config, wanted)
-                || !same(unit, unit_of(&self.layout, site, memory, sessions)?)
+            if !same(config, wanted) || !same(unit, unit_of(&self.layout, site, memory, sessions)?)
             {
                 return Ok(false);
             }
@@ -224,10 +223,7 @@ impl<R: CommandRunner> RedisProvisioner<R> {
     pub async fn remove(&self, site_user: &SiteUser) -> Result<(), ApplyError> {
         let _guard = self.lock.lock().await;
         for (sessions, unit) in instances(site_user) {
-            let config = self
-                .layout
-                .redis_dir
-                .join(config_name(site_user, sessions));
+            let config = self.layout.redis_dir.join(config_name(site_user, sessions));
             // Nothing installed: a server without Redis must not be asked about it.
             if !self.layout.unit_dir.join(&unit).try_exists()? && !config.try_exists()? {
                 continue;

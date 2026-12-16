@@ -318,6 +318,10 @@ async fn purge_cache(
         return not_found();
     };
     let tab = format!("/sites/{}/cache", site.id);
+    let kept = access::access(&state.pool, site.id).await?;
+    if !site.varnish_enabled && !kept.page_cache {
+        return redirect(&format!("{tab}?error=invalid"));
+    }
     tracing::info!(user = %request.user.username, site_id = %site.id, "cache purge requested");
     let result = panel::request_site_job(&state.pool, site.id, JobKind::PurgeVarnish).await;
     after_change(&tab, result.map(drop))

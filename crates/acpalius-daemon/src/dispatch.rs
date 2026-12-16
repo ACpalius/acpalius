@@ -654,8 +654,8 @@ fn answer(outcome: Result<DaemonResponse, (ErrorCode, String)>) -> DaemonRespons
 mod admin;
 mod backups;
 mod certificates;
-mod copy;
 mod cfssl;
+mod copy;
 mod cron;
 mod dbmanager;
 mod dns;

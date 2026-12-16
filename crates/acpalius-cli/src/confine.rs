@@ -10,9 +10,7 @@ use std::path::PathBuf;
 pub fn run(write: &[PathBuf], command: &[String]) -> io::Error {
     use std::os::unix::process::CommandExt;
 
-    use landlock::{
-        ABI, Access, AccessFs, Ruleset, RulesetAttr, RulesetCreatedAttr, path_beneath_rules,
-    };
+    use landlock::{ABI, AccessFs, Ruleset, RulesetAttr, RulesetCreatedAttr, path_beneath_rules};
 
     let writes = AccessFs::from_write(ABI::V3);
     // A kernel without Landlock runs the program unconfined: a backup that
