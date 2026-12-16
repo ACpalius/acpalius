@@ -31,7 +31,7 @@ use super::{
     Nothing, Page, PageQuery, Task, TaskTemplate, after_change, find_site, not_found,
     parse_site_id, redirect, render, server_ip, server_ips,
 };
-use crate::auth::session::{CurrentUser, Protected};
+use crate::auth::session::{CurrentUser, Protected, reauthenticate};
 use crate::error::AppError;
 use crate::i18n::{self, Texts};
 use crate::installed::Installed;
@@ -817,6 +817,9 @@ async fn vhost_tab(
 #[derive(Deserialize)]
 struct VhostForm {
     vhost: String,
+    /// The administrator's own: a vhost decides what the server serves.
+    #[serde(default)]
+    password: String,
 }
 
 async fn save_vhost(
@@ -831,6 +834,22 @@ async fn save_vhost(
     let id = site.id;
     // Textareas send CRLF.
     let text = request.form.vhost.replace("\r\n", "\n");
+    let password = request.form.password;
+    if reauthenticate(&state, &request.user, password, None)
+        .await?
+        .is_err()
+    {
+        // Shown again, so that nothing typed is lost.
+        let custom = config::site_config(&state.pool, id).await?.vhost.is_some();
+        let mut page =
+            SiteTemplate::new(&state, request.user, &headers, site, "vhost", "password").await?;
+        page.vhost = VhostView {
+            text,
+            custom,
+            missing: false,
+        };
+        return render(&page);
+    }
     // The daemon checks again; this answer comes while the text is on screen.
     let rules = VhostRules::standard(site.id, &site.site_user, &site.domain);
     match vhost::validate(&text, &rules) {

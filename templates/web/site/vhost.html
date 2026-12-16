@@ -11,7 +11,10 @@
     <form method="post" action="/sites/{{ site.id }}/vhost">
       {% call ui::csrf_field(csrf) %}{% endcall %}
       <textarea class="form-control font-monospace mb-3" id="vhost" name="vhost" rows="24" spellcheck="false" aria-label="Vhost" data-editor="nginx">{{ vhost.text }}</textarea>
-      <div class="acp-actions"><button class="btn btn-lg btn-primary">{{ t.validate_and_save }}</button></div>
+      <div class="acp-actions">
+        <input class="form-control w-auto" type="password" name="password" autocomplete="current-password" placeholder="{{ t.current_password }}" aria-label="{{ t.current_password }}" required>
+        <button class="btn btn-lg btn-primary">{{ t.validate_and_save }}</button>
+      </div>
     </form>
     {% endif %}
     {% if vhost.custom %}
