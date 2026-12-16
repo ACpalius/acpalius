@@ -86,6 +86,9 @@ fn refused(tab: &str, reason: Refused) -> Page {
 struct DatabaseForm {
     engine: String,
     name: String,
+    /// Empty: a random one is made.
+    #[serde(default)]
+    password: String,
 }
 
 async fn create(
@@ -98,7 +101,15 @@ async fn create(
         return not_found();
     };
     let form = request.form;
-    match services::add_database(&state, site.id, &form.engine, form.name.trim()).await {
+    match services::add_database(
+        &state,
+        site.id,
+        &form.engine,
+        form.name.trim(),
+        Some(&form.password),
+    )
+    .await
+    {
         Ok(new) => {
             tracing::info!(user = %request.user.username, site_id = %site.id, database = %new.name, "database requested");
             let shown = Some(new.into());
@@ -108,16 +119,23 @@ async fn create(
     }
 }
 
+#[derive(Deserialize)]
+struct PasswordForm {
+    /// Empty: a random one is made.
+    #[serde(default)]
+    password: String,
+}
+
 async fn password(
     State(state): State<AppState>,
     headers: HeaderMap,
     Path((id, database)): Path<(String, i64)>,
-    request: Protected<Nothing>,
+    request: Protected<PasswordForm>,
 ) -> Page {
     let Some(site) = find_site(&state, &id).await? else {
         return not_found();
     };
-    match services::reset_password(&state, site.id, database).await {
+    match services::reset_password(&state, site.id, database, Some(&request.form.password)).await {
         Ok(new) => {
             tracing::info!(user = %request.user.username, database = %new.name, "database password replaced");
             let shown = Some(new.into());

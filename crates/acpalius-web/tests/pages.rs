@@ -296,7 +296,7 @@ async fn an_api_key_is_shown_once_and_stored_hashed() {
 async fn missing_sites_are_not_found() {
     let app = App::new().await;
     let login = app.login().await;
-    for uri in ["/sites/9", "/sites/0", "/sites/abc", "/sites/9/status"] {
+    for uri in ["/sites/9", "/sites/0", "/sites/abc"] {
         assert!(
             app.get(uri, Some(&login)).await.status.is_client_error(),
             "{uri}"
@@ -430,4 +430,13 @@ async fn turning_two_factor_off_needs_password_and_code() {
         .await;
     assert_eq!(reply.header("location"), "/admin/security");
     assert_eq!(two_factor_secret(&app).await, None);
+}
+
+#[tokio::test]
+async fn polling_a_deleted_site_sends_the_browser_to_the_list() {
+    let app = App::new().await;
+    let login = app.login().await;
+    let reply = app.get("/sites/9/status", Some(&login)).await;
+    assert_eq!(reply.status, StatusCode::OK);
+    assert_eq!(reply.header("hx-redirect"), "/sites");
 }

@@ -16,14 +16,17 @@
   {% if databases.is_empty() %}
   <div class="card-body text-secondary">{{ t.no_databases }}</div>
   {% else %}
+  <div class="card-body pb-0 text-secondary">{{ t.db_login_hint }}</div>
   <div class="table-responsive">
     <table class="table table-vcenter card-table">
-      <thead><tr><th>{{ t.database_name }}</th><th>{{ t.database_engine }}</th><th>{{ t.process_state }}</th><th class="text-end">{{ t.actions }}</th></tr></thead>
+      <thead><tr><th>{{ t.database_name }}</th><th>{{ t.database_user }}</th><th>{{ t.database_engine }}</th><th>{{ t.host }}</th><th>{{ t.process_state }}</th><th class="text-end">{{ t.actions }}</th></tr></thead>
       <tbody>
         {% for database in databases %}
         <tr>
           <td><strong class="text-break">{{ database.name }}</strong></td>
+          <td><code class="text-break">{{ database.name }}</code></td>
           <td>{% if database.engine().as_str() == "mariadb" %}MariaDB{% else %}PostgreSQL{% endif %}</td>
+          <td><code>{% if database.engine().as_str() == "mariadb" %}localhost{% else %}127.0.0.1:5432{% endif %}</code></td>
           <td>
             {% if database.status.as_str() == "active" %}{% call ui::badge("ok", t.database_status(database.status)) %}{% endcall %}
             {% elif database.status.as_str() == "failed" %}{% call ui::badge("err", t.database_status(database.status)) %}{% endcall %}
@@ -31,8 +34,9 @@
           </td>
           <td class="text-end">
             <div class="acp-actions">
-              <form method="post" action="/sites/{{ site.id }}/databases/{{ database.id }}/password">
+              <form method="post" action="/sites/{{ site.id }}/databases/{{ database.id }}/password" class="d-flex gap-2">
                 {% call ui::csrf_field(csrf) %}{% endcall %}
+                <input class="form-control form-control-sm" type="text" name="password" minlength="12" maxlength="64" autocomplete="off" placeholder="{{ t.db_password_placeholder }}" aria-label="{{ t.db_password_placeholder }}">
                 <button class="btn btn-sm btn-white">{{ t.new_password }}</button>
               </form>
               <form method="post" action="/sites/{{ site.id }}/databases/{{ database.id }}/delete">
@@ -73,6 +77,16 @@
             <span class="input-group-text">s{{ site.id }}_</span>
             <input class="form-control" id="name" name="name" maxlength="20" pattern="[a-z][a-z0-9_]*" autocapitalize="none" spellcheck="false" required>
           </div>
+        {% endcall %}
+      </div>
+      <div class="col-md-6">
+        {% call ui::field(t.database_user, "db_user_shown", t.db_user_hint) %}
+          <input class="form-control" id="db_user_shown" value="s{{ site.id }}_…" disabled>
+        {% endcall %}
+      </div>
+      <div class="col-md-6">
+        {% call ui::field(t.password, "password", t.db_password_hint) %}
+          <input class="form-control" type="text" id="password" name="password" minlength="12" maxlength="64" autocomplete="off" spellcheck="false" placeholder="{{ t.db_password_placeholder }}">
         {% endcall %}
       </div>
       <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.create_database }}</button></div>

@@ -111,9 +111,31 @@ fn scram_verifier(password: &str, salt: &[u8], iterations: u32) -> Result<String
     ))
 }
 
+/// Length of a password somebody typed in.
+pub const CHOSEN_LENGTH: std::ops::RangeInclusive<usize> = 12..=64;
+
+/// A random password, or the one the person chose. `None` when a chosen one
+/// is too short, too long or has control characters in it.
+pub fn credential_for(
+    engine: DbEngine,
+    chosen: Option<&str>,
+) -> Result<Option<Credential>, AuthError> {
+    let Some(chosen) = chosen.filter(|text| !text.is_empty()) else {
+        return new_credential(engine).map(Some);
+    };
+    if !CHOSEN_LENGTH.contains(&chosen.chars().count()) || chosen.chars().any(char::is_control) {
+        return Ok(None);
+    }
+    credential_of(engine, chosen.to_owned()).map(Some)
+}
+
 pub fn new_credential(engine: DbEngine) -> Result<Credential, AuthError> {
     let mut password = random_token()?;
     password.truncate(PASSWORD_LENGTH);
+    credential_of(engine, password)
+}
+
+fn credential_of(engine: DbEngine, password: String) -> Result<Credential, AuthError> {
     let text = match engine {
         DbEngine::Mariadb => mariadb_verifier(&password),
         DbEngine::Postgresql => {

@@ -1,6 +1,28 @@
 use super::*;
 
 #[test]
+fn the_project_folder_is_told_apart() {
+    assert!(
+        FilePath::parse("htdocs/example.com")
+            .unwrap()
+            .is_project_folder()
+    );
+    for input in [
+        "",
+        "htdocs",
+        "htdocs/example.com/public",
+        "tmp/x",
+        "logs/x",
+        "other/a",
+    ] {
+        assert!(
+            !FilePath::parse(input).unwrap().is_project_folder(),
+            "{input}"
+        );
+    }
+}
+
+#[test]
 fn the_main_folders_are_protected() {
     for input in ["", "htdocs", "tmp", "logs"] {
         assert!(FilePath::parse(input).unwrap().is_protected(), "{input}");

@@ -2,7 +2,7 @@
 
 use acpalius_core::auth::AuthError;
 use acpalius_core::db::{DbError, services};
-use acpalius_core::dbauth::new_credential;
+use acpalius_core::dbauth::credential_for;
 use acpalius_core::models::{DbEngine, RedisMemory};
 use acpalius_core::validation::{DbName, SiteId};
 
@@ -44,13 +44,14 @@ pub(crate) async fn add_database(
     site: SiteId,
     engine: &str,
     suffix: &str,
+    chosen: Option<&str>,
 ) -> Result<NewPassword, Refused> {
     let engine = DbEngine::parse(engine).map_err(|_| Refused::Invalid)?;
     let name = DbName::new(site, suffix).map_err(|_| Refused::Invalid)?;
     if !state.installed.has(engine) {
         return Err(Refused::NotInstalled);
     }
-    let credential = new_credential(engine)?;
+    let credential = credential_for(engine, chosen)?.ok_or(Refused::Invalid)?;
     let (database_id, job_id) =
         services::create_database(&state.pool, site, &name, &credential.verifier).await?;
     Ok(NewPassword {
@@ -66,6 +67,7 @@ pub(crate) async fn reset_password(
     state: &AppState,
     site: SiteId,
     database_id: i64,
+    chosen: Option<&str>,
 ) -> Result<NewPassword, Refused> {
     let database = services::list_databases(&state.pool, site)
         .await?
@@ -73,7 +75,7 @@ pub(crate) async fn reset_password(
         .find(|database| database.id == database_id)
         .ok_or(DbError::NotFound)?;
     let engine = database.engine();
-    let credential = new_credential(engine)?;
+    let credential = credential_for(engine, chosen)?.ok_or(Refused::Invalid)?;
     let job_id =
         services::set_database_verifier(&state.pool, site, database_id, &credential.verifier)
             .await?;

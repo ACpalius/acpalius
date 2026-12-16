@@ -55,6 +55,13 @@ impl FilePath {
         self.is_root() || PROTECTED_TOP.contains(&self.0.as_str())
     }
 
+    /// The project folder, `htdocs/<domain>`: what the site serves. It stays
+    /// in place like the main folders; what is inside it can change freely.
+    pub fn is_project_folder(&self) -> bool {
+        let mut parts = self.0.split('/');
+        parts.next() == Some("htdocs") && parts.next().is_some() && parts.next().is_none()
+    }
+
     /// The first part, which says which main folder the path is in.
     pub fn top(&self) -> &str {
         self.0.split('/').next().unwrap_or_default()

@@ -826,3 +826,33 @@ fn a_search_text_has_limits() {
     assert!(SearchQuery::parse(&"x".repeat(101)).is_err());
     assert!(SearchQuery::parse(&"x".repeat(100)).is_ok());
 }
+
+#[test]
+fn the_project_folder_cannot_be_deleted_or_renamed_but_its_contents_can() {
+    let site = site();
+    fs::create_dir_all(site.root.join("htdocs/example.com")).unwrap();
+    site.write("htdocs/example.com/index.php", "<?php");
+    for action in [
+        FileAction::Delete {
+            paths: vec![path("htdocs/example.com")],
+        },
+        FileAction::Delete {
+            paths: vec![
+                path("htdocs/example.com/index.php"),
+                path("htdocs/example.com"),
+            ],
+        },
+        FileAction::Rename {
+            from: path("htdocs/example.com"),
+            to: path("htdocs/other"),
+        },
+    ] {
+        assert!(matches!(site.run(action), Err(FileError::Refused(_))));
+    }
+    assert_eq!(site.read("htdocs/example.com/index.php"), "<?php");
+    site.run(FileAction::Delete {
+        paths: vec![path("htdocs/example.com/index.php")],
+    })
+    .unwrap();
+    assert!(site.names("htdocs/example.com").is_empty());
+}

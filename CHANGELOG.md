@@ -2,6 +2,15 @@
 
 All notable changes. English first, Türkçe below each entry.
 
+## [1.0.3] - 2026-12-17
+
+### Fixed · Düzeltilenler
+
+- **Browser error `Permission denied to access property "bind"`** from htmx on Firefox (a browser extension had set `window.onpopstate`): htmx now ignores it. / Firefox'ta htmx'ten gelen `Permission denied to access property "bind"` hatası (bir tarayıcı eklentisi `window.onpopstate` atamıştı): htmx artık bunu yok sayar.
+- **After deleting a site** the page now goes to the site list instead of a 404. / **Site silinince** sayfa artık 404 yerine site listesine gider.
+- **The project folder (`htdocs/<domain>`) can no longer be deleted or renamed** in the file manager; what is inside it still can. / Dosya yöneticisinde **proje klasörü (`htdocs/<alan-adı>`) artık silinemez ve yeniden adlandırılamaz**; içindekiler yine silinebilir.
+- **Databases:** the list shows user and host, a password of your own choosing can be set when creating a database or replacing its password (empty still generates one). / **Veritabanları:** liste kullanıcıyı ve sunucuyu gösterir; veritabanı oluştururken ya da parolayı yenilerken kendi parolanızı verebilirsiniz (boş bırakırsanız yine üretilir).
+
 ## [1.0.2] - 2026-12-16
 
 ### Added · Eklenenler

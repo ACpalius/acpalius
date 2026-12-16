@@ -105,6 +105,19 @@ impl Jail {
     }
 }
 
+/// Deleting or renaming it would take the whole site down at once.
+const PROJECT_FOLDER_STAYS: &str = "the project folder (htdocs/<domain>) stays as it is: delete what is inside it, or delete the site";
+
+/// `htdocs/<name>` and a real folder (a link or a file of that name is not).
+fn is_project_dir(jail: &Jail, path: &FilePath) -> bool {
+    path.is_project_folder()
+        && jail
+            .entry(path)
+            .ok()
+            .and_then(|found| fs::symlink_metadata(found).ok())
+            .is_some_and(|meta| meta.is_dir())
+}
+
 fn exists(path: &Path) -> Result<bool, FileError> {
     match fs::symlink_metadata(path) {
         Ok(_) => Ok(true),
@@ -966,6 +979,9 @@ pub fn perform(
             Ok(Output::Empty)
         }
         FileAction::Rename { from, to } => {
+            if is_project_dir(&jail, from) {
+                return Err(FileError::Refused(PROJECT_FOLDER_STAYS));
+            }
             let (from, to) = (jail.changing(from)?, jail.changing(to)?);
             if !exists(&from)? {
                 return Err(FileError::NotFound);
@@ -978,6 +994,9 @@ pub fn perform(
         }
         FileAction::Delete { paths } => {
             many(paths)?;
+            if paths.iter().any(|path| is_project_dir(&jail, path)) {
+                return Err(FileError::Refused(PROJECT_FOLDER_STAYS));
+            }
             delete(&jail, paths)
         }
         FileAction::Chmod {

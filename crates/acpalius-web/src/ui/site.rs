@@ -488,6 +488,11 @@ async fn status(
     let Some(id) = parse_site_id(&id) else {
         return not_found();
     };
+    // A site that is gone (deleted while this page was open) has no page to
+    // come back to: leave for the list instead of showing a 404.
+    if find_site(&state, &id.to_string()).await?.is_none() {
+        return Ok(([("hx-redirect", "/sites")], StatusCode::OK).into_response());
+    }
     let Some(task) = panel::latest_job_for_site(&state.pool, id)
         .await?
         .map(Task::from)

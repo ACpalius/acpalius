@@ -392,7 +392,11 @@ texts! {
     fm_bad_name: "A name cannot be empty, ., .. or contain /.", "Ad boş, . veya .. olamaz ve / içeremez.";
     fm_not_found: "That file or folder is not there.", "Bu dosya veya klasör yok.";
     fm_exists: "Something with that name already exists.", "Bu adda bir öğe zaten var.";
-    fm_refused: "That is not allowed.", "Buna izin verilmiyor.";
+    fm_refused: "That is not allowed. The main folders and the project folder (htdocs/your-domain) stay in place: delete what is inside them, or delete the site.", "Buna izin verilmiyor. Ana klasörler ve proje klasörü (htdocs/alan-adiniz) yerinde kalır: içindekileri silin ya da siteyi silin.";
+    db_login_hint: "The user name is the same as the database name. The password is shown once, when it is made; set a new one below if you lose it.", "Kullanıcı adı veritabanı adıyla aynıdır. Parola oluşturulurken bir kez gösterilir; kaybederseniz yenisini verin.";
+    db_user_hint: "Same as the database name.", "Veritabanı adıyla aynı.";
+    db_password_hint: "12 to 64 characters. Leave empty to make a strong one.", "12 ile 64 karakter. Güçlü bir tanesi üretilsin diye boş bırakın.";
+    db_password_placeholder: "empty = generate", "boş = üret";
     fm_filter: "Filter this folder", "Bu klasörü süz";
     fm_search: "Search names", "Ad ara";
     fm_search_content: "Also search inside files", "Dosya içinde de ara";

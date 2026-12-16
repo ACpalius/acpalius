@@ -307,7 +307,7 @@ async fn add_database(
 ) -> Result<Response, ApiError> {
     let id = site_id(id)?;
     let input = body(input)?;
-    let created = services::add_database(&state, id, &input.engine, &input.name).await?;
+    let created = services::add_database(&state, id, &input.engine, &input.name, None).await?;
     tracing::info!(api_key = %key.name, site_id = %id, database = %created.name, "database requested");
     let (host, port) = services::address(created.engine);
     let reply = Json(json!({
