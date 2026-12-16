@@ -2,7 +2,8 @@
 //! the database, and a CSRF token that every form must send back.
 
 use acpalius_core::auth::{
-    AuthError, hash_password, random_token, token_digest, verify_password, verify_totp,
+    AuthError, hash_password, random_token, recovery_digest, token_digest, verify_password,
+    verify_totp,
 };
 use std::time::Duration;
 
@@ -320,6 +321,10 @@ async fn second_factor_ok(state: &AppState, user: &User, code: &str) -> Result<b
     let Some(secret) = &user.totp_secret else {
         return Ok(true);
     };
+    // A lost phone: one of the codes saved when two-factor was turned on.
+    if let Some(hash) = recovery_digest(code) {
+        return Ok(accounts::use_recovery_code(&state.pool, user.id, &hash).await?);
+    }
     let now = u64::try_from(unix_now()).unwrap_or(0);
     let Some(step) = verify_totp(secret, code, now) else {
         return Ok(false);

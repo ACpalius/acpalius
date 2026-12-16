@@ -403,7 +403,8 @@ async fn two_factor_is_turned_on_from_the_security_page() {
     let reply = app
         .submit("/security/2fa/confirm", &login, &[("code", &code)])
         .await;
-    assert_eq!(reply.header("location"), "/admin/security/two-factor");
+    // The recovery codes, once, with the way back.
+    assert!(reply.body.contains("href=\"/admin/security/two-factor\""));
     assert_eq!(two_factor_secret(&app).await, Some(secret));
     // The secret is not shown again.
     let page = app

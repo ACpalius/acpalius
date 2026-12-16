@@ -425,6 +425,42 @@ pub async fn accept_totp_step(pool: &SqlitePool, user_id: i64, step: u64) -> Res
     Ok(result.rows_affected() == 1)
 }
 
+/// Replaces the recovery codes of an account.
+pub async fn replace_recovery_codes(
+    pool: &SqlitePool,
+    user_id: i64,
+    hashes: &[String],
+) -> Result<(), DbError> {
+    let mut tx = pool.begin().await?;
+    sqlx::query("DELETE FROM recovery_codes WHERE user_id = ?")
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+    for hash in hashes {
+        sqlx::query("INSERT INTO recovery_codes (user_id, code_hash) VALUES (?, ?)")
+            .bind(user_id)
+            .bind(hash)
+            .execute(&mut *tx)
+            .await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Spends a recovery code; `false` when the account has no such code.
+pub async fn use_recovery_code(
+    pool: &SqlitePool,
+    user_id: i64,
+    hash: &str,
+) -> Result<bool, DbError> {
+    let spent = sqlx::query("DELETE FROM recovery_codes WHERE user_id = ? AND code_hash = ?")
+        .bind(user_id)
+        .bind(hash)
+        .execute(pool)
+        .await?;
+    Ok(spent.rows_affected() == 1)
+}
+
 /// Keeps a new secret aside until a code proves the user's app has it.
 pub async fn set_pending_totp(
     pool: &SqlitePool,
@@ -480,7 +516,7 @@ pub async fn disable_totp(pool: &SqlitePool, user_id: i64) -> Result<(), DbError
     )
     .execute(pool)
     .await?;
-    Ok(())
+    replace_recovery_codes(pool, user_id, &[]).await
 }
 
 /// Recovery for a lost authenticator: two-factor login off, sessions ended.
@@ -501,6 +537,12 @@ pub async fn reset_totp(pool: &SqlitePool, username: &Username) -> Result<(), Db
         "DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE username = ?)",
         username
     )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "DELETE FROM recovery_codes WHERE user_id = (SELECT id FROM users WHERE username = ?)",
+    )
+    .bind(username)
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;

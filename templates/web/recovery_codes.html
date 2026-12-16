@@ -1,0 +1,16 @@
+{% extends "web/layout_main.html" %}
+
+{% block content %}
+<div class="container-tight py-4">
+  <div class="card card-md">
+    <div class="card-status-top bg-primary"></div>
+    <div class="card-body">
+      <h1 class="h2 mb-3">{{ t.recovery_codes }}</h1>
+      <p>{{ t.recovery_codes_hint }}</p>
+      <pre class="mb-3">{% for code in codes %}{{ code }}
+{% endfor %}</pre>
+      <a class="btn btn-primary w-100" href="{{ back }}">{{ t.recovery_codes_saved }}</a>
+    </div>
+  </div>
+</div>
+{% endblock %}
