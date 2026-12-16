@@ -33,6 +33,7 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/sites/{id}/cache/flush", post(flush_cache))
         .route("/sites/{id}/cache/varnish", post(save_varnish))
         .route("/sites/{id}/cache/purge", post(purge_cache))
+        .route("/sites/{id}/cache/pages", post(save_page_cache))
 }
 
 impl From<NewPassword> for Shown {
@@ -270,6 +271,7 @@ async fn cache_tab(
     page.exclusions = access::cache_exclusions(&state.pool, page.site.id)
         .await?
         .text();
+    page.page_cache = access::access(&state.pool, page.site.id).await?.page_cache;
     render(&page)
 }
 
@@ -316,12 +318,30 @@ async fn purge_cache(
         return not_found();
     };
     let tab = format!("/sites/{}/cache", site.id);
-    if !site.varnish_enabled {
-        return redirect(&format!("{tab}?error=invalid"));
-    }
     tracing::info!(user = %request.user.username, site_id = %site.id, "cache purge requested");
     let result = panel::request_site_job(&state.pool, site.id, JobKind::PurgeVarnish).await;
     after_change(&tab, result.map(drop))
+}
+
+#[derive(Deserialize)]
+struct PageCacheForm {
+    /// Absent when the box is not ticked.
+    #[serde(default)]
+    enabled: String,
+}
+
+async fn save_page_cache(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    request: Protected<PageCacheForm>,
+) -> Page {
+    let Some(id) = parse_site_id(&id) else {
+        return not_found();
+    };
+    let enabled = request.form.enabled == "yes";
+    tracing::info!(user = %request.user.username, site_id = %id, enabled, "page cache changed");
+    let result = access::set_page_cache(&state.pool, id, enabled).await;
+    after_change(&format!("/sites/{id}/cache"), result.map(drop))
 }
 
 #[derive(Deserialize)]

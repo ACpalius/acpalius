@@ -166,6 +166,7 @@ pub(super) struct SiteTemplate {
     site_user: String,
     ip: String,
     pub web_root: String,
+    pub page_cache: bool,
     pub maintenance: bool,
     /// ``, `apex` or `www`.
     pub www_redirect: &'static str,
@@ -271,6 +272,7 @@ impl SiteTemplate {
             ip: server_ip(state).await?,
             ips: server_ips(state).await?,
             web_root: String::new(),
+            page_cache: false,
             maintenance: false,
             www_redirect: "",
             redirect_domains: String::new(),
@@ -318,6 +320,7 @@ impl SiteTemplate {
         let config = config::site_config(&state.pool, id).await?;
         let values = config.php.values();
         self.web_root = config.web_root.as_str().to_owned();
+        self.page_cache = config.access.page_cache;
         let addresses = &config.access.addresses;
         self.maintenance = addresses.maintenance;
         self.www_redirect = addresses.www.as_str();

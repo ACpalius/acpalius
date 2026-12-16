@@ -219,6 +219,8 @@ texts! {
     passkey_name: "Name, for example My laptop", "Ad, örneğin Dizüstüm";
     passkey_add: "Add a passkey", "Passkey ekle";
     passkey_sign_in: "Sign in with a passkey", "Passkey ile giriş yap";
+    page_cache: "Page cache", "Sayfa önbelleği";
+    page_cache_intro: "The web server keeps finished pages for ten minutes and serves them without starting PHP. Signed-in visitors, carts and forms always go to PHP.", "Web sunucusu hazır sayfaları on dakika saklar ve PHP çalıştırmadan sunar. Oturum açmış ziyaretçiler, sepetler ve formlar her zaman PHP'ye gider.";
     addresses: "Addresses and maintenance", "Adresler ve bakım";
     www_off: "Leave www alone", "www'ye dokunma";
     redirect_domains: "Extra domains that lead here", "Buraya yönlenen ek alan adları";

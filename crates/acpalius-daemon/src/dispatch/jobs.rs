@@ -154,6 +154,7 @@ impl<R: CommandRunner> Dispatcher<R> {
 
     async fn purge_varnish(&self, id: SiteId) -> Result<(), Failure> {
         let site = db::get_site(&self.pool, id).await?;
+        self.vhosts.purge_pages(&site)?;
         if site.varnish_enabled {
             self.varnish.purge(&site.domain).await?;
         }

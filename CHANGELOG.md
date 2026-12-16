@@ -30,6 +30,8 @@ All notable changes. English first, Türkçe below each entry.
   İki adımlı doğrulama için **kurtarma kodları**: telefon kaybına karşı, bir kez gösterilen on tek kullanımlık kod.
 - **Passkeys**: sign in with a fingerprint, face or PIN, without a password (panel on its own domain).
   **Passkey**: parmak izi, yüz ya da PIN ile parolasız giriş (panel kendi alan adındayken).
+- **Page cache** for every PHP site: one switch, one button to empty it (*Cache*).
+  Her PHP sitesi için **sayfa önbelleği**: tek anahtar, tek düğmeyle temizleme (*Cache*).
 - **Maintenance mode, www redirect and extra domains** for every site (*Settings*).
   Her site için **bakım modu, www yönlendirmesi ve ek alan adları** (*Settings*).
 - **ntfy notifications**: a push on your phone.

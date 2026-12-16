@@ -42,6 +42,24 @@
 
   <div class="card-body border-top">
     <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+      <h4 class="card-title mb-0">{{ t.page_cache }}</h4>
+      {% if page_cache %}{% call ui::badge("ok", t.ftp_on) %}{% endcall %}
+      <form method="post" action="/sites/{{ site.id }}/cache/purge" class="ms-auto">
+        {% call ui::csrf_field(csrf) %}{% endcall %}
+        <button class="btn btn-md btn-gray">{{ t.purge_cache }}</button>
+      </form>
+      {% else %}{% call ui::badge("off", t.ftp_off) %}{% endcall %}{% endif %}
+    </div>
+    <p class="text-secondary">{{ t.page_cache_intro }}</p>
+    <form method="post" action="/sites/{{ site.id }}/cache/pages" class="acp-actions">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      {% if !page_cache %}<input type="hidden" name="enabled" value="yes">{% endif %}
+      <button class="btn btn-lg {% if page_cache %}btn-white{% else %}btn-primary{% endif %}">{% if page_cache %}{{ t.turn_off }}{% else %}{{ t.turn_on }}{% endif %}</button>
+    </form>
+  </div>
+
+  <div class="card-body border-top">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
       <h4 class="card-title mb-0">{{ t.varnish }}</h4>
       {% if site.varnish_enabled %}{% call ui::badge("ok", t.ftp_on) %}{% endcall %}{% else %}{% call ui::badge("off", t.ftp_off) %}{% endcall %}{% endif %}
       {% if site.varnish_enabled %}

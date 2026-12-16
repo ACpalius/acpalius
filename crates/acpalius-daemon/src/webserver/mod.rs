@@ -290,6 +290,53 @@ const MAINTENANCE: [&str; 3] = [
     r#"if ($uri !~ "^/\.well-known/acme-challenge/") { return 503; }"#,
 ];
 
+fn page_cache_name(site: &Site) -> String {
+    format!("acpalius_{}", site.id.file_stem())
+}
+
+/// Where the pages of one site are kept.
+fn page_cache_path(layout: &Layout, site: &Site) -> PathBuf {
+    layout.page_cache_dir.join(site.id.file_stem())
+}
+
+/// Before the server block: a store of the site's own, so that it can be
+/// emptied alone and no site reads another's pages.
+fn page_cache_zone(layout: &Layout, site: &Site) -> String {
+    format!(
+        "fastcgi_cache_path \"{}\" levels=1:2 keys_zone={}:10m max_size=256m inactive=60m;\n\n",
+        page_cache_path(layout, site).display(),
+        page_cache_name(site)
+    )
+}
+
+/// Only plain visits by strangers are answered from the store: anything with a
+/// query, a session or a shopping cart goes to PHP. OpenResty itself keeps no
+/// answer that sets a cookie or says it is private.
+fn page_cache_lines(site: &Site) -> Vec<String> {
+    let skip = format!("$acpalius_skip_{}", site.id.get());
+    let name = page_cache_name(site);
+    vec![
+        format!("set {skip} 0;"),
+        format!("if ($request_method !~ ^(GET|HEAD)$) {{ set {skip} 1; }}"),
+        format!("if ($query_string != \"\") {{ set {skip} 1; }}"),
+        format!("if ($http_authorization != \"\") {{ set {skip} 1; }}"),
+        format!(
+            "if ($http_cookie ~* \"sess|logged_in|wordpress_|wp-postpass|comment_author|woocommerce|cart|xsrf|remember\") {{ set {skip} 1; }}"
+        ),
+        format!(
+            "if ($request_uri ~* \"/(wp-admin|wp-login|cart|checkout|my-account|admin|login|account)\") {{ set {skip} 1; }}"
+        ),
+        format!("fastcgi_cache {name};"),
+        "fastcgi_cache_key \"$scheme$request_method$host$request_uri\";".to_owned(),
+        "fastcgi_cache_valid 200 301 10m;".to_owned(),
+        "fastcgi_cache_lock on;".to_owned(),
+        "fastcgi_cache_use_stale error timeout updating http_500 http_503;".to_owned(),
+        format!("fastcgi_cache_bypass {skip};"),
+        format!("fastcgi_no_cache {skip};"),
+        "add_header X-Cache $upstream_cache_status always;".to_owned(),
+    ]
+}
+
 /// The names a site answers to besides its own.
 fn server_name_line(site: &Site, addresses: &Addresses) -> Option<String> {
     let mut names: Vec<String> = addresses
@@ -387,6 +434,15 @@ pub fn compose_vhost(
     access.extend(hardening_lines(site, config));
     let addresses = &config.access.addresses;
     access.extend(address_lines(site, addresses));
+    // Static sites and proxies have no PHP answers to keep.
+    let cached = config.access.page_cache && site.kind.runs_php();
+    let zone = if cached {
+        access.extend(page_cache_lines(site));
+        page_cache_zone(layout, site)
+    } else {
+        String::new()
+    };
+    let geo = geo + &zone;
     if site.status == SiteStatus::Suspended {
         access.push(SUSPENDED.to_owned());
     } else if addresses.maintenance {
@@ -513,6 +569,27 @@ impl<R: CommandRunner> VhostWriter<R> {
         Ok(fs::read_to_string(file).is_ok_and(|found| found == text))
     }
 
+    /// Empties the site's page store. OpenResty runs on; it notices the files
+    /// are gone and fills the store again.
+    pub fn purge_pages(&self, site: &Site) -> Result<(), ApplyError> {
+        let folder = page_cache_path(&self.layout, site);
+        let entries = match fs::read_dir(&folder) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(error.into()),
+        };
+        for entry in entries {
+            let entry = entry?;
+            // `file_type` does not follow links.
+            if entry.file_type()?.is_dir() {
+                fs::remove_dir_all(entry.path())?;
+            } else {
+                fs::remove_file(entry.path())?;
+            }
+        }
+        Ok(())
+    }
+
     /// Atomically changes the host map used to block sites over their
     /// monthly transfer limit.
     pub async fn apply_site_limits_map(&self, content: &str) -> Result<(), ApplyError> {
@@ -559,6 +636,10 @@ impl<R: CommandRunner> VhostWriter<R> {
         let candidate = self.layout.vhost_dir.join(format!("{name}.tmp"));
         let harness_text = test_config(&self.layout, &name, &candidate)?;
 
+        if config.access.page_cache {
+            // OpenResty makes the site's own folder; the one above must exist.
+            fs::create_dir_all(&self.layout.page_cache_dir)?;
+        }
         let log_dir = self.layout.web_log_dir(site.id);
         check(
             self.runner.as_ref(),

@@ -35,6 +35,8 @@ pub struct Access {
     pub cloudflare_only: bool,
     pub hardening: Hardening,
     pub addresses: Addresses,
+    /// Finished pages are kept by the web server for a while.
+    pub page_cache: bool,
     pub users: Vec<AuthUser>,
     pub rules: Vec<IpRule>,
 }
@@ -206,6 +208,11 @@ pub async fn access(pool: &SqlitePool, id: SiteId) -> Result<Access, DbError> {
     .fetch_one(pool)
     .await?;
 
+    let page_cache: bool = sqlx::query_scalar("SELECT page_cache FROM sites WHERE id = ?")
+        .bind(key)
+        .fetch_one(pool)
+        .await?;
+
     let users = sqlx::query!(
         r#"SELECT id AS "id!", username, password_hash FROM site_auth_users
            WHERE site_id = ? ORDER BY username"#,
@@ -254,9 +261,23 @@ pub async fn access(pool: &SqlitePool, id: SiteId) -> Result<Access, DbError> {
             www: WwwRedirect::parse(&www)?,
             redirects: domains(&extra)?,
         },
+        page_cache,
         users,
         rules,
     })
+}
+
+pub async fn set_page_cache(pool: &SqlitePool, id: SiteId, enabled: bool) -> Result<i64, DbError> {
+    let mut tx = pool.begin().await?;
+    ensure_site_accepts(&mut tx, id, JobKind::ApplySite).await?;
+    sqlx::query("UPDATE sites SET page_cache = ? WHERE id = ?")
+        .bind(enabled)
+        .bind(id.get())
+        .execute(&mut *tx)
+        .await?;
+    let job = apply_site(&mut tx, id).await?;
+    tx.commit().await?;
+    Ok(job)
 }
 
 async fn apply_site(conn: &mut SqliteConnection, id: SiteId) -> Result<i64, DbError> {
