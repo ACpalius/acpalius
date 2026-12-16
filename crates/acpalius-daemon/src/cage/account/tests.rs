@@ -189,3 +189,31 @@ async fn a_failing_command_stops_provisioning() {
     assert!(matches!(result, Err(ApplyError::CommandFailed { .. })));
     assert!(!runner.calls().iter().any(|c| c.contains(" tee ")));
 }
+
+#[test]
+fn the_welcome_page_says_what_acpalius_is_and_where_to_ask() {
+    use acpalius_core::models::SiteKind;
+    let mut php = site(Framework::Generic);
+    let (file, page) = welcome_page(&php, "app.example.com").unwrap();
+    assert_eq!(file, "index.php");
+    assert!(page.contains("app.example.com"));
+    assert!(page.contains("PHP_MAJOR_VERSION"));
+    assert!(page.contains("data:image/png;base64,"));
+    assert!(page.contains("https://www.cpalius.com/tr/forums/forum/acpalius"));
+    assert!(page.contains("https://github.com/ACpalius/acpalius"));
+    assert!(!page.contains("__"), "a placeholder is left in the page");
+
+    php.kind = SiteKind::Static;
+    let (file, page) = welcome_page(&php, "app.example.com").unwrap();
+    assert_eq!(file, "index.html");
+    assert!(!page.contains("<?"));
+}
+
+#[test]
+fn a_reverse_proxy_has_no_welcome_page() {
+    use acpalius_core::models::SiteKind;
+    use acpalius_core::validation::ProxyUpstream;
+    let mut proxy = site(Framework::Generic);
+    proxy.kind = SiteKind::Proxy(ProxyUpstream::parse("https://example.org").unwrap());
+    assert!(welcome_page(&proxy, "app.example.com").is_none());
+}

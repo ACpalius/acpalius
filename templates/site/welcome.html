@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>__DOMAIN__ · ACpalius</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 1.5rem;
+           font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+           background: #f0f2f5; color: #1a2a3a; }
+    main { width: 100%; max-width: 40rem; background: #fff; border: 1px solid #e1e5ea;
+           border-top: 4px solid #c70e2d; border-radius: 8px; padding: 2.25rem 2.25rem 1.75rem; }
+    .logo { display: block; width: 14rem; max-width: 70%; height: auto; margin: 0 0 1.5rem; }
+    h1 { margin: 0 0 .25rem; font-size: 1.75rem; line-height: 1.25; }
+    .domain { margin: 0 0 1.25rem; color: #c70e2d; font-weight: 600; word-break: break-all; }
+    p { margin: 0 0 1rem; }
+    .muted { color: #5b6b7b; font-size: .9rem; }
+    ul { margin: 0 0 1.5rem; padding: 0; list-style: none; display: grid; gap: .5rem;
+         grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
+    li { padding: .6rem .8rem; background: #f6f8fb; border-left: 3px solid #c70e2d; border-radius: 4px;
+         font-size: .9rem; }
+    li b { display: block; }
+    .links { display: flex; flex-wrap: wrap; gap: .6rem; margin: 0 0 1.5rem; }
+    .links a { padding: .55rem 1rem; border-radius: 6px; border: 1px solid #c70e2d; color: #c70e2d;
+               text-decoration: none; font-weight: 600; font-size: .95rem; }
+    .links a:first-child { background: #c70e2d; color: #fff; }
+    .links a:hover { opacity: .85; }
+    footer { padding-top: 1rem; border-top: 1px solid #e1e5ea; color: #5b6b7b; font-size: .85rem; }
+    [lang="tr"] { display: none; }
+    html.tr [lang="en"] { display: none; }
+    html.tr [lang="tr"] { display: revert; }
+  </style>
+  <script>if ((navigator.language || '').slice(0, 2) === 'tr') document.documentElement.classList.add('tr');</script>
+</head>
+<body>
+  <main>
+    <img class="logo" alt="ACpalius" src="data:image/png;base64,__LOGO__">
+    <h1><span lang="en">Your site is ready</span><span lang="tr">Siteniz hazır</span></h1>
+    <p class="domain">__DOMAIN__</p>
+    <p>
+      <span lang="en">If you can read this, the domain, the web server and the server software work together. Replace this page by uploading your own files with the File Manager, SFTP or FTP.</span>
+      <span lang="tr">Bu sayfayı görüyorsanız alan adınız, web sunucusu ve sunucu yazılımı birlikte çalışıyor. Dosya Yöneticisi, SFTP veya FTP ile kendi dosyalarınızı yükleyerek bu sayfayı değiştirin.</span>
+    </p>
+    <p class="muted">
+      <span lang="en"><b>ACpalius</b> is an open-source hosting control panel written in Rust. Every site runs in its own sandbox, with its own user, its own limits and its own backups.</span>
+      <span lang="tr"><b>ACpalius</b>, Rust ile yazılmış açık kaynaklı bir barındırma panelidir. Her site kendi kullanıcısı, kendi sınırları ve kendi yedekleriyle ayrı bir kafeste çalışır.</span>
+    </p>
+    <ul>
+      <li><b><span lang="en">Isolated</span><span lang="tr">Yalıtılmış</span></b><span lang="en">own user, PHP and limits per site</span><span lang="tr">siteye özel kullanıcı, PHP ve sınırlar</span></li>
+      <li><b>HTTPS</b><span lang="en">Let's Encrypt and Cloudflare</span><span lang="tr">Let's Encrypt ve Cloudflare</span></li>
+      <li><b><span lang="en">Backups</span><span lang="tr">Yedekleme</span></b><span lang="en">local, AWS S3 and Cloudflare R2</span><span lang="tr">yerel, AWS S3 ve Cloudflare R2</span></li>
+      <li><b><span lang="en">Open source</span><span lang="tr">Açık kaynak</span></b><span lang="en">MIT licence, no CDN, no tracking</span><span lang="tr">MIT lisansı, CDN yok, izleme yok</span></li>
+    </ul>
+    <div class="links">
+      <a href="https://www.cpalius.com/tr/forums/forum/acpalius" rel="noopener"><span lang="en">Forum and help</span><span lang="tr">Forum ve yardım</span></a>
+      <a href="https://github.com/ACpalius/acpalius" rel="noopener">GitHub</a>
+      <a href="https://www.cpalius.com" rel="noopener">cpalius.com</a>
+    </div>
+    <footer>__STACK__ · ACpalius</footer>
+  </main>
+</body>
+</html>

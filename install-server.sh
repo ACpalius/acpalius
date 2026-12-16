@@ -61,6 +61,21 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+# What this install was told, one argument per line: `acpalius-cli update`
+# repeats it. The first administrator is not kept, an update never makes one.
+if [ "$(id -u)" -eq 0 ] && { [ -d /etc/acpalius ] || mkdir -p /etc/acpalius; }; then
+  {
+    printf '%s\n' --php "$PHP" --branch "$BRANCH" --repo "$REPO"
+    [ "$MARIADB" = 1 ] || echo --without-mariadb
+    [ "$REDIS" = 1 ] || echo --without-redis
+    [ "$POSTGRESQL" = 1 ] || echo --without-postgresql
+    [ "$VARNISH" = 1 ] || echo --without-varnish
+    [ "$CROWDSEC" = 1 ] || echo --without-crowdsec
+    [ "$PHPMYADMIN" = 1 ] || echo --without-phpmyadmin
+    [ "$FTP" = 1 ] || echo --without-ftp
+  } >/etc/acpalius/install.args.new 2>/dev/null && mv /etc/acpalius/install.args.new /etc/acpalius/install.args || true
+fi
+
 die() { echo "error: $*" >&2; exit 1; }
 step() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 
@@ -308,7 +323,7 @@ $signin
 
  Health check any time:   acpalius-cli health
  Rebuild every config:    acpalius-cli rebuild-all
- Upgrade:                 run the install command again
+  Upgrade:                 acpalius-cli update
  Help and forum:          https://www.cpalius.com/tr/forums/forum/acpalius
 DONE
 

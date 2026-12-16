@@ -2,6 +2,7 @@
 
 mod daemon;
 mod health;
+mod update;
 
 use std::io::{self, BufRead};
 use std::path::{Path, PathBuf};
@@ -51,6 +52,18 @@ enum Command {
     RebuildAll,
     /// Report the daemon, state.db, the services and the disk
     Health,
+    /// Bring the server to the newest version and run the installer again
+    Update {
+        /// Only say whether a newer version exists
+        #[arg(long)]
+        check: bool,
+        /// Reinstall even when this is already the newest version
+        #[arg(long)]
+        force: bool,
+        /// Another branch or tag, for example v1.0.8
+        #[arg(long)]
+        branch: Option<String>,
+    },
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -65,6 +78,8 @@ enum CliError {
     Io(#[from] io::Error),
     #[error(transparent)]
     Daemon(#[from] daemon::DaemonError),
+    #[error(transparent)]
+    Update(#[from] update::UpdateError),
     #[error("the daemon answered something else than a rebuild report")]
     NotAReport,
     #[error("{0} of the things to rebuild failed")]
@@ -258,6 +273,11 @@ async fn run(cli: Cli) -> Result<(), CliError> {
             result
         }
         Command::RebuildAll => rebuild_all(&cli.socket).await,
+        Command::Update {
+            check,
+            force,
+            branch,
+        } => Ok(update::run(check, force, branch)?),
         Command::Health => {
             let checks = health(&cli.db, &cli.socket).await;
             print!("{}", health::render(&checks));

@@ -14,7 +14,7 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-use acpalius_core::models::{Framework, Site};
+use acpalius_core::models::{Framework, Site, SiteKind};
 use acpalius_core::validation::{SiteId, SiteUser};
 
 use crate::layout::Layout;
@@ -25,7 +25,26 @@ const NOLOGIN: &str = "/usr/sbin/nologin";
 /// Where sites lived before they moved to `/home`.
 const OLD_SITES_ROOT: &str = "/srv/sites";
 /// The first page of a new site. `__DOMAIN__` is a validated domain name.
-const WELCOME: &str = include_str!("../../../../templates/site/welcome.php");
+const WELCOME: &str = include_str!("../../../../templates/site/welcome.html");
+/// The logo on it, a small picture inlined so the page needs nothing else.
+const WELCOME_LOGO: &str = include_str!("../../../../templates/site/welcome-logo.b64");
+
+/// The first page of a site and the file it goes to; a reverse proxy has none.
+fn welcome_page(site: &Site, domain: &str) -> Option<(&'static str, String)> {
+    let (file, stack) = match site.kind {
+        SiteKind::Proxy(_) => return None,
+        SiteKind::Static => ("index.html", "OpenResty".to_owned()),
+        SiteKind::Php | SiteKind::Wordpress => (
+            "index.php",
+            "<?= 'PHP ' . PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION ?>".to_owned(),
+        ),
+    };
+    let page = WELCOME
+        .replace("__DOMAIN__", domain)
+        .replace("__LOGO__", WELCOME_LOGO.trim())
+        .replace("__STACK__", &stack);
+    Some((file, page))
+}
 
 async fn run<R: CommandRunner>(runner: &R, program: &str, args: &[&str]) -> Result<(), ApplyError> {
     let output = runner.run(program, args).await?;
@@ -213,16 +232,17 @@ pub(crate) async fn ensure<R: CommandRunner>(
         };
         run_as(runner, user, &["install", "-d", "-m", "0750", &web]).await?;
         // A welcome page, written by the site user like every file of the site.
-        let index = format!("{web}/index.php");
-        let page = WELCOME.replace("__DOMAIN__", domain);
-        let output = runner
-            .run_input("runuser", &["-u", user_name, "--", "tee", &index], &page)
-            .await?;
-        if !output.success {
-            return Err(ApplyError::CommandFailed {
-                tool: "tee".into(),
-                output: output.stderr,
-            });
+        if let Some((file, page)) = welcome_page(site, domain) {
+            let index = format!("{web}/{file}");
+            let output = runner
+                .run_input("runuser", &["-u", user_name, "--", "tee", &index], &page)
+                .await?;
+            if !output.success {
+                return Err(ApplyError::CommandFailed {
+                    tool: "tee".into(),
+                    output: output.stderr,
+                });
+            }
         }
     }
     Ok(())
