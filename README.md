@@ -114,6 +114,7 @@ Out of scope on purpose: Node.js and Python sites, Docker, a mail server, DNS ho
 ## Documentation
 
 - [INSTALL.md](INSTALL.md) / [KURULUM.md](KURULUM.md): install, options, upgrade, troubleshooting
+- [User guide](https://github.com/ACpalius/acpalius/wiki) (also in [docs/wiki](docs/wiki)): every page and setting
 - [docs/MIGRATE.md](docs/MIGRATE.md): move a site from another panel
 - [docs/RUNBOOK.md](docs/RUNBOOK.md): what to do when something is wrong
 - [docs/DECISIONS.md](docs/DECISIONS.md) and [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md): why it is so, and what is not there

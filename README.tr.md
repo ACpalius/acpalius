@@ -114,6 +114,7 @@ Bilerek kapsam dışı: Node.js ve Python siteleri, Docker, e-posta sunucusu, DN
 ## Belgeler
 
 - [KURULUM.md](KURULUM.md) / [INSTALL.md](INSTALL.md): kurulum, seçenekler, güncelleme, sorun giderme
+- [Kullanım kılavuzu](https://github.com/ACpalius/acpalius/wiki/Ana-Sayfa) ([docs/wiki](docs/wiki) içinde de): her sayfa ve ayar
 - [docs/MIGRATE.md](docs/MIGRATE.md): başka bir panelden site taşıma
 - [docs/RUNBOOK.md](docs/RUNBOOK.md): bir şeyler ters gittiğinde ne yapılır
 - [docs/DECISIONS.md](docs/DECISIONS.md) ve [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md): neden böyle ve neler yok

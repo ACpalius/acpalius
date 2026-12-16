@@ -1,0 +1,47 @@
+# Sites
+
+## The list
+On **Sites** you can search by domain or site user and filter by status, application and assigned user. Statuses: **Setting up, Running, Suspended, Failed**.
+
+## New site
+**Sites → New site**
+
+| Field | Meaning |
+|---|---|
+| Domain | `example.com` |
+| Site type | PHP, WordPress, static HTML, reverse proxy |
+| Application | Plain PHP, Laravel, Symfony (PHP sites only) |
+| Upstream address | Reverse proxy only; administrators only |
+| Site user | Derived from the domain when empty |
+| Assigned user | The site manager who looks after it (optional) |
+| PHP version | From the installed and enabled versions |
+| Memory / CPU / Disk / Monthly transfer | Resource limits. CPU 100 is one core |
+
+Each site gets its own Linux user, PHP-FPM service, systemd sandbox and web server configuration. Files live in `/home/<user>/htdocs/<domain>/`. A failed setup shows a **"Try setup again"** button.
+
+## Site tabs
+
+| Tab | Purpose |
+|---|---|
+| Dashboard | Live CPU and memory, this month's traffic, disk, database sizes |
+| [Settings](Site-Settings) | Addresses, PHP, limits, copy, suspend, delete |
+| Vhost | (admin) Edit the web server configuration within an allow-list |
+| [Databases](Databases-and-Cache) | MariaDB / PostgreSQL |
+| [Cache](Databases-and-Cache) | Redis, page cache, Varnish |
+| [SSL/TLS](SSL-DNS-and-Cloudflare) | Certificates |
+| [DNS](SSL-DNS-and-Cloudflare) | Cloudflare records |
+| [Security](Security-and-Users) | Password protection, IP rules, hardening |
+| [SFTP / FTP](Files-SFTP-FTP) | Keys and FTP accounts |
+| [File Manager](Files-SFTP-FTP) | Files in the browser |
+| Cron Jobs | Below |
+| [Backups](Backups-and-Scans) | Back up and restore |
+| Logs | OpenResty access/error, PHP-FPM, PHP errors |
+
+## WordPress
+A WordPress site shows an **Install WordPress** card: title, admin name, password (generated and shown **once** if empty), e-mail, optional multisite. Afterwards **"Sign in to WordPress"** opens the admin without a password. A real scheduled task replaces WP-Cron.
+
+## Cron jobs
+**Add task**: type (PHP script, Laravel `schedule:run`, Symfony console), schedule (every minute, 5 minutes, hourly, daily, weekly, custom cron expression). **Run now**, **Pause**, last exit code and **Last output**.
+
+## Logs
+Newest lines last. Choose the number of lines, a plain-text filter, auto refresh and **Download .log**.
