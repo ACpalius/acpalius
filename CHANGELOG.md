@@ -36,6 +36,8 @@ All notable changes. English first, Türkçe below each entry.
   Panel **telefonun ana ekranına eklenebilir**; **Ctrl+K** aramaya götürür.
 - **File integrity watch**: a critical alert when the panel's programs, sshd, sudoers, cron or root's keys change (`acpalius-cli integrity check|accept`).
   **Dosya bütünlüğü izleme**: panel programları, sshd, sudoers, cron ya da root anahtarları değişince kritik uyarı.
+- **Backups run confined**: restic can write only to its work folders and the local repository (Linux Landlock).
+  **Yedekleme kısıtlı çalışır**: restic yalnızca çalışma klasörlerine ve yerel depoya yazabilir (Linux Landlock).
 - **Page cache** for every PHP site: one switch, one button to empty it (*Cache*).
   Her PHP sitesi için **sayfa önbelleği**: tek anahtar, tek düğmeyle temizleme (*Cache*).
 - **Maintenance mode, www redirect and extra domains** for every site (*Settings*).

@@ -1,6 +1,7 @@
 //! `acpalius-cli`: emergency and installation tool, run as root on the server.
 
 mod daemon;
+mod confine;
 mod doctor;
 mod health;
 mod secret;
@@ -64,6 +65,14 @@ enum Command {
     /// Copy the key that stored secrets and backups depend on, or put it back
     #[command(name = "secret-key", subcommand)]
     SecretKey(SecretKey),
+    /// Run a program that may write only under the named paths (used by backups)
+    #[command(hide = true)]
+    Confine {
+        #[arg(long)]
+        write: Vec<PathBuf>,
+        #[arg(last = true, required = true)]
+        command: Vec<String>,
+    },
     /// Watch over the files that decide who has root
     #[command(subcommand)]
     Integrity(Integrity),
@@ -437,6 +446,7 @@ async fn run(cli: Cli) -> Result<(), CliError> {
             result
         }
         Command::RebuildAll => rebuild_all(&cli.socket).await,
+        Command::Confine { write, command } => Err(confine::run(&write, &command).into()),
         Command::Integrity(Integrity::Accept) => {
             let watched = integrity::accept(Path::new("/"))?;
             println!("{watched} files accepted.");
