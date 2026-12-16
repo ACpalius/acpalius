@@ -1,9 +1,11 @@
-//! `acpalius-cli update`: brings the server to the newest source and runs the
-//! installer again with the options it was installed with.
+//! `acpalius-cli update`: runs the installer again, with the options it was
+//! installed with, for the newest release. The installer checks the release's
+//! signature, refuses an older one and goes back if the new one does not
+//! start. An install made with `--from-source` follows its branch instead.
 //!
-//! Nothing here goes through a shell: git and the installer are started with
-//! argument lists, and the installer's options come from a file the installer
-//! itself wrote, one argument per line.
+//! Nothing here goes through a shell: curl, git and the installer are started
+//! with argument lists, and the installer's options come from a file the
+//! installer itself wrote, one argument per line.
 
 use std::io;
 use std::path::Path;
@@ -13,6 +15,9 @@ use std::process::Command;
 pub const ARGS_FILE: &str = "/etc/acpalius/install.args";
 pub const SOURCE: &str = "/opt/acpalius-src";
 const DEFAULT_BRANCH: &str = "main";
+const DEFAULT_REPO: &str = "https://github.com/ACpalius/acpalius.git";
+/// The version of this program, which the installer replaces with the others.
+const INSTALLED: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Debug, thiserror::Error)]
 pub enum UpdateError {
@@ -26,6 +31,8 @@ pub enum UpdateError {
     Step(&'static str),
     #[error("'{0}' is not a branch or tag name")]
     BadBranch(String),
+    #[error("'{0}' is not a release (vX.Y.Z)")]
+    NotARelease(String),
 }
 
 /// What the installer wrote: one argument per line, blank lines ignored.
@@ -37,11 +44,103 @@ pub fn parse_args(text: &str) -> Vec<String> {
         .collect()
 }
 
+/// The value of one of the saved options.
+pub fn value_of<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
+    args.windows(2)
+        .find(|pair| pair[0] == name)
+        .map(|pair| pair[1].as_str())
+}
+
 /// The branch the arguments name, or the default.
 pub fn branch_of(args: &[String]) -> String {
-    args.windows(2)
-        .find(|pair| pair[0] == "--branch")
-        .map_or_else(|| DEFAULT_BRANCH.to_owned(), |pair| pair[1].clone())
+    value_of(args, "--branch")
+        .unwrap_or(DEFAULT_BRANCH)
+        .to_owned()
+}
+
+/// `1.2.3` or `v1.2.3` as numbers that compare as versions do.
+pub fn version(text: &str) -> Option<(u32, u32, u32)> {
+    let mut parts = text.strip_prefix('v').unwrap_or(text).split('.');
+    let mut next = || parts.next()?.parse::<u32>().ok();
+    let found = (next()?, next()?, next()?);
+    parts.next().is_none().then_some(found)
+}
+
+/// The tag at the end of where `releases/latest` leads.
+pub fn tag_of(url: &str) -> Option<&str> {
+    let tag = url.trim().rsplit('/').next()?;
+    (tag.starts_with('v') && version(tag).is_some()).then_some(tag)
+}
+
+fn latest_release(repo: &str) -> Result<String, UpdateError> {
+    let page = format!("{}/releases/latest", repo.trim_end_matches(".git"));
+    let asked = Command::new("curl")
+        .args([
+            "-fsSL",
+            "--proto",
+            "=https",
+            "--max-time",
+            "30",
+            "-o",
+            "/dev/null",
+            "-w",
+            "%{url_effective}",
+            &page,
+        ])
+        .output()?;
+    if !asked.status.success() {
+        return Err(UpdateError::Step("asking GitHub for the newest release"));
+    }
+    tag_of(&text(&asked))
+        .map(str::to_owned)
+        .ok_or(UpdateError::Step("finding a release"))
+}
+
+/// Runs the installer that is on disk with the saved options and `extra`.
+fn install(source: &Path, args: &[String]) -> Result<(), UpdateError> {
+    let status = Command::new("bash")
+        .arg(source.join("install-server.sh"))
+        .args(args)
+        .status()?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(UpdateError::Step("the installer"))
+    }
+}
+
+/// The saved options without the branch: the release is named each time.
+pub fn without_branch(args: &[String]) -> Vec<String> {
+    let mut out = with_branch(args, "");
+    out.truncate(out.len() - 2);
+    out
+}
+
+fn release(
+    saved: &[String],
+    check: bool,
+    force: bool,
+    wanted: Option<String>,
+) -> Result<(), UpdateError> {
+    // An install older than releases saved `--branch main`: it means "newest".
+    let wanted = match wanted.filter(|tag| tag != DEFAULT_BRANCH) {
+        Some(tag) => tag,
+        None => latest_release(value_of(saved, "--repo").unwrap_or(DEFAULT_REPO))?,
+    };
+    let target = version(&wanted).ok_or_else(|| UpdateError::NotARelease(wanted.clone()))?;
+    println!("installed: {INSTALLED}    release: {wanted}");
+    let current = version(INSTALLED) >= Some(target);
+    if current && !force {
+        println!("Already up to date.");
+        return Ok(());
+    }
+    if check {
+        println!("An update is available. Run: acpalius-cli update");
+        return Ok(());
+    }
+    let mut args = without_branch(saved);
+    args.extend(["--branch".to_owned(), wanted]);
+    install(Path::new(SOURCE), &args)
 }
 
 /// The arguments with the branch replaced.
@@ -134,6 +233,14 @@ pub fn run(check: bool, force: bool, branch: Option<String>) -> Result<(), Updat
         Err(error) if error.kind() == io::ErrorKind::NotFound => Vec::new(),
         Err(error) => return Err(error.into()),
     };
+    if let Some(name) = &branch
+        && !valid_branch(name)
+    {
+        return Err(UpdateError::BadBranch(name.clone()));
+    }
+    if !saved.iter().any(|arg| arg == "--from-source") {
+        return release(&saved, check, force, branch);
+    }
     let branch = branch.unwrap_or_else(|| branch_of(&saved));
     if !valid_branch(&branch) {
         return Err(UpdateError::BadBranch(branch));
@@ -163,16 +270,7 @@ pub fn run(check: bool, force: bool, branch: Option<String>) -> Result<(), Updat
         return Err(UpdateError::Step("switching to the new version"));
     }
     println!("Running the installer; building takes a few minutes.");
-    let args = with_branch(&saved, &branch);
-    let status = Command::new("bash")
-        .arg(source.join("install-server.sh"))
-        .args(&args)
-        .status()?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(UpdateError::Step("the installer"))
-    }
+    install(source, &with_branch(&saved, &branch))
 }
 
 #[cfg(test)]
@@ -201,6 +299,37 @@ mod tests {
             with_branch(&saved, "v1.0.8"),
             args(&["--php", "8.4", "--without-ftp", "--branch", "v1.0.8"])
         );
+    }
+
+    #[test]
+    fn versions_compare_as_numbers() {
+        assert!(version("v1.10.0") > version("1.9.9"));
+        assert_eq!(version("v1.0.8"), Some((1, 0, 8)));
+        for bad in ["main", "v1.0", "v1.0.8.1", "v1.0.x", ""] {
+            assert_eq!(version(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn the_newest_release_is_read_from_where_latest_leads() {
+        assert_eq!(
+            tag_of("https://github.com/ACpalius/acpalius/releases/tag/v1.1.0\n"),
+            Some("v1.1.0")
+        );
+        assert_eq!(
+            tag_of("https://github.com/ACpalius/acpalius/releases"),
+            None
+        );
+    }
+
+    #[test]
+    fn a_release_update_drops_the_saved_branch() {
+        let saved = args(&["--php", "8.4", "--branch", "main", "--without-ftp"]);
+        assert_eq!(
+            without_branch(&saved),
+            args(&["--php", "8.4", "--without-ftp"])
+        );
+        assert_eq!(value_of(&saved, "--php"), Some("8.4"));
     }
 
     #[test]

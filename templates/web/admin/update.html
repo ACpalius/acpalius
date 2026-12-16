@@ -1,0 +1,39 @@
+{% extends "web/layout_admin.html" %}
+{% import "web/components/ui.html" as ui %}
+
+{% block section %}
+{% include "web/admin/instance_tabs.html" %}
+<div class="card">
+  {% call ui::card_header(t.panel_update) %}{% endcall %}
+  <div class="card-body">
+    {% if let Some(info) = info %}
+    <p>{{ t.installed_version }}: <strong>{{ info.version }}</strong></p>
+    {% if info.running %}
+    <p>{% call ui::badge("info", t.update_running) %}{% endcall %} <a href="/admin/instance/update">{{ t.refresh }}</a></p>
+    {% else %}
+    {% if let Some(latest) = info.latest %}
+    <p>{{ t.update_available }}: <strong>{{ latest }}</strong></p>
+    {% elif info.checked %}
+    <p>{% call ui::badge("ok", t.up_to_date) %}{% endcall %}</p>
+    {% endif %}
+    <p class="text-secondary">{{ t.update_hint }}</p>
+    <div class="d-flex gap-2">
+      <a class="btn btn-white" href="/admin/instance/update?check=1">{{ t.check_for_update }}</a>
+      <form method="post" action="/admin/instance/update" data-confirm="{{ t.update_confirm }}">
+        {% call ui::csrf_field(csrf) %}{% endcall %}
+        <button class="btn btn-primary">{{ t.update_now }}</button>
+      </form>
+    </div>
+    {% endif %}
+    {% else %}
+    <p>{{ t.update_no_answer }} <a href="/admin/instance/update">{{ t.refresh }}</a></p>
+    {% endif %}
+  </div>
+</div>
+{% if let Some(info) = info %}{% if !info.log.is_empty() %}
+<div class="card">
+  {% call ui::card_header(t.update_log) %}{% endcall %}
+  <pre class="card-body acp-processes">{{ info.log }}</pre>
+</div>
+{% endif %}{% endif %}
+{% endblock %}

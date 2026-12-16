@@ -6,6 +6,12 @@ All notable changes. English first, Türkçe below each entry.
 
 ### Added · Eklenenler
 
+- **Signed releases**: the installer downloads ready programs for amd64 and arm64, checks the ed25519 signature and installs them; nothing is built on the server (`--from-source` still builds). An older release is refused.
+  **İmzalı sürümler**: kurulum betiği amd64 ve arm64 için hazır programları indirir, ed25519 imzasını doğrular ve kurar; sunucuda derleme yapılmaz (`--from-source` hâlâ derler). Eski sürüm reddedilir.
+- **Update from the panel** (*Instance → Update*): check for a new release, install it, read the log.
+  **Panelden güncelleme** (*Instance → Güncelleme*): yeni sürümü denetleyin, kurun, günlüğünü okuyun.
+- **Rollback**: if a new version does not start, the previous programs and database come back.
+  **Geri alma**: yeni sürüm açılmazsa önceki programlar ve veritabanı geri gelir.
 - **PHP profiles**: *Maximum security*, *Balanced* and *Maximum performance* for each PHP version. Modules moved into a folding box, the override field to the side.
   **PHP hazır profilleri**: her PHP sürümü için *Maksimum güvenlik*, *Dengeli* ve *Maksimum performans*. Modüller açılır kutuya, override alanı yana taşındı.
 - **Totals**: sites, users and subdomains on the dashboard and the sites page.

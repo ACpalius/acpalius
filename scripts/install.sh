@@ -40,6 +40,20 @@ esac
 # Both stop first, so nothing holds the database while it is upgraded.
 systemctl stop acpalius-web acpalius-daemon 2>/dev/null || true
 
+# What runs now, kept to go back to if the new version does not start. The
+# database too: an older program cannot open a newer schema.
+previous=/var/lib/acpalius-previous
+programs=(/usr/local/sbin/acpalius-daemon /usr/local/sbin/acpalius-cli /usr/local/bin/acpalius-web
+  /etc/systemd/system/acpalius-daemon.service /etc/systemd/system/acpalius-web.service)
+rm -rf "$previous"
+if [ -x /usr/local/sbin/acpalius-daemon ]; then
+  install -d -o root -g root -m 0700 "$previous" "$previous/db"
+  for file in "${programs[@]}"; do
+    [ ! -e "$file" ] || cp -a "$file" "$previous/"
+  done
+  find /var/lib/acpalius -maxdepth 1 -name 'state.db*' -exec cp -a {} "$previous/db/" \; 2>/dev/null || true
+fi
+
 install -o root -g root -m 0755 "$bin/acpalius-daemon" /usr/local/sbin/acpalius-daemon
 install -o root -g root -m 0755 "$bin/acpalius-cli" /usr/local/sbin/acpalius-cli
 install -o root -g root -m 0755 "$bin/acpalius-web" /usr/local/bin/acpalius-web
@@ -78,18 +92,39 @@ systemctl restart systemd-journald
 
 systemctl daemon-reload
 systemctl enable acpalius-daemon acpalius-web
-# A deliberate start: earlier starts in quick succession must not count
-# against the units' start limit.
-systemctl reset-failed acpalius-daemon acpalius-web 2>/dev/null || true
-rm -f /run/acpalius/daemon.sock
-systemctl restart acpalius-daemon
-# The panel needs the database the daemon creates before it opens its socket.
-for _ in $(seq 1 100); do
-  [ -S /run/acpalius/daemon.sock ] && break
-  sleep 0.2
-done
-[ -S /run/acpalius/daemon.sock ] || die "the daemon did not start; see journalctl -u acpalius-daemon"
-systemctl restart acpalius-web
+
+# Both services running, and still running a few seconds later.
+start() {
+  # A deliberate start: earlier starts in quick succession must not count
+  # against the units' start limit.
+  systemctl reset-failed acpalius-daemon acpalius-web 2>/dev/null || true
+  rm -f /run/acpalius/daemon.sock
+  systemctl restart acpalius-daemon || return 1
+  # The panel needs the database the daemon creates before it opens its socket.
+  for _ in $(seq 1 100); do
+    [ -S /run/acpalius/daemon.sock ] && break
+    sleep 0.2
+  done
+  [ -S /run/acpalius/daemon.sock ] || return 1
+  systemctl restart acpalius-web || return 1
+  sleep 5
+  systemctl is-active --quiet acpalius-daemon && systemctl is-active --quiet acpalius-web &&
+    [ "$(systemctl show -p NRestarts --value acpalius-web)" = 0 ]
+}
+
+if ! start; then
+  [ -d "$previous" ] || die "the new version did not start; see journalctl -u acpalius-daemon -u acpalius-web"
+  echo "the new version did not start; putting the previous one back" >&2
+  systemctl stop acpalius-web acpalius-daemon 2>/dev/null || true
+  for file in "${programs[@]}"; do
+    [ ! -e "$previous/${file##*/}" ] || cp -a "$previous/${file##*/}" "$file"
+  done
+  rm -f /var/lib/acpalius/state.db*
+  find "$previous/db" -type f -exec cp -a {} /var/lib/acpalius/ \;
+  systemctl daemon-reload
+  start || die "the previous version does not start either; see journalctl -u acpalius-daemon -u acpalius-web"
+  die "the update failed and the previous version is running again"
+fi
 
 echo "ACpalius is installed."
 echo "First account:  sudo acpalius-cli create-admin <name>"
