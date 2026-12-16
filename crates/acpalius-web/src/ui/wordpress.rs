@@ -6,10 +6,11 @@ use std::time::Duration;
 
 use acpalius_core::admin::EmailAddress;
 use acpalius_core::auth::random_token;
-use acpalius_core::db::wordpress as store;
+use acpalius_core::db::{config, wordpress as store};
 use acpalius_core::ipc::{DaemonRequest, DaemonResponse};
 use acpalius_core::models::{Site, SiteKind};
 use acpalius_core::wordpress::{WpInstall, WpPassword, WpTitle, WpUser};
+use askama::Template;
 use axum::Router;
 use axum::extract::{Path, State};
 use axum::http::HeaderMap;
@@ -20,16 +21,73 @@ use super::site::{SiteTemplate, fill_dashboard};
 use super::{AppError, Page, find_site, not_found, redirect, render};
 use crate::audit;
 use crate::auth::session::Protected;
+use crate::i18n::{self, Texts};
 use crate::ipc_client;
 use crate::state::AppState;
 
 /// Downloading and installing is slower than any other change.
 const INSTALL_WAIT: Duration = Duration::from_secs(3 * 60);
+const LOGIN_WAIT: Duration = Duration::from_secs(20);
 /// A generated password's length.
 const GENERATED_LENGTH: usize = 20;
 
 pub(super) fn routes() -> Router<AppState> {
-    Router::new().route("/sites/{id}/wordpress", post(install))
+    Router::new()
+        .route("/sites/{id}/wordpress", post(install))
+        .route("/sites/{id}/wordpress/login", post(login))
+}
+
+#[derive(Deserialize)]
+struct Nothing {}
+
+/// A page that leaves for the site at once. It cannot be a redirect: the
+/// panel's `form-action` rule does not let a form lead to another origin.
+#[derive(Template)]
+#[template(path = "web/wordpress_leave.html")]
+struct Leave {
+    t: &'static Texts,
+    url: String,
+}
+
+async fn login(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    request: Protected<Nothing>,
+) -> Page {
+    let Some(site) = find_site(&state, &id).await? else {
+        return not_found();
+    };
+    let order = DaemonRequest::WordpressLogin { site_id: site.id };
+    let reply = ipc_client::request(&state.daemon_socket, order, LOGIN_WAIT).await;
+    let file = match reply {
+        // Only the name the daemon makes may end up in the address.
+        Some(DaemonResponse::WordpressLogin { file })
+            if file
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"-.".contains(&b)) =>
+        {
+            Some(file)
+        }
+        _ => None,
+    };
+    audit::record(
+        &state,
+        request.user.username.as_str(),
+        "wordpress.login",
+        &format!("site {}", site.id),
+        file.is_some(),
+    )
+    .await;
+    let Some(file) = file else {
+        return redirect(&format!("/sites/{}?error=wordpress", site.id));
+    };
+    let tls = config::site_config(&state.pool, site.id).await?.tls;
+    let scheme = if tls.is_some() { "https" } else { "http" };
+    render(&Leave {
+        t: i18n::from_request(&headers),
+        url: format!("{scheme}://{}/{file}", site.domain.as_str()),
+    })
 }
 
 /// What the WordPress card of the dashboard shows.

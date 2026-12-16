@@ -473,6 +473,8 @@ texts! {
     firewall_confirm: "Keep this change", "Bu değişikliği koru";
     firewall_confirm_hint: "Still reaching the panel? Confirm within a minute, or the previous firewall settings come back.", "Panele hâlâ ulaşabiliyor musunuz? Bir dakika içinde onaylayın, yoksa önceki güvenlik duvarı ayarları geri gelir.";
     export_csv: "Export as CSV", "CSV olarak indir";
+    wp_login_now: "Sign in to WordPress", "WordPress'e giriş yap";
+    wp_login_hint: "One click, no password: a link that works once, for five minutes.", "Tek tık, parola yok: beş dakika geçerli, tek kullanımlık bağlantı.";
     ntfy_topic: "your-secret-topic", "gizli-konu-adiniz";
     permissions_reset: "Reset file permissions", "Dosya izinlerini sıfırla";
     permissions_reset_hint: "Gives every file in the project folder back to the site's account and sets folders to 755 and files to 644. Use it when uploads fail or the site shows permission errors.", "Proje klasöründeki her dosyayı sitenin hesabına geri verir; klasörleri 755, dosyaları 644 yapar. Yükleme başarısız olduğunda ya da site izin hatası verdiğinde kullanın.";

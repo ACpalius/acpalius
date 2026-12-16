@@ -243,6 +243,10 @@ pub enum DaemonRequest {
         site_id: SiteId,
         install: crate::wordpress::WpInstall,
     },
+    /// A one-time sign-in to the admin of the site's WordPress.
+    WordpressLogin {
+        site_id: SiteId,
+    },
     /// Makes the database manager's administrator account in an engine, or gives it
     /// a new password, and answers with it once.
     ResetDbAdmin {
@@ -388,6 +392,10 @@ pub enum DaemonResponse {
     },
     Crowdsec {
         status: CrowdsecStatus,
+    },
+    /// The one-use file that signs in, in the site's web root.
+    WordpressLogin {
+        file: String,
     },
     Update {
         info: crate::admin::UpdateInfo,

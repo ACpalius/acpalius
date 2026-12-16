@@ -6,7 +6,11 @@
 //! input, so neither shows in the process list. Root never reads the site's
 //! folders; whether WordPress is already there is asked of WP-CLI itself.
 
-use acpalius_core::db::{self, services, wordpress as store};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use acpalius_core::auth::random_token;
+use acpalius_core::cron::{Schedule, ScriptPath, Task, TaskArgs};
+use acpalius_core::db::{self, cron, services, wordpress as store};
 use acpalius_core::dbauth::new_credential;
 use acpalius_core::ipc::{DaemonResponse, ErrorCode};
 use acpalius_core::models::{DbEngine, Site, SiteKind, SiteStatus};
@@ -16,6 +20,13 @@ use acpalius_core::wordpress::WpInstall;
 use super::Dispatcher;
 use super::admin::{Outcome, internal};
 use crate::system::CommandRunner;
+
+/// The sign-in file; `{expires}` is replaced with the last second it works.
+const LOGIN_PHP: &str = include_str!("../../../../templates/wordpress/login.php");
+const LOGIN_PREFIX: &str = "acpalius-login-";
+const LOGIN_SECS: u64 = 5 * 60;
+/// WP-Cron's own schedule, run by systemd instead of by visitors.
+const CRON_EVERY: &str = "*/5 * * * *";
 
 /// WP-CLI gives up on a download before this much memory is used.
 const PHP_MEMORY: &str = "memory_limit=512M";
@@ -110,8 +121,105 @@ impl<R: CommandRunner> Dispatcher<R> {
         store::mark_installed(&self.pool, id)
             .await
             .map_err(|e| internal("WordPress state")(&e))?;
+        // A site without the task still works, so a failure here is only noted.
+        if let Err((_, reason)) = self.real_cron(&site, &path_arg).await {
+            tracing::warn!(site_id = %id, %reason, "WP-Cron stays with the visitors");
+        }
         tracing::info!(site_id = %id, "WordPress installed");
         Ok(DaemonResponse::Done)
+    }
+
+    /// Has a systemd timer run the scheduled work, so that it happens on time
+    /// on a quiet site and costs visitors of a busy one nothing.
+    async fn real_cron(&self, site: &Site, path_arg: &str) -> Result<(), (ErrorCode, String)> {
+        let task = Task::PhpScript {
+            script: ScriptPath::parse("wp-cron.php").map_err(|e| internal("cron")(&e))?,
+            args: TaskArgs::parse("").map_err(|e| internal("cron")(&e))?,
+        };
+        let schedule = Schedule::parse(CRON_EVERY).map_err(|e| internal("cron")(&e))?;
+        cron::create(&self.pool, site.id, &task, &schedule)
+            .await
+            .map_err(|e| internal("cron")(&e))?;
+        self.wp(
+            site,
+            &[
+                "config",
+                "set",
+                "DISABLE_WP_CRON",
+                "true",
+                "--raw",
+                path_arg,
+            ],
+            None,
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// Puts the one-use sign-in file into the web root, as the site's user.
+    pub(super) async fn wordpress_login(&self, id: SiteId) -> Outcome {
+        let site = db::get_site(&self.pool, id)
+            .await
+            .map_err(|e| internal("site lookup")(&e))?;
+        if site.kind != SiteKind::Wordpress
+            || site.status != SiteStatus::Active
+            || !store::installed(&self.pool, id)
+                .await
+                .map_err(|e| internal("WordPress state")(&e))?
+        {
+            return refuse(ErrorCode::Conflict, "there is no WordPress to sign in to");
+        }
+        let failed = internal("sign-in file");
+        let folder = self.layout.site_project_dir(&site.site_user, &site.domain);
+        let user = site.site_user.as_str();
+        // Files nobody used: they no longer work, so they only take room.
+        let stale = format!("{LOGIN_PREFIX}*.php");
+        let swept = [
+            "-u",
+            user,
+            "--",
+            "find",
+            &folder,
+            "-maxdepth",
+            "1",
+            "-type",
+            "f",
+            "-name",
+            &stale,
+            "-mmin",
+            "+5",
+            "-delete",
+        ];
+        if let Err(error) = self.runner.run("runuser", &swept).await {
+            tracing::warn!(site_id = %id, %error, "could not sweep old sign-in files");
+        }
+        let token = random_token().map_err(|e| failed(&e))?;
+        let file = format!("{LOGIN_PREFIX}{token}.php");
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(|e| failed(&e))?
+            .as_secs();
+        let code = LOGIN_PHP.replace("{expires}", &(now + LOGIN_SECS).to_string());
+        let target = format!("{folder}/{file}");
+        let write = [
+            "-u",
+            user,
+            "--",
+            "install",
+            "-m",
+            "600",
+            "/dev/stdin",
+            &target,
+        ];
+        let written = self
+            .runner
+            .run_input("runuser", &write, &code)
+            .await
+            .map_err(|e| failed(&e))?;
+        if !written.success {
+            return Err(failed(&written.stderr));
+        }
+        Ok(DaemonResponse::WordpressLogin { file })
     }
 
     /// The site's WordPress database, made or given a new password, and its
@@ -266,6 +374,50 @@ mod tests {
                 .await
                 .unwrap()
         );
+    }
+
+    #[tokio::test]
+    async fn a_new_install_gets_a_real_cron_task() {
+        let (_dir, dispatcher, id) = ready(MockRunner::failing("core is-installed")).await;
+        let runner = dispatcher.runner.clone();
+        dispatcher
+            .handle(DaemonRequest::InstallWordpress {
+                site_id: id,
+                install: install(false),
+            })
+            .await;
+        let tasks = cron::list(&dispatcher.pool, id).await.unwrap();
+        assert_eq!(tasks.len(), 1);
+        assert_eq!(tasks[0].task.target(), "wp-cron.php");
+        assert!(
+            runner
+                .calls()
+                .iter()
+                .any(|call| call.contains("config set DISABLE_WP_CRON true"))
+        );
+    }
+
+    #[tokio::test]
+    async fn the_sign_in_file_is_written_by_the_site_user_and_only_after_an_install() {
+        let (_dir, dispatcher, id) = ready(MockRunner::failing("core is-installed")).await;
+        let login = || DaemonRequest::WordpressLogin { site_id: id };
+        let early = dispatcher.handle(login()).await;
+        assert_eq!(message(&early), "there is no WordPress to sign in to");
+
+        store::mark_installed(&dispatcher.pool, id).await.unwrap();
+        let runner = dispatcher.runner.clone();
+        let DaemonResponse::WordpressLogin { file } = dispatcher.handle(login()).await else {
+            panic!("no sign-in");
+        };
+        assert!(file.starts_with("acpalius-login-") && file.len() == 15 + 64 + 4);
+        let write = runner
+            .calls()
+            .into_iter()
+            .find(|call| call.contains("install -m 600"))
+            .unwrap();
+        assert!(write.starts_with("runuser -u site_1 -- ") && write.ends_with(&file));
+        let code = runner.inputs().pop().unwrap();
+        assert!(code.contains("unlink(__FILE__)") && !code.contains("{expires}"));
     }
 
     #[tokio::test]
