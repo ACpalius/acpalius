@@ -69,6 +69,8 @@ pub struct Layout {
     /// Tokens of Let's Encrypt's HTTP challenge; the web server reads them,
     /// so the folder is world-readable and only root writes to it.
     pub acme_dir: PathBuf,
+    /// Pages kept by the web server, one folder per site.
+    pub page_cache_dir: PathBuf,
     /// Where `/proc`, `/sys`, `/etc` and `/usr` are read from.
     pub root: PathBuf,
 }
@@ -115,6 +117,7 @@ impl Default for Layout {
             backup_dir: "/var/lib/acpalius-backup".into(),
             ssl_dir: "/etc/acpalius/ssl".into(),
             acme_dir: "/var/lib/acpalius-acme".into(),
+            page_cache_dir: "/var/cache/acpalius/pages".into(),
             root: "/".into(),
         }
     }

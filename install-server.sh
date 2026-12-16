@@ -346,6 +346,9 @@ done
 # The welcome an earlier installer wrote.
 rm -f /etc/profile.d/acpalius-welcome.sh
 
+# What this run installed is what the watchdog compares against from now on.
+acpalius-cli integrity accept >/dev/null || true
+
 step "Health check"
 systemctl is-active acpalius-daemon acpalius-web openresty || die "a service is not running; see: journalctl -u acpalius-daemon -u acpalius-web"
 curl -fsS -o /dev/null http://127.0.0.1:8870/login && echo "panel answers on 127.0.0.1:8870" ||

@@ -42,6 +42,24 @@
 
   <div class="card-body border-top">
     <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+      <h4 class="card-title mb-0">{{ t.page_cache }}</h4>
+      {% if page_cache %}{% call ui::badge("ok", t.ftp_on) %}{% endcall %}
+      <form method="post" action="/sites/{{ site.id }}/cache/purge" class="ms-auto">
+        {% call ui::csrf_field(csrf) %}{% endcall %}
+        <button class="btn btn-md btn-gray">{{ t.purge_cache }}</button>
+      </form>
+      {% else %}{% call ui::badge("off", t.ftp_off) %}{% endcall %}{% endif %}
+    </div>
+    <p class="text-secondary">{{ t.page_cache_intro }}</p>
+    <form method="post" action="/sites/{{ site.id }}/cache/pages" class="acp-actions">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      {% if !page_cache %}<input type="hidden" name="enabled" value="yes">{% endif %}
+      <button class="btn btn-lg {% if page_cache %}btn-white{% else %}btn-primary{% endif %}">{% if page_cache %}{{ t.turn_off }}{% else %}{{ t.turn_on }}{% endif %}</button>
+    </form>
+  </div>
+
+  <div class="card-body border-top">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
       <h4 class="card-title mb-0">{{ t.varnish }}</h4>
       {% if site.varnish_enabled %}{% call ui::badge("ok", t.ftp_on) %}{% endcall %}{% else %}{% call ui::badge("off", t.ftp_off) %}{% endcall %}{% endif %}
       {% if site.varnish_enabled %}
@@ -90,6 +108,7 @@
         <dl class="acp-infobox-grid">
           <dt>{{ t.redis_type }}</dt><dd>{{ t.redis_type_value }}</dd>
           <dt>{{ t.redis_host }}</dt><dd>{% call ui::copy(redis_socket, t.copied) %}{% endcall %}</dd>
+          <dt>{{ t.redis_sessions }}</dt><dd>{% call ui::copy(sessions_socket, t.copied) %}{% endcall %}<small class="form-hint">{{ t.redis_sessions_hint }}</small></dd>
           <dt>{{ t.port }}</dt><dd><code>0</code> <span class="text-secondary">({{ t.redis_no_port }})</span></dd>
           <dt>{{ t.password }}</dt><dd class="text-secondary">{{ t.redis_no_password }}</dd>
           <dt>URL</dt><dd>{% call ui::copy(redis_url, t.copied) %}{% endcall %}</dd>

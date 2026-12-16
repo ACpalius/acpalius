@@ -1,0 +1,49 @@
+# Kurulum
+
+## Gereksinimler
+
+- **Boş** bir Ubuntu 24.04 LTS sunucu (amd64 veya arm64). Çalışan nginx ya da Apache olmamalı.
+- SSH ile root erişimi.
+- En az 6 GB boş disk, önerilen 2 GB bellek (azsa kurulum geçici takas dosyası açar).
+
+## Tek komut
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ACpalius/acpalius/main/install-server.sh | sudo bash
+```
+
+İlk kurulum 5–15 dakika sürer. Günlüğü `/var/log/acpalius-install.log` dosyasındadır. Bitince ekrana şu adres yazılır:
+
+```text
+http://SUNUCU-IP:8870/setup?token=...
+```
+
+## Yönetici hesabı
+
+Adresi tarayıcıda açın, kullanıcı adını ve 12–256 karakterlik parolayı kendiniz seçin. Sayfa hesap oluşunca kapanır. Adresi kaybettiyseniz:
+
+```bash
+sudo acpalius-cli setup-token      # çıkan değeri /setup?token= sonuna ekleyin
+```
+
+## Seçenekler
+
+| Seçenek | Anlamı |
+|---|---|
+| `--minimal` | Yalnızca MariaDB ve Redis |
+| `--php 8.4` | Yeni siteler için varsayılan PHP |
+| `--admin AD` | Hazır yönetici hesabı; parola `/root/acpalius-admin.txt` içine yazılır |
+| `--without-postgresql`, `--without-varnish`, `--without-redis`, `--without-mariadb` | İlgili bileşeni kurmaz |
+| `--without-phpmyadmin`, `--without-ftp`, `--without-maldet` | İlgili aracı kurmaz |
+| `--branch v1.1.0` | Belirli bir sürüm |
+
+Uzaktan komutla: `... | sudo bash -s -- --minimal`
+
+## Açılacak portlar
+
+| Port | Ne için |
+|---|---|
+| 8870 | Panel (alan adı verilene kadar) |
+| 80, 443 | Siteler |
+| 8871 | Veritabanı yöneticisi (isteğe bağlı) |
+| 21, 40000–40049 | FTP (isteğe bağlı) |

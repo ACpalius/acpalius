@@ -17,6 +17,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use acpalius_core::db::events::Severity;
 use acpalius_core::db::{DbError, config, panel};
+use acpalius_core::integrity;
 use acpalius_core::models::{DbEngine, Site, SiteStatus};
 use sqlx::sqlite::SqlitePool;
 use tokio::sync::Mutex;
@@ -94,6 +95,7 @@ fn applications(layout: &Layout, sites: &[Site]) -> Vec<String> {
         }
         if site.redis_enabled {
             list.push(cache::unit_name(&site.site_user));
+            list.push(cache::sessions_unit_name(&site.site_user));
         }
     }
     list
@@ -115,6 +117,8 @@ pub struct Watchdog<R> {
     backed_up: Option<u64>,
     rotated: Option<u64>,
     quota_told: bool,
+    /// The changed system files that were already reported.
+    integrity: Vec<String>,
 }
 
 impl<R: CommandRunner> Watchdog<R> {
@@ -136,6 +140,7 @@ impl<R: CommandRunner> Watchdog<R> {
             backed_up: None,
             rotated: None,
             quota_told: false,
+            integrity: Vec::new(),
         }
     }
 
@@ -358,6 +363,7 @@ impl<R: CommandRunner> Watchdog<R> {
             "health"
         );
         let mut alerts = self.judge_disk(pct, now).await;
+        alerts.extend(self.check_integrity());
         if let Some(failed) = failed {
             let new: Vec<&str> = failed
                 .difference(&self.failed)
@@ -388,6 +394,30 @@ impl<R: CommandRunner> Watchdog<R> {
             });
         }
         alerts
+    }
+
+    /// The first look on a server accepts what is there.
+    fn check_integrity(&mut self) -> Option<Alert> {
+        let root = &self.layout.root;
+        let Some(changed) = integrity::changed(root) else {
+            if let Err(error) = integrity::accept(root) {
+                tracing::warn!(%error, "cannot keep the digests of the system files");
+            }
+            return None;
+        };
+        if changed == self.integrity {
+            return None;
+        }
+        self.integrity.clone_from(&changed);
+        (!changed.is_empty()).then(|| Alert {
+            severity: Severity::Critical,
+            source: "integrity".into(),
+            message: format!(
+                "system files changed: {}. If that was you, run: acpalius-cli integrity accept",
+                changed.join(", ")
+            ),
+            announce: true,
+        })
     }
 
     async fn judge_disk(&mut self, pct: u64, now: u64) -> Vec<Alert> {

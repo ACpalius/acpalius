@@ -47,6 +47,19 @@ Ortak PHP barındırma panelleri genelde tüm siteleri tek havuzda, tek kullanı
 - **Tek ikili dosya, CDN yok.** Arayüz (HTMX, Alpine, uPlot, CodeMirror, yazı tipleri) `rust-embed` ile gömülüdür. Çevrimdışı çalışır, üçüncü bir taraftan hiçbir şey yüklenmez.
 - **Bilerek küçük.** E-posta sunucusu, DNS sunucusu, antivirüs servisi, konteyner yok. DNS Cloudflare API'siyle yapılır, güvenlik duvarı nftables ve CrowdSec'tir. Daha az parça, daha az saldırı yüzeyi ve bakım demektir.
 
+## Çekirdek asla ölmez
+
+Bir sunucu paneli en çok bir şeyler bozulduğu gün önemlidir.
+
+- **Bekçi.** Düşen servisler yeniden başlatılır; disk dolmadan izlenir ve temizlenir; panel ve daemon bellek bitince öldürülecekler arasında en sondadır.
+- **Her şey yeniden üretilebilir.** `acpalius-cli doctor`, `repair` ve `rebuild-all` üretilen her dosyayı tek veritabanından yeniden yazar.
+- **Kendini geri alan güncellemeler.** İmzalı sürümler; yeni sürüm açılmazsa eskisi ve veritabanı geri gelir.
+- **Sizi dışarıda bırakmayan değişiklikler.** Güvenlik duvarı değişikliği onaylanmazsa kendiliğinden geri döner; yöneticinin adresi asla engellenmez.
+
+## Ayarlamak zorunda olmadığınız güvenlik
+
+Passkey, TOTP ve kurtarma kodları · Argon2id · tehlikeli değişikliklerden önce yeniden parola · her site kendi kullanıcısıyla systemd kafesinde · site başına çıkış bağlantısı kuralı · root yetkisini belirleyen dosyaların izlenmesi · Landlock ile kısıtlı yedekleme · CrowdSec ve nftables · sırlar diskte şifreli.
+
 ## Özellikler
 
 | Alan | Neler var |
@@ -64,6 +77,8 @@ Ortak PHP barındırma panelleri genelde tüm siteleri tek havuzda, tek kullanı
 | **Sunucu** | cgroup'lardan canlı işlemci, bellek, disk ve süreç görünümü, servis denetimi, nftables güvenlik duvarı, CrowdSec engelleri, performans profilleri, disk bekçisi (%85 uyarı, %92 acil temizlik), bildirimler (Telegram, Discord, webhook, SMTP) |
 | **Kişiler** | Admin ve Site Manager rolleri, **izinli özel roller** (örneğin her siteyi görebilen ama değiştiremeyen bir personel rolü), Argon2id parolalar, isteğe bağlı TOTP iki adımlı giriş, IP izin listeli API anahtarları, denetim kaydı |
 | **Arayüz** | Elle yazılmış CSS, Türkçe ve İngilizce, yazdıkça her sayfayı, ayarı ve yardım cümlesini bulan **derin arama** |
+| **Günlük işler** | Gerçek cron ile WordPress'e tek tıkla giriş, tek tıkla temizlenen **tam sayfa önbelleği**, staging ya da yeni alan adı için **site kopyalama**, `www` yönlendirmesi, ek alan adları, bakım sayfası, askıya alma |
+| **Faturalama ve izleme** | OpenAPI tanımlı REST API; faturalama sistemleri için askıya alma, devam ettirme, limit ve **tek tıkla giriş**; Prometheus ölçümleri; ntfy, Telegram, Discord, webhook ve SMTP bildirimleri; müşteri olarak giriş ve tek kullanımlık destek bağlantısı (ikisi de kayda geçer) |
 | **Kurtarma** | `acpalius-cli update` (yerinde güncelleme), `health`, `rebuild-all`, `create-admin`, `reset-2fa`; panel adresini ve sunucu bilgilerini gösteren giriş afişi |
 
 ## Mimari
@@ -99,6 +114,11 @@ Bilerek kapsam dışı: Node.js ve Python siteleri, Docker, e-posta sunucusu, DN
 ## Belgeler
 
 - [KURULUM.md](KURULUM.md) / [INSTALL.md](INSTALL.md): kurulum, seçenekler, güncelleme, sorun giderme
+- [Kullanım kılavuzu](https://github.com/ACpalius/acpalius/wiki/Ana-Sayfa) ([docs/wiki](docs/wiki) içinde de): her sayfa ve ayar
+- [docs/MIGRATE.md](docs/MIGRATE.md): başka bir panelden site taşıma
+- [docs/RUNBOOK.md](docs/RUNBOOK.md): bir şeyler ters gittiğinde ne yapılır
+- [docs/DECISIONS.md](docs/DECISIONS.md) ve [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md): neden böyle ve neler yok
+- [ROADMAP.md](ROADMAP.md): sırada ne var
 - [templates/openresty/README.md](templates/openresty/README.md): site şablonları ve CMS eklemek
 - [CONTRIBUTING.md](CONTRIBUTING.md): derleme, test ve katkı
 - [SECURITY.md](SECURITY.md): güvenlik açığı bildirimi

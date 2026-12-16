@@ -249,6 +249,7 @@ impl<R: CommandRunner> Dispatcher<R> {
                 self.restore_db_manager().await;
                 self.restore_ftp().await;
                 self.restore_firewall().await;
+                self.restore_egress().await;
                 tracing::info!("applied server configuration");
                 DaemonResponse::ServerConfigured
             }
@@ -654,6 +655,7 @@ mod admin;
 mod backups;
 mod certificates;
 mod cfssl;
+mod copy;
 mod cron;
 mod dbmanager;
 mod dns;

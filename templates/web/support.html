@@ -1,0 +1,22 @@
+{% extends "web/layout_main.html" %}
+
+{% block content %}
+<div class="container-tight py-4">
+  <div class="card card-md">
+    <div class="card-status-top bg-primary"></div>
+    <div class="card-body">
+      <h1 class="h2 mb-3">{{ t.support_title }}</h1>
+      {% if let Some(link) = link %}
+      <p>{{ t.support_link_hint }}</p>
+      <p><code class="text-break">{{ link }}</code></p>
+      <a class="btn btn-primary w-100" href="/admin/users">{{ t.recovery_codes_saved }}</a>
+      {% else %}
+      <p>{{ t.support_enter_hint }}</p>
+      <form method="post">
+        <button class="btn btn-primary w-100">{{ t.log_in }}</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

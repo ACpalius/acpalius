@@ -117,7 +117,8 @@ async fn a_backup_of_the_files_goes_through_restic_with_the_keys_in_the_environm
         .iter()
         .find(|call| call.contains("backup --json"))
         .expect("restic was asked for a backup");
-    assert!(backup.starts_with("nice -n 19 ionice -c 3 restic -r s3:https://"));
+    assert!(backup.starts_with("nice -n 19 ionice -c 3 /usr/local/sbin/acpalius-cli confine "));
+    assert!(backup.contains(" -- restic -r s3:https://"));
     assert!(backup.contains(
         "0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com/site-backups/panel/site_"
     ));

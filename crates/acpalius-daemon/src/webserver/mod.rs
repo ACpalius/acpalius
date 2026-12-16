@@ -5,7 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use acpalius_core::db::access::Access;
+use acpalius_core::db::access::{Access, Addresses, WwwRedirect};
 use acpalius_core::db::config::{SiteConfig, TlsSettings};
 use acpalius_core::models::{Framework, IpAction, RuntimeMode, Site, SiteKind, SiteStatus};
 use acpalius_core::validation::SiteId;
@@ -283,6 +283,105 @@ fn tls_lines(layout: &Layout, site: &Site, tls: TlsSettings) -> Vec<String> {
 /// be renewed.
 const SUSPENDED: &str = r#"if ($uri !~ "^/\.well-known/acme-challenge/") { return 503; }"#;
 
+/// The answer while the owner works on the site.
+const MAINTENANCE: [&str; 3] = [
+    "error_page 503 @acpalius_down;",
+    r#"location @acpalius_down { default_type "text/html; charset=utf-8"; add_header Retry-After 600 always; return 503 "<!doctype html><meta name=viewport content='width=device-width'><title>Maintenance</title><body style='font:18px sans-serif;text-align:center;padding:20vh 1em'><h1>Down for maintenance</h1><p>Please try again shortly. &middot; Bak&#305;m &ccedil;al&#305;&#351;mas&#305; var, l&uuml;tfen birazdan tekrar deneyin.</p>"; }"#,
+    r#"if ($uri !~ "^/\.well-known/acme-challenge/") { return 503; }"#,
+];
+
+fn page_cache_name(site: &Site) -> String {
+    format!("acpalius_{}", site.id.file_stem())
+}
+
+/// Where the pages of one site are kept.
+fn page_cache_path(layout: &Layout, site: &Site) -> PathBuf {
+    layout.page_cache_dir.join(site.id.file_stem())
+}
+
+/// Before the server block: a store of the site's own, so that it can be
+/// emptied alone and no site reads another's pages.
+fn page_cache_zone(layout: &Layout, site: &Site) -> String {
+    format!(
+        "fastcgi_cache_path \"{}\" levels=1:2 keys_zone={}:10m max_size=256m inactive=60m;\n\n",
+        page_cache_path(layout, site).display(),
+        page_cache_name(site)
+    )
+}
+
+/// Only plain visits by strangers are answered from the store: anything with a
+/// query, a session or a shopping cart goes to PHP. OpenResty itself keeps no
+/// answer that sets a cookie or says it is private.
+fn page_cache_lines(site: &Site) -> Vec<String> {
+    let skip = format!("$acpalius_skip_{}", site.id.get());
+    let name = page_cache_name(site);
+    vec![
+        format!("set {skip} 0;"),
+        format!("if ($request_method !~ ^(GET|HEAD)$) {{ set {skip} 1; }}"),
+        format!("if ($query_string != \"\") {{ set {skip} 1; }}"),
+        format!("if ($http_authorization != \"\") {{ set {skip} 1; }}"),
+        format!(
+            "if ($http_cookie ~* \"sess|logged_in|wordpress_|wp-postpass|comment_author|woocommerce|cart|xsrf|remember\") {{ set {skip} 1; }}"
+        ),
+        format!(
+            "if ($request_uri ~* \"/(wp-admin|wp-login|cart|checkout|my-account|admin|login|account)\") {{ set {skip} 1; }}"
+        ),
+        format!("fastcgi_cache {name};"),
+        "fastcgi_cache_key \"$scheme$request_method$host$request_uri\";".to_owned(),
+        "fastcgi_cache_valid 200 301 10m;".to_owned(),
+        "fastcgi_cache_lock on;".to_owned(),
+        "fastcgi_cache_use_stale error timeout updating http_500 http_503;".to_owned(),
+        format!("fastcgi_cache_bypass {skip};"),
+        format!("fastcgi_no_cache {skip};"),
+        "add_header X-Cache $upstream_cache_status always;".to_owned(),
+    ]
+}
+
+/// The names a site answers to besides its own.
+fn server_name_line(site: &Site, addresses: &Addresses) -> Option<String> {
+    let mut names: Vec<String> = addresses
+        .redirects
+        .iter()
+        .map(|name| name.as_str().to_owned())
+        .collect();
+    if addresses.www != WwwRedirect::Off {
+        names.push(format!("www.{}", site.domain.as_str()));
+    }
+    (!names.is_empty()).then(|| format!("server_name {};", names.join(" ")))
+}
+
+/// Sends every other name of the site to the one it is known by.
+fn address_lines(site: &Site, addresses: &Addresses) -> Vec<String> {
+    let Some(names) = server_name_line(site, addresses) else {
+        return Vec::new();
+    };
+    let domain = site.domain.as_str();
+    let www = format!("www.{domain}");
+    let mut moved: Vec<&str> = addresses
+        .redirects
+        .iter()
+        .map(|name| name.as_str())
+        .collect();
+    let known_as = match addresses.www {
+        WwwRedirect::Off => domain,
+        WwwRedirect::ToApex => {
+            moved.push(&www);
+            domain
+        }
+        WwwRedirect::ToWww => {
+            moved.push(domain);
+            &www
+        }
+    };
+    let pattern = moved.join("|").replace('.', "\\.");
+    vec![
+        names,
+        format!(
+            "if ($host ~* \"^({pattern})$\") {{ return 301 $scheme://{known_as}$request_uri; }}"
+        ),
+    ]
+}
+
 /// Files that are left behind by editors, dumps and key handling; none of
 /// them is meant for a visitor.
 const SENSITIVE_FILES: &str =
@@ -333,8 +432,21 @@ pub fn compose_vhost(
         String::new()
     };
     access.extend(hardening_lines(site, config));
+    let addresses = &config.access.addresses;
+    access.extend(address_lines(site, addresses));
+    // Static sites and proxies have no PHP answers to keep.
+    let cached = config.access.page_cache && site.kind.runs_php();
+    let zone = if cached {
+        access.extend(page_cache_lines(site));
+        page_cache_zone(layout, site)
+    } else {
+        String::new()
+    };
+    let geo = geo + &zone;
     if site.status == SiteStatus::Suspended {
         access.push(SUSPENDED.to_owned());
+    } else if addresses.maintenance {
+        access.extend(MAINTENANCE.map(str::to_owned));
     }
     access.insert(0, challenge_location(layout));
     if let Some(tls) = config.tls {
@@ -364,11 +476,13 @@ pub fn compose_vhost(
     }
     .render()?;
     // The visitor's address, as the public block saw it.
-    let real_ip = [
+    let mut real_ip = vec![
         "if ($acpalius_over_quota) { return 509; }".to_owned(),
         "set_real_ip_from unix:;".to_owned(),
         "real_ip_header X-Real-IP;".to_owned(),
     ];
+    // The backend picks the site by name, and must know the extra ones.
+    real_ip.extend(server_name_line(site, addresses));
     let listen = format!("unix:{}", layout.varnish_backend_socket());
     Ok(geo + &front + &vhost::compose(base, &real_ip, Some(&listen))?)
 }
@@ -455,6 +569,27 @@ impl<R: CommandRunner> VhostWriter<R> {
         Ok(fs::read_to_string(file).is_ok_and(|found| found == text))
     }
 
+    /// Empties the site's page store. OpenResty runs on; it notices the files
+    /// are gone and fills the store again.
+    pub fn purge_pages(&self, site: &Site) -> Result<(), ApplyError> {
+        let folder = page_cache_path(&self.layout, site);
+        let entries = match fs::read_dir(&folder) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(error.into()),
+        };
+        for entry in entries {
+            let entry = entry?;
+            // `file_type` does not follow links.
+            if entry.file_type()?.is_dir() {
+                fs::remove_dir_all(entry.path())?;
+            } else {
+                fs::remove_file(entry.path())?;
+            }
+        }
+        Ok(())
+    }
+
     /// Atomically changes the host map used to block sites over their
     /// monthly transfer limit.
     pub async fn apply_site_limits_map(&self, content: &str) -> Result<(), ApplyError> {
@@ -501,6 +636,10 @@ impl<R: CommandRunner> VhostWriter<R> {
         let candidate = self.layout.vhost_dir.join(format!("{name}.tmp"));
         let harness_text = test_config(&self.layout, &name, &candidate)?;
 
+        if config.access.page_cache {
+            // OpenResty makes the site's own folder; the one above must exist.
+            fs::create_dir_all(&self.layout.page_cache_dir)?;
+        }
         let log_dir = self.layout.web_log_dir(site.id);
         check(
             self.runner.as_ref(),

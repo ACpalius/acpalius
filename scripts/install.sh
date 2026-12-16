@@ -60,6 +60,8 @@ install -o root -g root -m 0755 "$bin/acpalius-web" /usr/local/bin/acpalius-web
 for unit in acpalius-daemon.service acpalius-web.service; do
   install -o root -g root -m 0644 "$repo/templates/systemd/$unit" "/etc/systemd/system/$unit"
 done
+# New programs: the watchdog must not report them as tampered with.
+rm -f /etc/acpalius/integrity
 # SQLite side files left by a root-only installation would keep the panel out.
 if [ -d /var/lib/acpalius ]; then
   find /var/lib/acpalius -maxdepth 1 -type f -name 'state.db-*' \

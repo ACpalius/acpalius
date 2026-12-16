@@ -13,6 +13,7 @@ pub mod crowdsec;
 pub mod database;
 pub mod dispatch;
 pub mod dns;
+pub mod egress;
 pub mod files;
 pub mod firewall;
 pub mod host;

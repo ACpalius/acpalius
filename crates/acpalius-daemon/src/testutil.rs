@@ -191,6 +191,7 @@ pub fn layout() -> (tempfile::TempDir, Layout) {
         backup_dir: root.join("backup"),
         ssl_dir: root.join("ssl"),
         acme_dir: root.join("acme"),
+        page_cache_dir: root.join("pages"),
         root: root.join("fs"),
         ..Layout::default()
     };

@@ -30,6 +30,28 @@ All notable changes. English first, Türkçe below each entry.
   İki adımlı doğrulama için **kurtarma kodları**: telefon kaybına karşı, bir kez gösterilen on tek kullanımlık kod.
 - **Passkeys**: sign in with a fingerprint, face or PIN, without a password (panel on its own domain).
   **Passkey**: parmak izi, yüz ya da PIN ile parolasız giriş (panel kendi alan adındayken).
+- **Sign in as a site manager** (60 minutes) and **one-time support links**; what is done there is logged under who did it.
+  **Yöneticinin kullanıcı hesabına girmesi** (60 dakika) ve **tek kullanımlık destek bağlantısı**; yapılanlar yapanın adıyla kaydedilir.
+- The panel can be **added to a phone's home screen**; **Ctrl+K** goes to the search.
+  Panel **telefonun ana ekranına eklenebilir**; **Ctrl+K** aramaya götürür.
+- **File integrity watch**: a critical alert when the panel's programs, sshd, sudoers, cron or root's keys change (`acpalius-cli integrity check|accept`).
+  **Dosya bütünlüğü izleme**: panel programları, sshd, sudoers, cron ya da root anahtarları değişince kritik uyarı.
+- **Backups run confined**: restic can write only to its work folders and the local repository (Linux Landlock).
+  **Yedekleme kısıtlı çalışır**: restic yalnızca çalışma klasörlerine ve yerel depoya yazabilir (Linux Landlock).
+- **Outgoing connections per site** (nftables): log unusual ports, or allow only web and mail.
+  **Site bazında dışarı giden bağlantı kuralı** (nftables): alışılmadık portları kaydet ya da yalnızca web ve e-postaya izin ver.
+- **Copy a site** (staging, or a change of domain): files and databases; WordPress is rewired and its addresses replaced.
+  **Site kopyalama** (deneme ortamı ya da alan adı değiştirme): dosyalar ve veritabanları; WordPress yeni adrese uyarlanır.
+- Fixed: restoring files from a backup could be refused because the site's user could not reach the archive.
+  Düzeltildi: site kullanıcısı arşive erişemediği için yedekten dosya geri yükleme reddedilebiliyordu.
+- **Separate Redis for sessions** next to each site's cache: nothing is evicted and a restart logs nobody out.
+  **Oturumlar için ayrı Redis**: kayıt silinmez, yeniden başlatmada kimse oturumdan düşmez.
+- **Single sign-on for billing systems**: `POST /api/v1/sites/{id}/sso` gives a one-use link for the site's manager (WHMCS "open panel").
+  **Fatura sistemleri için tek tıkla giriş**: `POST /api/v1/sites/{id}/sso` site yöneticisi için tek kullanımlık bağlantı verir.
+- **Page cache** for every PHP site: one switch, one button to empty it (*Cache*).
+  Her PHP sitesi için **sayfa önbelleği**: tek anahtar, tek düğmeyle temizleme (*Cache*).
+- **Maintenance mode, www redirect and extra domains** for every site (*Settings*).
+  Her site için **bakım modu, www yönlendirmesi ve ek alan adları** (*Settings*).
 - **ntfy notifications**: a push on your phone.
   **ntfy bildirimleri**: telefonunuza anlık bildirim.
 - **Reset file permissions** with one button (site → Settings).

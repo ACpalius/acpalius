@@ -6,16 +6,19 @@
 
 use std::time::Duration;
 
-use acpalius_core::db::access::Access;
+use acpalius_core::admin::PANEL_DOMAIN_SETTING;
+use acpalius_core::db::access::{self, Access, Addresses, WwwRedirect};
 use acpalius_core::db::panel::{self, SshKey};
 use acpalius_core::db::services::{self as store, Database};
-use acpalius_core::db::{DbError, config, traffic};
+use acpalius_core::db::{self, DbError, config, traffic};
 use acpalius_core::ipc::{DaemonRequest, DaemonResponse};
 use acpalius_core::metrics::{MetricRange, SiteStats};
-use acpalius_core::models::{CageLimits, DbEngine, JobKind, PhpVersion, Site, SiteKind};
+use acpalius_core::models::{
+    CageLimits, DbEngine, Egress, JobKind, NewSite, PhpVersion, Site, SiteKind,
+};
 use acpalius_core::php::{PhpSettings, PhpValues, WebRoot};
 use acpalius_core::ssh::SshPublicKey;
-use acpalius_core::validation::{Label, SiteId, ValidationError};
+use acpalius_core::validation::{DomainName, Label, SiteId, ValidationError};
 use acpalius_core::vhost::{self, VhostRules};
 use askama::Template;
 use axum::Json;
@@ -54,6 +57,9 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/sites/{id}/suspend", post(suspend))
         .route("/sites/{id}/resume", post(resume))
         .route("/sites/{id}/domain", post(save_web_root))
+        .route("/sites/{id}/domain/addresses", post(save_addresses))
+        .route("/sites/{id}/egress", post(save_egress))
+        .route("/sites/{id}/copy", post(copy_site))
         .route("/sites/{id}/limits", post(save_limits))
         .route("/sites/{id}/php", post(save_php))
         .route(
@@ -165,6 +171,14 @@ pub(super) struct SiteTemplate {
     site_user: String,
     ip: String,
     pub web_root: String,
+    pub page_cache: bool,
+    pub maintenance: bool,
+    /// ``, `apex` or `www`.
+    pub www_redirect: &'static str,
+    /// One domain per line.
+    pub redirect_domains: String,
+    /// `''`, `watch` or `block`.
+    pub egress: &'static str,
     pub php: PhpForm,
     pub versions: Vec<PhpVersion>,
     pub keys: Vec<SshKey>,
@@ -176,6 +190,7 @@ pub(super) struct SiteTemplate {
     pub manager: Option<crate::ui::ManagerLink>,
     pub redis_memory_mb: u32,
     pub redis_socket: String,
+    pub sessions_socket: String,
     pub access: Access,
     pub exclusions: String,
     pub cron: Option<super::cron::CronPage>,
@@ -265,6 +280,11 @@ impl SiteTemplate {
             ip: server_ip(state).await?,
             ips: server_ips(state).await?,
             web_root: String::new(),
+            page_cache: false,
+            maintenance: false,
+            www_redirect: "",
+            redirect_domains: String::new(),
+            egress: "",
             php: PhpForm::default(),
             versions: Vec::new(),
             keys: Vec::new(),
@@ -276,6 +296,7 @@ impl SiteTemplate {
             redis_memory_mb: 0,
             redis_url: format!("unix://{}", site.id.redis_socket(&site.site_user)),
             redis_socket: site.id.redis_socket(&site.site_user),
+            sessions_socket: site.id.sessions_socket(&site.site_user),
             access: Access::default(),
             exclusions: String::new(),
             cron: None,
@@ -309,6 +330,17 @@ impl SiteTemplate {
         let config = config::site_config(&state.pool, id).await?;
         let values = config.php.values();
         self.web_root = config.web_root.as_str().to_owned();
+        self.page_cache = config.access.page_cache;
+        self.egress = access::egress_of(&state.pool, id).await?.as_str();
+        let addresses = &config.access.addresses;
+        self.maintenance = addresses.maintenance;
+        self.www_redirect = addresses.www.as_str();
+        self.redirect_domains = addresses
+            .redirects
+            .iter()
+            .map(|name| name.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
         self.php = PhpForm {
             version: self.site.php_version.as_str().to_owned(),
             memory_limit_mb: values.memory_limit_mb.to_string(),
@@ -648,6 +680,127 @@ async fn delete(
     tracing::info!(user = %request.user.username, site_id = %id, "site deletion requested");
     let result = panel::request_site_job(&state.pool, id, JobKind::DeleteSite).await;
     after_change(&format!("/sites/{id}"), result.map(drop))
+}
+
+#[derive(Deserialize)]
+struct AddressForm {
+    #[serde(default)]
+    maintenance: String,
+    #[serde(default)]
+    www: String,
+    #[serde(default)]
+    redirects: String,
+}
+
+async fn save_addresses(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    request: Protected<AddressForm>,
+) -> Page {
+    let Some(id) = parse_site_id(&id) else {
+        return not_found();
+    };
+    let tab = format!("/sites/{id}/settings");
+    let form = request.form;
+    // One per line, or separated by commas or spaces.
+    let redirects = form
+        .redirects
+        .split([',', ' ', '\r', '\n'])
+        .filter(|name| !name.is_empty())
+        .map(|name| DomainName::parse(&name.to_ascii_lowercase()))
+        .collect::<Result<Vec<_>, _>>();
+    let (Ok(mut redirects), Ok(www)) = (redirects, WwwRedirect::parse(&form.www)) else {
+        return redirect(&format!("{tab}?error=invalid"));
+    };
+    redirects.sort_by(|a, b| a.as_str().cmp(b.as_str()));
+    redirects.dedup();
+    if redirects.len() > access::MAX_REDIRECT_DOMAINS {
+        return redirect(&format!("{tab}?error=invalid"));
+    }
+    let addresses = Addresses {
+        maintenance: form.maintenance == "yes",
+        www,
+        redirects,
+    };
+    tracing::info!(user = %request.user.username, site_id = %id, "addresses changed");
+    let result = access::set_addresses(&state.pool, id, &addresses).await;
+    after_change(&tab, result.map(drop))
+}
+
+#[derive(Deserialize)]
+struct EgressForm {
+    #[serde(default)]
+    egress: String,
+}
+
+/// Administrators only: the limit is theirs to lift.
+async fn save_egress(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    request: Protected<EgressForm>,
+) -> Page {
+    let Some(id) = parse_site_id(&id) else {
+        return not_found();
+    };
+    if !request.user.is_admin() {
+        return not_found();
+    }
+    let tab = format!("/sites/{id}/settings");
+    let Ok(egress) = Egress::parse(&request.form.egress) else {
+        return redirect(&format!("{tab}?error=invalid"));
+    };
+    tracing::info!(user = %request.user.username, site_id = %id, egress = egress.as_str(), "outgoing rule changed");
+    let result = access::set_egress(&state.pool, id, egress).await;
+    after_change(&tab, result.map(drop))
+}
+
+#[derive(Deserialize)]
+struct CopyForm {
+    #[serde(default)]
+    domain: String,
+}
+
+/// A second site with the same settings, files and databases: for staging, or
+/// to move to another domain.
+async fn copy_site(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    request: Protected<CopyForm>,
+) -> Page {
+    let Some(id) = parse_site_id(&id) else {
+        return not_found();
+    };
+    if !request.user.is_admin() {
+        return not_found();
+    }
+    let tab = format!("/sites/{id}/settings");
+    let Ok(domain) = DomainName::parse(&request.form.domain.trim().to_ascii_lowercase()) else {
+        return redirect(&format!("{tab}?error=invalid"));
+    };
+    let panel_name = config::setting(&state.pool, PANEL_DOMAIN_SETTING).await?;
+    if panel_name.as_deref() == Some(domain.as_str()) {
+        return redirect(&format!("{tab}?error=exists"));
+    }
+    let source = db::get_site(&state.pool, id).await?;
+    let site = NewSite {
+        site_user: panel::free_site_user(&state.pool, &domain).await?,
+        domain,
+        framework: source.framework,
+        kind: source.kind,
+        php_version: source.php_version,
+        runtime_mode: source.runtime_mode,
+        limits: source.limits,
+        redis_enabled: source.redis_enabled,
+        varnish_enabled: false,
+    };
+    match panel::create_copy(&state.pool, &site, id).await {
+        Ok((copy, _)) => {
+            tracing::info!(user = %request.user.username, site_id = %copy, from = %id, "site copied");
+            redirect(&format!("/sites/{copy}/settings"))
+        }
+        Err(DbError::Conflict) => redirect(&format!("{tab}?error=exists")),
+        Err(error) => Err(error.into()),
+    }
 }
 
 #[derive(Deserialize)]

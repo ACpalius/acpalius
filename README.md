@@ -47,6 +47,19 @@ Shared PHP hosting panels usually run every site in one pool, as one user, behin
 - **One binary, no CDN.** The interface (HTMX, Alpine, uPlot, CodeMirror, fonts) is embedded with `rust-embed`. It works offline, and nothing is loaded from a third party.
 - **Small on purpose.** No mail server, no DNS server, no antivirus daemon, no containers. DNS goes through the Cloudflare API, the firewall is nftables with CrowdSec. Fewer parts means less to attack and less to maintain.
 
+## The core never dies
+
+A server panel matters most on the day something breaks.
+
+- **Watchdog.** Services that fall are restarted; the disk is watched and cleaned before it fills; the panel and daemon are protected from the out-of-memory killer.
+- **Everything can be rebuilt.** `acpalius-cli doctor`, `repair` and `rebuild-all` write every generated file again from one database.
+- **Updates that undo themselves.** Signed releases; if the new version does not start, the previous one and its database come back.
+- **Changes that cannot lock you out.** A firewall change returns by itself unless confirmed, and the administrator's own address is never banned.
+
+## Security you do not have to configure
+
+Passkeys, TOTP and recovery codes · Argon2id · the password again before dangerous changes · each site sandboxed by systemd with its own user · outgoing connection rules per site · watch over the files that decide who has root · backups confined with Landlock · CrowdSec and nftables · secrets encrypted at rest.
+
 ## Features
 
 | Area | What you get |
@@ -64,6 +77,8 @@ Shared PHP hosting panels usually run every site in one pool, as one user, behin
 | **Server** | Live CPU, memory, disk and process view from cgroups, service control, nftables firewall, CrowdSec bans, performance profiles, disk watchdog (85 % warning, 92 % emergency clean-up), notifications (Telegram, Discord, webhook, SMTP) |
 | **People** | Admin and Site Manager roles, **custom roles with permissions** (for example a staff role that can see every site but not change it), Argon2id passwords, optional TOTP two-factor login, API keys with IP allow-lists, audit log |
 | **Interface** | Hand-written CSS, English and Turkish, **deep search** that finds any page, setting or help sentence as you type |
+| **Everyday** | WordPress one-click admin sign-in with a real cron, **full-page cache** with one-click purge, **copy a site** for staging or a new domain, `www` redirect, extra domains, maintenance page, suspend and resume |
+| **Billing and monitoring** | REST API with an OpenAPI description, suspend, resume, limits and **single sign-on** for billing systems, Prometheus metrics, ntfy, Telegram, Discord, webhook and SMTP alerts; sign in as a customer and one-time support links, both logged |
 | **Recovery** | `acpalius-cli update` (upgrade in place), `health`, `rebuild-all`, `create-admin`, `reset-2fa`; a login banner with the panel address and server facts |
 
 ## Architecture
@@ -99,6 +114,11 @@ Out of scope on purpose: Node.js and Python sites, Docker, a mail server, DNS ho
 ## Documentation
 
 - [INSTALL.md](INSTALL.md) / [KURULUM.md](KURULUM.md): install, options, upgrade, troubleshooting
+- [User guide](https://github.com/ACpalius/acpalius/wiki) (also in [docs/wiki](docs/wiki)): every page and setting
+- [docs/MIGRATE.md](docs/MIGRATE.md): move a site from another panel
+- [docs/RUNBOOK.md](docs/RUNBOOK.md): what to do when something is wrong
+- [docs/DECISIONS.md](docs/DECISIONS.md) and [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md): why it is so, and what is not there
+- [ROADMAP.md](ROADMAP.md): what comes next
 - [templates/openresty/README.md](templates/openresty/README.md): the site templates, and how to add a CMS
 - [CONTRIBUTING.md](CONTRIBUTING.md): build, test and contribute
 - [SECURITY.md](SECURITY.md): how to report a vulnerability

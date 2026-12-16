@@ -262,7 +262,7 @@ impl<R: CommandRunner> Dispatcher<R> {
 
     /// One WP-CLI command as the site's user. A failure says which step it was;
     /// what WP-CLI wrote goes to the log, not to the page.
-    async fn wp(&self, site: &Site, args: &[&str], input: Option<&str>) -> Outcome {
+    pub(super) async fn wp(&self, site: &Site, args: &[&str], input: Option<&str>) -> Outcome {
         let php = format!("/usr/bin/php{}", site.php_version.as_str());
         let cli = self.layout.wp_cli.display().to_string();
         let mut full = vec![

@@ -15,6 +15,7 @@ pub mod dns;
 pub mod files;
 pub mod firewall_policy;
 pub mod ftp;
+pub mod integrity;
 pub mod ipc;
 pub mod logs;
 pub mod malware;

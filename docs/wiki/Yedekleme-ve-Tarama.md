@@ -1,0 +1,23 @@
+# Yedekleme ve zararlı yazılım taraması
+
+## Yedek hedefi (yönetici)
+**Yönetim Alanı → Yedekler**: **Bu sunucu (bir klasör)**, **AWS S3** ya da **Cloudflare R2**. Anahtarlar şifreli saklanır. **"Bu yeri dene"** ile sınayın. Yedekler restic ile şifreli ve artımlıdır. Sunucu dışı bir hedef mutlaka ekleyin.
+
+Aynı sayfada otomatik yedek zamanlaması, saat aralığı ve her yerde tutulacak yedek sayısı ayarlanır.
+
+## Sitenin yedeği
+**Yedekler** sekmesi → **Şimdi yedekle** (dosyalar ve veritabanları / yalnızca biri). Her yedek için:
+- **Geri yükle** — önce mevcut durumun güvenlik yedeği alınır.
+- **İndirmeyi hazırla** — hazır dosya bir saat saklanır.
+- **Sil**
+
+## Gizli anahtarı saklayın
+Yedek parolaları sunucunun gizli anahtarından türetilir. Sunucu dışında bir yerde saklayın:
+
+```bash
+sudo acpalius-cli secret-key export     # güvenli bir yere yazın
+sudo acpalius-cli secret-key import     # yeni sunucuda
+```
+
+## Zararlı yazılım taraması
+Linux Malware Detect: tüm dosyalar, son zamanda değişenler ya da tek klasör. Yönetici **gece taraması** kurabilir. Yalnızca rapor verir; hiçbir dosyayı silmez.

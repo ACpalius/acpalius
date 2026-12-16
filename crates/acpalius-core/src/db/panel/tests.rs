@@ -262,3 +262,28 @@ async fn a_search_finds_domains_by_a_part_of_the_name_and_lists_few() {
     let many = search_sites(&pool, "test.dev").await.unwrap();
     assert_eq!(i64::try_from(many.len()).unwrap(), SEARCH_LIMIT);
 }
+
+#[tokio::test]
+async fn a_name_belongs_to_one_site_only() {
+    use crate::db::access::{Addresses, WwwRedirect, set_addresses};
+
+    let (_dir, pool) = open().await;
+    let (first, _) = create_site(&pool, &new_site("example.com")).await.unwrap();
+    create_site(&pool, &new_site("other.com")).await.unwrap();
+    let redirects = |name: &str| Addresses {
+        redirects: vec![DomainName::parse(name).unwrap()],
+        ..Addresses::default()
+    };
+    for taken in ["other.com", "example.com", "www.example.com"] {
+        let refused = set_addresses(&pool, first, &redirects(taken)).await;
+        assert!(matches!(refused, Err(DbError::Conflict)), "{taken}");
+    }
+    let mut wanted = redirects("example.net");
+    wanted.www = WwwRedirect::ToApex;
+    set_addresses(&pool, first, &wanted).await.unwrap();
+    let saved = crate::db::access::access(&pool, first).await.unwrap();
+    assert_eq!(saved.addresses, wanted);
+    // Nor can a new site take a name that already leads elsewhere.
+    let late = create_site(&pool, &new_site("example.net")).await;
+    assert!(matches!(late, Err(DbError::Conflict)));
+}

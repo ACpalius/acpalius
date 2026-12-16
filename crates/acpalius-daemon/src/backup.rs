@@ -239,18 +239,26 @@ impl<R: CommandRunner> Backups<R> {
         let cache = self.layout.backup_work.join("cache");
         private_dir(&cache, 0o700)?;
         let cache = cache.display().to_string();
+        // Restic and what it starts may write here and nowhere else.
+        let work = self.layout.backup_work.display().to_string();
         let mut full = vec![
             "-n",
             "19",
             "ionice",
             "-c",
             "3",
-            "restic",
-            "-r",
-            &place.repo,
-            "--cache-dir",
-            &cache,
+            "/usr/local/sbin/acpalius-cli",
+            "confine",
         ];
+        let downloads = self.layout.backup_downloads.display().to_string();
+        for path in [work.as_str(), &downloads, "/tmp", "/var/tmp", "/dev"] {
+            full.extend(["--write", path]);
+        }
+        // A repository on this server.
+        if place.repo.starts_with('/') {
+            full.extend(["--write", &place.repo]);
+        }
+        full.extend(["--", "restic", "-r", &place.repo, "--cache-dir", &cache]);
         full.extend_from_slice(args);
         let env: Vec<(&str, &str)> = place
             .env
@@ -620,7 +628,9 @@ impl<R: CommandRunner> Backups<R> {
                 ))
             })?;
         let work = self.layout.backup_work.join(format!("restore_{}", task.id));
-        private_dir(&work, 0o700)?;
+        // The site's user passes through to the archive it is to read.
+        private_dir(&self.layout.backup_work, 0o711)?;
+        private_dir(&work, 0o711)?;
         let outcome = self.restore_items(site, &run.items, &place, &work).await;
         if let Err(error) = fs::remove_dir_all(&work) {
             tracing::warn!(%error, "the restore's working folder stays");
