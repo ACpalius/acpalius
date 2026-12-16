@@ -598,6 +598,10 @@ pub type Banned = IpNetwork;
 /// "on" while the Linux root login may also sign in to the panel. Absent or
 /// anything else means off, which is the default.
 pub const ROOT_LOGIN_SETTING: &str = "root_login";
+/// "on" while the database manager (Adminer) is running on its own port.
+pub const DB_MANAGER_SETTING: &str = "db_manager";
+/// Where the database manager listens.
+pub const DB_MANAGER_PORT: u16 = 8871;
 pub const PANEL_DOMAIN_SETTING: &str = "panel_domain";
 pub const PANEL_PORT_SETTING: &str = "panel_port";
 pub const FIREWALL_SETTING: &str = "firewall_enabled";

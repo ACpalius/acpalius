@@ -11,6 +11,7 @@ pub mod cron;
 pub mod events;
 pub mod firewall;
 pub mod panel;
+pub mod roles;
 pub mod services;
 pub mod traffic;
 

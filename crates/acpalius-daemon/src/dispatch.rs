@@ -233,6 +233,7 @@ impl<R: CommandRunner> Dispatcher<R> {
             Ok(()) => {
                 self.restore_panel_certificate().await;
                 self.restore_panel_vhost().await;
+                self.restore_db_manager().await;
                 self.restore_firewall().await;
                 tracing::info!("applied server configuration");
                 DaemonResponse::ServerConfigured
@@ -450,6 +451,7 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
             DaemonRequest::SetHostname { hostname } => answer(self.set_hostname(hostname).await),
             DaemonRequest::SetTimezone { timezone } => answer(self.set_timezone(timezone).await),
             DaemonRequest::FirewallStatus => answer(self.firewall_status().await),
+            DaemonRequest::SetDbManager { enabled } => answer(self.set_db_manager(enabled).await),
             DaemonRequest::VerifyRootLogin { password } => {
                 answer(self.verify_root_login(&password).await)
             }
@@ -646,6 +648,7 @@ mod admin;
 mod certificates;
 mod cfssl;
 mod cron;
+mod dbmanager;
 mod dns;
 mod email;
 mod heal;

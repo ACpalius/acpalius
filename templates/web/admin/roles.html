@@ -1,0 +1,73 @@
+{% extends "web/layout_admin.html" %}
+{% import "web/components/ui.html" as ui %}
+
+{% block section %}
+<div class="card">
+  {% call ui::card_header(t.roles_title) %}{% endcall %}
+  <div class="card-body">
+    <p class="mb-2">{{ t.roles_intro }}</p>
+    <p class="text-secondary mb-0">{{ t.roles_limits }}</p>
+  </div>
+</div>
+
+{% for role in roles %}
+<div class="card" id="role-{{ role.id }}">
+  {% call ui::card_header(role.name.as_str()) %}
+    {% if role.permissions.edits_sites() %}{% call ui::badge("warn", t.perm_sites_edit) %}{% endcall %}
+    {% elif role.permissions.views_sites() %}{% call ui::badge("info", t.perm_sites_view) %}{% endcall %}
+    {% else %}{% call ui::badge("off", t.role_nothing) %}{% endcall %}{% endif %}
+  {% endcall %}
+  <form method="post" action="/admin/roles/{{ role.id }}" class="card-body row g-3">
+    {% call ui::csrf_field(csrf) %}{% endcall %}
+    <div class="col-md-6">
+      <label class="form-label" for="name-{{ role.id }}">{{ t.role_name }}</label>
+      <input class="form-control" id="name-{{ role.id }}" name="name" value="{{ role.name.as_str() }}" maxlength="64" required>
+    </div>
+    <div class="col-md-6">
+      <label class="form-check d-block"><input class="form-check-input" type="checkbox" name="sites_view"{% if role.permissions.sites_view %} checked{% endif %}> <strong>{{ t.perm_sites_view }}</strong><small class="d-block text-secondary">{{ t.perm_sites_view_hint }}</small></label>
+      <label class="form-check d-block mt-2"><input class="form-check-input" type="checkbox" name="sites_edit"{% if role.permissions.sites_edit %} checked{% endif %}> <strong>{{ t.perm_sites_edit }}</strong><small class="d-block text-secondary">{{ t.perm_sites_edit_hint }}</small></label>
+    </div>
+    <div class="col-12">
+      <div class="form-label">{{ t.role_members }}</div>
+      {% if managers.is_empty() %}
+      <span class="text-secondary">{{ t.role_no_managers }}</span>
+      {% else %}
+      <div class="d-flex flex-wrap gap-3">
+        {% for manager in managers %}
+        <label class="form-check"><input class="form-check-input" type="checkbox" name="user_{{ manager.id }}"{% if role.members.contains(manager.id) %} checked{% endif %}> {{ manager.username }}</label>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+    <div class="col-md-4"><input class="form-control" type="password" name="password" autocomplete="current-password" placeholder="{{ t.current_password }}" aria-label="{{ t.current_password }}" required></div>
+    <div class="col-md-3"><input class="form-control" name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="2FA" aria-label="2FA"></div>
+    <div class="col-12 acp-actions"><button class="btn btn-md btn-primary">{{ t.save }}</button></div>
+  </form>
+  <form method="post" action="/admin/roles/{{ role.id }}/delete" class="card-footer d-flex gap-2 align-items-center">
+    {% call ui::csrf_field(csrf) %}{% endcall %}
+    <input class="form-control form-control-sm w-auto" type="password" name="password" autocomplete="current-password" placeholder="{{ t.current_password }}" aria-label="{{ t.current_password }}" required>
+    <input class="form-control form-control-sm w-auto" name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="2FA" aria-label="2FA">
+    <button class="btn btn-sm btn-danger ms-auto">{{ t.delete }}</button>
+  </form>
+</div>
+{% endfor %}
+
+<div class="card">
+  {% call ui::card_header(t.role_new) %}{% endcall %}
+  <form method="post" action="/admin/roles" class="card-body row g-3">
+    {% call ui::csrf_field(csrf) %}{% endcall %}
+    <div class="col-md-6">
+      {% call ui::field(t.role_name, "new-role-name", t.role_name_hint) %}
+        <input class="form-control" id="new-role-name" name="name" maxlength="64" required>
+      {% endcall %}
+    </div>
+    <div class="col-md-6">
+      <label class="form-check d-block"><input class="form-check-input" type="checkbox" name="sites_view" checked> <strong>{{ t.perm_sites_view }}</strong><small class="d-block text-secondary">{{ t.perm_sites_view_hint }}</small></label>
+      <label class="form-check d-block mt-2"><input class="form-check-input" type="checkbox" name="sites_edit"> <strong>{{ t.perm_sites_edit }}</strong><small class="d-block text-secondary">{{ t.perm_sites_edit_hint }}</small></label>
+    </div>
+    <div class="col-md-4"><input class="form-control" type="password" name="password" autocomplete="current-password" placeholder="{{ t.current_password }}" aria-label="{{ t.current_password }}" required></div>
+    <div class="col-md-3"><input class="form-control" name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="2FA" aria-label="2FA"></div>
+    <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.role_new }}</button></div>
+  </form>
+</div>
+{% endblock %}

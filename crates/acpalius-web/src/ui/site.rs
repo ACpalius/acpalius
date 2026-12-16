@@ -166,6 +166,8 @@ pub(super) struct SiteTemplate {
     pub databases: Vec<Database>,
     pub engines: Vec<DbEngine>,
     pub shown: Option<Shown>,
+    /// Where the database manager is, when it is on.
+    pub manager: Option<String>,
     pub redis_memory_mb: u32,
     pub redis_socket: String,
     pub access: Access,
@@ -245,6 +247,7 @@ impl SiteTemplate {
             databases: Vec::new(),
             engines: Vec::new(),
             shown: None,
+            manager: None,
             redis_memory_mb: 0,
             redis_url: format!("unix://{}", site.id.redis_socket(&site.site_user)),
             redis_socket: site.id.redis_socket(&site.site_user),

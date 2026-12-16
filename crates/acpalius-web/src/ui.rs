@@ -185,6 +185,39 @@ async fn server_ips(state: &AppState) -> Result<Vec<String>, AppError> {
     })
 }
 
+/// Where the database manager answers, when it is on: the name the browser
+/// used for the panel, on the manager's own port. Only a plain host name or
+/// address from the request is let into the link.
+async fn manager_base(state: &AppState, headers: &HeaderMap) -> Result<Option<String>, AppError> {
+    let on = config::setting(&state.pool, acpalius_core::admin::DB_MANAGER_SETTING).await?;
+    if on.as_deref() != Some("on") {
+        return Ok(None);
+    }
+    let host = headers
+        .get(header::HOST)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default();
+    // Drop the panel's port; an IPv6 literal keeps its brackets.
+    let name = match host.rfind(':') {
+        Some(at) if !host[at..].contains(']') => &host[..at],
+        _ => host,
+    };
+    let plain = !name.is_empty()
+        && name.len() <= 253
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b':' | b'[' | b']'));
+    let name = if plain {
+        name.to_owned()
+    } else {
+        server_ip(state).await?
+    };
+    Ok(Some(format!(
+        "http://{name}:{}",
+        acpalius_core::admin::DB_MANAGER_PORT
+    )))
+}
+
 /// The first of them, for one-line uses such as the SFTP command.
 async fn server_ip(state: &AppState) -> Result<String, AppError> {
     Ok(server_ips(state).await?.swap_remove(0))
@@ -259,6 +292,7 @@ async fn sites(
 ) -> Page {
     let t = i18n::from_request(&headers);
     let mut listed = panel::list_sites(&state.pool).await?;
+    let mut own_sites = Vec::new();
     let managers: Vec<Account> = if user.is_admin() {
         accounts::list_users(&state.pool)
             .await?
@@ -267,7 +301,11 @@ async fn sites(
             .collect()
     } else {
         let assigned = accounts::assigned_sites(&state.pool, user.id).await?;
-        listed.retain(|site| assigned.contains(&site.id));
+        // A role that opens every site lists every site.
+        if !user.permissions.views_sites() {
+            listed.retain(|site| assigned.contains(&site.id));
+        }
+        own_sites = assigned;
         Vec::new()
     };
     let sites = listed
@@ -279,8 +317,10 @@ async fn sites(
                     .filter(|manager| manager.sites.contains(&site.id))
                     .map(|manager| manager.username.as_str().to_owned())
                     .collect()
-            } else {
+            } else if own_sites.contains(&site.id) {
                 vec![user.username.as_str().to_owned()]
+            } else {
+                Vec::new()
             };
             let filter_users = assigned_users.join(" ");
             SiteListRow {

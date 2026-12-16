@@ -8,9 +8,10 @@ use std::time::Duration;
 
 use acpalius_core::admin::{ROOT_LOGIN_SETTING, RootPassword};
 use acpalius_core::db::accounts::{self, User};
+use acpalius_core::db::roles;
 use acpalius_core::db::{DbError, config};
 use acpalius_core::ipc::{DaemonRequest, DaemonResponse};
-use acpalius_core::models::Role;
+use acpalius_core::models::{Permissions, Role};
 use acpalius_core::validation::{SiteId, Username};
 use axum::body::Bytes;
 use axum::extract::{FromRequest, FromRequestParts, Request};
@@ -63,6 +64,9 @@ pub struct CurrentUser {
     pub username: Username,
     pub role: Role,
     pub csrf: String,
+    /// What the roles of the account add to its own sites; all, for an
+    /// administrator.
+    pub(crate) permissions: Permissions,
     token_hash: String,
 }
 
@@ -103,12 +107,38 @@ const MANAGER_AREAS: [&str; 21] = [
     "logs",
 ];
 
+/// The parts of a site that may be read without being allowed to change the
+/// site. What can hold a secret is not among them: the files, the logs and
+/// the SSH keys.
+const VIEW_AREAS: [&str; 14] = [
+    "",
+    "settings",
+    "metrics",
+    "stats",
+    "status",
+    "usage",
+    "php",
+    "databases",
+    "cache",
+    "security",
+    "ssl",
+    "dns",
+    "email",
+    "cron",
+];
+
 /// What a site manager asks for.
 enum Target {
     /// Their own login and the list of their sites.
     Own,
-    Site(SiteId),
+    /// A site, and whether the part asked for is one a read-only role may open.
+    Site(SiteId, bool),
     Denied,
+}
+
+/// Whether a request only reads.
+fn reads(method: &Method) -> bool {
+    method == Method::GET || method == Method::HEAD
 }
 
 fn manager_target(method: &Method, path: &str) -> Target {
@@ -128,7 +158,7 @@ fn manager_target(method: &Method, path: &str) -> Target {
                 let open = MANAGER_AREAS.contains(&area);
                 // Read as it is sent: an escaped or odd spelling is refused.
                 match id.parse().ok().and_then(|id| SiteId::new(id).ok()) {
-                    Some(id) if open => Target::Site(id),
+                    Some(id) if open => Target::Site(id, VIEW_AREAS.contains(&area)),
                     _ => Target::Denied,
                 }
             }
@@ -156,13 +186,26 @@ impl FromRequestParts<AppState> for CurrentUser {
         let token_hash = token_digest(token);
         match accounts::find_session(&state.pool, &token_hash, unix_now()).await {
             Ok(Some(session)) => {
+                let permissions = if session.role == Role::Admin {
+                    Permissions::ALL
+                } else {
+                    roles::permissions_of(&state.pool, session.user_id)
+                        .await
+                        .map_err(|error| AppError::from(error).into_response())?
+                };
                 if session.role != Role::Admin {
                     let allowed = match manager_target(&parts.method, parts.uri.path()) {
                         Target::Own => true,
-                        Target::Site(id) => {
-                            accounts::manages_site(&state.pool, session.user_id, id)
-                                .await
-                                .map_err(|error| AppError::from(error).into_response())?
+                        Target::Site(id, viewable) => {
+                            // A role is only looked at when the site is not
+                            // the account's own. Reading needs a read, in a
+                            // part that holds no secret; changing needs the
+                            // edit permission.
+                            permissions.edits_sites()
+                                || (permissions.views_sites() && viewable && reads(&parts.method))
+                                || accounts::manages_site(&state.pool, session.user_id, id)
+                                    .await
+                                    .map_err(|error| AppError::from(error).into_response())?
                         }
                         Target::Denied => false,
                     };
@@ -175,6 +218,7 @@ impl FromRequestParts<AppState> for CurrentUser {
                     username: session.username,
                     role: session.role,
                     csrf: session.csrf_token,
+                    permissions,
                     token_hash,
                 })
             }

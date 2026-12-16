@@ -155,6 +155,7 @@ pub fn layout() -> (tempfile::TempDir, Layout) {
         nft_conf: root.join("nftables.conf"),
         crowdsec_dir: root.join("crowdsec"),
         secret_key: root.join("secret.key"),
+        dbadmin_dir: root.join("dbadmin"),
         backup_dir: root.join("backup"),
         ssl_dir: root.join("ssl"),
         acme_dir: root.join("acme"),

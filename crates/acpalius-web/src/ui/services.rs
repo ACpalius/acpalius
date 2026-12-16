@@ -53,6 +53,7 @@ async fn show_databases(
     page.databases = store::list_databases(&state.pool, page.site.id).await?;
     page.engines = state.installed.engines();
     page.shown = shown;
+    page.manager = super::manager_base(state, headers).await?;
     render(&page)
 }
 

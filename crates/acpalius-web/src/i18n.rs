@@ -500,6 +500,25 @@ texts! {
     database_engines: "Database engines", "Veritabanı motorları";
     databases_in_sites: "The databases of a site are managed in its own Databases tab.",
         "Sitelerin veritabanları her sitenin kendi Veritabanları sekmesinden yönetilir.";
+    roles_title: "Roles and permissions", "Roller ve izinler";
+    roles_intro: "A role is a name and what it lets someone do with sites. A user can hold several roles and gets everything they allow together. A user with no role still sees only the sites assigned to them.", "Rol, bir ad ve sitelerle ilgili neye izin verdiğidir. Bir kullanıcı birden fazla role sahip olabilir ve hepsinin izinlerini birlikte alır. Rolü olmayan kullanıcı yine yalnızca kendine atanmış siteleri görür.";
+    roles_limits: "Roles only reach sites. Server pages (users, security, settings, backups, database engines), the vhost editor and API keys stay with administrators. A role that only reads cannot open the file manager, the logs or the SSH keys, since those can hold passwords.", "Roller yalnızca sitelere uzanır. Sunucu sayfaları (kullanıcılar, güvenlik, ayarlar, yedekler, veritabanı motorları), vhost düzenleyicisi ve API anahtarları yöneticilerde kalır. Yalnızca okuyan rol dosya yöneticisini, günlükleri ve SSH anahtarlarını açamaz; çünkü bunlar parola içerebilir.";
+    role_name: "Role name", "Rol adı";
+    role_name_hint: "For example Staff or Support.", "Örneğin Personel ya da Destek.";
+    role_new: "New role", "Yeni rol";
+    role_members: "Who holds this role", "Bu role sahip olanlar";
+    role_no_managers: "There are no site managers yet. Add a user with the Site Manager role first.", "Henüz site yöneticisi yok. Önce Site Yöneticisi rolüyle bir kullanıcı ekleyin.";
+    role_nothing: "allows nothing", "hiçbir şeye izin vermez";
+    perm_sites_view: "View all sites", "Tüm siteleri görüntüle";
+    perm_sites_view_hint: "Opens every site and lists it, but cannot change anything.", "Her siteyi açıp listeleyebilir, hiçbir şeyi değiştiremez.";
+    perm_sites_edit: "Manage all sites", "Tüm siteleri yönet";
+    perm_sites_edit_hint: "Changes every site as if it were assigned to them. Includes viewing.", "Her siteyi kendisine atanmış gibi değiştirir. Görüntülemeyi de içerir.";
+    db_manager: "Database manager", "Veritabanı yöneticisi";
+    db_manager_text: "Adminer, a single-file tool to browse and edit the databases of MariaDB and PostgreSQL, runs on its own port as a service with no access to your sites. Sign in with a database user and its password; it lists only what that user may see.", "Adminer, MariaDB ve PostgreSQL veritabanlarını gezmek ve düzenlemek için tek dosyalık bir araçtır; kendi portunda, sitelerinize erişimi olmayan bir servis olarak çalışır. Bir veritabanı kullanıcısı ve parolasıyla girilir; yalnızca o kullanıcının görebildiğini gösterir.";
+    db_manager_warning: "It is served over plain HTTP on its own port, so the password travels unencrypted until the panel has a domain with HTTPS. Turn it off when you are not using it.", "Kendi portunda düz HTTP ile sunulur; panele HTTPS'li bir alan adı verilene kadar parola şifrelenmeden gider. Kullanmadığınız zaman kapatın.";
+    db_manager_open: "Open the database manager", "Veritabanı yöneticisini aç";
+    db_manager_admin_hint: "Each database has its own user, shown in its site's Databases tab. The manager signs in as that user, so it only shows that database.", "Her veritabanının kendi kullanıcısı vardır ve sitesinin Veritabanları sekmesinde görünür. Yönetici o kullanıcıyla girer, bu yüzden yalnızca o veritabanını gösterir.";
+    db_manager_site_hint: "Opens the manager with this database filled in. Type the password there.", "Yöneticiyi bu veritabanı doldurulmuş olarak açar. Parolayı orada yazın.";
     engine_running: "running", "çalışıyor";
     engine_stopped: "stopped", "durdu";
     engine_unknown: "unknown", "bilinmiyor";

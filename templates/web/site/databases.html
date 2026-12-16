@@ -34,6 +34,9 @@
           </td>
           <td class="text-end">
             <div class="acp-actions">
+              {% if let Some(link) = manager %}
+              <a class="btn btn-sm btn-primary" href="{{ link }}/?{% if database.engine().as_str() == "mariadb" %}server=localhost{% else %}pgsql=127.0.0.1%3A5432{% endif %}&amp;username={{ database.name }}&amp;db={{ database.name }}" target="_blank" rel="noopener" title="{{ t.db_manager_site_hint }}">{{ t.db_manager_open }}</a>
+              {% endif %}
               <form method="post" action="/sites/{{ site.id }}/databases/{{ database.id }}/password" class="d-flex gap-2">
                 {% call ui::csrf_field(csrf) %}{% endcall %}
                 <input class="form-control form-control-sm" type="text" name="password" minlength="12" maxlength="64" autocomplete="off" placeholder="{{ t.db_password_placeholder }}" aria-label="{{ t.db_password_placeholder }}">

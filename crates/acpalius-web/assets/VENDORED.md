@@ -116,3 +116,12 @@ served next to the fonts: `fonts/LICENSE-roboto.txt`,
 | `fonts/roboto-latin-ext-400-normal.woff2` | `@fontsource/roboto` | 5.3.1 | `5725eacca97303d8bce26f76cfcaee4393295bbf93c1eb6c3e5e4f260b2da189` |
 | `fonts/roboto-latin-ext-500-normal.woff2` | `@fontsource/roboto` | 5.3.1 | `1e597a6e3b163200475089698be3427ab1bb01553493d5b7d53694429948d8ec` |
 | `fonts/roboto-latin-ext-700-normal.woff2` | `@fontsource/roboto` | 5.3.1 | `7673803a2d402018b1f726dded5bf2dbf2be4307039e8718f4bea654d6eca249` |
+
+## Changed after copying
+
+`htmx.min.js` has one change from the release: the line that reads
+`window.onpopstate.bind(window)` is wrapped in `try`/`catch`. Some Firefox
+extensions replace `window.onpopstate` with an object that refuses `.bind`,
+which stopped the whole script with "Permission denied to access property
+bind". The file's SHA-256 above is of the release; the patched file's is
+`85ea0c0a58c9a8020ca0cdd8d9b6f1e9023a5c2eb95edb0bc35d46237de933a7`.

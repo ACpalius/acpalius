@@ -38,6 +38,28 @@
   <div class="card-footer text-secondary">{{ t.databases_in_sites }}</div>
 </div>
 
+
+<div class="card" id="manager">
+  {% call ui::card_header(t.db_manager) %}
+    {% if manager.is_some() %}{% call ui::badge("ok", t.on) %}{% endcall %}{% else %}{% call ui::badge("off", t.off) %}{% endcall %}{% endif %}
+    <form method="post" action="/admin/databases/manager" class="ms-auto d-inline-flex gap-2">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      {% if let Some(link) = manager %}
+      <a class="btn btn-md btn-primary" href="{{ link }}/" target="_blank" rel="noopener">{{ t.db_manager_open }}</a>
+      <input type="hidden" name="change" value="disable">
+      <button class="btn btn-md btn-gray">{{ t.turn_off }}</button>
+      {% else %}
+      <input type="hidden" name="change" value="enable">
+      <button class="btn btn-md btn-primary">{{ t.turn_on }}</button>
+      {% endif %}
+    </form>
+  {% endcall %}
+  <div class="card-body">
+    <p class="mb-2">{{ t.db_manager_text }}</p>
+    <p class="text-secondary mb-2">{{ t.db_manager_admin_hint }}</p>
+    <p class="text-secondary mb-0">{{ t.db_manager_warning }}</p>
+  </div>
+</div>
 <div class="card">
   {% call ui::card_header(t.performance_profile) %}{% endcall %}
   <div class="card-body">

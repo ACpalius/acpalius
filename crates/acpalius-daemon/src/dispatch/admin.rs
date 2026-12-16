@@ -130,6 +130,14 @@ impl<R: CommandRunner> Dispatcher<R> {
     /// The panel's port is open to everyone while the panel has no domain, so
     /// turning the firewall on cannot lock the administrator out of it.
     async fn with_panel_port(&self, mut open: Vec<PortRule>) -> Vec<PortRule> {
+        if self.db_manager_on().await {
+            open.push(PortRule {
+                port: acpalius_core::admin::DB_MANAGER_PORT,
+                protocol: acpalius_core::admin::Protocol::Tcp,
+            });
+            open.sort();
+            open.dedup();
+        }
         if let (Ok(None), Ok(port)) = (self.panel_domain().await, self.panel_port().await) {
             open.push(PortRule {
                 port,

@@ -29,6 +29,7 @@ mod openresty;
 mod php;
 mod postgresql;
 mod redis;
+mod roles;
 mod security;
 mod settings;
 mod tweaks;
@@ -131,6 +132,10 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/admin/databases", get(databases::page))
         .route("/admin/databases/service", post(databases::control))
         .route("/admin/databases/profile", post(databases::apply_profile))
+        .route("/admin/databases/manager", post(databases::manager))
+        .route("/admin/roles", get(roles::page).post(roles::create))
+        .route("/admin/roles/{id}", post(roles::save))
+        .route("/admin/roles/{id}/delete", post(roles::delete))
         .route("/admin/users", get(users::page).post(users::create))
         .route("/admin/users/site-search", get(users::site_search))
         .route("/admin/users/password", post(users::change_password))

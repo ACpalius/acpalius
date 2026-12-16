@@ -253,6 +253,10 @@ pub enum DaemonRequest {
     VerifyRootLogin {
         password: RootPassword,
     },
+    /// Starts or stops the database manager (Adminer) on its own port.
+    SetDbManager {
+        enabled: bool,
+    },
     ManageFirewall {
         change: FirewallChange,
     },

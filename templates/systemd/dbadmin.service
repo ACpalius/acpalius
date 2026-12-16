@@ -1,0 +1,36 @@
+# Managed by ACpalius. Generated from state.db; manual changes are overwritten.
+[Unit]
+Description=ACpalius database manager (Adminer)
+After=network.target mariadb.service postgresql.service
+StartLimitIntervalSec=60
+StartLimitBurst=5
+OnFailure=acpalius-notify@%n.service
+
+[Service]
+User={{ user }}
+Group={{ user }}
+Environment=PHP_CLI_SERVER_WORKERS=4
+ExecStart={{ php }} -d display_errors=0 -d session.save_path=/tmp -d expose_php=0 -S 0.0.0.0:{{ port }} -t {{ docroot }}/public
+Restart=on-failure
+RestartSec=2s
+WorkingDirectory={{ docroot }}
+
+ProtectSystem=strict
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectHome=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+CapabilityBoundingSet=
+SystemCallFilter=@system-service
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+MemoryHigh=200M
+MemoryMax=256M
+CPUQuota=100%
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target

@@ -28,7 +28,8 @@ page!("web/admin/databases.html" DatabasesTemplate {
     engines: Option<Vec<Row>>,
     profiles: Vec<Proposal>,
     cores: u32,
-    ram_mb: u64
+    ram_mb: u64,
+    manager: Option<String>
 });
 
 fn is_engine(service: ServiceRef) -> bool {
@@ -71,6 +72,7 @@ pub(super) async fn page(
             .collect();
         (cores, ram_mb) = (info.cores, info.ram_mb);
     }
+    let manager = crate::ui::manager_base(&state, &headers).await?;
     render(&DatabasesTemplate::of(
         frame,
         "databases",
@@ -78,6 +80,7 @@ pub(super) async fn page(
         profiles,
         cores,
         ram_mb,
+        manager,
     ))
 }
 
@@ -107,6 +110,37 @@ pub(super) async fn apply_profile(
         "database.profile",
         profile.as_str(),
         DaemonRequest::ApplyDbProfile { profile },
+    )
+    .await
+}
+
+#[derive(Deserialize)]
+pub(super) struct ManagerForm {
+    change: String,
+}
+
+/// Turns the database manager on or off. Only the administrator reaches this
+/// route; the daemon installs or removes the manager and opens its port.
+pub(super) async fn manager(
+    State(state): State<AppState>,
+    request: Protected<ManagerForm>,
+) -> Page {
+    let enabled = match request.form.change.as_str() {
+        "enable" => true,
+        "disable" => false,
+        _ => return redirect("/admin/databases?error=invalid"),
+    };
+    order(
+        &state,
+        &request.user,
+        "/admin/databases",
+        if enabled {
+            "dbmanager.on"
+        } else {
+            "dbmanager.off"
+        },
+        "",
+        DaemonRequest::SetDbManager { enabled },
     )
     .await
 }

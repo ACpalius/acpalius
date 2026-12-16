@@ -6,3 +6,6 @@ crates/acpalius-web/assets/** eol=lf
 # Images are byte-exact: no line-ending conversion.
 *.png binary
 *.woff2 binary
+
+# Vendored third-party file: bytes must stay as released (hash is tested).
+crates/acpalius-daemon/dbadmin/adminer.php -text

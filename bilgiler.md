@@ -447,3 +447,29 @@ Tek çıktıda dört denetim; hiçbiri diğerini gizlemez:
 **CLAUDE.md notu:** Depoda olmadığı için burada: panelin "yalnızca 127.0.0.1" kuralı alan adı verilene kadar `0.0.0.0` olarak değişti (1.0.1); İstisna 3'e `VerifyRootLogin` (tipli `RootPassword`, yalnızca root girişi açıkken) ve `/setup` ilk yönetici sayfası eklenmelidir.
 
 **Gerçek ortamda denenecekler (8):** `/usr/sbin/unix_chkpwd root` ile root parolasının doğrulanması (Ubuntu 24.04'te kökte parolası olmayan hesaplar için çalışmaz), `/setup` sayfasının ilk açılışı, site gösterge panelinde disk ve veritabanı boyutları.
+
+## Aşama 9: Hata düzeltmeleri, veritabanı yöneticisi, roller ve izinler (v1.0.3)
+
+### Küçük düzeltmeler
+
+* `htmx.min.js` içindeki `window.onpopstate.bind(window)` `try/catch` içine alındı (Firefox eklentisi `onpopstate`'e bind'sız nesne atıyordu). Yama `assets/VENDORED.md`'de kayıtlıdır.
+* Site silinince durum yoklaması `hx-redirect: /sites` döner (404 yerine).
+* `htdocs/<alan-adı>` proje klasörü dosya yöneticisinde silinemez ve yeniden adlandırılamaz (`FilePath::is_project_folder`, daemon `is_project_dir`); içindekiler serbesttir.
+* Veritabanları: listede kullanıcı ve sunucu, oluştururken ve yenilerken kendi parolanı verme (`dbauth::credential_for`, 12–64 karakter, boşsa üretilir). Kullanıcı adı hâlâ veritabanı adıyla aynıdır.
+
+### Veritabanı yöneticisi (Adminer)
+
+* *Admin Area → Database engines → Database manager* açıp kapatır. IPC `SetDbManager { enabled }` (yalnızca bu bayrak taşır). Ayar `settings.db_manager` (`on`).
+* Daemon `acpalius-dbadmin` sistem kullanıcısıyla `acpalius-dbadmin.service` unit'ini kurar (`templates/systemd/dbadmin.service`): PHP'nin yerleşik sunucusu `0.0.0.0:8871`, `ProtectSystem=strict`, boş yetenek kümesi, `MemoryMax=256M`. Sitelere hiçbir erişimi yoktur; kendi kullanıcısı ve parolasıyla giren veritabanı kullanıcısı yalnızca kendi gördüğünü görür.
+* `crates/acpalius-daemon/dbadmin/adminer.php` Adminer 6.3.2'nin değişmemiş tek dosyasıdır (`include_str!`, SHA-256 testle sabitlenir, `.gitattributes` `-text`). `public/index.php` bizim önsayfamızdır: `server` yalnızca `localhost`, `pgsql` yalnızca `127.0.0.1[:5432]` olabilir; başka sürücü ve sunucu 403. Adminer web kökünün dışındadır.
+* Port 8871 yalnızca açıkken güvenlik duvarına eklenir (`with_panel_port`); `rebuild-all` da `restore_db_manager` ile yeniden kurar.
+* Siteler → Veritabanları sekmesinde yönetici açıkken her satırda "Veritabanı yöneticisini aç" bağlantısı vardır; sunucu/kullanıcı/veritabanı adı önceden doldurulur, parola yazılır. Bağlantı, panelin tarayıcıda kullanılan ana makine adını (yalnızca düz ad/adres karakterleri) ve 8871'i kullanır.
+* **Uyarı:** HTTPS yoktur; parola panele HTTPS'li alan adı verilene kadar şifrelenmeden gider. Kullanılmadığında kapatılmalıdır. Testler: `dispatch::dbmanager::tests`, `tests/db_manager.rs`.
+
+### Roller ve izinler
+
+* Migration `0018_roles.sql`: `roles(id, name, sites_view, sites_edit)` ve `user_roles(user_id, role_id)`. Yerleşik Admin ve Site Manager `users.role` üzerinde kalır; özel roller yalnızca Site Manager'a **ek** verir ve izinler birleştirilir (`Permissions`).
+* İzinler: `sites_view` (tüm siteleri aç ve oku) ve `sites_edit` (tüm siteleri atanmış gibi değiştir; görmeyi de içerir). Sunucu sayfaları (kullanıcılar, güvenlik, ayarlar, yedekler, motorlar), vhost düzenleyicisi ve API anahtarları hiçbir rolle açılmaz.
+* Zorlama tek yerde, `auth/session.rs` `CurrentUser` çıkarıcısındadır: yalnızca okuyan rol GET/HEAD ile ve `VIEW_AREAS` içindeki bölümleri açar; dosya yöneticisi, günlükler ve SSH anahtarları (parola içerebilir) kapalıdır. Kendi sitesi her zaman kendisinindir.
+* Yönetim: *Admin Area → Roles and permissions* (`/admin/roles`). Rolü oluşturmak, kaydetmek (ad, izinler, üyeler) ve silmek yöneticinin kendi parolasını (ve 2FA kodunu) ister; denetim kaydı `role.create`, `role.save`, `role.delete`. Rol yalnızca Site Manager hesaplarına verilebilir; Admin'e verilmez.
+* Bilinen sınır: yalnızca okuyan kullanıcıda düzenleme düğmeleri gizlenmez; basılırsa 403 gelir. Arayüzü rol izinlerine göre sadeleştirmek sonraya kaldı. Testler: `db::roles::tests`, `tests/custom_roles.rs`, `tests/roles.rs` (Site Manager `/admin/roles*` için 403).

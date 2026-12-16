@@ -134,6 +134,34 @@ text_enum!(
     }
 );
 
+/// What the roles of an account add to a site manager's own sites. Nothing
+/// here reaches the server's own pages or a secret: those stay with
+/// administrators.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Permissions {
+    /// Open every site and read it, change nothing.
+    pub sites_view: bool,
+    /// Change every site, as if it were assigned to the account.
+    pub sites_edit: bool,
+}
+
+impl Permissions {
+    /// Everything: an administrator.
+    pub const ALL: Self = Self {
+        sites_view: true,
+        sites_edit: true,
+    };
+
+    /// Whether every site may be opened. Changing a site includes reading it.
+    pub fn views_sites(self) -> bool {
+        self.sites_view || self.sites_edit
+    }
+
+    pub fn edits_sites(self) -> bool {
+        self.sites_edit
+    }
+}
+
 /// Maximum number of sites that may be assigned to one site manager.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "u32", into = "u32")]

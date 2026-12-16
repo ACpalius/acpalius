@@ -46,6 +46,8 @@ pub struct Layout {
     pub crowdsec_dir: PathBuf,
     /// The key that encrypts tokens in `state.db`.
     pub secret_key: PathBuf,
+    /// The database manager: Adminer outside the web root, its front page inside.
+    pub dbadmin_dir: PathBuf,
     /// Where the hourly copy of `state.db` goes; only root may look.
     pub backup_dir: PathBuf,
     /// Certificates and keys of the sites, one folder each; only root reads them.
@@ -88,6 +90,7 @@ impl Default for Layout {
             nft_conf: "/etc/acpalius/nftables.conf".into(),
             crowdsec_dir: "/etc/crowdsec".into(),
             secret_key: "/etc/acpalius/secret.key".into(),
+            dbadmin_dir: "/usr/share/acpalius/dbadmin".into(),
             backup_dir: "/var/lib/acpalius-backup".into(),
             ssl_dir: "/etc/acpalius/ssl".into(),
             acme_dir: "/var/lib/acpalius-acme".into(),
