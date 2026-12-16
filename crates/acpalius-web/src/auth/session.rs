@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use acpalius_core::admin::{ROOT_LOGIN_SETTING, RootPassword};
 use acpalius_core::db::accounts::{self, User};
-use acpalius_core::db::roles;
+use acpalius_core::db::{roles, support};
 use acpalius_core::db::{DbError, config};
 use acpalius_core::ipc::{DaemonRequest, DaemonResponse};
 use acpalius_core::models::{Permissions, Role};
@@ -223,6 +223,17 @@ impl FromRequestParts<AppState> for CurrentUser {
                     };
                     if !allowed {
                         return Err(StatusCode::FORBIDDEN.into_response());
+                    }
+                }
+                // Changes made through somebody else's account go under the
+                // name of who really made them.
+                if !reads(&parts.method) {
+                    let actor = support::actor(&state.pool, &token_hash)
+                        .await
+                        .map_err(|error| AppError::from(error).into_response())?;
+                    if !actor.is_empty() {
+                        let what = format!("{}: {}", session.username.as_str(), parts.uri.path());
+                        audit::record(state, &actor, "as", &what, true).await;
                     }
                 }
                 Ok(Self {
@@ -532,4 +543,42 @@ pub(crate) async fn open_session(
 pub(crate) async fn log_out(state: &AppState, user: &CurrentUser) -> Result<String, AppError> {
     accounts::delete_session(&state.pool, &user.token_hash).await?;
     Ok(session_cookie("", 0))
+}
+
+/// The administrator who was looking through this account, if one was.
+pub(crate) async fn returning_admin(
+    state: &AppState,
+    user: &CurrentUser,
+) -> Result<Option<String>, AppError> {
+    let actor = support::actor(&state.pool, &user.token_hash).await?;
+    let Some(admin) = accounts::find_user(&state.pool, &actor).await? else {
+        return Ok(None);
+    };
+    if accounts::role_of(&state.pool, admin.id).await? != Some(Role::Admin) {
+        return Ok(None);
+    }
+    let cookie = open_session(state, admin.id, admin.username.as_str(), "return").await?;
+    Ok(Some(cookie))
+}
+
+/// Says in the page whose account this is; it opens nothing by itself.
+pub(crate) fn marker_cookie(name: &str) -> String {
+    let age = if name.is_empty() { 0 } else { 60 * 60 };
+    format!("acp_as={name}; Path=/; SameSite=Strict; Max-Age={age}")
+}
+
+/// A session on an account that somebody else uses: its cookie and the marker.
+pub(crate) async fn open_actor_session(
+    state: &AppState,
+    user_id: i64,
+    username: &str,
+    actor: &str,
+    ttl: i64,
+) -> Result<[String; 2], AppError> {
+    let token = random_token()?;
+    let digest = token_digest(&token);
+    let csrf = random_token()?;
+    accounts::create_session(&state.pool, user_id, &digest, &csrf, unix_now(), ttl).await?;
+    support::set_actor(&state.pool, &digest, actor).await?;
+    Ok([session_cookie(&token, ttl), marker_cookie(username)])
 }

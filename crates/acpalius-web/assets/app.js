@@ -450,3 +450,27 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 });
+
+// Ctrl+K (or ⌘K) goes to the search box.
+document.addEventListener("keydown", (event) => {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+    const box = document.getElementById("app-search-input");
+    if (!box) return;
+    event.preventDefault();
+    box.focus();
+    box.select();
+  }
+});
+
+// A bar that says whose account this is while somebody looks through it.
+document.addEventListener("DOMContentLoaded", () => {
+  const name = document.cookie.match(/(?:^|; )acp_as=([^;]+)/);
+  if (!name) return;
+  const bar = document.createElement("div");
+  bar.className = "alert alert-warning m-0 text-center";
+  bar.textContent =
+    document.documentElement.lang === "tr"
+      ? `${name[1]} hesabındasınız. Çıkış yapınca kendi hesabınıza dönersiniz.`
+      : `You are in the account of ${name[1]}. Log out to return to yours.`;
+  document.body.prepend(bar);
+});

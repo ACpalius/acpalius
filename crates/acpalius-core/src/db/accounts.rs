@@ -610,6 +610,10 @@ pub async fn delete_sessions_of(pool: &SqlitePool, user_id: i64) -> Result<(), D
         .bind(user_id)
         .execute(pool)
         .await?;
+    sqlx::query("DELETE FROM support_links WHERE user_id = ?")
+        .bind(user_id)
+        .execute(pool)
+        .await?;
     Ok(())
 }
 

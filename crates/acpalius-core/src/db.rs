@@ -18,6 +18,7 @@ pub mod passkeys;
 pub mod php_versions;
 pub mod roles;
 pub mod services;
+pub mod support;
 pub mod traffic;
 pub mod wordpress;
 

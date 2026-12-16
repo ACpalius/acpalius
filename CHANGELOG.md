@@ -30,6 +30,10 @@ All notable changes. English first, Türkçe below each entry.
   İki adımlı doğrulama için **kurtarma kodları**: telefon kaybına karşı, bir kez gösterilen on tek kullanımlık kod.
 - **Passkeys**: sign in with a fingerprint, face or PIN, without a password (panel on its own domain).
   **Passkey**: parmak izi, yüz ya da PIN ile parolasız giriş (panel kendi alan adındayken).
+- **Sign in as a site manager** (60 minutes) and **one-time support links**; what is done there is logged under who did it.
+  **Yöneticinin kullanıcı hesabına girmesi** (60 dakika) ve **tek kullanımlık destek bağlantısı**; yapılanlar yapanın adıyla kaydedilir.
+- The panel can be **added to a phone's home screen**; **Ctrl+K** goes to the search.
+  Panel **telefonun ana ekranına eklenebilir**; **Ctrl+K** aramaya götürür.
 - **Page cache** for every PHP site: one switch, one button to empty it (*Cache*).
   Her PHP sitesi için **sayfa önbelleği**: tek anahtar, tek düğmeyle temizleme (*Cache*).
 - **Maintenance mode, www redirect and extra domains** for every site (*Settings*).

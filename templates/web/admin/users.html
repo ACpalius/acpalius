@@ -91,6 +91,12 @@
               {{ t.edit_access }}
             </button>
             {% endif %}
+            {% if user.role.as_str() == "site_manager" %}
+            <form method="post" action="/admin/users/{{ user.id }}/sign-in-as" class="d-inline">
+              {% call ui::csrf_field(csrf) %}{% endcall %}
+              <button class="btn btn-sm btn-ghost-secondary">{{ t.sign_in_as }}</button>
+            </form>
+            {% endif %}
           </td>
         </tr>
         {% endfor %}
@@ -99,6 +105,22 @@
     </table>
   </div>
 </div>
+
+<form method="post" action="/admin/users/support-link" class="card mt-3">
+  {% call ui::csrf_field(csrf) %}{% endcall %}
+  <div class="card-body row g-2 align-items-end">
+    <div class="col-12"><h3 class="card-title mb-0">{{ t.support_link }}</h3></div>
+    <div class="col-md-4">
+      <label class="form-label" for="support-ip">{{ t.support_link_ip }}</label>
+      <input class="form-control" id="support-ip" name="ip" maxlength="45">
+    </div>
+    <div class="col-md-4">
+      <label class="form-label" for="support-password">{{ t.password }}</label>
+      <input class="form-control" id="support-password" name="password" type="password" required autocomplete="current-password">
+    </div>
+    <div class="col-md-auto"><button class="btn btn-outline-primary">{{ t.support_link_make }}</button></div>
+  </div>
+</form>
 
 {# ── Yeni Kullanıcı Modal ──────────────────────────────────────── #}
 <div class="modal modal-blur fade" id="modal-new-user" tabindex="-1" role="dialog" aria-hidden="true">

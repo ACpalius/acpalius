@@ -15,12 +15,15 @@ use askama::Template;
 use axum::Router;
 use axum::extract::{ConnectInfo, Form, Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
-use axum::response::{Html, IntoResponse, Redirect, Response};
+use axum::response::{AppendHeaders, Html, IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use serde::Deserialize;
 
 use crate::audit;
-use crate::auth::session::{Credentials, CurrentUser, LoginOutcome, Protected, log_in, log_out};
+use crate::auth::session::{
+    Credentials, CurrentUser, LoginOutcome, Protected, log_in, log_out, marker_cookie,
+    returning_admin,
+};
 use crate::error::AppError;
 use crate::forms;
 use crate::i18n::{self, Texts};
@@ -47,6 +50,7 @@ mod setup;
 mod site;
 mod ssl;
 mod styleguide;
+mod support;
 mod wordpress;
 
 type Page = Result<Response, AppError>;
@@ -64,6 +68,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/sites", get(sites).post(create_site))
         .merge(setup::routes())
         .merge(passkeys::routes())
+        .merge(support::routes())
         .merge(dashboard::routes())
         .merge(protection::routes())
         .merge(site::routes())
@@ -365,8 +370,17 @@ async fn login(
 struct Nothing {}
 
 async fn logout(State(state): State<AppState>, request: Protected<Nothing>) -> Page {
-    let cookie = log_out(&state, &request.user).await?;
-    Ok(([(header::SET_COOKIE, cookie)], Redirect::to("/login")).into_response())
+    let admin = returning_admin(&state, &request.user).await?;
+    let ended = log_out(&state, &request.user).await?;
+    let (cookie, to) = match admin {
+        Some(cookie) => (cookie, "/admin/users"),
+        None => (ended, "/login"),
+    };
+    let cookies = AppendHeaders([
+        (header::SET_COOKIE, cookie),
+        (header::SET_COOKIE, marker_cookie("")),
+    ]);
+    Ok((cookies, Redirect::to(to)).into_response())
 }
 
 async fn language(Path(code): Path<String>) -> Response {

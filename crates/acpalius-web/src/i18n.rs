@@ -219,6 +219,13 @@ texts! {
     passkey_name: "Name, for example My laptop", "Ad, örneğin Dizüstüm";
     passkey_add: "Add a passkey", "Passkey ekle";
     passkey_sign_in: "Sign in with a passkey", "Passkey ile giriş yap";
+    sign_in_as: "Sign in as", "Hesabına gir";
+    support_title: "Support access", "Destek erişimi";
+    support_link: "One-time support link", "Tek kullanımlık destek bağlantısı";
+    support_link_ip: "Only from this address (optional)", "Yalnızca bu adresten (isteğe bağlı)";
+    support_link_make: "Create link", "Bağlantı oluştur";
+    support_link_hint: "Hand this over, after http:// or https:// as you open the panel. It works once, for one hour, and opens your account; what is done there is logged as support.", "Bunu, paneli nasıl açıyorsanız http:// ya da https:// ekleyerek iletin. Bir saat içinde bir kez çalışır ve sizin hesabınızı açar; yapılanlar destek adıyla kaydedilir.";
+    support_enter_hint: "This link signs you in once, for one hour.", "Bu bağlantı bir saatliğine, bir kez giriş yaptırır.";
     page_cache: "Page cache", "Sayfa önbelleği";
     page_cache_intro: "The web server keeps finished pages for ten minutes and serves them without starting PHP. Signed-in visitors, carts and forms always go to PHP.", "Web sunucusu hazır sayfaları on dakika saklar ve PHP çalıştırmadan sunar. Oturum açmış ziyaretçiler, sepetler ve formlar her zaman PHP'ye gider.";
     addresses: "Addresses and maintenance", "Adresler ve bakım";
