@@ -52,6 +52,8 @@ pub struct Layout {
     pub ftp_dir: PathBuf,
     /// Its certificate, with the key in the same file.
     pub ftp_certificate: PathBuf,
+    /// WP-CLI, which installs WordPress.
+    pub wp_cli: PathBuf,
     /// Where the installer puts phpMyAdmin.
     pub pma_dir: PathBuf,
     /// Where the hourly copy of `state.db` goes; only root may look.
@@ -100,6 +102,7 @@ impl Default for Layout {
             pma_dir: "/usr/share/acpalius/phpmyadmin".into(),
             ftp_dir: "/etc/pure-ftpd".into(),
             ftp_certificate: "/etc/ssl/private/pure-ftpd.pem".into(),
+            wp_cli: "/usr/local/bin/wp-cli.phar".into(),
             backup_dir: "/var/lib/acpalius-backup".into(),
             ssl_dir: "/etc/acpalius/ssl".into(),
             acme_dir: "/var/lib/acpalius-acme".into(),

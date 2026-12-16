@@ -234,7 +234,8 @@ fn affected_sites(sites: &[Site], version: PhpVersion) -> Vec<String> {
     sites
         .iter()
         .filter(|site| {
-            site.php_version == version
+            site.kind.runs_php()
+                && site.php_version == version
                 && site.runtime_mode == RuntimeMode::Fpm
                 && matches!(site.status, SiteStatus::Active | SiteStatus::Suspended)
         })

@@ -55,12 +55,15 @@ pub fn known(layout: &Layout, sites: &[Site]) -> Vec<(ServiceRef, String)> {
     if has("usr/bin/cscli") {
         list.push((ServiceRef::Crowdsec, "crowdsec.service".to_owned()));
     }
-    let php = sites.iter().map(|site| {
-        (
-            ServiceRef::PhpFpm { site_id: site.id },
-            cage::unit_name(&site.site_user),
-        )
-    });
+    let php = sites
+        .iter()
+        .filter(|site| site.kind.runs_php())
+        .map(|site| {
+            (
+                ServiceRef::PhpFpm { site_id: site.id },
+                cage::unit_name(&site.site_user),
+            )
+        });
     let redis = sites.iter().filter(|site| site.redis_enabled).map(|site| {
         (
             ServiceRef::Redis { site_id: site.id },

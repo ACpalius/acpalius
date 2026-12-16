@@ -1,0 +1,48 @@
+<div class="card card-brand">
+  {% call ui::card_header(t.wp_card) %}{% endcall %}
+  <div class="card-body">
+    {% if wp.installed %}
+    <p>{{ t.wp_installed }}</p>
+    {% if let Some(password) = wp.password %}
+    <div class="acp-secret">
+      <div class="form-label">{{ t.wp_password_once }}</div>
+      {% call ui::copy(password, t.copied) %}{% endcall %}
+    </div>
+    {% endif %}
+    <a class="btn btn-primary" href="{{ wp.admin_url }}" target="_blank" rel="noopener">{{ t.wp_open_admin }}</a>
+    {% else %}
+    <p class="text-secondary">{{ t.wp_card_hint }}</p>
+    <form method="post" action="/sites/{{ site.id }}/wordpress">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <div class="row g-3">
+        <div class="col-md-6">
+          <label class="form-label" for="wp-title">{{ t.wp_title }}</label>
+          <input class="form-control" id="wp-title" name="title" maxlength="100" required>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label" for="wp-user">{{ t.wp_admin_user }}</label>
+          <input class="form-control" id="wp-user" name="admin_user" autocapitalize="none" spellcheck="false" required>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label" for="wp-email">{{ t.wp_admin_email }}</label>
+          <input class="form-control" type="email" id="wp-email" name="admin_email" required>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label" for="wp-password">{{ t.wp_admin_password }}</label>
+          <input class="form-control" type="password" id="wp-password" name="password" maxlength="128" autocomplete="new-password" data-strength="wp-strength">
+          {% call ui::strength("wp-strength", t.strength_labels) %}{% endcall %}
+          <small class="form-hint">{{ t.wp_admin_password_hint }}</small>
+        </div>
+        <div class="col-12">
+          <label class="form-check">
+            <input class="form-check-input" type="checkbox" name="multisite" value="1">
+            <span class="form-check-label">{{ t.wp_multisite }}</span>
+          </label>
+        </div>
+      </div>
+      <p class="text-secondary mt-3 mb-2">{{ t.wp_waiting }}</p>
+      <button class="btn btn-primary">{{ t.wp_install }}</button>
+    </form>
+    {% endif %}
+  </div>
+</div>

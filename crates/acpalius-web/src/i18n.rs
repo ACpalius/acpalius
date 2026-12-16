@@ -2,7 +2,7 @@
 //! translation is a compile error.
 
 use acpalius_core::admin::{PhpExtension, ServiceAction};
-use acpalius_core::models::{DatabaseStatus, Framework, JobStatus, Profile, SiteStatus};
+use acpalius_core::models::{DatabaseStatus, Framework, JobStatus, Profile, SiteKind, SiteStatus};
 use axum::http::{HeaderMap, header};
 
 use crate::auth::session::cookie;
@@ -141,6 +141,35 @@ texts! {
     domain: "Domain", "Alan adı";
     framework: "Application", "Uygulama";
     framework_generic: "Plain PHP", "Düz PHP";
+    site_type: "Site type", "Site türü";
+    site_type_php: "PHP site", "PHP sitesi";
+    site_type_wordpress: "WordPress site", "WordPress sitesi";
+    site_type_static: "Static HTML site", "Statik HTML sitesi";
+    site_type_proxy: "Reverse proxy", "Ters vekil (reverse proxy)";
+    site_type_hint: "WordPress is installed from the site's dashboard after it is created. A static site and a reverse proxy run no PHP.",
+        "WordPress, site oluşturulduktan sonra sitenin gösterge panelinden kurulur. Statik site ve ters vekil PHP çalıştırmaz.";
+    upstream: "Upstream address", "Hedef adres";
+    upstream_hint: "Where the requests go, for example http://203.0.113.10:3000. Only a public address is accepted, never this server itself.",
+        "İsteklerin gideceği yer, örneğin http://203.0.113.10:3000. Yalnızca genel bir adres kabul edilir, bu sunucunun kendisi olmaz.";
+    runtime_static: "Static files, no PHP", "Statik dosyalar, PHP yok";
+    runtime_proxy: "Reverse proxy to", "Ters vekil, hedef:";
+    wp_card: "Install WordPress", "WordPress kur";
+    wp_card_hint: "Downloads WordPress, makes its database and creates the first administrator. The password is shown once when you leave it empty.",
+        "WordPress'i indirir, veritabanını açar ve ilk yöneticiyi oluşturur. Parolayı boş bırakırsan bir kez gösterilir.";
+    wp_title: "Site title", "Site başlığı";
+    wp_admin_user: "WordPress admin username", "WordPress yönetici adı";
+    wp_admin_password: "WordPress admin password", "WordPress yönetici parolası";
+    wp_admin_password_hint: "Leave empty to generate one.", "Boş bırakırsan üretilir.";
+    wp_admin_email: "WordPress admin email", "WordPress yönetici e-postası";
+    wp_multisite: "Multisite (subdirectory network)", "Çoklu site (alt dizin ağı)";
+    wp_install: "Install WordPress", "WordPress'i kur";
+    wp_installed: "WordPress is installed.", "WordPress kurulu.";
+    wp_open_admin: "Open the WordPress admin", "WordPress yönetimini aç";
+    wp_waiting: "Installing WordPress can take a minute. Do not close this page.",
+        "WordPress kurulumu bir dakika sürebilir. Bu sayfayı kapatma.";
+    wp_password_once: "WordPress admin password, shown once", "WordPress yönetici parolası, bir kez gösterilir";
+    error_wordpress: "WordPress could not be installed. The task log has the step that failed.",
+        "WordPress kurulamadı. Görev günlüğünde hangi adımın başarısız olduğu yazıyor.";
     php_version: "PHP version", "PHP sürümü";
     memory: "Memory limit (MB)", "Bellek sınırı (MB)";
     cpu: "CPU limit (%, 100 is one core)", "İşlemci sınırı (%, 100 bir çekirdek)";
@@ -1083,6 +1112,15 @@ impl Texts {
         }
     }
 
+    pub fn site_type_name(&self, kind: &SiteKind) -> &'static str {
+        match kind {
+            SiteKind::Php => self.site_type_php,
+            SiteKind::Wordpress => self.site_type_wordpress,
+            SiteKind::Static => self.site_type_static,
+            SiteKind::Proxy(_) => self.site_type_proxy,
+        }
+    }
+
     pub fn framework_name(&self, framework: &Framework) -> &'static str {
         match framework {
             Framework::Generic => self.framework_generic,
@@ -1098,6 +1136,7 @@ impl Texts {
             "exists" => Some(self.error_exists),
             "invalid" => Some(self.error_invalid),
             "invalid_key" => Some(self.error_invalid_key),
+            "wordpress" => Some(self.error_wordpress),
             "confirm" => Some(self.error_confirm),
             "password" => Some(self.error_password),
             "confirm_name" => Some(self.error_confirm_name),

@@ -24,6 +24,7 @@
   </div>
 </div>
 
+{% if site.kind.runs_php() %}
 <div class="card">
   {% call ui::card_header(t.php_settings) %}{% endcall %}
   <div class="card-body">
@@ -87,6 +88,7 @@
   </div>
 </div>
 
+{% endif %}
 {% if admin %}
 <div class="card">
   {% call ui::card_header(t.resource_limits) %}{% endcall %}
@@ -124,7 +126,7 @@
 </div>
 {% endif %}
 
-{% include "web/site/cache.html" %}
+{% if site.kind.runs_php() %}{% include "web/site/cache.html" %}{% endif %}
 
 {% if admin %}
 <div class="card border-danger">

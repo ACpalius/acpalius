@@ -258,14 +258,19 @@ pub enum DaemonRequest {
         enabled: bool,
         tool: crate::admin::DbTool,
     },
-    /// Makes the database manager's administrator account in an engine, or gives it
-    /// a new password, and answers with it once.
     /// Starts or stops the FTP server; `require_tls` refuses plain, unencrypted
     /// FTP.
     SetFtp {
         enabled: bool,
         require_tls: bool,
     },
+    /// Installs WordPress on a WordPress site with WP-CLI, as the site's user.
+    InstallWordpress {
+        site_id: SiteId,
+        install: crate::wordpress::WpInstall,
+    },
+    /// Makes the database manager's administrator account in an engine, or gives it
+    /// a new password, and answers with it once.
     ResetDbAdmin {
         engine: crate::models::DbEngine,
     },

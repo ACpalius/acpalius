@@ -259,6 +259,7 @@ fn redis_accepts_the_config_and_is_private() {
         site_user: SiteUser::parse("testsite").unwrap(),
         domain: DomainName::parse("app.example.com").unwrap(),
         framework: Framework::Generic,
+        kind: acpalius_core::models::SiteKind::Php,
         php_version: PhpVersion::Php83,
         runtime_mode: RuntimeMode::Fpm,
         limits: CageLimits::new(256, 100).unwrap(),

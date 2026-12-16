@@ -89,7 +89,9 @@ fn applications(layout: &Layout, sites: &[Site]) -> Vec<String> {
         .iter()
         .filter(|site| site.status == SiteStatus::Active)
     {
-        list.push(cage::unit_name(&site.site_user));
+        if site.kind.runs_php() {
+            list.push(cage::unit_name(&site.site_user));
+        }
         if site.redis_enabled {
             list.push(cache::unit_name(&site.site_user));
         }

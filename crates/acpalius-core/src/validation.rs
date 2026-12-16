@@ -31,6 +31,8 @@ pub enum ValidationError {
     SshKey(&'static str),
     #[error("invalid scheduled task: {0}")]
     Cron(&'static str),
+    #[error("invalid proxy address: {0}")]
+    Upstream(&'static str),
     #[error("invalid log request: {0}")]
     Log(&'static str),
 }
@@ -739,6 +741,118 @@ mod db_name_tests {
         assert!(AuthName::parse("jane.doe@example.com").is_ok());
         for bad in ["", "a:b", "a b", "a\n"] {
             assert!(AuthName::parse(bad).is_err(), "accepted {bad:?}");
+        }
+    }
+}
+
+/// Where a reverse proxy site sends its requests: `http://host[:port]` or
+/// `https://host[:port]`, nothing else (no user, path or query). The host is a
+/// domain name or an address that is not the server itself: the proxy must not
+/// be a way to the panel, which listens on this machine.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct ProxyUpstream(String);
+
+impl ProxyUpstream {
+    pub fn parse(input: &str) -> Result<Self, ValidationError> {
+        let fail = |reason| Err(ValidationError::Upstream(reason));
+        let input = input.trim().trim_end_matches('/');
+        let Some((scheme, rest)) = input.split_once("://") else {
+            return fail("it must start with http:// or https://");
+        };
+        if scheme != "http" && scheme != "https" {
+            return fail("it must start with http:// or https://");
+        }
+        if rest.is_empty() || rest.len() > 260 || rest.contains(['/', '?', '#', '@', ' ', '[']) {
+            return fail("only a host and an optional port, no path or user");
+        }
+        let (host, port) = match rest.rsplit_once(':') {
+            Some((host, port)) => (host, Some(port)),
+            None => (rest, None),
+        };
+        if let Some(port) = port {
+            match port.parse::<u16>() {
+                Ok(1..) => {}
+                _ => return fail("the port must be 1-65535"),
+            }
+        }
+        if let Ok(address) = host.parse::<std::net::IpAddr>() {
+            let own = address.is_loopback() || address.is_unspecified() || address.is_multicast();
+            let link_local = match address {
+                std::net::IpAddr::V4(v4) => v4.is_link_local() || v4.is_broadcast(),
+                std::net::IpAddr::V6(v6) => (v6.segments()[0] & 0xffc0) == 0xfe80,
+            };
+            if own || link_local {
+                return fail("that address is this server or not routable");
+            }
+        } else if host == "localhost" || host.ends_with(".localhost") {
+            return fail("that name is this server");
+        } else if DomainName::parse(host).is_err() {
+            return fail("the host is not a valid domain name or address");
+        }
+        Ok(Self(format!("{scheme}://{rest}")))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl TryFrom<String> for ProxyUpstream {
+    type Error = ValidationError;
+    fn try_from(value: String) -> Result<Self, ValidationError> {
+        Self::parse(&value)
+    }
+}
+
+impl From<ProxyUpstream> for String {
+    fn from(upstream: ProxyUpstream) -> String {
+        upstream.0
+    }
+}
+
+#[cfg(test)]
+mod upstream_tests {
+    use super::ProxyUpstream;
+
+    #[test]
+    fn a_proxy_address_is_a_host_and_a_port() {
+        for good in [
+            "http://app.example.com",
+            "https://app.example.com:8443/",
+            "http://203.0.113.9:3000",
+        ] {
+            assert!(ProxyUpstream::parse(good).is_ok(), "{good}");
+        }
+        assert_eq!(
+            ProxyUpstream::parse("https://a.example.com/")
+                .unwrap()
+                .as_str(),
+            "https://a.example.com"
+        );
+    }
+
+    #[test]
+    fn the_server_itself_and_odd_forms_are_refused() {
+        for bad in [
+            "",
+            "ftp://a.example.com",
+            "app.example.com",
+            "http://",
+            "http://127.0.0.1:8870",
+            "http://0.0.0.0",
+            "http://localhost:3000",
+            "http://a.localhost",
+            "http://[::1]:80",
+            "http://169.254.169.254",
+            "http://u:p@a.example.com",
+            "http://a.example.com/x",
+            "http://a.example.com:0",
+            "http://a.example.com:99999",
+            "http://a b.example.com",
+            "http://backend",
+        ] {
+            assert!(ProxyUpstream::parse(bad).is_err(), "{bad}");
         }
     }
 }

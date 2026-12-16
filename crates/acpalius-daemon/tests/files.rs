@@ -10,7 +10,9 @@ use std::time::Duration;
 use acpalius_core::db::{self, panel};
 use acpalius_core::files::{FileAction, FilePath};
 use acpalius_core::ipc::{DaemonRequest, DaemonResponse, ErrorCode, read_message, write_message};
-use acpalius_core::models::{CageLimits, Framework, NewSite, PhpVersion, RuntimeMode, SiteStatus};
+use acpalius_core::models::{
+    CageLimits, Framework, NewSite, PhpVersion, RuntimeMode, SiteKind, SiteStatus,
+};
 use acpalius_core::validation::{DomainName, SiteId, SiteUser};
 use acpalius_daemon::dispatch::Dispatcher;
 use acpalius_daemon::files::Helper;
@@ -32,6 +34,7 @@ async fn daemon() -> Daemon {
         domain: DomainName::parse("app.example.com").unwrap(),
         site_user: SiteUser::parse("site_1").unwrap(),
         framework: Framework::Generic,
+        kind: SiteKind::Php,
         php_version: PhpVersion::Php83,
         runtime_mode: RuntimeMode::Fpm,
         limits: CageLimits::new(512, 100).unwrap(),

@@ -159,6 +159,26 @@ cargo build --release --locked
 step "Installing the services"
 bash ./scripts/install.sh "$SRC/target/release"
 
+step "WP-CLI (installs WordPress sites)"
+# One PHP archive with a pinned checksum, run by the daemon as the site's user.
+WPCLI_VERSION=3.0.1
+WPCLI_SHA256=9fa301a5a49818abc77f5a0c70656978487cefc53150c1abc3ac2562d733a161
+WPCLI=/usr/local/bin/wp-cli.phar
+if [ -f "$WPCLI" ]; then
+  echo "already installed"
+else
+  tmp="$(mktemp -d)"
+  if curl -fsSL -o "$tmp/wp-cli.phar" \
+      "https://github.com/wp-cli/wp-cli/releases/download/v$WPCLI_VERSION/wp-cli-$WPCLI_VERSION.phar" \
+    && echo "$WPCLI_SHA256  $tmp/wp-cli.phar" | sha256sum -c --quiet -; then
+    install -m 0644 -o root -g root "$tmp/wp-cli.phar" "$WPCLI"
+    echo "WP-CLI $WPCLI_VERSION installed"
+  else
+    echo "warning: WP-CLI could not be downloaded or its checksum did not match; WordPress sites cannot be installed"
+  fi
+  rm -rf "$tmp"
+fi
+
 step "phpMyAdmin (the database manager can use it instead of Adminer)"
 # A release with a pinned checksum, put where the daemon looks. phpMyAdmin 5.2
 # does not support PHP 8.4, so it needs PHP 8.3 next to the sites' PHP.

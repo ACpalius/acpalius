@@ -9,7 +9,7 @@ use acpalius_core::db::services::{self as store, Database};
 use acpalius_core::db::{DbError, config, traffic};
 use acpalius_core::ipc::{DaemonRequest, DaemonResponse};
 use acpalius_core::metrics::{MetricRange, SiteStats};
-use acpalius_core::models::{CageLimits, DbEngine, JobKind, PhpVersion, Site};
+use acpalius_core::models::{CageLimits, DbEngine, JobKind, PhpVersion, Site, SiteKind};
 use acpalius_core::php::{PhpSettings, PhpValues, WebRoot};
 use acpalius_core::ssh::SshPublicKey;
 use acpalius_core::validation::{Label, SiteId, ValidationError};
@@ -186,6 +186,7 @@ pub(super) struct SiteTemplate {
     usage: Option<Usage>,
     transfer_used_mb: i64,
     pub dash: Option<DashView>,
+    pub wp: Option<super::wordpress::WpCard>,
 }
 
 /// What the dashboard tab shows that the other tabs do not.
@@ -214,6 +215,20 @@ impl SiteTemplate {
             Some("cloudflare_origin") => "cf",
             Some("manual") => "own",
             _ => "le",
+        }
+    }
+
+    /// What runs the site, as the strip and the overview say it.
+    pub fn runtime_label(&self) -> String {
+        match &self.site.kind {
+            SiteKind::Php => format!(
+                "PHP {} · {}",
+                self.site.php_version.as_str(),
+                self.t.framework_name(&self.site.framework)
+            ),
+            SiteKind::Wordpress => format!("PHP {} · WordPress", self.site.php_version.as_str()),
+            SiteKind::Static => self.t.runtime_static.to_owned(),
+            SiteKind::Proxy(upstream) => format!("{} {}", self.t.runtime_proxy, upstream.as_str()),
         }
     }
 
@@ -268,6 +283,7 @@ impl SiteTemplate {
             usage: live_usage(state, site.id).await,
             transfer_used_mb: 0,
             dash: None,
+            wp: None,
             site,
         })
     }
@@ -332,6 +348,15 @@ async fn dashboard_tab(
     };
     let mut page =
         SiteTemplate::new(&state, user, &headers, site, "dashboard", &query.error).await?;
+    fill_dashboard(&state, &mut page).await?;
+    render(&page)
+}
+
+/// The figures and cards of the dashboard tab.
+pub(super) async fn fill_dashboard(
+    state: &AppState,
+    page: &mut SiteTemplate,
+) -> Result<(), AppError> {
     let id = page.site.id;
     let used_mb = traffic::usage_state(&state.pool, id)
         .await?
@@ -358,9 +383,11 @@ async fn dashboard_tab(
         cpu_pct,
         databases: store::list_databases(&state.pool, id).await?.len(),
     });
-    render(&page)
+    if page.site.kind == SiteKind::Wordpress {
+        page.wp = Some(super::wordpress::card(state, &page.site).await?);
+    }
+    Ok(())
 }
-
 #[derive(Deserialize)]
 struct RangeQuery {
     #[serde(default)]

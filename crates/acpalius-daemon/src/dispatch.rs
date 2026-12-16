@@ -456,6 +456,9 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
                 answer(self.set_db_manager(enabled, tool).await)
             }
             DaemonRequest::ResetDbAdmin { engine } => answer(self.reset_db_admin(engine).await),
+            DaemonRequest::InstallWordpress { site_id, install } => {
+                answer(self.install_wordpress(site_id, install).await)
+            }
             DaemonRequest::SetFtp {
                 enabled,
                 require_tls,
@@ -666,6 +669,7 @@ mod letsencrypt;
 mod rebuild;
 mod rootlogin;
 mod stats;
+mod wordpress;
 
 #[cfg(test)]
 mod tests;

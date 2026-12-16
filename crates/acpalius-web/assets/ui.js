@@ -183,3 +183,29 @@
     });
   });
 })();
+
+// A form that has a site type shows only the fields that type uses.
+(() => {
+  "use strict";
+  const apply = (select) => {
+    const form = select.form;
+    if (!form) return;
+    form.querySelectorAll("[data-for]").forEach((field) => {
+      const shown = field.dataset.for.split(" ").includes(select.value);
+      field.hidden = !shown;
+      field.querySelectorAll("input, select").forEach((input) => {
+        input.disabled = !shown;
+      });
+    });
+  };
+  document.addEventListener("change", (event) => {
+    if (event.target instanceof HTMLSelectElement && event.target.hasAttribute("data-kind")) {
+      apply(event.target);
+    }
+  });
+  document.querySelectorAll("select[data-kind]").forEach(apply);
+  // A form that htmx puts on the page later.
+  document.addEventListener("htmx:afterSettle", () => {
+    document.querySelectorAll("select[data-kind]").forEach(apply);
+  });
+})();

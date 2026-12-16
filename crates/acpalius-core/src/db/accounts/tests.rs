@@ -209,7 +209,7 @@ async fn a_new_password_ends_the_other_sessions() {
 #[tokio::test]
 async fn a_site_manager_is_limited_to_assigned_sites_and_an_admin_remains() {
     use crate::models::{
-        CageLimits, Framework, NewSite, PhpVersion, Role, RuntimeMode, SiteCountLimit,
+        CageLimits, Framework, NewSite, PhpVersion, Role, RuntimeMode, SiteCountLimit, SiteKind,
     };
     use crate::validation::DomainName;
 
@@ -219,6 +219,7 @@ async fn a_site_manager_is_limited_to_assigned_sites_and_an_admin_remains() {
         domain: DomainName::parse("example.com").unwrap(),
         site_user: SiteUser::parse("s1").unwrap(),
         framework: Framework::Generic,
+        kind: SiteKind::Php,
         php_version: PhpVersion::Php83,
         runtime_mode: RuntimeMode::Fpm,
         limits: CageLimits::new(256, 50).unwrap(),
@@ -281,7 +282,7 @@ async fn a_site_manager_is_limited_to_assigned_sites_and_an_admin_remains() {
 #[tokio::test]
 async fn site_manager_assignments_cannot_exceed_the_saved_limit() {
     use crate::models::{
-        CageLimits, Framework, NewSite, PhpVersion, Role, RuntimeMode, SiteCountLimit,
+        CageLimits, Framework, NewSite, PhpVersion, Role, RuntimeMode, SiteCountLimit, SiteKind,
     };
     use crate::validation::DomainName;
 
@@ -293,6 +294,7 @@ async fn site_manager_assignments_cannot_exceed_the_saved_limit() {
             domain: DomainName::parse(domain).unwrap(),
             site_user: SiteUser::suggest(&DomainName::parse(domain).unwrap()),
             framework: Framework::Generic,
+            kind: SiteKind::Php,
             php_version: PhpVersion::Php83,
             runtime_mode: RuntimeMode::Fpm,
             limits: CageLimits::new(256, 50).unwrap(),

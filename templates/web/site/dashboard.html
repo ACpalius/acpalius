@@ -1,11 +1,12 @@
 {% if let Some(dash) = dash %}
+{% if let Some(wp) = wp %}{% include "web/site/wordpress.html" %}{% endif %}
 <div class="card card-brand">
   {% call ui::card_header(t.site_overview) %}{% endcall %}
   <div class="card-body">
     <div class="datagrid">
       <div class="datagrid-item"><div class="datagrid-title">{{ t.domain }}</div><div class="datagrid-content text-break">{{ site.domain }}</div></div>
       <div class="datagrid-item"><div class="datagrid-title">{{ t.site_state }}</div><div class="datagrid-content">{{ t.site_status(site.status) }}</div></div>
-      <div class="datagrid-item"><div class="datagrid-title">{{ t.runtime }}</div><div class="datagrid-content">PHP {{ site.php_version.as_str() }} · {{ t.framework_name(site.framework) }}</div></div>
+      <div class="datagrid-item"><div class="datagrid-title">{{ t.runtime }}</div><div class="datagrid-content">{{ self.runtime_label() }}</div></div>
       <div class="datagrid-item"><div class="datagrid-title">{{ t.site_user }}</div><div class="datagrid-content">{{ site_user }}</div></div>
       <div class="datagrid-item"><div class="datagrid-title">{{ t.databases }}</div><div class="datagrid-content">{{ dash.databases }}</div></div>
       <div class="datagrid-item"><div class="datagrid-title">Redis</div><div class="datagrid-content">{% if site.redis_enabled %}{{ t.on }}{% else %}{{ t.off }}{% endif %}</div></div>

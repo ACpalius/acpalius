@@ -44,7 +44,7 @@ Shared PHP hosting panels usually run everything in one pool, as one user, behin
 
 | Area | What you get |
 |---|---|
-| **Sites** | Generic PHP, Laravel and Symfony sites; PHP 8.3 and 8.4; per-site resource limits; suspend and resume; one-click create and delete |
+| **Sites** | Generic PHP, Laravel, Symfony, **WordPress** (one-card install with WP-CLI), **static HTML** and **reverse proxy** sites, each with its own OpenResty template; PHP 8.3 and 8.4; per-site resource limits; suspend and resume; one-click create and delete |
 | **Web server** | OpenResty vhosts generated from templates, hardened Laravel and Symfony locations (`.env`, `.git`, `composer.*` blocked), symlink protection, hand-editing of vhosts for admins (allow-list checked) |
 | **SSL/TLS** | Let's Encrypt (HTTP-01, DNS-01, wildcard, auto-renewal), Cloudflare Origin CA, your own certificate, force HTTPS, and a Let's Encrypt certificate for the panel's own domain |
 | **Cloudflare** | Per-user API token: DNS records, encryption mode, Origin certificates, **Email Routing** (rules, catch-all, destination addresses). A token only ever touches the zone of the site you act on |

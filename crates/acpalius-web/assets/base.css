@@ -136,3 +136,4 @@ dl, dd { margin: 0; }
 .border-danger { border-color: var(--cp-danger) !important; }
 .rounded { border-radius: var(--radius); }
 .vr { align-self: stretch; width: 1px; background: var(--cp-border-light); }
+[hidden] { display: none !important; }

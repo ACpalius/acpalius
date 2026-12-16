@@ -44,7 +44,7 @@ Paylaşımlı PHP panelleri genellikle her şeyi tek havuzda, tek kullanıcıyla
 
 | Alan | Neler var |
 |---|---|
-| **Siteler** | Generic PHP, Laravel ve Symfony siteleri; PHP 8.3 ve 8.4; site başına kaynak limitleri; askıya alma ve sürdürme; tek tıkla oluşturma ve silme |
+| **Siteler** | Generic PHP, Laravel, Symfony, **WordPress** (WP-CLI ile tek kartta kurulum), **statik HTML** ve **ters vekil** siteleri, her birinin kendi OpenResty şablonu var; PHP 8.3 ve 8.4; site başına kaynak limitleri; askıya alma ve sürdürme; tek tıkla oluşturma ve silme |
 | **Web sunucusu** | Şablondan üretilen OpenResty vhost'ları, sertleştirilmiş Laravel ve Symfony konumları (`.env`, `.git`, `composer.*` kapalı), symlink koruması, yöneticiler için vhost'u elle düzenleme (izin listesiyle denetlenir) |
 | **SSL/TLS** | Let's Encrypt (HTTP-01, DNS-01, joker, otomatik yenileme), Cloudflare Origin CA, kendi sertifikanız, HTTPS'e zorlama ve panelin kendi alan adı için Let's Encrypt |
 | **Cloudflare** | Kullanıcı başına API token'ı: DNS kayıtları, şifreleme modu, Origin sertifikaları, **Email Routing** (kurallar, catch-all, hedef adresler). Token yalnızca işlem yaptığınız sitenin bölgesine dokunur |

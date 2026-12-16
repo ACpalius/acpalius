@@ -3,7 +3,7 @@ use sqlx::sqlite::SqlitePool;
 use super::*;
 use crate::db::{connect, get_site, panel};
 use crate::dbauth::new_credential;
-use crate::models::{CageLimits, Framework, NewSite, PhpVersion, RuntimeMode};
+use crate::models::{CageLimits, Framework, NewSite, PhpVersion, RuntimeMode, SiteKind};
 use crate::validation::{DbName, DomainName, SiteUser};
 
 async fn open() -> (tempfile::TempDir, SqlitePool, SiteId) {
@@ -18,6 +18,7 @@ async fn site(pool: &SqlitePool, domain: &str) -> SiteId {
         domain: DomainName::parse(domain).unwrap(),
         site_user: SiteUser::suggest(&DomainName::parse(domain).unwrap()),
         framework: Framework::Generic,
+        kind: SiteKind::Php,
         php_version: PhpVersion::Php83,
         runtime_mode: RuntimeMode::Fpm,
         limits: CageLimits::new(256, 50).unwrap(),

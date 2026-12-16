@@ -7,7 +7,7 @@ use super::{DbError, JobRow, SiteRow, conflict_on_duplicate};
 use crate::models::{CageLimits, Job, JobKind, JobPayload, NewSite, Site, SiteStatus};
 use crate::php::WebRoot;
 use crate::ssh::SshPublicKey;
-use crate::validation::{DomainName, Label, SiteId, SiteUser};
+use crate::validation::{DomainName, Label, ProxyUpstream, SiteId, SiteUser};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SshKey {
@@ -21,7 +21,7 @@ pub struct SshKey {
 pub async fn list_sites(pool: &SqlitePool) -> Result<Vec<Site>, DbError> {
     let rows = sqlx::query_as!(
         SiteRow,
-        r#"SELECT id, domain, site_user, framework, php_version, runtime_mode, memory_limit_mb,
+        r#"SELECT id, domain, site_user, framework, kind, proxy_upstream, php_version, runtime_mode, memory_limit_mb,
                   cpu_quota_pct, disk_limit_gb, monthly_transfer_gb,
                   redis_enabled AS "redis_enabled: bool",
                   varnish_enabled AS "varnish_enabled: bool", cf_zone_id, status
@@ -108,6 +108,8 @@ async fn create_site_with_owner(
     let domain = site.domain.as_str();
     let site_user = site.site_user.as_str();
     let framework = site.framework.as_str();
+    let kind = site.kind.name();
+    let upstream = site.kind.upstream().map(ProxyUpstream::as_str);
     let php_version = site.php_version.as_str();
     let runtime_mode = site.runtime_mode.as_str();
     let memory = i64::from(site.limits.memory_limit_mb());
@@ -117,13 +119,15 @@ async fn create_site_with_owner(
 
     let mut tx = pool.begin().await?;
     let inserted = sqlx::query!(
-        "INSERT INTO sites (domain, site_user, framework, php_version, runtime_mode,
+        "INSERT INTO sites (domain, site_user, framework, kind, proxy_upstream, php_version, runtime_mode,
              memory_limit_mb, cpu_quota_pct, disk_limit_gb, monthly_transfer_gb,
              redis_enabled, varnish_enabled)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         domain,
         site_user,
         framework,
+        kind,
+        upstream,
         php_version,
         runtime_mode,
         memory,

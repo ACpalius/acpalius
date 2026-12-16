@@ -26,3 +26,4 @@ pub mod statefile;
 pub mod tweaks;
 pub mod validation;
 pub mod vhost;
+pub mod wordpress;

@@ -548,3 +548,39 @@ fn with_varnish_tls_ends_in_the_public_block() {
     assert!(position(&text, "listen 443 ssl;") < backend);
     assert!(position(&text, "ssl_certificate_key") < backend);
 }
+
+fn of_kind(kind: acpalius_core::models::SiteKind) -> String {
+    let mut site = site(Framework::Generic);
+    site.kind = kind;
+    render_vhost(&Layout::default(), &site, &config(Framework::Generic)).unwrap()
+}
+
+#[test]
+fn a_wordpress_vhost_keeps_php_out_of_uploads_and_hides_its_config() {
+    let text = of_kind(acpalius_core::models::SiteKind::Wordpress);
+    position(&text, "fastcgi_pass unix:/run/acpalius/site_1/fpm.sock;");
+    position(&text, "wp-config");
+    position(&text, "uploads");
+    position(&text, "disable_symlinks if_not_owner from=/home/site_1;");
+}
+
+#[test]
+fn a_static_vhost_runs_no_php_and_answers_php_files_with_404() {
+    let text = of_kind(acpalius_core::models::SiteKind::Static);
+    assert!(!text.contains("fastcgi_pass"), "{text}");
+    position(&text, "root /home/site_1/htdocs/app.example.com;");
+    position(&text, "disable_symlinks if_not_owner from=/home/site_1;");
+    position(&text, "return 404");
+}
+
+#[test]
+fn a_proxy_vhost_sends_requests_to_its_upstream_and_serves_no_files() {
+    let upstream =
+        acpalius_core::validation::ProxyUpstream::parse("http://203.0.113.10:3000").unwrap();
+    let text = of_kind(acpalius_core::models::SiteKind::Proxy(upstream));
+    assert!(!text.contains("fastcgi_pass"), "{text}");
+    position(&text, "proxy_pass http://203.0.113.10:3000");
+    position(&text, "server_name app.example.com;");
+    position(&text, "X-Forwarded-For");
+    position(&text, "access_log /var/log/acpalius/site_1/access.log;");
+}

@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::validation::{DomainName, SiteId, SiteUser, ValidationError};
+use crate::validation::{DomainName, ProxyUpstream, SiteId, SiteUser, ValidationError};
 
 /// String-backed enum: one spelling for the database, IPC and templates.
 macro_rules! text_enum {
@@ -33,6 +33,54 @@ macro_rules! text_enum {
             }
         }
     };
+}
+
+/// What a site is. A static site and a proxy run no PHP.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SiteKind {
+    Php,
+    Wordpress,
+    Static,
+    Proxy(ProxyUpstream),
+}
+
+impl SiteKind {
+    /// The spellings the form and the database use.
+    pub const NAMES: [&'static str; 4] = ["php", "wordpress", "static", "proxy"];
+
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::Php => "php",
+            Self::Wordpress => "wordpress",
+            Self::Static => "static",
+            Self::Proxy(_) => "proxy",
+        }
+    }
+
+    /// From a stored or submitted name; a proxy needs its address.
+    pub fn parse(name: &str, upstream: Option<&str>) -> Result<Self, ValidationError> {
+        match name {
+            "php" => Ok(Self::Php),
+            "wordpress" => Ok(Self::Wordpress),
+            "static" => Ok(Self::Static),
+            "proxy" => Ok(Self::Proxy(ProxyUpstream::parse(
+                upstream.unwrap_or_default(),
+            )?)),
+            _ => Err(ValidationError::Unsupported("site kind")),
+        }
+    }
+
+    /// PHP-FPM, PHP settings, cron tasks and the caches exist only for these.
+    pub fn runs_php(&self) -> bool {
+        matches!(self, Self::Php | Self::Wordpress)
+    }
+
+    pub fn upstream(&self) -> Option<&ProxyUpstream> {
+        match self {
+            Self::Proxy(upstream) => Some(upstream),
+            _ => None,
+        }
+    }
 }
 
 text_enum!(Framework, "framework" {
@@ -297,6 +345,7 @@ pub struct NewSite {
     pub domain: DomainName,
     pub site_user: SiteUser,
     pub framework: Framework,
+    pub kind: SiteKind,
     pub php_version: PhpVersion,
     pub runtime_mode: RuntimeMode,
     pub limits: CageLimits,
@@ -310,6 +359,7 @@ pub struct Site {
     pub domain: DomainName,
     pub site_user: SiteUser,
     pub framework: Framework,
+    pub kind: SiteKind,
     pub php_version: PhpVersion,
     pub runtime_mode: RuntimeMode,
     pub limits: CageLimits,

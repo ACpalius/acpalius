@@ -222,7 +222,9 @@ mod tests {
     use super::*;
     use std::sync::Arc;
 
-    use acpalius_core::models::{CageLimits, Framework, NewSite, PhpVersion, RuntimeMode};
+    use acpalius_core::models::{
+        CageLimits, Framework, NewSite, PhpVersion, RuntimeMode, SiteKind,
+    };
     use acpalius_core::validation::{DomainName, SiteUser};
 
     use crate::testutil::{MockRunner, layout};
@@ -281,6 +283,7 @@ mod tests {
             domain: DomainName::parse("app.example.com").unwrap(),
             site_user: SiteUser::parse("app").unwrap(),
             framework: Framework::Generic,
+            kind: SiteKind::Php,
             php_version: PhpVersion::Php83,
             runtime_mode: RuntimeMode::Fpm,
             limits: CageLimits::with_quotas(512, 100, 10, 1).unwrap(),

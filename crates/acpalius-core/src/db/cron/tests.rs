@@ -3,7 +3,9 @@
 use super::*;
 use crate::cron::{ConsoleCommand, ScriptPath, TaskArgs};
 use crate::db::{claim_next_job, connect};
-use crate::models::{CageLimits, Framework, NewSite, PhpVersion, RuntimeMode, SiteStatus};
+use crate::models::{
+    CageLimits, Framework, NewSite, PhpVersion, RuntimeMode, SiteKind, SiteStatus,
+};
 use crate::validation::{DomainName, SiteUser};
 
 async fn open() -> (tempfile::TempDir, SqlitePool, SiteId, SiteId) {
@@ -20,6 +22,7 @@ async fn active_site(pool: &SqlitePool, domain: &str) -> SiteId {
         site_user: SiteUser::suggest(&domain),
         domain,
         framework: Framework::Laravel,
+        kind: SiteKind::Php,
         php_version: PhpVersion::Php84,
         runtime_mode: RuntimeMode::Fpm,
         limits: CageLimits::new(256, 50).unwrap(),

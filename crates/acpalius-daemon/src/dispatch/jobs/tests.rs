@@ -42,6 +42,7 @@ async fn fixture_with(runner: impl FnOnce(&Layout) -> MockRunner) -> Fixture {
         domain: DomainName::parse("example.com").unwrap(),
         site_user: SiteUser::parse("site_1").unwrap(),
         framework: Framework::Generic,
+        kind: acpalius_core::models::SiteKind::Php,
         php_version: PhpVersion::Php83,
         runtime_mode: RuntimeMode::Fpm,
         limits: CageLimits::new(256, 50).unwrap(),

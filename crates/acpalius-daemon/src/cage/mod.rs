@@ -152,47 +152,27 @@ impl<R: CommandRunner> CageProvisioner<R> {
     /// Ensures account and directories, installs pool and unit, then enables
     /// and restarts the service. A failure restores the previous files.
     pub async fn apply(&self, site: &Site, php: &PhpSettings) -> Result<(), ApplyError> {
-        let pool_text = render_pool(&self.layout, site, php)?;
-        let unit_text = render_unit(&self.layout, site)?;
+        // A static site and a proxy run no PHP: they get an account and a
+        // folder, and no pool or service.
+        let php_text = if site.kind.runs_php() {
+            Some((
+                render_pool(&self.layout, site, php)?,
+                render_unit(&self.layout, site)?,
+            ))
+        } else {
+            None
+        };
         let _guard = self.lock.lock().await;
         account::ensure(self.runner.as_ref(), &self.layout, site).await?;
 
         let user = site.site_user.as_str();
         let unit = unit_name(&site.site_user);
-        // `systemd-analyze` insists on the real unit name, so the unit is
-        // staged in a subdirectory, which systemd does not load units from.
-        let stage_dir = self.layout.unit_dir.join(".acpalius-stage");
-        fs::create_dir_all(&stage_dir)?;
-        fs::create_dir_all(&self.layout.pool_dir)?;
-
-        let staged_pool = StagedFile::write(
-            self.layout.pool_dir.join(format!("{user}.conf")),
-            self.layout.pool_dir.join(format!("{user}.conf.tmp")),
-            &pool_text,
-        )?;
-        let pool_path = staged_pool.path().display().to_string();
-        // As the site user: `-t` opens the error log inside a directory that
-        // user controls, which root must not do.
-        let fpm = format!("/usr/sbin/php-fpm{}", site.php_version.as_str());
-        check(
-            self.runner.as_ref(),
-            "runuser",
-            &["-u", user, "--", &fpm, "-t", "--fpm-config", &pool_path],
-        )
-        .await?;
-
-        let staged_unit = StagedFile::write(
-            self.layout.unit_dir.join(&unit),
-            stage_dir.join(&unit),
-            &unit_text,
-        )?;
-        let unit_path = staged_unit.path().display().to_string();
-        check(
-            self.runner.as_ref(),
-            "systemd-analyze",
-            &["verify", "--recursive-errors=no", &unit_path],
-        )
-        .await?;
+        let staged = match &php_text {
+            Some((pool_text, unit_text)) => {
+                Some(self.stage_php(site, &unit, pool_text, unit_text).await?)
+            }
+            None => None,
+        };
 
         let blocks = (u64::from(site.limits.disk_limit_gb()) * 1_048_576).to_string();
         if quotas_active(&self.layout) {
@@ -226,14 +206,65 @@ impl<R: CommandRunner> CageProvisioner<R> {
         .commit()?
         .discard()?;
 
-        systemd::install(
+        match staged {
+            Some((staged_pool, staged_unit)) => {
+                systemd::install(
+                    self.runner.as_ref(),
+                    &self.layout,
+                    &unit,
+                    staged_pool,
+                    staged_unit,
+                )
+                .await
+            }
+            None => Ok(()),
+        }
+    }
+
+    /// The pool and the unit, written aside and tested, ready to be committed.
+    async fn stage_php(
+        &self,
+        site: &Site,
+        unit: &str,
+        pool_text: &str,
+        unit_text: &str,
+    ) -> Result<(StagedFile, StagedFile), ApplyError> {
+        let user = site.site_user.as_str();
+        // `systemd-analyze` insists on the real unit name, so the unit is
+        // staged in a subdirectory, which systemd does not load units from.
+        let stage_dir = self.layout.unit_dir.join(".acpalius-stage");
+        fs::create_dir_all(&stage_dir)?;
+        fs::create_dir_all(&self.layout.pool_dir)?;
+
+        let staged_pool = StagedFile::write(
+            self.layout.pool_dir.join(format!("{user}.conf")),
+            self.layout.pool_dir.join(format!("{user}.conf.tmp")),
+            pool_text,
+        )?;
+        let pool_path = staged_pool.path().display().to_string();
+        // As the site user: `-t` opens the error log inside a directory that
+        // user controls, which root must not do.
+        let fpm = format!("/usr/sbin/php-fpm{}", site.php_version.as_str());
+        check(
             self.runner.as_ref(),
-            &self.layout,
-            &unit,
-            staged_pool,
-            staged_unit,
+            "runuser",
+            &["-u", user, "--", &fpm, "-t", "--fpm-config", &pool_path],
         )
-        .await
+        .await?;
+
+        let staged_unit = StagedFile::write(
+            self.layout.unit_dir.join(unit),
+            stage_dir.join(unit),
+            unit_text,
+        )?;
+        let unit_path = staged_unit.path().display().to_string();
+        check(
+            self.runner.as_ref(),
+            "systemd-analyze",
+            &["verify", "--recursive-errors=no", &unit_path],
+        )
+        .await?;
+        Ok((staged_pool, staged_unit))
     }
 
     /// Stops the service and removes the unit, pool, directories and account.

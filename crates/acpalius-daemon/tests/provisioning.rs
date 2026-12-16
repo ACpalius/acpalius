@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use acpalius_core::db;
 use acpalius_core::ipc::{DaemonRequest, DaemonResponse, read_message, write_message};
-use acpalius_core::models::{CageLimits, Framework, NewSite, PhpVersion, RuntimeMode};
+use acpalius_core::models::{CageLimits, Framework, NewSite, PhpVersion, RuntimeMode, SiteKind};
 use acpalius_core::validation::{DomainName, SiteUser};
 use acpalius_daemon::dispatch::Dispatcher;
 use acpalius_daemon::ipc_server::serve_connection;
@@ -77,6 +77,7 @@ async fn a_fresh_server_can_host_a_laravel_site() {
             domain: DomainName::parse("shop.example.com").unwrap(),
             site_user: SiteUser::parse("site_1").unwrap(),
             framework: Framework::Laravel,
+            kind: SiteKind::Php,
             php_version: PhpVersion::Php84,
             runtime_mode: RuntimeMode::Fpm,
             limits: CageLimits::new(512, 100).unwrap(),

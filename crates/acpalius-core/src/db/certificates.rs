@@ -123,7 +123,7 @@ pub async fn set_force_https(
 mod tests {
     use super::*;
     use crate::db::{connect, insert_site};
-    use crate::models::{CageLimits, Framework, NewSite, PhpVersion, RuntimeMode};
+    use crate::models::{CageLimits, Framework, NewSite, PhpVersion, RuntimeMode, SiteKind};
     use crate::validation::{DomainName, SiteUser};
 
     async fn open() -> (tempfile::TempDir, SqlitePool, SiteId) {
@@ -135,6 +135,7 @@ mod tests {
                 domain: DomainName::parse("example.com").unwrap(),
                 site_user: SiteUser::parse("site_1").unwrap(),
                 framework: Framework::Generic,
+                kind: SiteKind::Php,
                 php_version: PhpVersion::Php83,
                 runtime_mode: RuntimeMode::Fpm,
                 limits: CageLimits::new(256, 50).unwrap(),

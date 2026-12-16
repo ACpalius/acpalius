@@ -2,7 +2,7 @@ use super::*;
 use crate::testutil::{MockRunner, layout};
 use acpalius_core::db;
 use acpalius_core::ipc::ErrorCode;
-use acpalius_core::models::{CageLimits, Framework, NewSite, PhpVersion, RuntimeMode};
+use acpalius_core::models::{CageLimits, Framework, NewSite, PhpVersion, RuntimeMode, SiteKind};
 use acpalius_core::service_settings::{
     MARIADB_SETTING, MariadbSettings, OPENRESTY_SETTING, OpenrestySettings, PostgresqlSettings,
     REDIS_SETTING, RedisPolicy, RedisSettings,
@@ -29,6 +29,7 @@ async fn dispatcher(
             domain: DomainName::parse("example.com").unwrap(),
             site_user: SiteUser::parse("site_1").unwrap(),
             framework: Framework::Laravel,
+            kind: SiteKind::Php,
             php_version: PhpVersion::Php84,
             runtime_mode: mode,
             limits: CageLimits::new(256, 50).unwrap(),
@@ -56,6 +57,41 @@ async fn ping_reports_the_version() {
         DaemonResponse::Pong {
             version: env!("CARGO_PKG_VERSION").into()
         }
+    );
+}
+
+#[tokio::test]
+async fn a_static_site_gets_a_vhost_and_an_account_but_no_php_service() {
+    let (dir, dispatcher, id) = dispatcher(MockRunner::default(), RuntimeMode::Fpm).await;
+    sqlx::query("UPDATE sites SET kind = 'static'")
+        .execute(&dispatcher.pool)
+        .await
+        .unwrap();
+    for request in [
+        DaemonRequest::ApplyVhost { site_id: id },
+        DaemonRequest::ApplyCage { site_id: id },
+    ] {
+        assert_eq!(
+            dispatcher.handle(request).await,
+            DaemonResponse::Applied { site_id: id }
+        );
+    }
+    let vhost = std::fs::read_to_string(dir.path().join("sites/site_1.conf")).unwrap();
+    assert!(!vhost.contains("fastcgi_pass"));
+    assert!(
+        !dir.path()
+            .join("systemd/acpalius-fpm-site_1.service")
+            .exists()
+    );
+    let calls = dispatcher.runner.calls();
+    assert!(
+        calls.iter().any(|call| call.contains("useradd")),
+        "{calls:?}"
+    );
+    assert!(
+        calls
+            .iter()
+            .all(|call| !call.contains("acpalius-fpm-site_1"))
     );
 }
 
@@ -2054,6 +2090,7 @@ mod email {
                 domain: DomainName::parse("shop.example.com").unwrap(),
                 site_user: SiteUser::parse("site_2").unwrap(),
                 framework: Framework::Generic,
+                kind: SiteKind::Php,
                 php_version: PhpVersion::Php84,
                 runtime_mode: RuntimeMode::Fpm,
                 limits: CageLimits::new(256, 50).unwrap(),

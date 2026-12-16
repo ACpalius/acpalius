@@ -1,6 +1,6 @@
 use super::*;
 use crate::db::{connect, panel};
-use crate::models::{CageLimits, Framework, NewSite, PhpVersion, RuntimeMode};
+use crate::models::{CageLimits, Framework, NewSite, PhpVersion, RuntimeMode, SiteKind};
 use crate::validation::{DomainName, SiteUser};
 
 const HASH: &str = "$6$abcdefgh$0123456789";
@@ -12,6 +12,7 @@ async fn site() -> (tempfile::TempDir, SqlitePool, SiteId) {
         domain: DomainName::parse("example.com").unwrap(),
         site_user: SiteUser::parse("s1").unwrap(),
         framework: Framework::Generic,
+        kind: SiteKind::Php,
         php_version: PhpVersion::Php83,
         runtime_mode: RuntimeMode::Fpm,
         limits: CageLimits::new(256, 50).unwrap(),

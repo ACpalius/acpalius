@@ -487,7 +487,7 @@ Tek çıktıda dört denetim; hiçbiri diğerini gizlemez:
 - **Gerçek sunucuda denenecek:** Pure-FTPd'nin `$6$` özetini kabul etmesi, TLS ile FileZilla girişi, pasif port aralığı (sağlayıcı güvenlik duvarı), klasör kısıtının sızdırmaması, phpMyAdmin girişi.
 - **Test durumu:** fmt, clippy ve tüm testler temiz (WSL). FTP için yeni birim testi yazılmadı; gerçek sunucuda denenmedi.
 
-## Aşama 11: Küçük düzeltmeler, önbellek kartı, üst menü ve arama (yayınlanmadı)
+## Aşama 11: Küçük düzeltmeler, önbellek kartı, üst menü, arama ve site türleri (v1.0.5)
 
 - **Son işlem kartı** yalnızca iş sürerken ya da başarısızken görünür (`Task::needs_attention`). Bir kez parola gösteren sayfa (`keep_task`) kartın `?keep=1` ile yoklamasını sağlar; iş bitince sayfa kendini yenilemez (yenileme POST'u yeniden gönderiyordu).
 - **Parola kuralı yok.** `CHOSEN_LENGTH` 1-128, yalnızca denetim karakterleri reddedilir. Güç yüzdesi tarayıcıda `ui.js` içinde hesaplanır; hiçbir şeyi engellemez.
@@ -495,4 +495,10 @@ Tek çıktıda dört denetim; hiçbiri diğerini gizlemez:
 - **Sayfa genişliği** `--container-max: clamp(1200px, 92vw, 1920px)`; `dl`/`dd` tarayıcı girintisi sıfırlandı.
 - **Arama** (`ui/search.rs`, `GET /search`): site alan adları, hesaplar (yalnızca Admin) ve sayfa metinleri. Sayfa metinleri şablonlardan (`include_str!`) ve çeviri tablosundan (`Texts::lookup`) çıkarılır, ayrı bir liste tutulmaz. Siteye ait sekmeler, aramanın yapıldığı sitede (htmx `HX-Current-URL`) ya da kişinin ilk sitesinde sunulur. Hesabın açamayacağı yerler gösterilmez (`session::area_open`, istek korumasıyla aynı kural). Yeni bir sayfa eklenirse `ENTRIES` listesine yazılmalıdır.
 - **Test durumu:** fmt, clippy ve tüm testler temiz (WSL). Gerçek sunucuda denenmedi.
-- **Henüz yapılmayan (istek):** site türü seçimi (WordPress, Statik, Reverse Proxy; Node.js ve Python `CLAUDE.md`'de kapsam dışı), türe özel OpenResty şablonları ve WordPress kurulum formu.
+- **Site türleri** (`SiteKind`: `Php`, `Wordpress`, `Static`, `Proxy(ProxyUpstream)`; `migrations/0021_site_kinds.sql`). Tür siteyi oluştururken seçilir ve değişmez. Node.js ve Python `CLAUDE.md`'de kapsam dışı olduğundan yok.
+  - Her türün OpenResty şablonu var: `wordpress.conf` ve `static.conf` `site.conf`'u `deny`/`front`/`php` bloklarıyla genişletir, `proxy.conf` bağımsızdır. `templates/openresty/README.md` (EN/TR) başka CMS'lerin (Drupal, Joomla) aynı yoldan eklenmesi için anlatır.
+  - Statik site ve vekil PHP-FPM havuzu/servisi kurmaz (`SiteKind::runs_php`); kafes yine hesabı, klasörü ve kotayı açar. Bu türlerde Veritabanı, Önbellek ve Cron sekmeleri gizlidir ve o rotalar 404 verir. İzleme, `control` ve PHP yeniden başlatma listeleri de yalnızca PHP türlerini içerir.
+  - **Vekili yalnızca Admin açar** (SSRF ve DNS yeniden bağlama riski). `ProxyUpstream` yalnızca `http(s)://sunucu[:port]` kabul eder; loopback, link-local, belirsiz/çok noktaya adres, `localhost`, köşeli parantez, yol, kullanıcı bilgisi ve tek etiketli ad reddedilir. Kalan risk: adı loopback'e çözülen bir alan adı doğrulamada yakalanmaz.
+  - **WordPress** siteyi oluşturma formundan değil, panelden sonra kurulur (`InstallWordpress`, İstisna 3'e eklenmeli): yönetici parolası saklanmaz, yalnızca bu isteğin içinde gider; boş bırakılırsa üretilir ve cevapta bir kez gösterilir. Daemon `s<id>_wp` veritabanını açar/yeniler, sonra WP-CLI'yı `runuser -u <site_user>` ile çalıştırır (`core download`, `config create`, `core install`/`multisite-install`); iki parola da standart girdiden gider. WP-CLI `install-server.sh` içinde sabit sürüm ve SHA-256 ile `/usr/local/bin/wp-cli.phar` olarak kurulur. Başarısızlıkta hangi adımın düştüğü söylenir, WP-CLI çıktısı günlüğe gider.
+  - Yeni sitede site kullanıcı parolası sorulmaz: site hesapları parolasız ve `nologin`'dir (yalnızca SSH anahtarı ve FTP).
+  - Testler: `tests/site_types.rs` (web), `dispatch/wordpress.rs` ve `webserver/tests.rs` (daemon).

@@ -7,7 +7,9 @@ use std::net::SocketAddr;
 use acpalius_core::admin::{PANEL_DOMAIN_SETTING, ServiceAction};
 use acpalius_core::db::accounts::Account;
 use acpalius_core::db::{self, DbError, accounts, config, panel};
-use acpalius_core::models::{CageLimits, Framework, Job, JobStatus, PhpVersion, Role, Site};
+use acpalius_core::models::{
+    CageLimits, Framework, Job, JobStatus, PhpVersion, Role, Site, SiteKind,
+};
 use acpalius_core::validation::{SiteId, SiteUser};
 use askama::Template;
 use axum::Router;
@@ -42,6 +44,7 @@ mod setup;
 mod site;
 mod ssl;
 mod styleguide;
+mod wordpress;
 
 type Page = Result<Response, AppError>;
 
@@ -68,6 +71,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .merge(cron::routes())
         .merge(search::routes())
         .merge(ftp::routes())
+        .merge(wordpress::routes())
         .merge(logs::routes())
         .merge(admin::routes())
         .merge(styleguide::routes())
@@ -413,7 +417,15 @@ struct SiteForm {
     /// Empty derives it from the domain.
     #[serde(default)]
     site_user: String,
+    /// `php`, `wordpress`, `static` or `proxy`.
+    #[serde(default = "default_kind")]
+    kind: String,
+    /// Where a proxy sends requests.
+    #[serde(default)]
+    upstream: String,
+    #[serde(default = "default_framework")]
     framework: String,
+    #[serde(default = "default_php_version")]
     php_version: String,
     /// The limits are the administrator's to choose.
     #[serde(default)]
@@ -426,6 +438,19 @@ struct SiteForm {
     monthly_transfer_gb: String,
     #[serde(default)]
     owner_user_id: String,
+}
+
+fn default_kind() -> String {
+    "php".to_owned()
+}
+
+/// A site that is not PHP sends neither; its stored values stay the plain ones.
+fn default_framework() -> String {
+    "generic".to_owned()
+}
+
+fn default_php_version() -> String {
+    "8.3".to_owned()
 }
 
 fn default_disk_limit_gb() -> String {
@@ -470,6 +495,18 @@ async fn create_site(State(state): State<AppState>, request: Protected<SiteForm>
     ) else {
         return redirect("/sites?error=invalid");
     };
+    // A proxy is a way out of the server: only an administrator opens one.
+    if form.kind == "proxy" && !user.is_admin() {
+        return redirect("/sites?error=invalid");
+    }
+    let Ok(kind) = SiteKind::parse(&form.kind, Some(&form.upstream)) else {
+        return redirect("/sites?error=invalid");
+    };
+    // Only PHP sites have a framework.
+    if kind != SiteKind::Php {
+        site.framework = Framework::Generic;
+    }
+    site.kind = kind;
     if form.site_user.trim().is_empty() {
         site.site_user = panel::free_site_user(&state.pool, &site.domain).await?;
     } else {

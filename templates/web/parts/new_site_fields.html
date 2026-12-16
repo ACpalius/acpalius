@@ -5,6 +5,23 @@
               <input class="form-control" id="new-site-domain" name="domain" placeholder="example.com" autocapitalize="none" spellcheck="false" required>
             </div>
             <div class="col-12">
+              <label class="form-label" for="new-site-kind">{{ t.site_type }}</label>
+              <select class="form-select" id="new-site-kind" name="kind" data-kind>
+                <option value="php">{{ t.site_type_php }}</option>
+                <option value="wordpress">{{ t.site_type_wordpress }}</option>
+                <option value="static">{{ t.site_type_static }}</option>
+                {% if admin %}<option value="proxy">{{ t.site_type_proxy }}</option>{% endif %}
+              </select>
+              <small class="form-hint">{{ t.site_type_hint }}</small>
+            </div>
+            {% if admin %}
+            <div class="col-12" data-for="proxy" hidden>
+              <label class="form-label" for="new-site-upstream">{{ t.upstream }}</label>
+              <input class="form-control" id="new-site-upstream" name="upstream" placeholder="http://203.0.113.10:3000" autocapitalize="none" spellcheck="false" disabled>
+              <small class="form-hint">{{ t.upstream_hint }}</small>
+            </div>
+            {% endif %}
+            <div class="col-12">
               <label class="form-label" for="new-site-user">{{ t.site_user }}</label>
               <input class="form-control" id="new-site-user" name="site_user" placeholder="cayci"
                      pattern="[a-z][a-z0-9_\-]{1,31}" maxlength="32"
@@ -23,7 +40,7 @@
               <small class="form-hint">{{ t.assign_user_hint }}</small>
             </div>
             {% endif %}
-            <div class="col-sm-6">
+            <div class="col-sm-6" data-for="php">
               <label class="form-label" for="new-site-framework">{{ t.framework }}</label>
               <select class="form-select" id="new-site-framework" name="framework">
                 {% for framework in frameworks %}
@@ -31,7 +48,7 @@
                 {% endfor %}
               </select>
             </div>
-            <div class="col-sm-6">
+            <div class="col-sm-6" data-for="php wordpress">
               <label class="form-label" for="new-site-php-version">{{ t.php_version }}</label>
               <select class="form-select" id="new-site-php-version" name="php_version">
                 {% for version in versions %}

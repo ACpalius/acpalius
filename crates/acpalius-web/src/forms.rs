@@ -2,7 +2,7 @@
 
 use std::net::IpAddr;
 
-use acpalius_core::models::{CageLimits, Framework, NewSite, PhpVersion, RuntimeMode};
+use acpalius_core::models::{CageLimits, Framework, NewSite, PhpVersion, RuntimeMode, SiteKind};
 use acpalius_core::validation::{DomainName, SiteUser, ValidationError};
 
 /// Redis and Varnish arrive in a later phase, so they are always off.
@@ -38,6 +38,7 @@ pub fn new_site_with_limits(
         site_user: SiteUser::suggest(&domain),
         domain,
         framework: Framework::parse(framework)?,
+        kind: SiteKind::Php,
         php_version: PhpVersion::parse(php_version)?,
         runtime_mode: RuntimeMode::Fpm,
         limits: CageLimits::with_quotas(

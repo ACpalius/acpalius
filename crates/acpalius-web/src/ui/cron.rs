@@ -223,6 +223,10 @@ async fn create(
     let Some(site) = find_site(&state, &id).await? else {
         return not_found();
     };
+    // A site without PHP has nothing to schedule.
+    if !site.kind.runs_php() {
+        return not_found();
+    }
     let sid = site.id;
     let actor = request.user.username.as_str().to_owned();
     let fields = request.form;

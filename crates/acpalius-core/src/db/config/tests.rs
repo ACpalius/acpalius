@@ -11,6 +11,7 @@ async fn site(framework: Framework) -> (tempfile::TempDir, SqlitePool, SiteId) {
         domain: DomainName::parse("app.example.com").unwrap(),
         site_user: SiteUser::parse("s1").unwrap(),
         framework,
+        kind: crate::models::SiteKind::Php,
         php_version: PhpVersion::Php83,
         runtime_mode: RuntimeMode::Fpm,
         limits: CageLimits::new(512, 100).unwrap(),

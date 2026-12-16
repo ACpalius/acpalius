@@ -2,14 +2,14 @@
   <a href="/sites/{{ site.id }}"{% if tab == "dashboard" %} class="active" aria-current="page"{% endif %}>{{ t.site_dashboard }}</a>
   <a href="/sites/{{ site.id }}/settings"{% if tab == "settings" %} class="active" aria-current="page"{% endif %}>{{ t.settings }}</a>
   {% if admin %}<a href="/sites/{{ site.id }}/vhost"{% if tab == "vhost" %} class="active" aria-current="page"{% endif %}>Vhost</a>{% endif %}
-  <a href="/sites/{{ site.id }}/databases"{% if tab == "databases" %} class="active" aria-current="page"{% endif %}>{{ t.databases }}</a>
-  <a href="/sites/{{ site.id }}/cache"{% if tab == "cache" %} class="active" aria-current="page"{% endif %}>{{ t.cache }}</a>
+  {% if site.kind.runs_php() %}<a href="/sites/{{ site.id }}/databases"{% if tab == "databases" %} class="active" aria-current="page"{% endif %}>{{ t.databases }}</a>{% endif %}
+  {% if site.kind.runs_php() %}<a href="/sites/{{ site.id }}/cache"{% if tab == "cache" %} class="active" aria-current="page"{% endif %}>{{ t.cache }}</a>{% endif %}
   <a href="/sites/{{ site.id }}/ssl"{% if tab == "ssl" %} class="active" aria-current="page"{% endif %}>SSL/TLS</a>
   <a href="/sites/{{ site.id }}/dns"{% if tab == "dns" %} class="active" aria-current="page"{% endif %}>DNS</a>
   <a href="/sites/{{ site.id }}/email"{% if tab == "email" %} class="active" aria-current="page"{% endif %}>{{ t.email_routing_tab }}</a>
   <a href="/sites/{{ site.id }}/security"{% if tab == "security" %} class="active" aria-current="page"{% endif %}>{{ t.security }}</a>
   <a href="/sites/{{ site.id }}/ssh"{% if tab == "ssh" %} class="active" aria-current="page"{% endif %}>SSH/FTP</a>
   <a href="/sites/{{ site.id }}/files"{% if tab == "files" %} class="active" aria-current="page"{% endif %}>{{ t.file_manager }}</a>
-  <a href="/sites/{{ site.id }}/cron"{% if tab == "cron" %} class="active" aria-current="page"{% endif %}>{{ t.cron_jobs }}</a>
+  {% if site.kind.runs_php() %}<a href="/sites/{{ site.id }}/cron"{% if tab == "cron" %} class="active" aria-current="page"{% endif %}>{{ t.cron_jobs }}</a>{% endif %}
   <a href="/sites/{{ site.id }}/logs"{% if tab == "logs" %} class="active" aria-current="page"{% endif %}>{{ t.logs }}</a>
 </nav>

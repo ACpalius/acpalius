@@ -4,6 +4,8 @@ All notable changes. English first, Türkçe below each entry.
 
 ## [Unreleased]
 
+## [1.0.5] - 2026-12-16
+
 ### Fixed · Düzeltilenler
 
 - **The "last task" card** no longer shows on every page of a site; only while a task runs or after it failed. / **"Son işlem" kartı** artık sitenin her sayfasında görünmez; yalnızca iş sürerken ya da başarısız olunca görünür.
@@ -18,6 +20,9 @@ All notable changes. English first, Türkçe below each entry.
 ### Added · Eklenenler
 
 - **Header:** a Users link and a **search box** that looks through sites, accounts and every text of every page, including the help lines of settings. Results respect what the signed-in account may open. / **Üst menü:** Kullanıcılar bağlantısı ve siteleri, hesapları ve ayarlardaki yardım satırları dahil her sayfanın her metnini tarayan **arama kutusu**. Sonuçlar, giriş yapan hesabın açabildiği yerlerle sınırlıdır.
+- **Site types:** WordPress, Static HTML and Reverse proxy next to PHP, chosen when the site is made. Each has its own OpenResty template (`templates/openresty/`, documented in English and Turkish for reuse by other CMSes). A static site and a proxy run no PHP service and show no Databases, Cache or Cron tabs. / **Site türleri:** PHP'nin yanında WordPress, Statik HTML ve Ters vekil; site oluşturulurken seçilir. Her birinin kendi OpenResty şablonu var (`templates/openresty/`, başka CMS'lerin kullanması için İngilizce ve Türkçe anlatıldı). Statik site ve vekil PHP servisi çalıştırmaz, Veritabanı, Önbellek ve Cron sekmelerini göstermez.
+- **WordPress install card** on the dashboard of a WordPress site: title, admin user, email, password (generated and shown once if left empty) and multisite. WP-CLI runs as the site's own user and both passwords go through standard input, never the command line. The installer fetches WP-CLI with a pinned checksum. / **WordPress kurulum kartı:** başlık, yönetici adı, e-posta, parola (boş bırakılırsa üretilir ve bir kez gösterilir) ve çoklu site. WP-CLI sitenin kendi kullanıcısıyla çalışır, iki parola da komut satırına değil standart girdiye gider. Kurulum betiği WP-CLI'yı sabitlenmiş sağlama toplamıyla indirir.
+- **Reverse proxy is for administrators only,** and the address must be a public `http(s)://host[:port]`: loopback, link-local and `localhost` are refused so a proxy cannot reach the panel or the cloud metadata address. / **Ters vekili yalnızca yöneticiler açar** ve adres genel bir `http(s)://sunucu[:port]` olmalı: loopback, link-local ve `localhost` reddedilir, böylece vekil panele ya da bulut üst veri adresine ulaşamaz.
 
 ## [1.0.4] - 2026-12-17
 

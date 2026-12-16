@@ -15,6 +15,7 @@ pub mod panel;
 pub mod roles;
 pub mod services;
 pub mod traffic;
+pub mod wordpress;
 
 use std::path::Path;
 use std::time::Duration;
@@ -23,9 +24,10 @@ pub use sqlx::sqlite::SqlitePool;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
 
 use crate::models::{
-    CageLimits, Framework, Job, JobStatus, NewSite, PhpVersion, RuntimeMode, Site, SiteStatus,
+    CageLimits, Framework, Job, JobStatus, NewSite, PhpVersion, RuntimeMode, Site, SiteKind,
+    SiteStatus,
 };
-use crate::validation::{DomainName, SiteId, SiteUser, ValidationError};
+use crate::validation::{DomainName, ProxyUpstream, SiteId, SiteUser, ValidationError};
 
 #[derive(Debug, thiserror::Error)]
 pub enum DbError {
@@ -91,6 +93,8 @@ pub async fn insert_site(pool: &SqlitePool, site: &NewSite) -> Result<SiteId, Db
     let domain = site.domain.as_str();
     let site_user = site.site_user.as_str();
     let framework = site.framework.as_str();
+    let kind = site.kind.name();
+    let upstream = site.kind.upstream().map(ProxyUpstream::as_str);
     let php_version = site.php_version.as_str();
     let runtime_mode = site.runtime_mode.as_str();
     let memory = i64::from(site.limits.memory_limit_mb());
@@ -98,13 +102,15 @@ pub async fn insert_site(pool: &SqlitePool, site: &NewSite) -> Result<SiteId, Db
     let disk = i64::from(site.limits.disk_limit_gb());
     let transfer = i64::from(site.limits.monthly_transfer_gb());
     let result = sqlx::query!(
-        "INSERT INTO sites (domain, site_user, framework, php_version, runtime_mode,
+        "INSERT INTO sites (domain, site_user, framework, kind, proxy_upstream, php_version, runtime_mode,
              memory_limit_mb, cpu_quota_pct, disk_limit_gb, monthly_transfer_gb,
              redis_enabled, varnish_enabled)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         domain,
         site_user,
         framework,
+        kind,
+        upstream,
         php_version,
         runtime_mode,
         memory,
@@ -124,6 +130,8 @@ struct SiteRow {
     domain: String,
     site_user: Option<String>,
     framework: String,
+    kind: String,
+    proxy_upstream: Option<String>,
     php_version: String,
     runtime_mode: String,
     memory_limit_mb: i64,
@@ -147,6 +155,7 @@ impl TryFrom<SiteRow> for Site {
             domain: DomainName::parse(&row.domain)?,
             site_user: SiteUser::parse(&site_user)?,
             framework: Framework::parse(&row.framework)?,
+            kind: SiteKind::parse(&row.kind, row.proxy_upstream.as_deref())?,
             php_version: PhpVersion::parse(&row.php_version)?,
             runtime_mode: RuntimeMode::parse(&row.runtime_mode)?,
             limits: CageLimits::with_quotas(
@@ -167,7 +176,7 @@ pub async fn get_site(pool: &SqlitePool, id: SiteId) -> Result<Site, DbError> {
     let key = id.get();
     sqlx::query_as!(
         SiteRow,
-        r#"SELECT id, domain, site_user, framework, php_version, runtime_mode, memory_limit_mb,
+        r#"SELECT id, domain, site_user, framework, kind, proxy_upstream, php_version, runtime_mode, memory_limit_mb,
                   cpu_quota_pct, disk_limit_gb, monthly_transfer_gb,
                   redis_enabled AS "redis_enabled: bool",
                   varnish_enabled AS "varnish_enabled: bool", cf_zone_id, status
@@ -320,6 +329,7 @@ mod tests {
             domain: DomainName::parse(domain).unwrap(),
             site_user: SiteUser::parse("testsite").unwrap(),
             framework: Framework::Laravel,
+            kind: SiteKind::Php,
             php_version: PhpVersion::Php83,
             runtime_mode: RuntimeMode::Fpm,
             limits: CageLimits::new(512, 100).unwrap(),

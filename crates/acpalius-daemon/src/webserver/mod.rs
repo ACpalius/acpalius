@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use acpalius_core::db::access::Access;
 use acpalius_core::db::config::{SiteConfig, TlsSettings};
-use acpalius_core::models::{Framework, IpAction, RuntimeMode, Site};
+use acpalius_core::models::{Framework, IpAction, RuntimeMode, Site, SiteKind};
 use acpalius_core::validation::SiteId;
 use acpalius_core::vhost::{self, VhostError, VhostRules};
 use askama::Template;
@@ -83,6 +83,8 @@ macro_rules! vhost_template {
     ($name:ident, $path:literal) => {
         #[derive(Template)]
         #[template(path = $path, escape = "none")]
+        // Every template takes the same values and reads the ones it needs.
+        #[allow(dead_code)]
         struct $name<'a> {
             domain: &'a str,
             document_root: &'a str,
@@ -91,6 +93,8 @@ macro_rules! vhost_template {
             home_dir: &'a str,
             max_body_mb: u32,
             read_timeout: u32,
+            /// Only a reverse proxy has one.
+            upstream: &'a str,
         }
     };
 }
@@ -110,6 +114,9 @@ struct FrontTemplate<'a> {
 vhost_template!(GenericVhost, "openresty/site.conf");
 vhost_template!(LaravelVhost, "openresty/laravel.conf");
 vhost_template!(SymfonyVhost, "openresty/symfony.conf");
+vhost_template!(WordpressVhost, "openresty/wordpress.conf");
+vhost_template!(StaticVhost, "openresty/static.conf");
+vhost_template!(ProxyVhost, "openresty/proxy.conf");
 
 /// What an edited vhost of `site` is held to.
 pub fn vhost_rules(layout: &Layout, site: &Site) -> VhostRules {
@@ -143,6 +150,10 @@ pub fn render_vhost(
     let log_dir = &layout.web_log_dir(site.id);
     let fpm_socket = &layout.fpm_socket(&site.site_user);
     let values = config.php.values();
+    let upstream = site
+        .kind
+        .upstream()
+        .map_or("", |upstream| upstream.as_str());
     let max_body_mb = values.post_max_size_mb;
     // PHP gives up first, so its error is the one that shows.
     let read_timeout = values.max_execution_time + 30;
@@ -157,14 +168,18 @@ pub fn render_vhost(
                 home_dir,
                 max_body_mb,
                 read_timeout,
+                upstream,
             }
             .render()
         };
     }
-    Ok(match site.framework {
-        Framework::Generic => render!(GenericVhost),
-        Framework::Laravel => render!(LaravelVhost),
-        Framework::Symfony => render!(SymfonyVhost),
+    Ok(match (&site.kind, site.framework) {
+        (SiteKind::Wordpress, _) => render!(WordpressVhost),
+        (SiteKind::Static, _) => render!(StaticVhost),
+        (SiteKind::Proxy(_), _) => render!(ProxyVhost),
+        (SiteKind::Php, Framework::Generic) => render!(GenericVhost),
+        (SiteKind::Php, Framework::Laravel) => render!(LaravelVhost),
+        (SiteKind::Php, Framework::Symfony) => render!(SymfonyVhost),
     }?)
 }
 

@@ -228,7 +228,7 @@ impl<R: CommandRunner> Dispatcher<R> {
 
     /// Makes the servers match the rows. Every row is tried; the first failure
     /// is the job's result.
-    async fn sync_databases(&self, id: SiteId) -> Result<(), Failure> {
+    pub(super) async fn sync_databases(&self, id: SiteId) -> Result<(), Failure> {
         let mut first_failure = None;
         for database in services::list_databases(&self.pool, id).await? {
             let deleting = database.status == DatabaseStatus::Deleting;

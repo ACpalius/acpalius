@@ -1,6 +1,6 @@
 use super::*;
 use crate::db::{claim_next_job, connect, finish_job, get_site};
-use crate::models::{CageLimits, Framework, PhpVersion, RuntimeMode};
+use crate::models::{CageLimits, Framework, PhpVersion, RuntimeMode, SiteKind};
 use crate::validation::{DomainName, SiteUser};
 
 const KEY: &str =
@@ -17,6 +17,7 @@ fn new_site(domain: &str) -> NewSite {
         domain: DomainName::parse(domain).unwrap(),
         site_user: SiteUser::suggest(&DomainName::parse(domain).unwrap()),
         framework: Framework::Generic,
+        kind: SiteKind::Php,
         php_version: PhpVersion::Php83,
         runtime_mode: RuntimeMode::Fpm,
         limits: CageLimits::new(256, 50).unwrap(),

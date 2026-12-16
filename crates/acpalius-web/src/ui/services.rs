@@ -108,6 +108,10 @@ async fn create(
     let Some(site) = find_site(&state, &id).await? else {
         return not_found();
     };
+    // A site without PHP has no database.
+    if !site.kind.runs_php() {
+        return not_found();
+    }
     let form = request.form;
     match services::add_database(
         &state,
