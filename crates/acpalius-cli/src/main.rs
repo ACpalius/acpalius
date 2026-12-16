@@ -13,6 +13,7 @@ use std::time::Duration;
 
 use acpalius_core::auth::{AuthError, hash_password, random_token, token_digest};
 use acpalius_core::db::{self, DbError, SqlitePool, accounts};
+use acpalius_core::integrity;
 use acpalius_core::ipc::{DaemonRequest, DaemonResponse, RebuildReport};
 use acpalius_core::statefile::STATE_DB;
 use acpalius_core::validation::{Username, ValidationError};
@@ -63,6 +64,9 @@ enum Command {
     /// Copy the key that stored secrets and backups depend on, or put it back
     #[command(name = "secret-key", subcommand)]
     SecretKey(SecretKey),
+    /// Watch over the files that decide who has root
+    #[command(subcommand)]
+    Integrity(Integrity),
     /// Write every server and site file again from state.db
     #[command(name = "rebuild-all")]
     RebuildAll,
@@ -93,6 +97,14 @@ enum Command {
         #[arg(long)]
         branch: Option<String>,
     },
+}
+
+#[derive(Subcommand)]
+enum Integrity {
+    /// Say which watched files changed
+    Check,
+    /// Take the files as they are now as the right ones
+    Accept,
 }
 
 #[derive(Subcommand)]
@@ -425,6 +437,19 @@ async fn run(cli: Cli) -> Result<(), CliError> {
             result
         }
         Command::RebuildAll => rebuild_all(&cli.socket).await,
+        Command::Integrity(Integrity::Accept) => {
+            let watched = integrity::accept(Path::new("/"))?;
+            println!("{watched} files accepted.");
+            Ok(())
+        }
+        Command::Integrity(Integrity::Check) => {
+            match integrity::changed(Path::new("/")) {
+                None => println!("Nothing accepted yet: run acpalius-cli integrity accept."),
+                Some(changed) if changed.is_empty() => println!("Nothing changed."),
+                Some(changed) => println!("Changed:\n{}", changed.join("\n")),
+            }
+            Ok(())
+        }
         Command::SecretKey(SecretKey::Export) => {
             println!("{}", secret::export(Path::new(doctor::SECRET))?);
             eprintln!("Store it away from this server. Whoever has it can read your backups.");
