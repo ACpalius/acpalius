@@ -1,4 +1,4 @@
-/* The page shell: a navy rail on the left, a white bar on top. Colours come
+/* The page shell: a white rail on the left, a white bar on top. Colours come
    from tokens.css. */
 body {
   display: flex;
@@ -16,7 +16,8 @@ body:has(> .app-sidebar) { padding-left: var(--sidebar-w); }
   flex-direction: column;
   width: var(--sidebar-w);
   overflow-y: auto;
-  background: var(--cp-darker);
+  background: var(--cp-white);
+  border-right: 1px solid var(--cp-border-light);
 }
 
 .app-logo {
@@ -26,12 +27,13 @@ body:has(> .app-sidebar) { padding-left: var(--sidebar-w); }
   gap: 11px;
   height: var(--navbar-h);
   padding: 0 20px;
-  color: var(--cp-white);
+  border-bottom: 1px solid var(--cp-border-light);
+  color: var(--cp-dark);
   font-size: 21px;
   font-weight: 700;
   letter-spacing: -0.02em;
 }
-.app-logo:hover { color: var(--cp-white); }
+.app-logo:hover { color: var(--cp-dark); }
 .app-logo img { width: 36px; height: 36px; }
 
 .app-menu { display: flex; flex-direction: column; gap: 2px; padding: 14px 12px 20px; }
@@ -43,32 +45,32 @@ body:has(> .app-sidebar) { padding-left: var(--sidebar-w); }
   gap: 12px;
   padding: 9px 12px;
   border-radius: var(--radius);
-  color: var(--cp-steel-light);
+  color: var(--cp-text);
   font-weight: 500;
 }
-.app-menu a svg { flex: none; width: 19px; height: 19px; opacity: 0.75; }
-.app-menu a:hover { background: var(--ac-hover-on-dark); color: var(--cp-white); }
-.app-menu a.active { background: var(--ac-brand); color: var(--cp-white); }
-.app-menu a.active svg { opacity: 1; }
+.app-menu a svg { flex: none; width: 19px; height: 19px; color: var(--cp-steel); }
+.app-menu a:hover { background: var(--cp-light); color: var(--cp-primary); }
+.app-menu a.active { background: var(--ac-blue-tint); color: var(--cp-primary); }
+.app-menu a.active svg, .app-menu a:hover svg { color: var(--cp-primary); }
 /* The mark of the logo: a small hexagon beside where you are. */
 .app-menu a.active::after {
   content: "";
   width: 7px;
   height: 8px;
   margin-left: auto;
-  background: var(--cp-white);
+  background: var(--ac-brand);
   clip-path: var(--ac-hex);
 }
 
 .app-menu .app-group {
   margin-top: 16px;
   padding: 14px 12px 6px;
-  border-top: 1px solid var(--ac-line-on-dark);
+  border-top: 1px solid var(--cp-border-light);
   border-radius: 0;
-  color: var(--cp-steel);
+  color: var(--cp-text-muted);
   font-size: var(--fs-xs);
 }
-.app-menu .app-group:hover { background: none; color: var(--cp-white); }
+.app-menu .app-group:hover { background: none; }
 
 /* The top bar */
 .app-header {
@@ -128,9 +130,9 @@ a.app-header-item:hover, button.app-header-item:hover, summary.app-header-item:h
   justify-content: center;
   width: 32px;
   height: 36px;
-  background: var(--cp-dark);
+  background: var(--ac-mint);
   clip-path: var(--ac-hex);
-  color: var(--cp-white);
+  color: var(--cp-dark);
   font-weight: 700;
 }
 

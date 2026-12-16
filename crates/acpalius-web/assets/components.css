@@ -751,9 +751,25 @@ select.form-select-sm { background-position: calc(100% - 16px) 12px, calc(100% -
 #advice .list-group-item::before { content: ""; flex: none; width: 9px; height: 10px; background: var(--ac-brand); clip-path: var(--ac-hex); }
 @media (max-width: 575px) { #advice .list-group { grid-template-columns: 1fr; } .acp-core { padding: 20px; } .acp-core-uptime { text-align: left; } }
 
-/* Mint on the ink surfaces: the figures' labels and the live mark. */
-.acp-core-facts dt, .acp-core-uptime span, .acp-strip-label { color: var(--ac-mint); }
+
+/* The sugar theme: a blue band for the headlines, yellow for the one thing to
+   do, blue for the rest; hover darkens in place. */
+.acp-core, .acp-strip { background: var(--ac-band); color: var(--cp-white); }
+.acp-core-name p, .acp-core-facts small, .acp-core-facts dt, .acp-core-uptime span, .acp-strip-label { color: var(--ac-mint); }
+.acp-core-facts { border-top-color: var(--ac-hover-on-dark); }
+.acp-core::after { background: var(--cp-white); opacity: 0.1; }
 .acp-pulse { background: var(--ac-mint); }
-.acp-core::after { background: var(--ac-mint); opacity: 0.1; }
-.acp-strip .acp-badge-ok { background: var(--ac-mint); color: var(--cp-darkest); }
-.app-logo img { padding: 3px; background: var(--cp-white); border-radius: var(--radius); }
+.acp-strip .acp-badge-ok { background: var(--ac-mint); color: var(--cp-dark); }
+.btn { background: var(--cp-primary); border-color: var(--cp-primary); font-weight: 600; }
+.btn:hover { background: var(--cp-primary); border-color: var(--cp-primary); box-shadow: var(--ac-darken); }
+.btn-primary, .btn-cta { background: var(--cp-gold); border-color: var(--cp-gold); color: var(--cp-dark); }
+.btn-primary:hover, .btn-cta:hover { background: var(--cp-gold); border-color: var(--cp-gold); color: var(--cp-dark); }
+.btn-white, .btn-gray, .btn-outline-secondary, .btn-ghost-secondary { background: var(--cp-white); border-color: var(--cp-border); color: var(--cp-dark); }
+.btn-white:hover, .btn-gray:hover, .btn-outline-secondary:hover, .btn-ghost-secondary:hover { background: var(--cp-light); border-color: var(--cp-primary); color: var(--cp-primary); box-shadow: none; }
+.btn-ghost-secondary { border-color: transparent; }
+.btn-danger, .btn-outline-danger, .btn-ghost-danger { background: var(--cp-white); border-color: var(--cp-danger); color: var(--cp-danger); }
+.btn-danger:hover, .btn-outline-danger:hover, .btn-ghost-danger:hover { background: var(--cp-danger); border-color: var(--cp-danger); color: var(--cp-white); box-shadow: none; }
+.btn-link, .btn-link:hover { background: none; border: 0; color: var(--cp-primary); box-shadow: none; }
+.btn-group .btn.active { background: var(--cp-primary); border-color: var(--cp-primary); color: var(--cp-white); }
+.acp-tabs a.active, .nav-link.active { border-bottom-color: var(--cp-primary); color: var(--cp-primary); }
+.acp-badge-ok { color: var(--ac-success-ink); }

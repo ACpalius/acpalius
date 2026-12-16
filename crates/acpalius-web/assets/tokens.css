@@ -6,8 +6,12 @@
   --ac-brand-hover: #A80B25;
   --ac-brand-soft: rgba(199, 14, 45, 0.08);
 
-  /* Deep ink blue, royal blue, mint and yellow; the red stays the logo's. */
+  /* The sugar theme: ink, royal blue, yellow and mint. The red is the logo's. */
   --ac-mint: #BAE8E8;
+  --ac-blue-tint: #DDEBFC;
+  --ac-success-ink: #0E7A56;
+  --ac-band: linear-gradient(291deg, #2E78B5 0%, #2A63B6 100%);
+  --ac-darken: inset 100px 0 100px 100px rgba(0, 0, 0, 0.1);
   --cp-primary: #2A63B6;
   --cp-primary-dark: #214F93;
   --cp-primary-light: #4A90CC;
@@ -16,26 +20,26 @@
 
   /* Surfaces */
   --cp-dark: #36476C;
-  --cp-darker: #2E3D5F;
-  --cp-darkest: #26324F;
-  --cp-code-bg: #222D47;
+  --cp-darker: #2A63B6;
+  --cp-darkest: #214F93;
+  --cp-code-bg: #214F93;
   --cp-light: #F0F7FC;
-  --cp-lighter: #F8FAFD;
+  --cp-lighter: #F8F8F8;
   --cp-white: #FFFFFF;
 
   /* Borders and text */
-  --cp-border: #CBD9EA;
-  --cp-border-light: #E2ECF7;
+  --cp-border: #DDDDDD;
+  --cp-border-light: #ECEEF3;
   --cp-text: #36476C;
-  --cp-text-secondary: #55648A;
-  --cp-text-muted: #647197;
-  --cp-steel: #A3B1D1;
-  --cp-steel-light: #CFD8EC;
+  --cp-text-secondary: #4C5B7E;
+  --cp-text-muted: #6B7794;
+  --cp-steel: #8A96B0;
+  --cp-steel-light: #DDEBFC;
 
   /* States */
-  --cp-success: #12966A;
-  --cp-danger: #C81E1E;
-  --cp-danger-hover: #A81818;
+  --cp-success: #1BC08A;
+  --cp-danger: #DA2424;
+  --cp-danger-hover: #B81D1D;
   --cp-warn: #D97706;
 
   /* Typography */
@@ -54,11 +58,11 @@
   --navbar-h: 60px;
   --sidebar-w: 244px;
   --container-max: 1360px;
-  --radius: 8px;
-  --radius-lg: 14px;
+  --radius: 6px;
+  --radius-lg: 8px;
   --shadow-sm: 0 1px 2px rgba(54, 71, 108, 0.06);
   --shadow-md: 0 8px 24px rgba(54, 71, 108, 0.14);
-  --ac-focus-ring: 0 0 0 3px rgba(42, 99, 182, 0.22);
+  --ac-focus-ring: 0 0 3px 1px #2A63B6;
   --ac-success-soft: rgba(27, 192, 138, 0.14);
   --ac-warn-soft: rgba(217, 119, 6, 0.12);
   --ac-danger-soft: rgba(218, 36, 36, 0.09);
