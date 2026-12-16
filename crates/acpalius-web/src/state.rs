@@ -10,6 +10,7 @@ use sqlx::sqlite::SqlitePool;
 use tokio::sync::Semaphore;
 
 use crate::auth::limit::RateLimiter;
+use crate::auth::passkey::Challenges;
 use crate::installed::Installed;
 
 #[derive(Clone)]
@@ -32,6 +33,8 @@ pub struct AppState {
 pub(crate) struct Guards {
     /// Failed logins, per address and per user name.
     pub logins: RateLimiter,
+    /// Passkey challenges waiting for an answer.
+    pub challenges: Challenges,
     /// Failed API keys, per address.
     pub bad_keys: RateLimiter,
     /// API requests, per key.
@@ -53,6 +56,7 @@ impl AppState {
             backup_downloads: acpalius_core::backup::DOWNLOADS_DIR.into(),
             auth: Arc::new(Guards {
                 logins: RateLimiter::new(5, Duration::from_secs(15 * 60)),
+                challenges: Challenges::default(),
                 bad_keys: RateLimiter::new(10, Duration::from_secs(5 * 60)),
                 api_calls: RateLimiter::new(300, Duration::from_secs(60)),
                 dummy_hash: hash_password(&random_token()?)?,

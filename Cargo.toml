@@ -21,6 +21,7 @@ askama = "0.16"
 axum = "0.8"
 clap = { version = "4", features = ["derive"] }
 data-encoding = "2"
+ring = "0.17"
 lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls", "ring", "webpki-roots"] }
 getrandom = "0.4"
 rpassword = "7"

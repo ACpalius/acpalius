@@ -394,3 +394,59 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   update();
 });
+
+// Passkeys. A browser offers them over HTTPS or on localhost only, so the
+// forms stay hidden elsewhere.
+document.addEventListener("DOMContentLoaded", () => {
+  if (!window.PublicKeyCredential) return;
+  const fromHex = (hex) => Uint8Array.from(hex.match(/../g), (byte) => parseInt(byte, 16));
+  const fromText = (text) =>
+    Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+  const toText = (buffer) =>
+    btoa(String.fromCharCode(...new Uint8Array(buffer)))
+      .replace(/\+/g, "-")
+      .replace(/\//g, "_")
+      .replace(/=+$/, "");
+
+  document.querySelectorAll("[data-passkey-unavailable]").forEach((note) => (note.hidden = true));
+  document.querySelectorAll("form[data-passkey]").forEach((form) => {
+    form.hidden = false;
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const challenge = fromHex(form.dataset.challenge);
+      const set = (name, value) => (form.elements[name].value = value);
+      try {
+        if (form.dataset.passkey === "register") {
+          const name = form.dataset.user;
+          const made = await navigator.credentials.create({
+            publicKey: {
+              challenge,
+              rp: { name: "ACpalius" },
+              user: { id: new TextEncoder().encode(name), name, displayName: name },
+              pubKeyCredParams: [
+                { type: "public-key", alg: -7 },
+                { type: "public-key", alg: -257 },
+              ],
+              authenticatorSelection: { residentKey: "required", userVerification: "required" },
+            },
+          });
+          set("credential_id", toText(fromText(made.id)));
+          set("client_data", toText(made.response.clientDataJSON));
+          set("auth_data", toText(made.response.getAuthenticatorData()));
+          set("public_key", toText(made.response.getPublicKey()));
+        } else {
+          const got = await navigator.credentials.get({
+            publicKey: { challenge, userVerification: "required" },
+          });
+          set("credential_id", got.id);
+          set("client_data", toText(got.response.clientDataJSON));
+          set("auth_data", toText(got.response.authenticatorData));
+          set("signature", toText(got.response.signature));
+        }
+        form.submit();
+      } catch {
+        // Cancelled or refused by the device: nothing is sent.
+      }
+    });
+  });
+});

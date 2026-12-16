@@ -28,6 +28,13 @@
           <button class="btn btn-primary w-100">{{ t.log_in }}</button>
         </div>
       </form>
+      <form method="post" action="/login/passkey" class="mt-2" data-passkey="login" data-challenge="{{ challenge }}" hidden>
+        <input type="hidden" name="credential_id">
+        <input type="hidden" name="client_data">
+        <input type="hidden" name="auth_data">
+        <input type="hidden" name="signature">
+        <button class="btn btn-white w-100">{{ t.passkey_sign_in }}</button>
+      </form>
     </div>
   </div>
   <div class="d-flex justify-content-center gap-3 mt-3">

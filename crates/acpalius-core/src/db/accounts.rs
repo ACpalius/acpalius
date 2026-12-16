@@ -539,6 +539,11 @@ pub async fn reset_totp(pool: &SqlitePool, username: &Username) -> Result<(), Db
     )
     .execute(&mut *tx)
     .await?;
+    // A second factor that is reset takes the passkeys with it.
+    sqlx::query("DELETE FROM passkeys WHERE user_id = (SELECT id FROM users WHERE username = ?)")
+        .bind(username)
+        .execute(&mut *tx)
+        .await?;
     sqlx::query(
         "DELETE FROM recovery_codes WHERE user_id = (SELECT id FROM users WHERE username = ?)",
     )

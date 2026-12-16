@@ -2,6 +2,7 @@
 
 pub mod api_key;
 pub mod limit;
+pub(crate) mod passkey;
 pub mod session;
 
 use std::time::{SystemTime, UNIX_EPOCH};

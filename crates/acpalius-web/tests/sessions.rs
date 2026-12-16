@@ -55,7 +55,10 @@ async fn login_needs_password_and_totp_and_reveals_nothing() {
         let reply = app.attempt(user, password, code).await;
         assert_eq!(reply.status, StatusCode::UNAUTHORIZED);
         assert_eq!(reply.header("set-cookie"), "");
-        failures.push(reply.body);
+        // Only the passkey challenge differs from page to page.
+        let challenge = reply.body.split("data-challenge=\"").nth(1).unwrap();
+        let challenge = challenge.split('"').next().unwrap();
+        failures.push(reply.body.replace(challenge, ""));
     }
     assert!(failures.windows(2).all(|pair| pair[0] == pair[1]));
 

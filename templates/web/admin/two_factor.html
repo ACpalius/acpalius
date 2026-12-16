@@ -3,6 +3,7 @@
     {% if two_factor %}{% call ui::badge("ok", t.on) %}{% endcall %}{% else %}{% call ui::badge("off", t.off) %}{% endcall %}{% endif %}
   {% endcall %}
   <div class="card-body">
+    <p><a href="/account/passkeys">{{ t.passkeys_link }}</a></p>
     <p>{% if two_factor %}{{ t.two_factor_on }}{% else %}{{ t.two_factor_off }}{% endif %}</p>
     {% if let Some(setup) = enrolment %}
     <p>{{ t.scan_qr }}</p>
