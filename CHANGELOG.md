@@ -4,6 +4,8 @@ All notable changes. English first, Türkçe below each entry.
 
 ## [Unreleased]
 
+## [1.0.7] - 2026-12-16
+
 ### Added · Eklenenler
 
 - **Only Cloudflare traffic** (site → Security): the site takes only requests that came through Cloudflare; direct hits on the server address get 403, the visitor's address is read from `CF-Connecting-IP`, and the Let's Encrypt challenge is let through. The address list is Cloudflare's own and ships with the release.

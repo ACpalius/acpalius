@@ -65,7 +65,7 @@ If a package source for an optional component is unreachable, run it again with 
 ### Install a specific release
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ACpalius/acpalius/main/install-server.sh | sudo bash -s -- --branch v1.0.6
+curl -fsSL https://raw.githubusercontent.com/ACpalius/acpalius/main/install-server.sh | sudo bash -s -- --branch v1.0.7
 ```
 
 ## After installation
