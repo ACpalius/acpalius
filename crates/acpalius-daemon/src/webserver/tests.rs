@@ -614,3 +614,45 @@ fn a_site_that_takes_everyone_has_no_cloudflare_lines() {
     assert!(!text.contains("CF-Connecting-IP"));
     assert!(!text.contains("geo "));
 }
+
+#[test]
+fn a_site_is_hardened_unless_it_says_otherwise() {
+    let layout = Layout::default();
+    let site = site(Framework::Generic);
+    let mut config = config(Framework::Generic);
+    let base = render_vhost(&layout, &site, &config).unwrap();
+
+    let text = compose_vhost(&layout, &site, &config, &base).unwrap();
+    position(
+        &text,
+        "add_header X-Content-Type-Options \"nosniff\" always;",
+    );
+    position(&text, SENSITIVE_FILES);
+    // HSTS needs both the switch and a certificate.
+    config.access.hardening.hsts = true;
+    let text = compose_vhost(&layout, &site, &config, &base).unwrap();
+    assert!(!text.contains("Strict-Transport-Security"));
+    config.tls = Some(TlsSettings { force_https: true });
+    let text = compose_vhost(&layout, &site, &config, &base).unwrap();
+    position(&text, "Strict-Transport-Security");
+
+    config.access.hardening.security_headers = false;
+    let text = compose_vhost(&layout, &site, &config, &base).unwrap();
+    assert!(!text.contains("X-Frame-Options"));
+    assert!(!text.contains("xmlrpc"));
+}
+
+#[test]
+fn wordpress_loses_xmlrpc_and_gets_a_slower_sign_in() {
+    let layout = Layout::default();
+    let mut site = site(Framework::Generic);
+    site.kind = SiteKind::Wordpress;
+    let mut config = config(Framework::Generic);
+    let base = render_vhost(&layout, &site, &config).unwrap();
+    let text = compose_vhost(&layout, &site, &config, &base).unwrap();
+    position(&text, "location = /xmlrpc.php { return 404; }");
+    position(&text, "limit_req zone=acpalius_login burst=10 nodelay;");
+    config.access.hardening.block_xmlrpc = false;
+    let text = compose_vhost(&layout, &site, &config, &base).unwrap();
+    assert!(!text.contains("xmlrpc"));
+}

@@ -67,3 +67,16 @@ fn a_leftover_staged_file_is_overwritten() {
     let file = StagedFile::write(target, staged, "new").unwrap();
     assert_eq!(read(file.path()), "new");
 }
+
+#[test]
+fn what_was_written_is_recorded_and_forgotten_with_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("a.conf");
+    let manifest = dir.path().join("generated");
+    fs::write(&target, "text").unwrap();
+    note(&manifest, &target);
+    assert_eq!(fs::read_dir(&manifest).unwrap().count(), 1);
+    fs::remove_file(&target).unwrap();
+    note(&manifest, &target);
+    assert_eq!(fs::read_dir(&manifest).unwrap().count(), 0);
+}

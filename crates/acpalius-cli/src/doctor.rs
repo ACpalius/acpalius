@@ -1,8 +1,8 @@
 //! `acpalius-cli doctor` looks for the breakages we know and writes nothing;
 //! `repair` fixes them. Every program is started with an argument list.
 //
-// shortcut: generated files are only checked for being there, not compared
-// with what the daemon would write today; `repair --all` rewrites them.
+// The daemon records the digest of every file it writes; a file that no longer
+// matches was changed by hand or by a package.
 
 use std::path::Path;
 use std::process::Command;
@@ -16,6 +16,7 @@ pub const SOCKET_DIR: &str = "/run/acpalius";
 const VHOSTS: &str = "/etc/acpalius/openresty/sites";
 const UNITS: &str = "/etc/systemd/system";
 const CERTIFICATES: &str = "/etc/acpalius/ssl";
+const MANIFEST: &str = "/etc/acpalius/generated";
 /// Let's Encrypt renews 30 days ahead; 14 means renewal has been failing.
 const EXPIRY_WARNING_SECS: &str = "1209600";
 /// What a restart may start again.
@@ -55,6 +56,24 @@ pub fn missing_files(sites: &[Site], vhosts: &Path, units: &Path) -> Vec<String>
         }
     }
     missing
+}
+
+/// Files that differ from what the daemon last wrote. A file that is gone
+/// belongs to a removed site or is reported by the other checks.
+pub fn changed_files(manifest: &Path) -> Vec<String> {
+    let mut changed: Vec<String> = std::fs::read_dir(manifest)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| std::fs::read_to_string(entry.path()).ok())
+        .filter_map(|record| {
+            let (path, digest) = record.trim_end().split_once('\n')?;
+            let now = std::fs::read_to_string(path).ok()?;
+            (acpalius_core::auth::token_digest(&now) != digest).then(|| path.to_owned())
+        })
+        .collect();
+    changed.sort();
+    changed
 }
 
 pub fn versions(daemon: Result<&str, &str>, own: &str) -> Check {
@@ -176,6 +195,12 @@ pub fn checks(database: &Path, sites: Result<Vec<Site>, String>) -> Vec<Check> {
         }
         Err(reason) => list.push(Check::new("site files", Level::Fail, reason)),
     }
+    list.push(listed(
+        "edited files",
+        &changed_files(Path::new(MANIFEST)),
+        Level::Warn,
+        "generated files are as they were written",
+    ));
     list.push(web_server());
     list.push(if needs_reload() {
         Check::new(
@@ -210,6 +235,29 @@ mod tests {
         assert_eq!(versions(Ok("1.0.9"), "1.0.9").level, Level::Ok);
         assert_eq!(versions(Ok("1.0.8"), "1.0.9").level, Level::Fail);
         assert_eq!(versions(Err("silent"), "1.0.9").level, Level::Warn);
+    }
+
+    #[test]
+    fn a_file_changed_by_hand_is_named() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("site.conf");
+        let manifest = dir.path().join("generated");
+        std::fs::create_dir(&manifest).unwrap();
+        std::fs::write(&file, "written").unwrap();
+        std::fs::write(
+            manifest.join("a"),
+            format!(
+                "{}\n{}\n",
+                file.display(),
+                acpalius_core::auth::token_digest("written")
+            ),
+        )
+        .unwrap();
+        assert!(changed_files(&manifest).is_empty());
+        std::fs::write(&file, "by hand").unwrap();
+        assert_eq!(changed_files(&manifest), [file.display().to_string()]);
+        std::fs::remove_file(&file).unwrap();
+        assert!(changed_files(&manifest).is_empty());
     }
 
     #[test]

@@ -154,6 +154,7 @@ fn main() -> ExitCode {
             }
         };
     }
+    acpalius_daemon::atomic::record_in("/etc/acpalius/generated".into());
     tracing_subscriber::fmt()
         .json()
         .with_env_filter(
