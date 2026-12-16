@@ -41,6 +41,8 @@ struct TimerTemplate<'a> {
     service: &'a str,
 }
 
+const MAX_LOG_CHARS: usize = 16 * 1024;
+
 pub fn service_name(user: &SiteUser, id: i64) -> String {
     format!("{}.service", unit_stem(user, id))
 }
@@ -273,6 +275,39 @@ impl<R: CommandRunner> CronManager<R> {
         }
         best_effort(self.runner.as_ref(), &["reset-failed", &service]).await;
         Ok(())
+    }
+
+    /// The newest lines of one task's journal. Only lines written by the site's
+    /// own account count, so nothing else can put words into them.
+    pub async fn log(&self, user: &SiteUser, job: i64) -> Result<String, ApplyError> {
+        let failed = |tool: &str, output: String| ApplyError::CommandFailed {
+            tool: tool.into(),
+            output,
+        };
+        let id = self.runner.run("id", &["-u", user.as_str()]).await?;
+        let uid: u32 = match id.stdout.trim().parse() {
+            Ok(uid) if id.success => uid,
+            _ => return Err(failed("id", id.stderr)),
+        };
+        let unit = format!("_SYSTEMD_UNIT={}", service_name(user, job));
+        let uid = format!("_UID={uid}");
+        let args = [
+            unit.as_str(),
+            uid.as_str(),
+            "-n",
+            "200",
+            "-o",
+            "short-iso",
+            "--no-pager",
+            "-q",
+        ];
+        let shown = self.runner.run("journalctl", &args).await?;
+        if !shown.success {
+            return Err(failed("journalctl", shown.stderr));
+        }
+        // The answer has to fit in one frame: the end matters most.
+        let skip = shown.stdout.chars().count().saturating_sub(MAX_LOG_CHARS);
+        Ok(shown.stdout.chars().skip(skip).collect())
     }
 
     /// How each task last ran, from systemd.

@@ -52,6 +52,31 @@ impl<R: CommandRunner> Dispatcher<R> {
         Ok(self.cron.is_current(&site, &jobs)?)
     }
 
+    pub(super) async fn cron_log(
+        &self,
+        id: SiteId,
+        job: i64,
+    ) -> Result<DaemonResponse, (ErrorCode, String)> {
+        let site = db::get_site(&self.pool, id)
+            .await
+            .map_err(|error| Failure::from(error).public())?;
+        let jobs = store::list(&self.pool, id)
+            .await
+            .map_err(|error| Failure::from(error).public())?;
+        // Only a task of this site, and only once its account exists.
+        let known = jobs.iter().any(|known| known.id == job)
+            && matches!(site.status, SiteStatus::Active | SiteStatus::Suspended);
+        if !known {
+            return Err((ErrorCode::Refused, "no such task".into()));
+        }
+        let text = self
+            .cron
+            .log(&site.site_user, job)
+            .await
+            .map_err(|error| Failure::from(error).public())?;
+        Ok(DaemonResponse::CronLog { text })
+    }
+
     pub(super) async fn cron_status(
         &self,
         id: SiteId,

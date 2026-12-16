@@ -432,3 +432,15 @@ async fn without_an_answer_every_task_has_never_run() {
     );
     assert!(manager.status(&site.site_user, &[]).await.is_empty());
 }
+
+#[tokio::test]
+async fn a_task_log_holds_only_the_site_users_lines() {
+    let (_dir, layout) = layout();
+    let runner = MockRunner::answering(&[("id -u", "1005\n"), ("journalctl", "hello\n")]);
+    let (manager, runner) = manager(&layout, runner);
+    let user = site(Framework::Generic).site_user;
+    assert_eq!(manager.log(&user, 3).await.unwrap(), "hello\n");
+    let call = runner.calls().pop().unwrap();
+    assert!(call.contains("_UID=1005"), "{call}");
+    assert!(call.contains(&format!("_SYSTEMD_UNIT={}", service_name(&user, 3))));
+}

@@ -1,4 +1,12 @@
 {% if let Some(cron) = cron %}
+{% if let Some(output) = cron.output %}
+<div class="card">
+  {% call ui::card_header(t.cron_output) %}{% endcall %}
+  <div class="card-body">
+    {% if output.is_empty() %}<p class="text-secondary mb-0">{{ t.cron_output_empty }}</p>{% else %}<pre class="mb-0" style="max-height:24rem;overflow:auto">{{ output }}</pre>{% endif %}
+  </div>
+</div>
+{% endif %}
 <div class="card">
   {% call ui::card_header(t.cron_jobs) %}
     <div class="acp-card-meta">{{ t.cron_count }}: {{ cron.rows.len() }} / {{ cron.max_jobs }}</div>
@@ -31,6 +39,10 @@
             <form method="post" action="/sites/{{ site.id }}/cron/{{ job.id }}/run" class="d-inline">
               {% call ui::csrf_field(csrf) %}{% endcall %}
               <button class="btn btn-sm btn-white">{{ t.cron_run_now }}</button>
+            </form>
+            <form method="post" action="/sites/{{ site.id }}/cron/{{ job.id }}/log" class="d-inline">
+              {% call ui::csrf_field(csrf) %}{% endcall %}
+              <button class="btn btn-sm btn-white">{{ t.cron_output }}</button>
             </form>
             <form method="post" action="/sites/{{ site.id }}/cron/{{ job.id }}/toggle" class="d-inline">
               {% call ui::csrf_field(csrf) %}{% endcall %}
