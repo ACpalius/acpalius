@@ -340,7 +340,8 @@ chmod 600 "$cred"
 install -m 0755 -o root -g root "$SRC/templates/motd/00-acpalius" /etc/update-motd.d/00-acpalius
 for part in /etc/update-motd.d/*; do
   [ -e "$part" ] || continue
-  [ "$part" = /etc/update-motd.d/00-acpalius ] || chmod -x "$part"
+  # a-x, not -x: the umask above would keep some bits and make chmod fail.
+  [ "$part" = /etc/update-motd.d/00-acpalius ] || chmod a-x "$part"
 done
 # The welcome an earlier installer wrote.
 rm -f /etc/profile.d/acpalius-welcome.sh

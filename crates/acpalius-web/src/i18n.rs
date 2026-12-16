@@ -476,6 +476,14 @@ texts! {
     ntfy_topic: "your-secret-topic", "gizli-konu-adiniz";
     permissions_reset: "Reset file permissions", "Dosya izinlerini sıfırla";
     permissions_reset_hint: "Gives every file in the project folder back to the site's account and sets folders to 755 and files to 644. Use it when uploads fail or the site shows permission errors.", "Proje klasöründeki her dosyayı sitenin hesabına geri verir; klasörleri 755, dosyaları 644 yapar. Yükleme başarısız olduğunda ya da site izin hatası verdiğinde kullanın.";
+    advice_title: "Do these next", "Sırada bunlar var";
+    advice_two_factor: "Turn on two-factor login for your account.", "Hesabınızda iki adımlı doğrulamayı açın.";
+    advice_panel_domain: "Give the panel a domain, so that it is reached over HTTPS.", "Panele bir alan adı verin; böylece HTTPS ile açılır.";
+    advice_firewall: "Turn the firewall on.", "Güvenlik duvarını açın.";
+    advice_first_site: "Create your first site.", "İlk sitenizi oluşturun.";
+    advice_backups: "Some sites are not backed up automatically.", "Bazı siteler otomatik yedeklenmiyor.";
+    advice_offsite: "Backups stay on this server only; add S3 or R2.", "Yedekler yalnızca bu sunucuda duruyor; S3 ya da R2 ekleyin.";
+    advice_notify: "Add a notification channel, to hear when something goes wrong.", "Bir şeyler ters gittiğinde haberiniz olsun diye bildirim kanalı ekleyin.";
     panel_update: "Update", "Güncelleme";
     installed_version: "Installed version", "Kurulu sürüm";
     check_for_update: "Check for a new version", "Yeni sürüm var mı bak";

@@ -18,6 +18,8 @@ All notable changes. English first, Türkçe below each entry.
   **ntfy bildirimleri**: telefonunuza anlık bildirim.
 - **Reset file permissions** with one button (site → Settings).
   Tek düğmeyle **dosya izinlerini sıfırlama** (site → Settings).
+- **"Do these next"** on the dashboard: two-factor, HTTPS, firewall, backups and notifications, until each is done.
+  Gösterge panelinde **"Sırada bunlar var"**: iki adımlı doğrulama, HTTPS, güvenlik duvarı, yedekler ve bildirimler; yapılan listeden düşer.
 - **Rollback**: if a new version does not start, the previous programs and database come back.
   **Geri alma**: yeni sürüm açılmazsa önceki programlar ve veritabanı geri gelir.
 - **PHP profiles**: *Maximum security*, *Balanced* and *Maximum performance* for each PHP version. Modules moved into a folding box, the override field to the side.
