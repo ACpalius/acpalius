@@ -4,6 +4,8 @@ All notable changes. English first, Türkçe below each entry.
 
 ## [Unreleased]
 
+## [1.0.6] - 2026-12-16
+
 ### Fixed · Düzeltilenler
 
 - **Cloudflare tokens limited to IPv4 addresses** are accepted: every request to Cloudflare now leaves over IPv4. Before, a server that preferred IPv6 was refused with "Cannot use the access token from location". / **IPv4 adresleriyle sınırlı Cloudflare token'ları** artık kabul ediliyor: Cloudflare'e giden her istek IPv4 üzerinden çıkıyor. Önceden IPv6'yı tercih eden sunucu "Cannot use the access token from location" ile reddediliyordu.

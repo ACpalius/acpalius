@@ -65,7 +65,7 @@ curl -fsSL https://raw.githubusercontent.com/ACpalius/acpalius/main/install-serv
 ### Belirli bir sürümü kurma
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ACpalius/acpalius/main/install-server.sh | sudo bash -s -- --branch v1.0.5
+curl -fsSL https://raw.githubusercontent.com/ACpalius/acpalius/main/install-server.sh | sudo bash -s -- --branch v1.0.6
 ```
 
 ## Kurulumdan sonra
