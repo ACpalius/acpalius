@@ -1,4 +1,38 @@
 <div class="card mb-3">
+  {% call ui::card_header(t.hardening) %}{% endcall %}
+  <div class="card-body">
+    <p class="text-secondary">{{ t.hardening_intro }}</p>
+    <form method="post" action="/sites/{{ site.id }}/security/hardening" class="row g-3">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <div class="col-12">
+        <label class="form-check form-switch mb-0">
+          <input class="form-check-input" type="checkbox" name="security_headers" value="yes"{% if access.hardening.security_headers %} checked{% endif %}>
+          <span class="form-check-label">{{ t.security_headers }}</span>
+        </label>
+        <small class="form-hint">{{ t.security_headers_hint }}</small>
+      </div>
+      <div class="col-12">
+        <label class="form-check form-switch mb-0">
+          <input class="form-check-input" type="checkbox" name="hsts" value="yes"{% if access.hardening.hsts %} checked{% endif %}>
+          <span class="form-check-label">{{ t.hsts }}</span>
+        </label>
+        <small class="form-hint">{{ t.hsts_hint }}</small>
+      </div>
+      {% if site.kind.name() == "wordpress" %}
+      <div class="col-12">
+        <label class="form-check form-switch mb-0">
+          <input class="form-check-input" type="checkbox" name="block_xmlrpc" value="yes"{% if access.hardening.block_xmlrpc %} checked{% endif %}>
+          <span class="form-check-label">{{ t.block_xmlrpc }}</span>
+        </label>
+        <small class="form-hint">{{ t.block_xmlrpc_hint }}</small>
+      </div>
+      {% endif %}
+      <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.save }}</button></div>
+    </form>
+  </div>
+</div>
+
+<div class="card mb-3">
   {% call ui::card_header(t.cloudflare_only) %}{% endcall %}
   <div class="card-body">
     <p class="text-secondary">{{ t.cloudflare_only_intro }}</p>

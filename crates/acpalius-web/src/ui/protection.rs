@@ -3,7 +3,7 @@
 
 use acpalius_core::auth::crypt_password;
 use acpalius_core::db::{DbError, access};
-use acpalius_core::models::IpAction;
+use acpalius_core::models::{IpAction, SiteKind};
 use acpalius_core::validation::{AuthName, IpNetwork};
 use axum::Router;
 use axum::extract::{Path, Query, State};
@@ -24,6 +24,7 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/sites/{id}/security", get(security_tab))
         .route("/sites/{id}/security/auth", post(save_auth))
         .route("/sites/{id}/security/cloudflare", post(save_cloudflare))
+        .route("/sites/{id}/security/hardening", post(save_hardening))
         .route("/sites/{id}/security/users", post(add_user))
         .route(
             "/sites/{id}/security/users/{user}/delete",
@@ -100,6 +101,38 @@ async fn save_cloudflare(
     answer(
         &site.to_string(),
         access::set_cloudflare_only(&state.pool, site, enabled).await,
+    )
+}
+
+#[derive(Deserialize)]
+struct HardeningForm {
+    #[serde(default)]
+    security_headers: String,
+    #[serde(default)]
+    hsts: String,
+    #[serde(default)]
+    block_xmlrpc: String,
+}
+
+async fn save_hardening(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    request: Protected<HardeningForm>,
+) -> Page {
+    let Some(site) = find_site(&state, &id).await? else {
+        return not_found();
+    };
+    let form = request.form;
+    let hardening = access::Hardening {
+        security_headers: form.security_headers == "yes",
+        hsts: form.hsts == "yes",
+        // Only the WordPress form has the box; others keep the safe value.
+        block_xmlrpc: site.kind != SiteKind::Wordpress || form.block_xmlrpc == "yes",
+    };
+    tracing::info!(user = %request.user.username, site_id = %site.id, ?hardening, "hardening changed");
+    answer(
+        &site.id.to_string(),
+        access::set_hardening(&state.pool, site.id, hardening).await,
     )
 }
 

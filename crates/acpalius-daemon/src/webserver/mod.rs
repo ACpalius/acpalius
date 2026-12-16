@@ -279,6 +279,41 @@ fn tls_lines(layout: &Layout, site: &Site, tls: TlsSettings) -> Vec<String> {
     lines
 }
 
+/// Files that are left behind by editors, dumps and key handling; none of
+/// them is meant for a visitor.
+const SENSITIVE_FILES: &str =
+    r"location ~* \.(sql|sql\.gz|bak|old|orig|swp|env|pem|key|sqlite3?|log)$ { return 404; }";
+
+fn hardening_lines(site: &Site, config: &SiteConfig) -> Vec<String> {
+    let hardening = config.access.hardening;
+    let mut lines = Vec::new();
+    if hardening.security_headers {
+        lines.extend(
+            [
+                "add_header X-Content-Type-Options \"nosniff\" always;",
+                "add_header X-Frame-Options \"SAMEORIGIN\" always;",
+                "add_header Referrer-Policy \"strict-origin-when-cross-origin\" always;",
+            ]
+            .map(str::to_owned),
+        );
+    }
+    if hardening.hsts && config.tls.is_some() {
+        lines.push("add_header Strict-Transport-Security \"max-age=31536000\" always;".to_owned());
+    }
+    // A proxied application decides about its own paths.
+    if !matches!(site.kind, SiteKind::Proxy(_)) {
+        lines.push(SENSITIVE_FILES.to_owned());
+    }
+    if site.kind == SiteKind::Wordpress {
+        // Slows password guessing down; the zone is keyed for wp-login.php only.
+        lines.push("limit_req zone=acpalius_login burst=10 nodelay;".to_owned());
+        if hardening.block_xmlrpc {
+            lines.push("location = /xmlrpc.php { return 404; }".to_owned());
+        }
+    }
+    lines
+}
+
 /// The file OpenResty serves: the site's vhost with its access rules added
 /// and, when it uses Varnish, turned into the backend behind a public block.
 pub fn compose_vhost(
@@ -293,6 +328,7 @@ pub fn compose_vhost(
     } else {
         String::new()
     };
+    access.extend(hardening_lines(site, config));
     access.insert(0, challenge_location(layout));
     if let Some(tls) = config.tls {
         // With Varnish the block that faces the visitor is the one that speaks TLS.

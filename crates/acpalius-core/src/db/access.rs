@@ -31,8 +31,30 @@ pub struct Access {
     pub auth_enabled: bool,
     /// Only traffic that came through Cloudflare is let in.
     pub cloudflare_only: bool,
+    pub hardening: Hardening,
     pub users: Vec<AuthUser>,
     pub rules: Vec<IpRule>,
+}
+
+/// What a site adds to every answer and refuses to serve.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Hardening {
+    /// nosniff, no framing by other sites and a short referrer.
+    pub security_headers: bool,
+    /// Sent only while the site has a certificate.
+    pub hsts: bool,
+    /// WordPress: `xmlrpc.php` answers 404.
+    pub block_xmlrpc: bool,
+}
+
+impl Default for Hardening {
+    fn default() -> Self {
+        Self {
+            security_headers: true,
+            hsts: false,
+            block_xmlrpc: true,
+        }
+    }
 }
 
 /// The hash is written into a password file, one `name:hash` per line.
@@ -64,6 +86,12 @@ pub async fn access(pool: &SqlitePool, id: SiteId) -> Result<Access, DbError> {
     .await?
     .map(|row| (row.auth, row.cloudflare))
     .ok_or(DbError::NotFound)?;
+
+    let hardening: (bool, bool, bool) =
+        sqlx::query_as("SELECT security_headers, hsts, block_xmlrpc FROM sites WHERE id = ?")
+            .bind(key)
+            .fetch_one(pool)
+            .await?;
 
     let users = sqlx::query!(
         r#"SELECT id AS "id!", username, password_hash FROM site_auth_users
@@ -103,6 +131,11 @@ pub async fn access(pool: &SqlitePool, id: SiteId) -> Result<Access, DbError> {
     Ok(Access {
         auth_enabled,
         cloudflare_only,
+        hardening: Hardening {
+            security_headers: hardening.0,
+            hsts: hardening.1,
+            block_xmlrpc: hardening.2,
+        },
         users,
         rules,
     })
@@ -128,6 +161,25 @@ pub async fn set_cloudflare_only(
     )
     .execute(&mut *tx)
     .await?;
+    let job = apply_site(&mut tx, id).await?;
+    tx.commit().await?;
+    Ok(job)
+}
+
+pub async fn set_hardening(
+    pool: &SqlitePool,
+    id: SiteId,
+    hardening: Hardening,
+) -> Result<i64, DbError> {
+    let mut tx = pool.begin().await?;
+    ensure_site_accepts(&mut tx, id, JobKind::ApplySite).await?;
+    sqlx::query("UPDATE sites SET security_headers = ?, hsts = ?, block_xmlrpc = ? WHERE id = ?")
+        .bind(hardening.security_headers)
+        .bind(hardening.hsts)
+        .bind(hardening.block_xmlrpc)
+        .bind(id.get())
+        .execute(&mut *tx)
+        .await?;
     let job = apply_site(&mut tx, id).await?;
     tx.commit().await?;
     Ok(job)

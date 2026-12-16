@@ -4,6 +4,42 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+use acpalius_core::auth::token_digest;
+
+/// Where the digest of every file written here is kept, so that `doctor` can
+/// say which ones were changed by hand. Unset in tests.
+static MANIFEST: OnceLock<PathBuf> = OnceLock::new();
+
+pub fn record_in(dir: PathBuf) {
+    let _ = MANIFEST.set(dir);
+}
+
+/// One small file per target: its path and the digest of what was written.
+/// A target that cannot be read as text is forgotten. Never fails a write: the
+/// record is only there to explain.
+fn note(dir: &Path, target: &Path) {
+    let entry = dir.join(token_digest(&target.to_string_lossy()));
+    let result = match fs::read_to_string(target) {
+        Ok(text) => fs::create_dir_all(dir).and_then(|()| {
+            fs::write(
+                &entry,
+                format!("{}\n{}\n", target.display(), token_digest(&text)),
+            )
+        }),
+        Err(_) => remove_if_exists(&entry),
+    };
+    if let Err(error) = result {
+        tracing::warn!(path = %target.display(), %error, "could not record the written file");
+    }
+}
+
+fn record(target: &Path) {
+    if let Some(dir) = MANIFEST.get() {
+        note(dir, target);
+    }
+}
 
 /// A new version waiting next to its target. Removed on drop unless committed.
 #[derive(Debug)]
@@ -66,7 +102,10 @@ impl StagedFile {
             backup,
         };
         match sync_parent(&committed.target) {
-            Ok(()) => Ok(committed),
+            Ok(()) => {
+                record(&committed.target);
+                Ok(committed)
+            }
             Err(error) => {
                 committed.rollback()?;
                 Err(error)
@@ -99,6 +138,7 @@ impl Committed {
             Some(backup) => fs::rename(backup, &self.target)?,
             None => remove_if_exists(&self.target)?,
         }
+        record(&self.target);
         sync_parent(&self.target)
     }
 }

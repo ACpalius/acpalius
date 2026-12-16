@@ -765,6 +765,14 @@ texts! {
     basic_auth_intro: "Visitors must give a user name and password before they see the site (HTTP Basic Auth). Without TLS the password travels unencrypted.",
         "Ziyaretçiler siteyi görmeden önce kullanıcı adı ve parola girer (HTTP Basic Auth). TLS olmadan parola şifresiz iletilir.";
     basic_auth_enable: "Ask for a password", "Parola iste";
+    hardening: "Hardening", "Sıkılaştırma";
+    hardening_intro: "Editor backups, database dumps and key files (.bak, .sql, .env, .pem, .key and the like) are never served, and on WordPress password guessing is slowed down. The rest you can choose.", "Düzenleyici yedekleri, veritabanı dökümleri ve anahtar dosyaları (.bak, .sql, .env, .pem, .key ve benzeri) hiçbir zaman sunulmaz; WordPress'te parola denemeleri yavaşlatılır. Gerisini siz seçersiniz.";
+    security_headers: "Security headers", "Güvenlik başlıkları";
+    security_headers_hint: "Stops other sites showing this one in a frame and browsers guessing file types. Switch off if your pages are meant to be embedded elsewhere.", "Başka sitelerin bu siteyi çerçeve içinde göstermesini ve tarayıcıların dosya türü tahmin etmesini engeller. Sayfalarınız başka yerlere gömülecekse kapatın.";
+    hsts: "Always use HTTPS (HSTS)", "Her zaman HTTPS (HSTS)";
+    hsts_hint: "Browsers remember this for a year and refuse plain HTTP. Turn it on once the certificate works; it has no effect without one.", "Tarayıcılar bunu bir yıl hatırlar ve düz HTTP'yi reddeder. Sertifika çalıştıktan sonra açın; sertifika yoksa etkisizdir.";
+    block_xmlrpc: "Block xmlrpc.php", "xmlrpc.php dosyasını engelle";
+    block_xmlrpc_hint: "A common target of password attacks. Switch off only if the WordPress mobile app or Jetpack needs it.", "Parola saldırılarının sık hedefidir. Yalnızca WordPress mobil uygulaması ya da Jetpack gerekiyorsa kapatın.";
     cloudflare_only: "Only Cloudflare traffic", "Yalnızca Cloudflare trafiği";
     cloudflare_only_intro: "Lets in only requests that came through Cloudflare, so only filtered traffic reaches the site; direct hits on the server address get 403. The site must be proxied through Cloudflare (orange cloud) or no visitor gets in. Certificate checks from Let's Encrypt are let through. The visitor's own address is read from Cloudflare's header, so logs and IP rules see it.",
         "Yalnızca Cloudflare üzerinden gelen istekleri alır; siteye sadece süzülmüş trafik ulaşır, sunucu adresine doğrudan gelenler 403 alır. Site Cloudflare üzerinden yayınlanmalıdır (turuncu bulut), yoksa hiçbir ziyaretçi giremez. Let's Encrypt sertifika denetimi geçirilir. Ziyaretçinin kendi adresi Cloudflare'in başlığından okunur, günlükler ve IP kuralları onu görür.";

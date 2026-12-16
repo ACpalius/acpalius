@@ -10,6 +10,10 @@ All notable changes. English first, Türkçe below each entry.
   **İmzalı sürümler**: kurulum betiği amd64 ve arm64 için hazır programları indirir, ed25519 imzasını doğrular ve kurar; sunucuda derleme yapılmaz (`--from-source` hâlâ derler). Eski sürüm reddedilir.
 - **Update from the panel** (*Instance → Update*): check for a new release, install it, read the log.
   **Panelden güncelleme** (*Instance → Güncelleme*): yeni sürümü denetleyin, kurun, günlüğünü okuyun.
+- **Hardening per site** (*Security* tab): security headers, HSTS, and on WordPress `xmlrpc.php` blocked and sign-in attempts slowed. Backup, dump and key files are never served.
+  **Site başına sıkılaştırma** (*Güvenlik* sekmesi): güvenlik başlıkları, HSTS; WordPress'te `xmlrpc.php` engeli ve yavaşlatılan giriş denemeleri. Yedek, döküm ve anahtar dosyaları hiçbir zaman sunulmaz.
+- **`doctor` names generated files that were changed by hand.**
+  **`doctor` elle değiştirilmiş üretilen dosyaları gösterir.**
 - **Rollback**: if a new version does not start, the previous programs and database come back.
   **Geri alma**: yeni sürüm açılmazsa önceki programlar ve veritabanı geri gelir.
 - **PHP profiles**: *Maximum security*, *Balanced* and *Maximum performance* for each PHP version. Modules moved into a folding box, the override field to the side.
