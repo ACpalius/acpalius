@@ -6,6 +6,8 @@ pub mod assets;
 mod audit;
 pub mod auth;
 pub mod config;
+#[cfg(feature = "demo")]
+mod demo;
 mod error;
 pub mod forms;
 pub mod i18n;
@@ -27,12 +29,15 @@ use crate::state::AppState;
 const MAX_BODY_BYTES: usize = 64 * 1024;
 
 pub fn router(state: AppState) -> Router {
-    Router::new()
+    let router = Router::new()
         .merge(ui::routes())
         .nest("/api/v1", api::routes())
         .route("/assets/fonts/{file}", get(assets::font))
         .route("/assets/{file}", get(assets::serve))
-        .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
+        .layer(DefaultBodyLimit::max(MAX_BODY_BYTES));
+    #[cfg(feature = "demo")]
+    let router = router.layer(middleware::from_fn(demo::read_only));
+    router
         .layer(middleware::from_fn_with_state(
             state.clone(),
             security::guard,

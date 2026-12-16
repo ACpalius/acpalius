@@ -25,6 +25,10 @@ tokio-util = { version = "0.7.20", features = ["io"] }
 tracing.workspace = true
 tracing-subscriber.workspace = true
 
+[features]
+# A read-only public demonstration. Never built for a real server.
+demo = []
+
 [dev-dependencies]
 acpalius-daemon = { path = "../acpalius-daemon" }
 tempfile.workspace = true
