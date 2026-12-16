@@ -142,12 +142,22 @@ fn reads(method: &Method) -> bool {
     method == Method::GET || method == Method::HEAD
 }
 
+/// Whether `user` may open the part `area` of a site: `own` says it is one of
+/// their sites. The same rule the guard of every request applies.
+pub(crate) fn area_open(user: &CurrentUser, own: bool, area: &str) -> bool {
+    user.is_admin()
+        || (MANAGER_AREAS.contains(&area)
+            && (own
+                || user.permissions.edits_sites()
+                || (user.permissions.views_sites() && VIEW_AREAS.contains(&area))))
+}
+
 fn manager_target(method: &Method, path: &str) -> Target {
     let mut parts = path.trim_start_matches('/').split('/');
     let first = parts.next().unwrap_or_default();
     match first {
         "" | "daemon" if method == Method::GET => Target::Own,
-        "logout" | "account" => Target::Own,
+        "logout" | "account" | "search" => Target::Own,
         // Their own second factor.
         "security" if method == Method::POST => Target::Own,
         "sites" => match parts.next() {

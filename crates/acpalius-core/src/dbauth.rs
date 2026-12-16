@@ -111,8 +111,9 @@ fn scram_verifier(password: &str, salt: &[u8], iterations: u32) -> Result<String
     ))
 }
 
-/// Length of a password somebody typed in.
-pub const CHOSEN_LENGTH: std::ops::RangeInclusive<usize> = 12..=64;
+/// Length of a password somebody typed in. There is no strength rule: the page
+/// only shows how strong it is, and the person decides.
+pub const CHOSEN_LENGTH: std::ops::RangeInclusive<usize> = 1..=128;
 
 /// A random password, or the one the person chose. `None` when a chosen one
 /// is too short, too long or has control characters in it.

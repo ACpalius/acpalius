@@ -1,0 +1,5 @@
+<form class="app-search" role="search" action="/search" method="get" hx-get="/search" hx-trigger="input delay:250ms from:find input, submit" hx-target="find .app-search-results" hx-swap="innerHTML" data-search>
+  <label class="visually-hidden" for="app-search-input">{{ t.search }}</label>
+  <input class="form-control" id="app-search-input" name="q" type="search" autocomplete="off" spellcheck="false" placeholder="{{ t.search_placeholder }}" aria-controls="app-search-results">
+  <div class="app-search-results" id="app-search-results" aria-live="polite"></div>
+</form>

@@ -1,5 +1,5 @@
 {% if let Some(task) = task %}
-<div class="card acp-task mb-3" data-state="{{ task.job.status.as_str() }}" {% if task.open %}hx-get="/sites/{{ site_id }}/status" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
+<div class="card acp-task mb-3" data-state="{{ task.job.status.as_str() }}" {% if task.open %}hx-get="/sites/{{ site_id }}/status{% if task.keep %}?keep=1{% endif %}" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
   <div class="card-body">
     <div>{{ t.last_task }}: <strong>{{ t.job_kind(task.job.job_type.as_str()) }}</strong>, {{ t.job_status(task.job.status) }}</div>
     {% if !task.job.log_output.is_empty() %}<pre class="mt-2 mb-0 text-wrap">{{ task.job.log_output }}</pre>{% endif %}

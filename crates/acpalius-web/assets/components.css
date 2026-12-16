@@ -802,3 +802,12 @@ body.modal-open { overflow: hidden; }
 .acp-infobox-grid dt { color: var(--cp-text-secondary); font-weight: 600; }
 .acp-infobox-grid dd { margin: 0; word-break: break-word; }
 @media (max-width: 640px) { .acp-infobox-grid { grid-template-columns: 1fr; gap: 2px; } .acp-infobox-grid dd { margin-bottom: 10px; } }
+
+/* ---------- Password strength: a bar and a word, no rules ---------- */
+.acp-strength { display: flex; align-items: center; gap: 10px; margin-top: 6px; font-size: var(--fs-sm); color: var(--cp-text-secondary); }
+.acp-strength-track { flex: 1 1 auto; height: 6px; background: var(--cp-border-light); }
+.acp-strength-bar { display: block; width: 0; height: 100%; background: var(--cp-danger); transition: width var(--tr-fast); }
+.acp-strength[data-level="2"] .acp-strength-bar { background: var(--cp-gold); }
+.acp-strength[data-level="3"] .acp-strength-bar { background: var(--cp-primary); }
+.acp-strength[data-level="4"] .acp-strength-bar { background: var(--cp-success); }
+.acp-strength-label { min-width: 7em; text-align: right; }

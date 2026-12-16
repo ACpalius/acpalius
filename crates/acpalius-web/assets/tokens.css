@@ -52,7 +52,7 @@
   /* Sizes and sharp geometry */
   --navbar-h: 64px;
   --sidebar-w: 235px;
-  --container-max: 1200px;
+  --container-max: clamp(1200px, 92vw, 1920px);
   --radius: 2px;
   --tr-fast: 0.15s ease;
 

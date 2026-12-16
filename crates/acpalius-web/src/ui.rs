@@ -36,6 +36,7 @@ mod files;
 mod ftp;
 mod logs;
 mod protection;
+mod search;
 mod services;
 mod setup;
 mod site;
@@ -65,6 +66,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .merge(dns::routes())
         .merge(email::routes())
         .merge(cron::routes())
+        .merge(search::routes())
         .merge(ftp::routes())
         .merge(logs::routes())
         .merge(admin::routes())
@@ -105,12 +107,26 @@ struct SiteListRow {
 struct Task {
     job: Job,
     open: bool,
+    /// The page came from a form that showed something once (a password):
+    /// it must not reload itself when the task is done.
+    keep: bool,
+}
+
+impl Task {
+    /// Running, waiting or failed: what a person should still look at.
+    fn needs_attention(&self) -> bool {
+        self.open || self.job.status == JobStatus::Failed
+    }
 }
 
 impl From<Job> for Task {
     fn from(job: Job) -> Self {
         let open = matches!(job.status, JobStatus::Pending | JobStatus::Running);
-        Self { job, open }
+        Self {
+            job,
+            open,
+            keep: false,
+        }
     }
 }
 

@@ -16,6 +16,14 @@ macro_rules! texts {
         }
 
         impl Texts {
+            /// A text by the name a template uses, for the panel search.
+            pub fn lookup(&self, key: &str) -> Option<&'static str> {
+                match key {
+                    $(stringify!($key) => Some(self.$key),)+
+                    _ => None,
+                }
+            }
+
             pub fn php_extension_name(&self, extension: &PhpExtension) -> &'static str {
                 match *extension {
                     PhpExtension::Zip => "ZIP",
@@ -398,7 +406,8 @@ texts! {
     db_user_placeholder: "same as the database", "veritabanıyla aynı";
     db_manager_off_admin: "The database manager is off. Open the page to turn it on.", "Veritabanı yöneticisi kapalı. Açmak için sayfaya gidin.";
     db_manager_off_ask: "The database manager is off. Ask an administrator to turn it on.", "Veritabanı yöneticisi kapalı. Bir yöneticiden açmasını isteyin.";
-    db_password_hint: "12 to 64 characters. Leave empty to make a strong one.", "12 ile 64 karakter. Güçlü bir tanesi üretilsin diye boş bırakın.";
+    db_password_hint: "Any password you like. Leave empty to make a strong one. The bar only shows how strong it is.", "Dilediğiniz parolayı yazabilirsiniz. Boş bırakırsanız güçlü bir parola üretilir. Çubuk yalnızca ne kadar güçlü olduğunu gösterir.";
+    strength_labels: "Weak|Fair|Good|Strong", "Zayıf|Orta|İyi|Güçlü";
     db_password_placeholder: "empty = generate", "boş = üret";
     fm_filter: "Filter this folder", "Bu klasörü süz";
     fm_search: "Search names", "Ad ara";
@@ -552,6 +561,14 @@ texts! {
     recommended: "Recommended", "Önerilen";
     current_profile: "Chosen", "Seçili";
     apply: "Apply", "Uygula";
+    search: "Search", "Ara";
+    search_placeholder: "Search the panel…", "Panelde ara…";
+    search_none: "Nothing found.", "Bir şey bulunamadı.";
+    search_pages: "Pages and settings", "Sayfalar ve ayarlar";
+    cache_title: "Cache", "Önbellek";
+    cache_text: "Choose what this site uses, or neither. Each one is separate and only for this site. Connection details appear next to the ones you turn on.", "Bu sitenin hangisini kullanacağını seçin, ya da hiçbirini. Her biri ayrıdır ve yalnızca bu siteye aittir. Bağlantı bilgileri açtığınız önbelleğin yanında görünür.";
+    varnish_connect_text: "Varnish needs no connection details: it sits in front of the site and answers visitors from memory on its own. Nothing to enter in your CMS.", "Varnish için bağlantı bilgisi gerekmez: sitenin önünde durur ve ziyaretçilere kendiliğinden bellekten cevap verir. CMS'inize bir şey girmeniz gerekmez.";
+    varnish_connect_purge: "After a change that must show at once, use Purge cache. Paths in the exclude list are never cached.", "Hemen görünmesi gereken bir değişiklikten sonra Önbelleği temizle düğmesini kullanın. Hariç tutma listesindeki yollar hiçbir zaman önbelleğe alınmaz.";
     varnish: "Varnish cache", "Varnish önbelleği";
     varnish_intro: "Keeps pages in memory in front of the site. Requests with a session cookie or a login are never cached.",
         "Sayfaları sitenin önünde bellekte tutar. Oturum çerezi veya giriş bilgisi taşıyan istekler önbelleğe alınmaz.";
@@ -882,7 +899,7 @@ texts! {
     ftp_access: "What may this account reach?", "Bu hesap nereye erişsin?";
     ftp_scope_root: "The whole project folder", "Proje klasörünün tamamı";
     ftp_scope_folder: "Only this folder", "Yalnızca şu klasör";
-    ftp_password_hint: "12 to 64 characters. Empty makes a strong one.", "12-64 karakter. Boş bırakırsanız güçlü bir parola üretilir.";
+    ftp_password_hint: "Any password you like. Empty makes a strong one.", "Dilediğiniz parolayı yazabilirsiniz. Boş bırakırsanız güçlü bir parola üretilir.";
     ftp_add: "Add an FTP account", "FTP hesabı ekle";
     ftp_create: "Add the account", "Hesabı ekle";
     ftp_new_password: "New password", "Yeni parola";
@@ -895,7 +912,7 @@ texts! {
     ftp_delete_confirm: "Delete this FTP account? Its files stay in the site.", "Bu FTP hesabı silinsin mi? Dosyalar sitede kalır.";
     error_ftp_name: "The user name must be lowercase letters and digits and start with a letter.", "Kullanıcı adı küçük harf ve rakamdan oluşmalı, harfle başlamalı.";
     error_ftp_folder: "That folder is not allowed. Use plain names below the project folder, without dots at the start.", "Bu klasöre izin yok. Proje klasörünün altında, başında nokta olmayan düz adlar kullanın.";
-    error_ftp_password: "The password must be 12 to 64 characters.", "Parola 12-64 karakter olmalı.";
+    error_ftp_password: "The password has characters that are not allowed, or is longer than 128.", "Parolada izin verilmeyen karakterler var ya da 128 karakterden uzun.";
     error_ftp_limit: "A site can have at most 20 FTP accounts.", "Bir siteye en fazla 20 FTP hesabı eklenebilir.";
     error_ftp_taken: "That FTP user name is taken, or the site is not set up.", "Bu FTP kullanıcı adı alınmış ya da site kurulu değil.";
     error_ftp_failed: "The password could not be made. Try again.", "Parola üretilemedi. Yeniden deneyin.";

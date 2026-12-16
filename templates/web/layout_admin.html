@@ -8,6 +8,12 @@
 <header class="app-header">
   <button class="app-toggler d-lg-none" type="button" data-ui-toggle="drawer" data-ui-target="#sidebar" aria-controls="sidebar" aria-expanded="false" aria-label="{{ t.menu }}"><span class="navbar-toggler-icon"></span></button>
   {% include "web/parts/logo.html" %}
+  <nav class="app-nav d-none d-lg-flex" aria-label="{{ t.menu }}">
+    <a href="/">{{ t.dashboard }}</a>
+    <a href="/sites">{{ t.sites }}</a>
+    <a{% if section == "users" %} class="active"{% endif %} href="/admin/users">{{ t.users }}</a>
+  </nav>
+  {% include "web/parts/search.html" %}
   <div class="app-band d-none d-lg-flex">
     {% if let Some(band) = server %}
     <div><span>IPv4</span> {% if let Some(address) = band.info.ipv4 %}{{ address }}{% else %}–{% endif %}</div>

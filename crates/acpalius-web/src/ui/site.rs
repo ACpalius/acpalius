@@ -237,7 +237,9 @@ impl SiteTemplate {
             tab,
             task: panel::latest_job_for_site(&state.pool, site.id)
                 .await?
-                .map(Task::from),
+                .map(Task::from)
+                // A finished task is news only while it is being watched.
+                .filter(Task::needs_attention),
             site_user: site.site_user.as_str().to_owned(),
             ip: server_ip(state).await?,
             ips: server_ips(state).await?,
@@ -268,6 +270,14 @@ impl SiteTemplate {
             dash: None,
             site,
         })
+    }
+
+    /// Called by a page that shows something once, such as a new password: its
+    /// task card must not reload the page, which would send the form again.
+    pub(super) fn keep_task(&mut self) {
+        if let Some(task) = &mut self.task {
+            task.keep = true;
+        }
     }
 
     /// What the cards of the Settings tab show.
@@ -486,11 +496,18 @@ async fn files_tab(
     render(&SiteTemplate::new(&state, user, &headers, site, "files", "").await?)
 }
 
+#[derive(Deserialize)]
+struct StatusQuery {
+    #[serde(default)]
+    keep: String,
+}
+
 async fn status(
     _: CurrentUser,
     State(state): State<AppState>,
     headers: HeaderMap,
     Path(id): Path<String>,
+    Query(query): Query<StatusQuery>,
 ) -> Page {
     let Some(id) = parse_site_id(&id) else {
         return not_found();
@@ -506,7 +523,9 @@ async fn status(
     else {
         return not_found();
     };
-    let finished = !task.open;
+    let mut task = task;
+    task.keep = query.keep == "1";
+    let finished = !task.open && !task.keep;
     let mut response = render(&TaskTemplate {
         t: i18n::from_request(&headers),
         site_id: id,

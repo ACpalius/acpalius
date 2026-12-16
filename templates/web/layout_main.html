@@ -8,7 +8,9 @@
   <nav class="app-nav" id="main-nav" aria-label="{{ t.menu }}">
     {% if admin %}<a class="{% block on_dashboard %}{% endblock %}" href="/">{{ t.dashboard }}</a>{% endif %}
     <a class="{% block on_sites %}{% endblock %}" href="/sites">{{ t.sites }}</a>
+    {% if admin %}<a href="/admin/users">{{ t.users }}</a>{% endif %}
   </nav>
+  {% include "web/parts/search.html" %}
   <div class="app-header-right">
     {% include "web/parts/language.html" %}
     {% if admin %}

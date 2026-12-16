@@ -33,6 +33,7 @@
 {% macro generate(target, also, label) %}<button type="button" class="acp-link" data-generate="{{ target }}" data-also="{{ also }}">{{ label }}</button>{% endmacro %}
 
 {# A value that is copied with one click. #}
+{% macro strength(id, labels) %}<div class="acp-strength" id="{{ id }}" data-labels="{{ labels }}" data-level="0"><span class="acp-strength-track"><span class="acp-strength-bar"></span></span><span class="acp-strength-label" aria-live="polite"></span></div>{% endmacro %}
 {% macro copy(value, copied) %}<button type="button" class="acp-copy" data-copy="{{ value }}" data-copied="{{ copied }}"><code class="text-break">{{ value }}</code></button>{% endmacro %}
 
 {# A small ? that opens the explanation in a dialog; the body is the text. #}

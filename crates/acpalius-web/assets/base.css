@@ -41,6 +41,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: not-allowed; }
 fieldset { margin: 0; padding: 0; border: 0; }
+dl, dd { margin: 0; }
+.text-danger { color: var(--cp-danger); }
 
 :focus-visible { outline: 2px solid var(--ac-brand); outline-offset: 2px; }
 

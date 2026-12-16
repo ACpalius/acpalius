@@ -74,7 +74,8 @@
       </div>
       <div class="col-md-6">
         {% call ui::field(t.password, "ftp_password", t.ftp_password_hint) %}
-          <input class="form-control" id="ftp_password" name="password" type="password" autocomplete="new-password" placeholder="{{ t.db_password_placeholder }}">
+          <input class="form-control" id="ftp_password" name="password" type="password" autocomplete="new-password" placeholder="{{ t.db_password_placeholder }}" data-strength="strength-ftp">
+          {% call ui::strength("strength-ftp", t.strength_labels) %}{% endcall %}
         {% endcall %}
       </div>
       <div class="col-12">

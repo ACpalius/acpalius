@@ -140,6 +140,9 @@ async fn again(
     ftp(&mut ftp_page);
     let mut page = SiteTemplate::new(state, user, headers, site, "ssh", error).await?;
     page.keys = acpalius_core::db::panel::list_ssh_keys(&state.pool, page.site.id).await?;
+    if ftp_page.fresh.is_some() {
+        page.keep_task();
+    }
     page.ftp = Some(ftp_page);
     render(&page)
 }

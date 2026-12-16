@@ -134,3 +134,52 @@
   });
   document.addEventListener("htmx:afterSettle", collect);
 })();
+
+// Password strength: a percentage from length and the kinds of characters,
+// shown beside the field. It never blocks anything; the person decides.
+(() => {
+  "use strict";
+  const pct = (text) => {
+    if (!text) return 0;
+    let pool = 0;
+    if (/[a-z]/.test(text)) pool += 26;
+    if (/[A-Z]/.test(text)) pool += 26;
+    if (/[0-9]/.test(text)) pool += 10;
+    if (/[^A-Za-z0-9]/.test(text)) pool += 33;
+    // Repeated characters add little: count the distinct ones twice as much.
+    const spread = new Set(text).size;
+    const bits = Math.min(text.length, spread * 2) * Math.log2(pool || 1);
+    return Math.min(100, Math.round((bits / 70) * 100));
+  };
+  document.addEventListener("input", (event) => {
+    const field = event.target;
+    if (!(field instanceof HTMLInputElement) || !field.dataset.strength) return;
+    const meter = document.getElementById(field.dataset.strength);
+    if (!meter) return;
+    const value = pct(field.value);
+    const level = value === 0 ? 0 : value < 35 ? 1 : value < 60 ? 2 : value < 85 ? 3 : 4;
+    const labels = (meter.dataset.labels || "").split("|");
+    meter.dataset.level = String(level);
+    meter.querySelector(".acp-strength-bar").style.width = `${value}%`;
+    meter.querySelector(".acp-strength-label").textContent = value ? `${value}% ${labels[level - 1] || ""}` : "";
+  });
+})();
+
+// The search box closes its list on Escape or when something else is used.
+(() => {
+  "use strict";
+  const clear = (form) => {
+    const list = form.querySelector(".app-search-results");
+    if (list) list.replaceChildren();
+  };
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    document.querySelectorAll("[data-search]").forEach(clear);
+  });
+  document.addEventListener("click", (event) => {
+    const inside = event.target instanceof Element ? event.target.closest("[data-search]") : null;
+    document.querySelectorAll("[data-search]").forEach((form) => {
+      if (form !== inside) clear(form);
+    });
+  });
+})();

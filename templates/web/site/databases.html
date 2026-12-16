@@ -47,7 +47,7 @@
               {% endif %}
               <form method="post" action="/sites/{{ site.id }}/databases/{{ database.id }}/password" class="d-flex gap-2">
                 {% call ui::csrf_field(csrf) %}{% endcall %}
-                <input class="form-control form-control-sm" type="text" name="password" minlength="12" maxlength="64" autocomplete="off" placeholder="{{ t.db_password_placeholder }}" aria-label="{{ t.db_password_placeholder }}">
+                <input class="form-control form-control-sm" type="text" name="password" maxlength="128" autocomplete="off" placeholder="{{ t.db_password_placeholder }}" aria-label="{{ t.db_password_placeholder }}">
                 <button class="btn btn-sm btn-white">{{ t.new_password }}</button>
               </form>
               <form method="post" action="/sites/{{ site.id }}/databases/{{ database.id }}/delete">
@@ -100,7 +100,8 @@
       </div>
       <div class="col-md-6">
         {% call ui::field(t.password, "password", t.db_password_hint) %}
-          <input class="form-control" type="text" id="password" name="password" minlength="12" maxlength="64" autocomplete="off" spellcheck="false" placeholder="{{ t.db_password_placeholder }}">
+          <input class="form-control" type="text" id="password" name="password" maxlength="128" autocomplete="off" spellcheck="false" placeholder="{{ t.db_password_placeholder }}" data-strength="strength-db">
+          {% call ui::strength("strength-db", t.strength_labels) %}{% endcall %}
         {% endcall %}
       </div>
       <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.create_database }}</button></div>

@@ -1,0 +1,24 @@
+{% if !query.is_empty() %}
+<div class="acp-search-panel" role="listbox">
+  {% if sites.is_empty() && accounts.is_empty() && hits.is_empty() %}
+  <div class="acp-search-none">{{ t.search_none }}</div>
+  {% endif %}
+  {% if !sites.is_empty() %}
+  <div class="acp-search-group">{{ t.sites }}</div>
+  {% for site in sites %}<a class="acp-search-item" href="/sites/{{ site.0 }}">{{ site.1 }}</a>{% endfor %}
+  {% endif %}
+  {% if !accounts.is_empty() %}
+  <div class="acp-search-group">{{ t.users }}</div>
+  {% for name in accounts %}<a class="acp-search-item" href="/admin/users">{{ name }}</a>{% endfor %}
+  {% endif %}
+  {% if !hits.is_empty() %}
+  <div class="acp-search-group">{{ t.search_pages }}</div>
+  {% for hit in hits %}
+  <a class="acp-search-item" href="{{ hit.url }}">
+    <span>{{ hit.title }}{% if !hit.site.is_empty() %} <small class="text-secondary">· {{ hit.site }}</small>{% endif %}</span>
+    {% if !hit.snippet.is_empty() %}<small class="acp-search-snippet">{{ hit.snippet }}</small>{% endif %}
+  </a>
+  {% endfor %}
+  {% endif %}
+</div>
+{% endif %}

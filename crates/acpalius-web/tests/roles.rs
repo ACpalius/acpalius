@@ -155,10 +155,13 @@ async fn the_site_dashboard_opens_first_and_says_when_the_daemon_is_silent() {
 }
 
 #[tokio::test]
-async fn the_redis_connection_details_sit_in_an_info_box_and_sftp_is_not_in_settings() {
+async fn connection_details_show_only_for_a_cache_that_is_on_and_sftp_is_not_in_settings() {
     let (app, admin, _) = with_manager().await;
     let cache = app.get("/sites/1/cache", Some(&admin)).await.body;
-    assert!(cache.contains("acp-infobox"));
+    // Both caches are off: no connection button, no details.
+    assert!(cache.contains("id=\"cache\""));
+    assert!(!cache.contains("modal-redis"));
+    assert!(!cache.contains("modal-varnish"));
     assert!(!cache.contains("acp-kv-caption"));
     let settings = app.get("/sites/1/settings", Some(&admin)).await.body;
     assert!(!settings.contains("sftp "));
@@ -541,4 +544,18 @@ async fn the_dns_tab_of_another_site_is_closed_to_a_manager() {
     // from here rather than showing anything.
     let own = app.get("/sites/1/dns", Some(&manager)).await;
     assert_eq!(own.status, StatusCode::OK, "{}", own.body);
+}
+
+#[tokio::test]
+async fn the_search_finds_help_text_and_sites_but_keeps_admin_pages_from_a_manager() {
+    let (app, admin, manager) = with_manager().await;
+    let found = app.get("/search?q=ftp", Some(&admin)).await;
+    assert_eq!(found.status, StatusCode::OK);
+    assert!(found.body.contains("/admin/settings"), "{}", found.body);
+    let one = app.get("/search?q=a", Some(&admin)).await;
+    assert!(one.body.trim().is_empty());
+    let own = app.get("/search?q=ftp", Some(&manager)).await;
+    assert_eq!(own.status, StatusCode::OK);
+    assert!(!own.body.contains("/admin/"), "{}", own.body);
+    assert!(own.body.contains("/sites/1/ssh"), "{}", own.body);
 }
