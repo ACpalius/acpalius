@@ -72,6 +72,29 @@ pub fn token_digest(token: &str) -> String {
     HEXLOWER.encode(&Sha256::digest(token.as_bytes()))
 }
 
+/// Ten one-use codes of 64 bits each, as `xxxx-xxxx-xxxx-xxxx`.
+pub fn new_recovery_codes() -> Result<Vec<String>, AuthError> {
+    (0..10)
+        .map(|_| {
+            let text = HEXLOWER.encode(&random_bytes::<8>()?);
+            let groups: Vec<&str> = [0, 4, 8, 12].iter().map(|at| &text[*at..*at + 4]).collect();
+            Ok(groups.join("-"))
+        })
+        .collect()
+}
+
+/// What is stored for a recovery code, however it is typed. `None` when the
+/// input is not shaped like one.
+pub fn recovery_digest(input: &str) -> Option<String> {
+    let code: String = input
+        .chars()
+        .filter(|c| !c.is_whitespace() && *c != '-')
+        .map(|c| c.to_ascii_lowercase())
+        .collect();
+    let shaped = code.len() == 16 && code.bytes().all(|b| b.is_ascii_hexdigit());
+    shaped.then(|| token_digest(&code))
+}
+
 /// A new TOTP secret in base32, as authenticator apps expect it.
 pub fn new_totp_secret() -> Result<String, AuthError> {
     Ok(Secret::from(random_bytes::<20>()?).to_base32())

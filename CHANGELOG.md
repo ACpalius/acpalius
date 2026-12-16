@@ -26,6 +26,8 @@ All notable changes. English first, Türkçe below each entry.
   Zamanlanmış görevin **çıktısını görme** (*Cron* sekmesi); yalnızca sitenin kendi hesabının yazdığı satırlar.
 - **Keep a copy of the server's secret key**: `acpalius-cli secret-key export` and `import`, so a rebuilt server can open its backups.
   Sunucunun **gizli anahtarının kopyası**: `acpalius-cli secret-key export` ve `import`; yeniden kurulan sunucu yedeklerini açabilir.
+- **Two-factor recovery codes**: ten one-use codes, shown once, for a lost phone.
+  İki adımlı doğrulama için **kurtarma kodları**: telefon kaybına karşı, bir kez gösterilen on tek kullanımlık kod.
 - **ntfy notifications**: a push on your phone.
   **ntfy bildirimleri**: telefonunuza anlık bildirim.
 - **Reset file permissions** with one button (site → Settings).

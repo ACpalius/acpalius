@@ -4,13 +4,16 @@
 use acpalius_core::admin::{
     Banned, CrowdsecStatus, FirewallChange, FirewallStatus, PortRule, ROOT_LOGIN_SETTING,
 };
-use acpalius_core::auth::{new_totp_secret, token_digest, totp_url, verify_totp};
+use acpalius_core::auth::{
+    new_recovery_codes, new_totp_secret, recovery_digest, token_digest, totp_url, verify_totp,
+};
 use acpalius_core::db::DbError;
 use acpalius_core::db::accounts::{self, ApiKey, User};
 use acpalius_core::db::config;
 use acpalius_core::ipc::{DaemonRequest, DaemonResponse};
 use acpalius_core::models::ApiScope;
 use acpalius_core::validation::Label;
+use askama::Template;
 use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
 use axum::routing::{MethodRouter, get};
@@ -28,6 +31,7 @@ use crate::auth::session::{
 use crate::auth::unix_now;
 use crate::error::AppError;
 use crate::forms;
+use crate::i18n::{self, Texts};
 use crate::state::AppState;
 use crate::ui::{Nothing, Page, redirect, render};
 
@@ -356,7 +360,29 @@ pub(super) async fn confirm(
     };
     accounts::enable_totp(&state.pool, found.id, step, user.token_hash()).await?;
     audit::record(&state, user.username.as_str(), "2fa.on", "", true).await;
-    redirect(security_path(&user))
+    // Shown this once: only their digests are stored.
+    let codes = new_recovery_codes()?;
+    let hashes: Vec<String> = codes.iter().filter_map(|c| recovery_digest(c)).collect();
+    accounts::replace_recovery_codes(&state.pool, found.id, &hashes).await?;
+    render(&RecoveryCodes {
+        t: i18n::from_request(&headers),
+        csrf: None,
+        account: String::new(),
+        admin: false,
+        codes,
+        back: security_path(&user),
+    })
+}
+
+#[derive(Template)]
+#[template(path = "web/recovery_codes.html")]
+struct RecoveryCodes {
+    t: &'static Texts,
+    csrf: Option<String>,
+    account: String,
+    admin: bool,
+    codes: Vec<String>,
+    back: &'static str,
 }
 
 #[derive(Deserialize)]

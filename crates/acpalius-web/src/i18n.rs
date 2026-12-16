@@ -208,6 +208,9 @@ texts! {
     resume_site: "Resume site", "Siteyi yeniden aç";
     cron_output: "Last output", "Son çıktı";
     cron_output_empty: "This task has not printed anything yet.", "Bu görev henüz bir şey yazmadı.";
+    recovery_codes: "Recovery codes", "Kurtarma kodları";
+    recovery_codes_hint: "If you lose your phone, each of these signs you in once in place of the app's code. Keep them somewhere safe; they are not shown again.", "Telefonunuzu kaybederseniz bunların her biri, uygulamadaki kod yerine bir kez giriş yapmanızı sağlar. Güvenli bir yerde saklayın; bir daha gösterilmez.";
+    recovery_codes_saved: "I have saved them", "Kaydettim";
     delete_warning: "This permanently deletes the site, its files, databases and Linux user.",
         "Bu işlem siteyi, dosyalarını, veritabanlarını ve Linux kullanıcısını kalıcı olarak siler.";
     databases: "Databases", "Veritabanları";
