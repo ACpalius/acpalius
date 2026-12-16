@@ -17,6 +17,7 @@ use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::json;
 
+use super::advice::{Advice, advice};
 use super::{Page, Totals, redirect, render};
 use crate::auth::session::CurrentUser;
 use crate::i18n::{self, Texts};
@@ -69,6 +70,7 @@ struct DashboardTemplate {
     admin: bool,
     system: Option<System>,
     totals: Option<Totals>,
+    advice: Vec<Advice>,
     ranges: &'static [MetricRange],
     /// For the "Add new" dialog, which creates a site or a user.
     managers: Vec<Account>,
@@ -94,10 +96,9 @@ async fn dashboard(user: CurrentUser, State(state): State<AppState>, headers: He
             _ => None,
         };
     let accounts = accounts::list_users(&state.pool).await?;
-    let totals = Some(Totals::of(
-        &panel::list_sites(&state.pool).await?,
-        Some(accounts.len()),
-    ));
+    let sites = panel::list_sites(&state.pool).await?;
+    let totals = Some(Totals::of(&sites, Some(accounts.len())));
+    let advice = advice(&state.pool, t, user.username.as_str(), &accounts, &sites).await?;
     let managers = accounts
         .into_iter()
         .filter(|account| account.role == Role::SiteManager)
@@ -109,6 +110,7 @@ async fn dashboard(user: CurrentUser, State(state): State<AppState>, headers: He
         csrf: Some(user.csrf),
         system,
         totals,
+        advice,
         ranges: &MetricRange::ALL,
         managers,
         frameworks: Framework::ALL,

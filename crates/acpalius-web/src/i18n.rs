@@ -473,6 +473,14 @@ texts! {
     firewall_confirm: "Keep this change", "Bu değişikliği koru";
     firewall_confirm_hint: "Still reaching the panel? Confirm within a minute, or the previous firewall settings come back.", "Panele hâlâ ulaşabiliyor musunuz? Bir dakika içinde onaylayın, yoksa önceki güvenlik duvarı ayarları geri gelir.";
     export_csv: "Export as CSV", "CSV olarak indir";
+    advice_title: "Do these next", "Sırada bunlar var";
+    advice_two_factor: "Turn on two-factor login for your account.", "Hesabınızda iki adımlı doğrulamayı açın.";
+    advice_panel_domain: "Give the panel a domain, so that it is reached over HTTPS.", "Panele bir alan adı verin; böylece HTTPS ile açılır.";
+    advice_firewall: "Turn the firewall on.", "Güvenlik duvarını açın.";
+    advice_first_site: "Create your first site.", "İlk sitenizi oluşturun.";
+    advice_backups: "Some sites are not backed up automatically.", "Bazı siteler otomatik yedeklenmiyor.";
+    advice_offsite: "Backups stay on this server only; add S3 or R2.", "Yedekler yalnızca bu sunucuda duruyor; S3 ya da R2 ekleyin.";
+    advice_notify: "Add a notification channel, to hear when something goes wrong.", "Bir şeyler ters gittiğinde haberiniz olsun diye bildirim kanalı ekleyin.";
     panel_update: "Update", "Güncelleme";
     installed_version: "Installed version", "Kurulu sürüm";
     check_for_update: "Check for a new version", "Yeni sürüm var mı bak";
