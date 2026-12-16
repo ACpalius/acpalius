@@ -2,12 +2,12 @@
 
 All notable changes. English first, Türkçe below each entry.
 
-## [Unreleased]
+## [1.1.0] - 2026-12-16
 
 ### Added · Eklenenler
 
-- **Signed releases**: the installer downloads ready programs for amd64 and arm64, checks the ed25519 signature and installs them; nothing is built on the server (`--from-source` still builds). An older release is refused.
-  **İmzalı sürümler**: kurulum betiği amd64 ve arm64 için hazır programları indirir, ed25519 imzasını doğrular ve kurar; sunucuda derleme yapılmaz (`--from-source` hâlâ derler). Eski sürüm reddedilir.
+- **Signed releases, ready to switch on**: once a signing key is set up (`scripts/release-key.sh`), the installer downloads programs for amd64 and arm64 and checks their ed25519 signature; until then every server builds from source.
+  **İmzalı sürümler hazır**: imza anahtarı tanımlanınca (`scripts/release-key.sh`) kurulum amd64 ve arm64 hazır programlarını indirip ed25519 imzasını doğrular; o zamana kadar her sunucu kaynaktan derler.
 - **Update from the panel** (*Instance → Update*): check for a new release, install it, read the log.
   **Panelden güncelleme** (*Instance → Güncelleme*): yeni sürümü denetleyin, kurun, günlüğünü okuyun.
 - **Hardening per site** (*Security* tab): security headers, HSTS, and on WordPress `xmlrpc.php` blocked and sign-in attempts slowed. Backup, dump and key files are never served.
@@ -48,6 +48,8 @@ All notable changes. English first, Türkçe below each entry.
   **Oturumlar için ayrı Redis**: kayıt silinmez, yeniden başlatmada kimse oturumdan düşmez.
 - **Single sign-on for billing systems**: `POST /api/v1/sites/{id}/sso` gives a one-use link for the site's manager (WHMCS "open panel").
   **Fatura sistemleri için tek tıkla giriş**: `POST /api/v1/sites/{id}/sso` site yöneticisi için tek kullanımlık bağlantı verir.
+- Fixed: backups did not work on a fresh Ubuntu 24.04 server: restic was not installed, and the distribution's version is too old. The installer now installs restic 0.20.0 with a pinned checksum.
+  Düzeltildi: temiz bir Ubuntu 24.04 sunucuda yedekleme çalışmıyordu (restic kurulmuyordu, dağıtımdaki sürüm de eskiydi). Kurulum artık doğrulanmış restic 0.20.0 kuruyor.
 - **Page cache** for every PHP site: one switch, one button to empty it (*Cache*).
   Her PHP sitesi için **sayfa önbelleği**: tek anahtar, tek düğmeyle temizleme (*Cache*).
 - **Maintenance mode, www redirect and extra domains** for every site (*Settings*).
