@@ -83,6 +83,15 @@ impl SiteKind {
     }
 }
 
+text_enum!(
+    /// What happens to a site's connections to unusual ports.
+    Egress, "egress" {
+        Open => "",
+        Watch => "watch",
+        Block => "block",
+    }
+);
+
 text_enum!(Framework, "framework" {
     Generic => "generic",
     Laravel => "laravel",

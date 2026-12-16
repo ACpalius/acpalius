@@ -12,7 +12,7 @@ use acpalius_core::db::services::{self as store, Database};
 use acpalius_core::db::{DbError, config, traffic};
 use acpalius_core::ipc::{DaemonRequest, DaemonResponse};
 use acpalius_core::metrics::{MetricRange, SiteStats};
-use acpalius_core::models::{CageLimits, DbEngine, JobKind, PhpVersion, Site, SiteKind};
+use acpalius_core::models::{CageLimits, DbEngine, Egress, JobKind, PhpVersion, Site, SiteKind};
 use acpalius_core::php::{PhpSettings, PhpValues, WebRoot};
 use acpalius_core::ssh::SshPublicKey;
 use acpalius_core::validation::{DomainName, Label, SiteId, ValidationError};
@@ -172,6 +172,8 @@ pub(super) struct SiteTemplate {
     pub www_redirect: &'static str,
     /// One domain per line.
     pub redirect_domains: String,
+    /// `''`, `watch` or `block`.
+    pub egress: &'static str,
     pub php: PhpForm,
     pub versions: Vec<PhpVersion>,
     pub keys: Vec<SshKey>,
@@ -276,6 +278,7 @@ impl SiteTemplate {
             maintenance: false,
             www_redirect: "",
             redirect_domains: String::new(),
+            egress: "",
             php: PhpForm::default(),
             versions: Vec::new(),
             keys: Vec::new(),
@@ -321,6 +324,7 @@ impl SiteTemplate {
         let values = config.php.values();
         self.web_root = config.web_root.as_str().to_owned();
         self.page_cache = config.access.page_cache;
+        self.egress = access::egress_of(&state.pool, id).await?.as_str();
         let addresses = &config.access.addresses;
         self.maintenance = addresses.maintenance;
         self.www_redirect = addresses.www.as_str();
@@ -713,6 +717,33 @@ async fn save_addresses(
     };
     tracing::info!(user = %request.user.username, site_id = %id, "addresses changed");
     let result = access::set_addresses(&state.pool, id, &addresses).await;
+    after_change(&tab, result.map(drop))
+}
+
+#[derive(Deserialize)]
+struct EgressForm {
+    #[serde(default)]
+    egress: String,
+}
+
+/// Administrators only: the limit is theirs to lift.
+async fn save_egress(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    request: Protected<EgressForm>,
+) -> Page {
+    let Some(id) = parse_site_id(&id) else {
+        return not_found();
+    };
+    if !request.user.is_admin() {
+        return not_found();
+    }
+    let tab = format!("/sites/{id}/settings");
+    let Ok(egress) = Egress::parse(&request.form.egress) else {
+        return redirect(&format!("{tab}?error=invalid"));
+    };
+    tracing::info!(user = %request.user.username, site_id = %id, egress = egress.as_str(), "outgoing rule changed");
+    let result = access::set_egress(&state.pool, id, egress).await;
     after_change(&tab, result.map(drop))
 }
 

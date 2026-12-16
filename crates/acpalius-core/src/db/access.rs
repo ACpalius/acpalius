@@ -5,9 +5,9 @@ use sqlx::sqlite::{SqliteConnection, SqlitePool};
 
 use super::panel::{ensure_site_accepts, queue};
 use super::{DbError, conflict_on_duplicate};
-use crate::models::{IpAction, JobKind};
+use crate::models::{Egress, IpAction, JobKind};
 use crate::validation::{
-    AuthName, CacheExclusions, DomainName, IpNetwork, SiteId, ValidationError,
+    AuthName, CacheExclusions, DomainName, IpNetwork, SiteId, SiteUser, ValidationError,
 };
 
 /// Largest number of Basic Auth users, and of IP rules, of one site.
@@ -278,6 +278,50 @@ pub async fn set_page_cache(pool: &SqlitePool, id: SiteId, enabled: bool) -> Res
     let job = apply_site(&mut tx, id).await?;
     tx.commit().await?;
     Ok(job)
+}
+
+pub async fn egress_of(pool: &SqlitePool, id: SiteId) -> Result<Egress, DbError> {
+    let egress: String = sqlx::query_scalar("SELECT egress FROM sites WHERE id = ?")
+        .bind(id.get())
+        .fetch_one(pool)
+        .await?;
+    Ok(Egress::parse(&egress)?)
+}
+
+pub async fn set_egress(pool: &SqlitePool, id: SiteId, egress: Egress) -> Result<i64, DbError> {
+    let mut tx = pool.begin().await?;
+    ensure_site_accepts(&mut tx, id, JobKind::ApplySite).await?;
+    sqlx::query("UPDATE sites SET egress = ? WHERE id = ?")
+        .bind(egress.as_str())
+        .bind(id.get())
+        .execute(&mut *tx)
+        .await?;
+    let job = apply_site(&mut tx, id).await?;
+    tx.commit().await?;
+    Ok(job)
+}
+
+/// The sites whose outgoing connections are watched or limited. Only those
+/// that are set up, and `applying`: their accounts exist.
+pub async fn egress_sites(
+    pool: &SqlitePool,
+    applying: Option<SiteId>,
+    leaving: Option<SiteId>,
+) -> Result<Vec<(SiteUser, Egress)>, DbError> {
+    let rows: Vec<(i64, String, String, String)> = sqlx::query_as(
+        "SELECT id, site_user, egress, status FROM sites WHERE egress != '' ORDER BY id",
+    )
+    .fetch_all(pool)
+    .await?;
+    let mut sites = Vec::new();
+    for (id, user, egress, status) in rows {
+        let set_up = matches!(status.as_str(), "active" | "suspended")
+            || applying.is_some_and(|site| site.get() == id);
+        if set_up && leaving.is_none_or(|site| site.get() != id) {
+            sites.push((SiteUser::parse(&user)?, Egress::parse(&egress)?));
+        }
+    }
+    Ok(sites)
 }
 
 async fn apply_site(conn: &mut SqliteConnection, id: SiteId) -> Result<i64, DbError> {

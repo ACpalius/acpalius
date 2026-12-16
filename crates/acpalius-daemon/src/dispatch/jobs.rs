@@ -10,6 +10,7 @@ use acpalius_core::validation::SiteId;
 
 use super::{Dispatcher, Failure};
 use crate::database;
+use crate::egress;
 use crate::ssh_keys;
 use crate::system::CommandRunner;
 use crate::varnish::Cached;
@@ -129,12 +130,30 @@ impl<R: CommandRunner> Dispatcher<R> {
         }
         self.ensure_certificate_files(id).await?;
         self.vhosts.apply(&site, &config).await?;
+        self.sync_egress(Some(id), None).await?;
         if !site.varnish_enabled {
             self.sync_varnish(None).await?;
         }
         // The PHP binary of a task follows the site's version.
         self.sync_cron(id).await?;
         Ok(())
+    }
+
+    async fn sync_egress(
+        &self,
+        applying: Option<SiteId>,
+        leaving: Option<SiteId>,
+    ) -> Result<(), Failure> {
+        let sites = access::egress_sites(&self.pool, applying, leaving).await?;
+        egress::apply(self.runner.as_ref(), self.server.layout(), &sites).await?;
+        Ok(())
+    }
+
+    /// The rules do not survive a restart of the server.
+    pub(super) async fn restore_egress(&self) {
+        if let Err(error) = self.sync_egress(None, None).await {
+            tracing::error!(error = %error.public().1, "outgoing rules could not be restored");
+        }
     }
 
     /// The VCL of all sites that use the cache, but for `leaving`.
@@ -187,6 +206,8 @@ impl<R: CommandRunner> Dispatcher<R> {
         self.vhosts.remove(id).await?;
         crate::certificates::remove_files(&self.layout, id)?;
         self.sync_varnish(Some(id)).await?;
+        // Before the account goes: the rules name it.
+        self.sync_egress(None, Some(id)).await?;
         self.sync_site_users(Some(id)).await?;
         ssh_keys::remove(&self.layout, &site.site_user)?;
         // While the record exists: a failed drop can then be retried.

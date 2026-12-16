@@ -14,6 +14,7 @@ pub mod database;
 pub mod dispatch;
 pub mod dns;
 pub mod files;
+pub mod egress;
 pub mod firewall;
 pub mod host;
 pub mod ipc_server;

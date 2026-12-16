@@ -55,6 +55,26 @@
   </div>
 </div>
 
+{% if admin && site.kind.runs_php() %}
+<div class="card">
+  {% call ui::card_header(t.egress) %}{% endcall %}
+  <div class="card-body">
+    <form method="post" action="/sites/{{ site.id }}/egress" class="row g-3">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <div class="col-md-6">
+        <select class="form-select" name="egress" aria-label="{{ t.egress }}">
+          <option value=""{% if egress == "" %} selected{% endif %}>{{ t.egress_open }}</option>
+          <option value="watch"{% if egress == "watch" %} selected{% endif %}>{{ t.egress_watch }}</option>
+          <option value="block"{% if egress == "block" %} selected{% endif %}>{{ t.egress_block }}</option>
+        </select>
+        <small class="form-hint">{{ t.egress_hint }}</small>
+      </div>
+      <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.save }}</button></div>
+    </form>
+  </div>
+</div>
+{% endif %}
+
 {% if site.kind.runs_php() %}
 <div class="card">
   {% call ui::card_header(t.php_settings) %}{% endcall %}
