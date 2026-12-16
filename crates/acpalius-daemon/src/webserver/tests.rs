@@ -387,7 +387,8 @@ fn a_suspended_site_answers_503_even_with_an_edited_vhost() {
 
     site.status = acpalius_core::models::SiteStatus::Suspended;
     let served = compose_vhost(&layout, &site, &config, &base).unwrap();
-    assert!(served.contains("return 503"));
+    let condition = r#"if ($uri !~ "^/\.well-known/acme-challenge/") { return 503; }"#;
+    assert!(served.contains(condition), "{served}");
 }
 
 #[test]

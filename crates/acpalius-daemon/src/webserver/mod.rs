@@ -281,7 +281,7 @@ fn tls_lines(layout: &Layout, site: &Site, tls: TlsSettings) -> Vec<String> {
 
 /// A suspended site answers every request this way. Its certificate can still
 /// be renewed.
-const SUSPENDED: &str = r#"if ( !~ "^/\.well-known/acme-challenge/") { return 503; }"#;
+const SUSPENDED: &str = r#"if ($uri !~ "^/\.well-known/acme-challenge/") { return 503; }"#;
 
 /// Files that are left behind by editors, dumps and key handling; none of
 /// them is meant for a visitor.
