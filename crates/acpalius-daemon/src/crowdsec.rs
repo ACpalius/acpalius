@@ -230,12 +230,13 @@ pub async fn apply<R: CommandRunner>(
     ];
     // Hub packages first: a failure here has touched no file yet.
     for collection in &settings.collections().to_vec() {
-        check(
-            runner,
-            "cscli",
-            &["collections", "install", collection.hub_name()],
-        )
-        .await?;
+        let install = ["collections", "install", collection.hub_name()];
+        if check(runner, "cscli", &install).await.is_err() {
+            if let Err(error) = check(runner, "cscli", &["hub", "update"]).await {
+                tracing::warn!(%error, "the CrowdSec hub index was not refreshed");
+            }
+            check(runner, "cscli", &install).await?;
+        }
     }
     for collection in acpalius_core::crowdsec_policy::Collection::ALL {
         if !settings.collections().contains(&collection) {

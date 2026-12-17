@@ -121,6 +121,14 @@ pub struct Watchdog<R> {
     integrity: Vec<String>,
 }
 
+/// Units of the operating system that fail on many rented servers and that
+/// nothing here depends on.
+const BOOT_NOISE: [&str; 3] = [
+    "cloud-init.service",
+    "motd-news.service",
+    "systemd-networkd-wait-online.service",
+];
+
 impl<R: CommandRunner> Watchdog<R> {
     pub fn new(pool: SqlitePool, layout: Arc<Layout>, runner: Arc<R>) -> Self {
         let vhosts = VhostWriter::new(layout.clone(), runner.clone());
@@ -344,6 +352,7 @@ impl<R: CommandRunner> Watchdog<R> {
                 .stdout
                 .lines()
                 .filter_map(|line| line.split_whitespace().next())
+                .filter(|unit| !BOOT_NOISE.contains(unit))
                 .map(str::to_owned)
                 .collect()
         })

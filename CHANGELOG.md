@@ -2,6 +2,28 @@
 
 All notable changes. English first, Türkçe below each entry.
 
+## [1.2.0] - 2026-12-17
+
+### Added · Eklenenler
+
+- **Move a server** (*Admin Area → Move a server*): sign in to an old CloudPanel server over SSH, confirm its key, pick the sites and move them with their files and databases. The password is not stored. **Not yet tried against a real CloudPanel**: check the moved sites before pointing DNS at the new server. A database that no `wp-config.php` or `.env` names is not found.
+  **Sunucu taşı** (*Yönetim → Sunucu taşı*): eski CloudPanel sunucusuna SSH ile bağlanın, anahtarını onaylayın, siteleri seçip dosya ve veritabanlarıyla taşıyın. Parola saklanmaz. **Gerçek bir CloudPanel'de henüz denenmedi**: DNS'i yeni sunucuya çevirmeden taşınan siteleri kontrol edin. Hiçbir `wp-config.php` ya da `.env` içinde adı geçmeyen veritabanı bulunmaz.
+
+### Fixed · Düzeltilenler
+
+- An update ran the old installer to the end, so steps a new release added (restic for backups) were skipped. The installer now starts again as the new one. **If backups fail on an updated server, run `acpalius-cli update --force` once.**
+  Güncelleme eski kurulum betiğini sonuna kadar çalıştırıyor, yeni sürümün eklediği adımlar (yedek için restic) atlanıyordu. Betik artık yenisi olarak yeniden başlıyor. **Güncellenmiş sunucuda yedek alınamıyorsa bir kez `acpalius-cli update --force` çalıştırın.**
+- WordPress one-click sign-in could not write its sign-in file.
+  WordPress tek tıkla giriş, giriş dosyasını yazamıyordu.
+- A refused change now says why on the Events page.
+  Reddedilen işlemin nedeni artık Olaylar sayfasında yazıyor.
+- A CrowdSec collection that fails to install is tried again after refreshing the hub index.
+  Kurulamayan CrowdSec koleksiyonu, hub dizini yenilenip tekrar deneniyor.
+- The site page showed the same summary twice.
+  Site sayfası aynı özeti iki kez gösteriyordu.
+- The operating system's own boot services no longer raise a warning.
+  İşletim sisteminin açılış servisleri artık uyarı üretmiyor.
+
 ## [1.1.0] - 2026-12-17
 
 ### Added · Eklenenler

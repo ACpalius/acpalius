@@ -1,5 +1,20 @@
 # Moving a site from another panel · Başka bir panelden site taşıma
 
+## From the panel (CloudPanel)
+
+*Admin Area → Move a server*: enter the old server's address, SSH port, user
+(`root`) and password, compare the key it shows with the old server's, list the
+sites, tick them and move. The old server is only read, apart from a database
+dump that is removed once sent. Check each site before pointing DNS here: this
+has not been tried against a real CloudPanel yet.
+
+*Yönetim → Sunucu taşı*: eski sunucunun adresini, SSH portunu, kullanıcısını
+(`root`) ve parolasını yazın, gösterilen anahtarı karşılaştırın, siteleri
+listeleyip seçin ve taşıyın. DNS'i çevirmeden her siteyi kontrol edin: gerçek
+bir CloudPanel'de henüz denenmedi.
+
+## By hand (any panel)
+
 Bring two things to the new server: the site's web folder and a dump of its
 database. On CloudPanel the folder is `/home/<user>/htdocs/<domain>`.
 

@@ -876,6 +876,11 @@ texts! {
     time_range: "Time range", "Zaman aralığı";
     site_dashboard: "Dashboard", "Gösterge paneli";
     site_overview: "Site overview", "Site özeti";
+    summary_days_left: "days left", "gün kaldı";
+    summary_cert_expired: "expired", "süresi dolmuş";
+    summary_none: "none", "yok";
+    summary_auto_backup: "Automatic backup", "Otomatik yedek";
+    summary_cron: "Scheduled tasks", "Zamanlanmış görevler";
     site_state: "Status", "Durum";
     site_limits: "Limits", "Sınırlar";
     res_memory: "Memory", "Bellek";

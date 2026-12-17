@@ -1,4 +1,3 @@
-{% let site_root = "/home/{}/htdocs/{}"|format(site_user, site.domain) %}
 <div class="acp-strip">
   <div>
     <div class="acp-strip-label">{{ t.domain }}</div>
@@ -11,10 +10,6 @@
   <div>
     <div class="acp-strip-label">{{ t.site_user }}</div>
     {% call ui::copy(site_user, t.copied) %}{% endcall %}
-  </div>
-  <div>
-    <div class="acp-strip-label">{{ t.root_path }}</div>
-    {% call ui::copy(site_root, t.copied) %}{% endcall %}
   </div>
   <div>
     <div class="acp-strip-label">{{ t.host }}</div>

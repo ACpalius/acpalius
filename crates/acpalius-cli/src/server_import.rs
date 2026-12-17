@@ -127,7 +127,14 @@ impl Remote {
     async fn save(&self, remote: &str, target: &Path) -> Result<(), ImportError> {
         let file = File::create(target)?;
         import::restrict(target, 0o600)?;
-        let output = self.command(remote).stdout(file).output().await?;
+        // Not `output()`: that would send what is fetched to a pipe instead.
+        let output = self
+            .command(remote)
+            .stdout(file)
+            .stderr(Stdio::piped())
+            .spawn()?
+            .wait_with_output()
+            .await?;
         if !output.status.success() {
             return Err(failed("copying from the old server", &output.stderr));
         }

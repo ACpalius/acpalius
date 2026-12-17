@@ -166,6 +166,32 @@ if [ "$WITH_RUST" -eq 1 ]; then
   fi
 fi
 
+# --- restic (backups). Here, not in install-server.sh: an update runs the old
+# installer, but this script from the new release.
+# Ubuntu's restic is too old for what the panel asks of it, so the official
+# build, with pinned checksums.
+RESTIC_VERSION=0.20.0
+RESTIC=/usr/local/bin/restic
+case "$(dpkg --print-architecture)" in
+  amd64) restic_sha=0ccd9fa7885074a24603b051e01bf9bd8b5e45d6a1791e9d9887e9e9372107f7 ;;
+  arm64) restic_sha=1188daded239bccb5952a01d2ad33e77a0d3dc34f9d9fc1e7fdda618d44938ef ;;
+  *) restic_sha="" ;;
+esac
+if "$RESTIC" version 2>/dev/null | grep -q "^restic $RESTIC_VERSION "; then
+  echo "already installed"
+else
+  tmp="$(mktemp -d)"
+  if [ -n "$restic_sha" ] && curl -fsSL -o "$tmp/restic.bz2" \
+      "https://github.com/restic/restic/releases/download/v$RESTIC_VERSION/restic_${RESTIC_VERSION}_linux_$(dpkg --print-architecture).bz2" \
+    && echo "$restic_sha  $tmp/restic.bz2" | sha256sum -c --quiet - && bunzip2 "$tmp/restic.bz2"; then
+    install -m 0755 -o root -g root "$tmp/restic" "$RESTIC"
+    echo "restic $RESTIC_VERSION installed"
+  else
+    echo "warning: restic could not be downloaded or its checksum did not match; backups do not work until the installer runs again"
+  fi
+  rm -rf "$tmp"
+fi
+
 step "Hardening"
 # Network protocols no hosting server speaks, each with a history of kernel
 # holes. A module that is already loaded stays until the next reboot.

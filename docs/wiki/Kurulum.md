@@ -35,7 +35,7 @@ sudo acpalius-cli setup-token      # çıkan değeri /setup?token= sonuna ekleyi
 | `--admin AD` | Hazır yönetici hesabı; parola `/root/acpalius-admin.txt` içine yazılır |
 | `--without-postgresql`, `--without-varnish`, `--without-redis`, `--without-mariadb` | İlgili bileşeni kurmaz |
 | `--without-phpmyadmin`, `--without-ftp`, `--without-maldet` | İlgili aracı kurmaz |
-| `--branch v1.1.0` | Belirli bir sürüm |
+| `--branch v1.2.0` | Belirli bir sürüm |
 
 Uzaktan komutla: `... | sudo bash -s -- --minimal`
 

@@ -396,16 +396,24 @@ async fn order(
     request: DaemonRequest,
 ) -> Page {
     let reply = ipc_client::request(&state.daemon_socket, request, CHANGE_WAIT).await;
+    // Why it was refused is written down with it, or nobody can tell.
+    let mut said = detail.to_owned();
     let failure = match reply {
         Some(DaemonResponse::Done) => None,
-        Some(DaemonResponse::Error { code, .. }) => Some(error_code(code)),
+        Some(DaemonResponse::Error { code, message }) => {
+            said = format!(
+                "{detail}: {}",
+                message.chars().take(300).collect::<String>()
+            );
+            Some(error_code(code))
+        }
         _ => Some("daemon"),
     };
     audit::record(
         state,
         user.username.as_str(),
         action,
-        detail,
+        &said,
         failure.is_none(),
     )
     .await;

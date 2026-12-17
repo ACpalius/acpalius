@@ -166,18 +166,23 @@ pub async fn run(pool: &SqlitePool, import: Import) -> Result<(), ImportError> {
             name = name.as_str(),
             password = credential.password
         );
-        let mut save = Command::new("runuser");
-        save.args([
+        let mut empty = Command::new("runuser");
+        empty.args([
             "-u",
             &user,
             "--",
             "install",
             "-m",
             "600",
-            "/dev/stdin",
+            "/dev/null",
             &file,
         ]);
-        check(save, "install", Some(&text)).await?;
+        check(empty, "install", None).await?;
+        // `tee` reads the pipe it is handed; it cannot be opened as /dev/stdin.
+        let mut save = Command::new("runuser");
+        save.args(["-u", &user, "--", "tee", &file])
+            .stdout(Stdio::null());
+        check(save, "tee", Some(&text)).await?;
         println!("Done. The new database settings are in {file}");
     } else {
         println!("Done. Put these into the application's settings (shown once):");
