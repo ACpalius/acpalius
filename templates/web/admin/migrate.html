@@ -6,7 +6,7 @@
   {% call ui::card_header(t.migrate_title) %}{% endcall %}
   <div class="card-body">
     <p class="text-secondary">{{ t.migrate_hint }}</p>
-    <form method="post" action="/admin/migrate" data-confirm="{{ t.migrate_confirm }}">
+    <form id="move" method="post" action="/admin/migrate/fingerprint" hx-post="/admin/migrate/fingerprint" hx-target="#step">
       {% call ui::csrf_field(csrf) %}{% endcall %}
       <div class="row">
         <div class="col-md-4 mb-3">
@@ -37,13 +37,5 @@
     </form>
   </div>
 </div>
-{% if let Some(info) = info %}{% if info.running || !info.log.is_empty() %}
-<div class="card">
-  {% call ui::card_header(t.migrate_log) %}{% endcall %}
-  <div class="card-body">
-    {% if info.running %}<p>{% call ui::badge("info", t.migrate_running) %}{% endcall %} <a href="/admin/migrate">{{ t.refresh }}</a></p>{% endif %}
-    <pre class="acp-processes">{{ info.log }}</pre>
-  </div>
-</div>
-{% endif %}{% endif %}
+<div id="progress">{% include "web/admin/migrate_progress.html" %}</div>
 {% endblock %}

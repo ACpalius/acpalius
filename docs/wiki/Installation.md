@@ -35,7 +35,7 @@ sudo acpalius-cli setup-token      # append the result to /setup?token=
 | `--admin NAME` | Ready-made administrator; password saved in `/root/acpalius-admin.txt` |
 | `--without-postgresql`, `--without-varnish`, `--without-redis`, `--without-mariadb` | Skip that component |
 | `--without-phpmyadmin`, `--without-ftp`, `--without-maldet` | Skip that tool |
-| `--branch v1.2.0` | A specific release |
+| `--branch v1.2.1` | A specific release |
 
 With the remote command: `... | sudo bash -s -- --minimal`
 

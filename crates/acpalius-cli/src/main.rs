@@ -467,11 +467,11 @@ async fn run(cli: Cli) -> Result<(), CliError> {
                 kind: acpalius_core::migrate::SourceKind::Php,
                 password_to_file: false,
                 files: import::Files::Folder(files),
-                sql,
+                sql: sql.into_iter().collect(),
                 php,
                 memory,
             };
-            let result = import::run(&pool, what).await;
+            let result = import::run(&pool, what, None, &|_, _| {}).await.map(drop);
             pool.close().await;
             Ok(result?)
         }

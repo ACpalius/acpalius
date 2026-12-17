@@ -13,11 +13,12 @@ use std::time::Duration;
 use acpalius_core::db::{self, DbError, SqlitePool, panel, services};
 use acpalius_core::dbauth::new_credential;
 use acpalius_core::migrate::SourceKind;
+use acpalius_core::models::JobKind;
 use acpalius_core::models::{
     CageLimits, DatabaseStatus, DbEngine, Framework, NewSite, PhpVersion, RuntimeMode, Site,
     SiteKind, SiteStatus,
 };
-use acpalius_core::validation::{DbName, DomainName, ValidationError};
+use acpalius_core::validation::{DbName, DomainName, SiteId, ValidationError};
 use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 
@@ -37,6 +38,8 @@ pub enum ImportError {
     NoDump(PathBuf),
     #[error("{0}")]
     Invalid(#[from] ValidationError),
+    #[error("a site named {0} is already here: delete it first, then retry")]
+    Exists(String),
     #[error("the database refused: {0}")]
     Db(#[from] DbError),
     #[error("{0}")]
@@ -60,7 +63,8 @@ pub struct Import {
     pub files: Files,
     pub wordpress: bool,
     pub kind: acpalius_core::migrate::SourceKind,
-    pub sql: Option<PathBuf>,
+    /// Dumps, one database each; the first is the one the application uses.
+    pub sql: Vec<PathBuf>,
     pub php: String,
     pub memory: u32,
     /// Keep the new password out of the output, which is a log when the panel
@@ -87,7 +91,18 @@ fn new_site(import: &Import, kind: SiteKind, domain: DomainName) -> Result<NewSi
     })
 }
 
-pub async fn run(pool: &SqlitePool, import: Import) -> Result<(), ImportError> {
+/// What the caller is told as the work goes: the step reached (see
+/// `acpalius_core::migrate::STEPS`) and the site.
+pub type Report<'a> = &'a (dyn Fn(u8, SiteId) + Send + Sync);
+
+/// `at` is a site an earlier, unfinished move made: it is filled rather than
+/// made again. What is returned is anything still to be looked at.
+pub async fn run(
+    pool: &SqlitePool,
+    import: Import,
+    at: Option<SiteId>,
+    report: Report<'_>,
+) -> Result<Option<String>, ImportError> {
     match &import.files {
         Files::Folder(path) if !path.is_dir() => {
             return Err(ImportError::NoFiles(path.clone()));
@@ -97,8 +112,8 @@ pub async fn run(pool: &SqlitePool, import: Import) -> Result<(), ImportError> {
         }
         _ => {}
     }
-    if let Some(sql) = import.sql.as_deref().filter(|sql| !sql.is_file()) {
-        return Err(ImportError::NoDump(sql.to_owned()));
+    if let Some(sql) = import.sql.iter().find(|sql| !sql.is_file()) {
+        return Err(ImportError::NoDump(sql.clone()));
     }
     let wordpress = import.wordpress;
     let kind = if wordpress {
@@ -109,29 +124,61 @@ pub async fn run(pool: &SqlitePool, import: Import) -> Result<(), ImportError> {
         SiteKind::Php
     };
     let domain = DomainName::parse(&import.domain)?;
-    let mut site = new_site(&import, kind, domain)?;
-    site.site_user = panel::free_site_user(pool, &site.domain).await?;
-    let (id, _) = panel::create_site(pool, &site).await?;
-    println!("Building the site {} ...", site.domain.as_str());
+    let id = match at {
+        Some(id) => {
+            if db::get_site(pool, id).await?.status == SiteStatus::Failed {
+                panel::request_site_job(pool, id, JobKind::ProvisionSite).await?;
+            }
+            id
+        }
+        None => {
+            let mut site = new_site(&import, kind, domain)?;
+            site.site_user = panel::free_site_user(pool, &site.domain).await?;
+            match panel::create_site(pool, &site).await {
+                Ok((id, _)) => id,
+                Err(DbError::Conflict) => return Err(ImportError::Exists(import.domain.clone())),
+                Err(error) => return Err(error.into()),
+            }
+        }
+    };
+    report(3, id);
+    println!("Building the site {} ...", import.domain);
     let site = wait_for_site(pool, id).await?;
     let user = site.site_user.as_str().to_owned();
     let home = format!("{SITES_ROOT}/{user}");
     let project = format!("{home}/htdocs/{}", site.domain.as_str());
 
+    report(4, id);
     println!("Copying the files ...");
     copy_files(&import.files, &user, &project).await?;
 
-    let Some(sql) = import.sql else {
+    if import.sql.is_empty() {
         println!("Done. No database was asked for.");
-        return Ok(());
+        return Ok(None);
+    }
+    report(5, id);
+    println!("Loading the databases ...");
+    let mut made = Vec::new();
+    for sql in &import.sql {
+        // A second go does not write into what the first one left.
+        let taken = services::list_databases(pool, id).await?;
+        let mut name = DbName::new(id, "db")?;
+        for number in 2..100 {
+            if !taken.iter().any(|one| one.name == name) {
+                break;
+            }
+            name = DbName::new(id, &format!("db{number}"))?;
+        }
+        let credential = new_credential(DbEngine::Mariadb)
+            .map_err(|error| ImportError::Credential(error.to_string()))?;
+        services::create_database(pool, id, &name, &name, &credential.verifier).await?;
+        wait_for_database(pool, &site, &name).await?;
+        load(sql, &user, name.as_str(), &credential.password).await?;
+        made.push((name, credential.password));
+    }
+    let Some((name, password)) = made.first() else {
+        return Ok(None);
     };
-    println!("Loading the database ...");
-    let name = DbName::new(id, "db")?;
-    let credential = new_credential(DbEngine::Mariadb)
-        .map_err(|error| ImportError::Credential(error.to_string()))?;
-    services::create_database(pool, id, &name, &name, &credential.verifier).await?;
-    wait_for_database(pool, &site, &name).await?;
-    load(&sql, &user, name.as_str(), &credential.password).await?;
 
     if wordpress {
         for key in ["DB_NAME", "DB_USER"] {
@@ -147,7 +194,7 @@ pub async fn run(pool: &SqlitePool, import: Import) -> Result<(), ImportError> {
             &site,
             &project,
             &["config", "set", "DB_PASSWORD", "--prompt=value"],
-            Some(&credential.password),
+            Some(password),
         )
         .await?;
         wp(
@@ -159,45 +206,112 @@ pub async fn run(pool: &SqlitePool, import: Import) -> Result<(), ImportError> {
         .await?;
         acpalius_core::db::wordpress::mark_installed(pool, id).await?;
         println!("Done. WordPress now uses its new database.");
-    } else if import.password_to_file {
-        let file = format!("{home}/tmp/new-database.txt");
-        let text = format!(
-            "database={name}\nuser={name}\npassword={password}\nhost=localhost",
-            name = name.as_str(),
-            password = credential.password
-        );
-        let mut empty = Command::new("runuser");
-        empty.args([
-            "-u",
-            &user,
-            "--",
-            "install",
-            "-m",
-            "600",
-            "/dev/null",
-            &file,
-        ]);
-        check(empty, "install", None).await?;
-        // `tee` reads the pipe it is handed; it cannot be opened as /dev/stdin.
-        let mut save = Command::new("runuser");
-        save.args(["-u", &user, "--", "tee", &file])
-            .stdout(Stdio::null());
-        check(save, "tee", Some(&text)).await?;
-        println!("Done. The new database settings are in {file}");
-    } else {
-        println!("Done. Put these into the application's settings (shown once):");
-        println!("  database: {}", name.as_str());
-        println!("  user:     {}", name.as_str());
-        println!("  password: {}", credential.password);
-        println!("  host:     localhost");
+        if made.len() == 1 {
+            return Ok(None);
+        }
     }
-    Ok(())
+    let settings: Vec<String> = made
+        .iter()
+        .map(|(name, password)| {
+            format!(
+                "database={name}\nuser={name}\npassword={password}\nhost=localhost",
+                name = name.as_str()
+            )
+        })
+        .collect();
+    let settings = settings.join("\n\n");
+    if !import.password_to_file {
+        println!("Done. Put these into the application's settings (shown once):");
+        println!("{settings}");
+        return Ok(None);
+    }
+    let file = format!("{home}/tmp/new-database.txt");
+    let mut empty = Command::new("runuser");
+    empty.args([
+        "-u",
+        &user,
+        "--",
+        "install",
+        "-m",
+        "600",
+        "/dev/null",
+        &file,
+    ]);
+    check(empty, "install", None).await?;
+    write_as(&user, &file, &settings).await?;
+    println!("Done. The new database settings are in {file}");
+    if wordpress || set_env(&user, &project, name.as_str(), password).await? {
+        return Ok(Some(format!("new database settings: {file}")));
+    }
+    Ok(Some(format!(
+        "put the new database settings into the application: {file}"
+    )))
 }
 
-async fn wait_for_site(
-    pool: &SqlitePool,
-    id: acpalius_core::validation::SiteId,
-) -> Result<Site, ImportError> {
+/// `tee` reads the pipe it is handed; it cannot be opened as /dev/stdin.
+async fn write_as(user: &str, file: &str, text: &str) -> Result<(), ImportError> {
+    let mut save = Command::new("runuser");
+    save.args(["-u", user, "--", "tee", file])
+        .stdout(Stdio::null());
+    check(save, "tee", Some(text)).await
+}
+
+/// Points a project that keeps its settings in `.env` at the new database.
+/// Whether there was such a file to change.
+async fn set_env(
+    user: &str,
+    project: &str,
+    name: &str,
+    password: &str,
+) -> Result<bool, ImportError> {
+    let file = format!("{project}/.env");
+    let read = Command::new("runuser")
+        .args(["-u", user, "--", "cat", &file])
+        .kill_on_drop(true)
+        .output()
+        .await?;
+    let Some(changed) = read
+        .status
+        .success()
+        .then(|| String::from_utf8(read.stdout).ok())
+        .flatten()
+        .and_then(|env| with_database(&env, name, password))
+    else {
+        return Ok(false);
+    };
+    write_as(user, &file, &changed).await?;
+    // Laravel reads its cached settings in place of the file.
+    let mut forget = Command::new("runuser");
+    forget.args(["-u", user, "--", "rm", "-f"]);
+    forget.arg(format!("{project}/bootstrap/cache/config.php"));
+    check(forget, "rm", None).await?;
+    Ok(true)
+}
+
+/// The text of a `.env` file with its database lines replaced, if it has any.
+fn with_database(env: &str, name: &str, password: &str) -> Option<String> {
+    let mut found = false;
+    let lines: Vec<String> = env
+        .lines()
+        .map(|line| {
+            let value = match line.split_once('=').map(|(key, _)| key.trim()) {
+                Some("DB_DATABASE") => {
+                    found = true;
+                    name
+                }
+                Some("DB_USERNAME") => name,
+                Some("DB_PASSWORD") => password,
+                Some("DB_HOST") => "localhost",
+                _ => return line.to_owned(),
+            };
+            let key = line.split_once('=').map_or(line, |(key, _)| key);
+            format!("{key}={value}")
+        })
+        .collect();
+    found.then(|| lines.join("\n"))
+}
+
+async fn wait_for_site(pool: &SqlitePool, id: SiteId) -> Result<Site, ImportError> {
     let until = tokio::time::Instant::now() + WAIT;
     loop {
         let site = db::get_site(pool, id).await?;
@@ -235,7 +349,7 @@ async fn check(mut command: Command, name: &str, input: Option<&str>) -> Result<
     if input.is_some() {
         command.stdin(Stdio::piped());
     }
-    let mut child = command.spawn()?;
+    let mut child = command.kill_on_drop(true).spawn()?;
     if let (Some(text), Some(mut stdin)) = (input, child.stdin.take()) {
         stdin.write_all(text.as_bytes()).await?;
         stdin.write_all(b"\n").await?;
@@ -353,10 +467,20 @@ mod tests {
             wordpress: false,
             kind: SourceKind::Php,
             password_to_file: false,
-            sql: None,
+            sql: Vec::new(),
             php: php.to_owned(),
             memory,
         }
+    }
+
+    #[test]
+    fn only_the_database_lines_of_env_change() {
+        let env = "APP_KEY=x\nDB_HOST=127.0.0.1\nDB_DATABASE=old\nDB_PASSWORD=\"o\"";
+        assert_eq!(
+            with_database(env, "s1_db", "new").as_deref(),
+            Some("APP_KEY=x\nDB_HOST=localhost\nDB_DATABASE=s1_db\nDB_PASSWORD=new")
+        );
+        assert_eq!(with_database("APP_KEY=x", "s1_db", "new"), None);
     }
 
     #[test]

@@ -2,6 +2,22 @@
 
 All notable changes. English first, Türkçe below each entry.
 
+## [1.2.1] - 2026-12-17
+
+### Added · Eklenenler
+
+- **Move a server** shows a progress bar, the step each site is at and the live log, and you can skip a site, cancel the whole move or retry a site that was not moved.
+  **Sunucu taşı** ilerleme çubuğunu, her sitenin bulunduğu adımı ve canlı günlüğü gösteriyor; bir siteyi atlayabilir, taşımayı tümden iptal edebilir ya da taşınamayan siteyi yeniden deneyebilirsiniz.
+
+### Fixed · Düzeltilenler
+
+- Every database CloudPanel records for a site is moved, not only the one `wp-config.php` or `.env` names. A missing one can be typed in the site list.
+  CloudPanel'in bir site için kayıtlı tuttuğu tüm veritabanları taşınıyor; yalnızca `wp-config.php` ya da `.env` içinde adı geçen değil. Eksik olanı site listesinde yazabilirsiniz.
+- A moved project's `.env` is pointed at its new database.
+  Taşınan projenin `.env` dosyası yeni veritabanına yönlendiriliyor.
+- A PHP version that is not installed is reported before anything is made, and a retry fills the half-made site instead of leaving it empty.
+  Kurulu olmayan PHP sürümü hiçbir şey oluşturulmadan bildiriliyor; yeniden deneme yarım kalan siteyi boş bırakmak yerine dolduruyor.
+
 ## [1.2.0] - 2026-12-17
 
 ### Added · Eklenenler
