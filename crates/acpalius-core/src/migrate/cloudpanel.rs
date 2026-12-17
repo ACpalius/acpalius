@@ -1,0 +1,175 @@
+//! Reads CloudPanel's files: the nginx vhost, the PHP-FPM pool and the
+//! application's own settings. Nothing of CloudPanel's code or database is used.
+
+use super::{SourceKind, SourceSite, is_account, is_source_database};
+use crate::validation::DomainName;
+
+/// Where the vhosts are, one `<domain>.conf` per site.
+pub const VHOSTS: &str = "/etc/nginx/sites-enabled";
+
+/// The domain a vhost file is for, or `None` for files that are not a site.
+pub fn domain_of(file: &str) -> Option<DomainName> {
+    DomainName::parse(file.trim().strip_suffix(".conf")?).ok()
+}
+
+/// The first value of a directive, comments left out.
+fn directive<'a>(config: &'a str, name: &str) -> Option<&'a str> {
+    config.lines().find_map(|line| {
+        let rest = line.trim().strip_prefix(name)?;
+        if !rest.starts_with(char::is_whitespace) {
+            return None;
+        }
+        rest.split(';').next()?.split_whitespace().next()
+    })
+}
+
+/// The web root, only if it is a plain folder under an account's `htdocs`.
+pub fn web_root(vhost: &str) -> Option<String> {
+    let root = directive(vhost, "root")?.trim_end_matches('/');
+    let mut parts = root.strip_prefix("/home/")?.split('/');
+    let account = parts.next().filter(|account| is_account(account))?;
+    if parts.next()? != "htdocs" {
+        return None;
+    }
+    let rest: Vec<&str> = parts.collect();
+    let plain = !rest.is_empty()
+        && rest.iter().all(|part| {
+            !part.is_empty()
+                && *part != "."
+                && *part != ".."
+                && part
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+        });
+    plain.then(|| format!("/home/{account}/htdocs/{}", rest.join("/")))
+}
+
+/// The local port PHP is asked for on, when the site has PHP.
+pub fn php_port(vhost: &str) -> Option<u16> {
+    let target = directive(vhost, "fastcgi_pass")?;
+    target.strip_prefix("127.0.0.1:")?.parse().ok()
+}
+
+/// The PHP version of a pool file, from `/etc/php/<version>/fpm/pool.d/`.
+pub fn pool_version(path: &str) -> Option<String> {
+    let version = path.trim().strip_prefix("/etc/php/")?.split('/').next()?;
+    let number = version.split_once('.')?;
+    let digits = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+    (digits(number.0) && digits(number.1)).then(|| version.to_owned())
+}
+
+/// The database name WordPress is set to.
+pub fn wordpress_database(config: &str) -> Option<String> {
+    let line = config
+        .lines()
+        .map(str::trim)
+        .find(|line| line.starts_with("define") && line.contains("DB_NAME"))?;
+    let after = line.split_once("DB_NAME")?.1.get(1..)?;
+    let value = after.split(['\'', '"']).nth(1)?;
+    is_source_database(value).then(|| value.to_owned())
+}
+
+/// The database name in a `.env` file.
+pub fn env_database(env: &str) -> Option<String> {
+    let value = env
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("DB_DATABASE="))?
+        .trim()
+        .trim_matches(['\'', '"']);
+    is_source_database(value).then(|| value.to_owned())
+}
+
+/// One site, from what was read. `php` is the version whose pool directory holds
+/// the port the vhost names.
+pub fn site(
+    domain: DomainName,
+    vhost: &str,
+    php: Option<String>,
+    wordpress_config: Option<&str>,
+    env: Option<&str>,
+) -> Option<SourceSite> {
+    let mut folder = web_root(vhost)?;
+    // Laravel and Symfony serve `public`; the project around it is what moves.
+    let framework = folder.strip_suffix("/public").and_then(|project| {
+        let env = env?;
+        let has = |key: &str| env.lines().any(|line| line.starts_with(key));
+        let kind = if has("APP_KEY=") {
+            SourceKind::Laravel
+        } else if has("APP_SECRET=") {
+            SourceKind::Symfony
+        } else {
+            return None;
+        };
+        Some((kind, project.to_owned()))
+    });
+    let database = wordpress_config
+        .and_then(wordpress_database)
+        .or_else(|| env.and_then(env_database));
+    let kind = if let Some((kind, project)) = framework {
+        folder = project;
+        kind
+    } else if wordpress_config.is_some() {
+        SourceKind::Wordpress
+    } else if php.is_some() {
+        SourceKind::Php
+    } else {
+        SourceKind::Static
+    };
+    Some(SourceSite {
+        domain,
+        folder,
+        php,
+        kind,
+        databases: database.into_iter().collect(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const VHOST: &str = "server {\n  listen 443 ssl;\n  # root /etc;\n  root /home/shop/htdocs/shop.example.com;\n  location ~ \\.php$ { }\n  fastcgi_pass 127.0.0.1:16001;\n}\n";
+
+    #[test]
+    fn a_site_is_read_from_its_vhost_and_settings() {
+        let domain = domain_of("shop.example.com.conf").expect("domain");
+        assert_eq!(php_port(VHOST), Some(16001));
+        let pool = "/etc/php/8.3/fpm/pool.d/shop.example.com.conf\n";
+        assert_eq!(pool_version(pool).as_deref(), Some("8.3"));
+        assert_eq!(pool_version("/etc/php/x/fpm"), None);
+        let wp = "<?php\ndefine( 'DB_NAME', 'shop_db' );\n";
+        let found = site(domain, VHOST, Some("8.3".into()), Some(wp), None).expect("site");
+        assert_eq!(found.folder, "/home/shop/htdocs/shop.example.com");
+        assert_eq!(found.kind, SourceKind::Wordpress);
+        assert_eq!(found.databases, ["shop_db"]);
+        assert_eq!(
+            env_database("DB_DATABASE=\"app\"\n").as_deref(),
+            Some("app")
+        );
+    }
+
+    #[test]
+    fn a_laravel_project_moves_whole() {
+        let vhost = VHOST.replace("shop.example.com;", "shop.example.com/public;");
+        let domain = domain_of("shop.example.com.conf").expect("domain");
+        let env = "APP_KEY=x\n";
+        let found = site(domain, &vhost, Some("8.3".into()), None, Some(env)).expect("site");
+        assert_eq!(found.kind, SourceKind::Laravel);
+        assert_eq!(found.folder, "/home/shop/htdocs/shop.example.com");
+    }
+
+    #[test]
+    fn a_root_outside_a_sites_own_folder_is_refused() {
+        for root in [
+            "/etc",
+            "/home/shop/htdocs",
+            "/home/shop/htdocs/../../root",
+            "/home/shop/htdocs/a$(id)",
+            "/home/shop/other/x",
+        ] {
+            assert_eq!(web_root(&format!("root {root};")), None, "{root}");
+        }
+        assert_eq!(domain_of("default.conf"), None);
+        assert_eq!(env_database("DB_DATABASE=a;b"), None);
+    }
+}

@@ -25,6 +25,7 @@ mod events;
 mod guard;
 mod instance;
 mod mariadb;
+mod migrate;
 mod openresty;
 mod php;
 mod php_versions;
@@ -54,6 +55,9 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/admin/instance/service", post(instance::control))
         .route("/admin/instance/signal", post(instance::signal))
         .route(update::PAGE, get(update::page).post(update::start))
+        .route(migrate::PAGE, get(migrate::page).post(migrate::start))
+        .route("/admin/migrate/fingerprint", post(migrate::fingerprint))
+        .route("/admin/migrate/scan", post(migrate::scan))
         // Service Settings, part of Instance: one page per service.
         .route(
             "/admin/instance/settings",
