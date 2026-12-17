@@ -7,7 +7,7 @@ Sen bu projede **ACpalius** sunucu kontrol panelinin arayüz ve uçtan uca enteg
 
 ### Kesin Kurallar
 1. **Marka ve Lisans Özgünlüğü:** Başka hiçbir panelin adı, logosu, SVG ikonu veya HTML/CSS/JS kodu kopyalanmaz; görünüm bir başka panele benzetilmez. ACpalius'un kendi marka kimliği (`assets/logo.png`, `assets/ikon.png`, kırmızı logo aynen korunur) ve yalnızca kullanılan, MIT lisanslı minimal satır içi SVG ikonlar kullanılır.
-2. **Teknoloji Yığını (`CLAUDE.md` ile Uyum):**
+2. **Teknoloji Yığını (Proje Kurallarıyla Uyum):**
    - Backend & Şablonlar: **Rust + Axum + Askama** (compile-time checked templates) + gömülü **HTMX** (kısmi sayfa güncellemeleri).
    - Varlık Gömme: Tüm CSS, JS ve ikon dosyaları **`rust-embed`** ile `acpalius-web` tek binary içine gömülür. Sunucuda Node.js, npm veya harici CDN **kullanılmaz**.
    - **Sıfır CSS framework'ü:** Tabler, Bootstrap ve benzerleri kullanılmaz, onların üzerine giydirme yapılmaz. Izgara ve bileşenler elde yazılmış saf CSS (Grid/Flexbox) ile `tokens.css`, `base.css`, `layout.css`, `components.css` dosyalarında yazılır.
@@ -18,12 +18,12 @@ Sen bu projede **ACpalius** sunucu kontrol panelinin arayüz ve uçtan uca enteg
 4. **Önce Kabuk ve Bileşenler, Sonra Ekranlar:** Bir ekran, bileşen kütüphanesinde tanımlı olmayan bir stil icat edemez.
 5. **Mevcut Backend Bağlantısı:** Mevcut Axum rotaları, SQLite (`state.db`) sorguları ve `DaemonRequest` IPC komutları doğrudan kullanılır; yeni tasarım yalnızca bu dokümanı, gömülü CSS/JS katmanını ve Askama şablonlarının görsel kabuğunu değiştirir. Sahte/fixture veri bırakılmaz.
 6. **Çoklu Dil (`i18n`):** Tüm arayüz metinleri çeviri anahtarı ile yazılır (**Türkçe `tr`** ve **İngilizce `en`**).
-7. **Güvenlik Kırmızı Çizgileri (`CLAUDE.md`):**
-   - `acpalius-web` asla `root` çalışmaz; sistem işlemlerini yalnızca `acpalius-daemon` tipli IPC istekleriyle yapar. Tipli istek kuralı ve onaylı istisnaları `CLAUDE.md` içindedir ve bu dokümandan önce gelir.
+7. **Güvenlik Kırmızı Çizgileri (Proje Kuralları):**
+   - `acpalius-web` asla `root` çalışmaz; sistem işlemlerini yalnızca `acpalius-daemon` tipli IPC istekleriyle yapar. Tipli istek kuralı ve onaylı istisnaları proje kurallarındadır ve bu dokümandan önce gelir.
    - Asla `sh -c` veya `bash -c` kullanılmaz.
    - Site kullanıcılarının shell'i `/usr/sbin/nologin` olur; yalnızca SSH Public Key ile Chroot SFTP kullanılır (ProFTPD ve parola girişi yasaktır).
    - Tüm siteler `/home/<site_user>/` kafesinde yaşar; proje `htdocs/<domain>/` altındadır. Varsayılan webroot proje dizininin kendisi (Laravel ve Symfony için `public`) olur.
-8. **Altyapı ve Yollar (`CLAUDE.md`):**
+8. **Altyapı ve Yollar (Proje Kuralları):**
    - Web sunucusu yalnızca **OpenResty**'dir (Nginx paketi kurulmaz).
    - PHP-FPM'e yalnızca **Unix soketi** ile bağlanılır, TCP port kullanılmaz; her sitenin kendi FPM servisi ve soketi vardır.
    - `/home/<site_user>` root sahipliğinde (`0755`) SFTP chroot'udur; altında `htdocs/<domain>/`, `tmp/`, `logs/` bulunur.

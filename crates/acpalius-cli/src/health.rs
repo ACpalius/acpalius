@@ -7,7 +7,7 @@ use std::fmt::Write;
 use acpalius_core::admin::{ServiceDetail, ServiceRef};
 use acpalius_core::metrics::SystemInfo;
 
-/// The disk thresholds of the watchdog (CLAUDE.md): warning, then emergency.
+/// The disk thresholds of the watchdog (project rules): warning, then emergency.
 pub const DISK_WARN_PCT: u64 = 85;
 pub const DISK_CRITICAL_PCT: u64 = 92;
 
