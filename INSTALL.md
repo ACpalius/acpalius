@@ -51,7 +51,7 @@ sudo ./install-server.sh --admin alice          # name of the first administrato
 sudo ./install-server.sh --without-postgresql --without-varnish
 sudo ./install-server.sh --without-redis --without-mariadb
 sudo ./install-server.sh --without-phpmyadmin --without-ftp --without-maldet
-sudo ./install-server.sh --branch v1.2.0        # a release (a branch needs --from-source)
+sudo ./install-server.sh --branch v1.2.1        # a release (a branch needs --from-source)
 sudo ./install-server.sh --help
 ```
 
@@ -66,7 +66,7 @@ If a package source for an optional component is unreachable, run it again with 
 ### Install a specific release
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ACpalius/acpalius/main/install-server.sh | sudo bash -s -- --branch v1.2.0
+curl -fsSL https://raw.githubusercontent.com/ACpalius/acpalius/main/install-server.sh | sudo bash -s -- --branch v1.2.1
 ```
 
 ## After installation

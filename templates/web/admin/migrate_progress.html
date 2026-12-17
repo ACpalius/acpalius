@@ -1,0 +1,40 @@
+{% import "web/components/ui.html" as ui %}
+{% if refused %}<div class="alert alert-danger">{{ t.migrate_refused }}</div>{% endif %}
+{% if let Some(info) = info %}{% if info.running || !info.progress.sites.is_empty() %}
+<div class="card"{% if info.running %} hx-get="/admin/migrate/progress" hx-trigger="every 2s" hx-target="#progress"{% endif %}>
+  {% call ui::card_header(t.migrate_log) %}{% endcall %}
+  <div class="card-body">
+    <p>{% if info.running %}{% call ui::badge("info", t.migrate_running) %}{% endcall %}{% endif %} {{ info.percent() }}%</p>
+    <div class="acp-meter mb-3" role="progressbar" aria-valuenow="{{ info.percent() }}" aria-valuemin="0" aria-valuemax="100"><span style="width: {{ info.percent() }}%" data-level="ok"></span></div>
+    <div class="table-responsive">
+      <table class="table">
+        <tbody>
+          {% for site in info.progress.sites %}
+          <tr>
+            <td>{{ site.domain }}</td>
+            <td>
+              {% if site.state.as_str() == "done" %}{% call ui::badge("ok", t.migrate_done) %}{% endcall %}
+              {% elif site.state.as_str() == "failed" %}{% call ui::badge("err", t.migrate_lost) %}{% endcall %}
+              {% elif site.state.as_str() == "skipped" %}{% call ui::badge("warn", t.migrate_skipped) %}{% endcall %}
+              {% elif site.state.as_str() == "running" %}{{ site.step }}/5
+                {% if site.step == 1 %}{{ t.migrate_step_1 }}{% elif site.step == 2 %}{{ t.migrate_step_2 }}{% elif site.step == 3 %}{{ t.migrate_step_3 }}{% elif site.step == 4 %}{{ t.migrate_step_4 }}{% else %}{{ t.migrate_step_5 }}{% endif %}
+              {% else %}{{ t.migrate_waiting }}{% endif %}
+              {% if !site.note.is_empty() %}<div class="text-secondary text-break">{{ site.note }}</div>{% endif %}
+            </td>
+            <td>
+              {% if info.running && site.state.as_str() == "running" %}
+              <button type="button" class="btn btn-sm btn-white" hx-post="/admin/migrate/skip" hx-include="#move" hx-target="#progress">{{ t.migrate_skip }}</button>
+              {% elif !info.running && site.state.as_str() != "done" %}
+              <button type="button" class="btn btn-sm btn-white" name="only" value="{{ site.domain }}" hx-post="/admin/migrate" hx-include="#move" hx-target="#progress">{{ t.migrate_retry }}</button>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if info.running %}<button type="button" class="btn btn-sm btn-outline-danger mb-3" hx-post="/admin/migrate/cancel" hx-include="#move" hx-target="#progress" hx-confirm="{{ t.migrate_cancel_confirm }}">{{ t.migrate_cancel }}</button>{% endif %}
+    <pre class="acp-processes">{{ info.log }}</pre>
+  </div>
+</div>
+{% endif %}{% endif %}

@@ -148,7 +148,56 @@ pub enum ImportAction {
     Start {
         job: MigrateJob,
     },
+    /// Give up on the site being moved and go on with the next.
+    Skip,
+    Cancel,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SiteState {
+    Waiting,
+    Running,
+    Done,
+    Failed,
+    Skipped,
+}
+
+impl SiteState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Waiting => "waiting",
+            Self::Running => "running",
+            Self::Done => "done",
+            Self::Failed => "failed",
+            Self::Skipped => "skipped",
+        }
+    }
+}
+
+/// Fetching files, fetching databases, building the site, copying the files,
+/// loading the databases.
+pub const STEPS: u8 = 5;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SiteProgress {
+    pub domain: DomainName,
+    pub state: SiteState,
+    /// The step being done or last reached, 1 to [`STEPS`]; 0 before any.
+    pub step: u8,
+    /// Why it failed, or what still has to be looked at.
+    pub note: String,
+}
+
+/// How a move stands, as the command writes it for the panel.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Progress {
+    pub sites: Vec<SiteProgress>,
+}
+
+/// Where the command and the daemon leave each other notes.
+pub const PROGRESS_FILE: &str = "migrate-status.json";
+pub const SKIP_FILE: &str = "migrate-skip";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ImportState {
@@ -156,6 +205,7 @@ pub struct ImportState {
     pub sites: Vec<SourceSite>,
     pub running: bool,
     pub log: String,
+    pub progress: Progress,
 }
 
 /// A Linux account name, safe inside a path.
@@ -217,15 +267,43 @@ pub struct MigrateJob {
     pub fingerprint: String,
     /// The sites to move; empty when only looking.
     pub domains: Vec<DomainName>,
+    /// Database names the person gave; they replace the ones found.
+    pub databases: Vec<(DomainName, String)>,
 }
 
 impl MigrateJob {
     pub fn validate(&self) -> Result<(), ValidationError> {
         self.login.validate()?;
+        if !self
+            .databases
+            .iter()
+            .all(|(_, name)| is_source_database(name))
+        {
+            return refuse("database name");
+        }
         if !is_fingerprint(&self.fingerprint) {
             return refuse("server fingerprint");
         }
         Ok(())
+    }
+}
+
+impl ImportState {
+    /// How far the whole move is. A site that is over counts as whole, however
+    /// it ended.
+    pub fn percent(&self) -> usize {
+        let total = self.progress.sites.len() * usize::from(STEPS);
+        let done: usize = self
+            .progress
+            .sites
+            .iter()
+            .map(|site| match site.state {
+                SiteState::Waiting => 0,
+                SiteState::Running => usize::from(site.step.saturating_sub(1)),
+                _ => usize::from(STEPS),
+            })
+            .sum();
+        (done * 100).checked_div(total).unwrap_or(0)
     }
 }
 

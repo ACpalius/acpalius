@@ -8,7 +8,9 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use acpalius_core::ipc::{DaemonResponse, ErrorCode};
-use acpalius_core::migrate::{ImportAction, ImportState, MigrateJob, is_host};
+use acpalius_core::migrate::{
+    ImportAction, ImportState, MigrateJob, PROGRESS_FILE, Progress, SKIP_FILE, SiteState, is_host,
+};
 
 use super::Dispatcher;
 use super::admin::{Outcome, internal};
@@ -25,9 +27,32 @@ fn refuse<T>(code: ErrorCode, message: &str) -> Result<T, (ErrorCode, String)> {
 }
 
 impl<R: CommandRunner> Dispatcher<R> {
+    fn work_folder(&self) -> PathBuf {
+        self.layout.root.join("var/lib/acpalius-backup-work")
+    }
+
+    /// What the command last wrote. A site it never finished, with nothing
+    /// running, was cut off.
+    fn progress(&self, running: bool) -> Progress {
+        let mut progress: Progress =
+            std::fs::read_to_string(self.work_folder().join(PROGRESS_FILE))
+                .ok()
+                .and_then(|text| serde_json::from_str(&text).ok())
+                .unwrap_or_default();
+        if !running {
+            for site in &mut progress.sites {
+                if matches!(site.state, SiteState::Running | SiteState::Waiting) {
+                    site.state = SiteState::Failed;
+                    site.note = "stopped before it finished".to_owned();
+                }
+            }
+        }
+        progress
+    }
+
     fn job_file(&self, job: &MigrateJob) -> Result<PathBuf, (ErrorCode, String)> {
         let failed = internal("move job");
-        let folder = self.layout.root.join("var/lib/acpalius-backup-work");
+        let folder = self.work_folder();
         std::fs::create_dir_all(&folder).map_err(|e| failed(&e))?;
         let path = folder.join("migrate-job.json");
         let text = serde_json::to_string(job).map_err(|e| failed(&e))?;
@@ -54,6 +79,27 @@ impl<R: CommandRunner> Dispatcher<R> {
         };
         match action {
             ImportAction::Status => {}
+            ImportAction::Skip => {
+                if !running().await.map_err(|e| failed(&e))? {
+                    return refuse(ErrorCode::Conflict, "no move is running");
+                }
+                std::fs::write(self.work_folder().join(SKIP_FILE), "").map_err(|e| failed(&e))?;
+                return Ok(DaemonResponse::Done);
+            }
+            ImportAction::Cancel => {
+                let stopped = runner
+                    .run("systemctl", &["stop", UNIT])
+                    .await
+                    .map_err(|e| failed(&e))?;
+                if !stopped.success {
+                    return refuse(ErrorCode::Internal, "the move could not be stopped");
+                }
+                // What was fetched and not yet used goes with it.
+                let _ = std::fs::remove_dir_all(self.work_folder().join("incoming"));
+                let _ = std::fs::remove_file(self.work_folder().join("migrate-job.json"));
+                tracing::info!("server move cancelled");
+                return Ok(DaemonResponse::Done);
+            }
             ImportAction::Fingerprint { host, port } => {
                 if !is_host(&host) || port == 0 {
                     return refuse(ErrorCode::Rejected, "not a server address");
@@ -96,6 +142,7 @@ impl<R: CommandRunner> Dispatcher<R> {
                     return refuse(ErrorCode::Conflict, "a move is running");
                 }
                 let file = self.job_file(&job)?;
+                let _ = std::fs::remove_file(self.work_folder().join(SKIP_FILE));
                 let path = file.display().to_string();
                 let started = runner
                     .run(
@@ -130,6 +177,7 @@ impl<R: CommandRunner> Dispatcher<R> {
             .await
             .map_err(|e| failed(&e))?;
         state.log = log.stdout;
+        state.progress = self.progress(state.running);
         Ok(DaemonResponse::ServerImport { state })
     }
 }
@@ -163,6 +211,7 @@ mod tests {
             .expect("login"),
             fingerprint: format!("SHA256:{}", "a".repeat(43)),
             domains: vec![DomainName::parse("example.com").expect("domain")],
+            databases: Vec::new(),
         };
         let reply = dispatcher
             .handle(DaemonRequest::ServerImport {

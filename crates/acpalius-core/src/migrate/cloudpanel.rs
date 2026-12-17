@@ -58,6 +58,26 @@ pub fn pool_version(path: &str) -> Option<String> {
     (digits(number.0) && digits(number.1)).then(|| version.to_owned())
 }
 
+/// CloudPanel's own record of which database belongs to which site.
+pub const DATABASES: &str = "sqlite3 -readonly -separator ' ' \
+    /home/clp/htdocs/app/data/db.sq3 'SELECT s.domain_name, d.name FROM \"database\" d \
+    JOIN site s ON s.id = d.site_id ORDER BY d.id'";
+
+/// Adds what [`DATABASES`] printed. Those the site's settings name stay first.
+pub fn add_databases(site: &mut SourceSite, listing: &str) {
+    for line in listing.lines() {
+        let Some((domain, name)) = line.trim().split_once(' ') else {
+            continue;
+        };
+        if domain == site.domain.as_str()
+            && is_source_database(name)
+            && !site.databases.iter().any(|one| one == name)
+        {
+            site.databases.push(name.to_owned());
+        }
+    }
+}
+
 /// The database name WordPress is set to.
 pub fn wordpress_database(config: &str) -> Option<String> {
     let line = config
@@ -146,6 +166,18 @@ mod tests {
             env_database("DB_DATABASE=\"app\"\n").as_deref(),
             Some("app")
         );
+    }
+
+    #[test]
+    fn every_database_the_panel_records_is_found() {
+        let domain = domain_of("shop.example.com.conf").expect("domain");
+        let wp = "define('DB_NAME', 'shop_db');";
+        let mut found = site(domain, VHOST, None, Some(wp), None).expect("site");
+        add_databases(
+            &mut found,
+            "shop.example.com extra\nshop.example.com shop_db\nother.com theirs\nshop.example.com a;b\n",
+        );
+        assert_eq!(found.databases, ["shop_db", "extra"]);
     }
 
     #[test]

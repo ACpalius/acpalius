@@ -7,18 +7,19 @@ use std::time::Duration;
 
 use acpalius_core::ipc::{DaemonRequest, DaemonResponse};
 use acpalius_core::migrate::{
-    ImportAction, ImportState, MigrateJob, RemoteLogin, SourcePanel, SourceSite,
+    ImportAction, ImportState, MigrateJob, RemoteLogin, SourcePanel, SourceSite, is_source_database,
 };
 use acpalius_core::validation::DomainName;
 use axum::extract::{Query, State};
 use axum::http::HeaderMap;
 use serde::Deserialize;
 
-use super::{Frame, Outcome, order, page};
+use super::{Frame, Outcome, page};
+use crate::audit;
 use crate::auth::session::{CurrentUser, Protected};
 use crate::ipc_client;
 use crate::state::AppState;
-use crate::ui::{Page, redirect, render};
+use crate::ui::{Page, render};
 
 pub(super) const PAGE: &str = "/admin/migrate";
 const ASK_WAIT: Duration = Duration::from_secs(45);
@@ -26,7 +27,13 @@ const SCAN_WAIT: Duration = Duration::from_secs(6 * 60);
 
 page!("web/admin/migrate.html" MigrateTemplate {
     panels: [SourcePanel; 1],
-    info: Option<ImportState>
+    info: Option<ImportState>,
+    refused: bool
+});
+
+page!("web/admin/migrate_progress.html" ProgressTemplate {
+    info: Option<ImportState>,
+    refused: bool
 });
 
 page!("web/admin/migrate_step.html" StepTemplate {
@@ -56,6 +63,7 @@ pub(super) async fn page(
         "migrate",
         SourcePanel::ALL,
         info,
+        false,
     ))
 }
 
@@ -85,16 +93,36 @@ impl MoveForm {
             &self.password,
         )
         .ok()?;
-        let mut domains: Vec<DomainName> = self
-            .rest
-            .keys()
-            .filter_map(|key| DomainName::parse(key.strip_prefix("move:")?).ok())
-            .collect();
+        // "Retry" names one site; otherwise it is the ticked ones.
+        let mut domains: Vec<DomainName> = match self.rest.get("only") {
+            Some(domain) => DomainName::parse(domain).ok().into_iter().collect(),
+            None => self
+                .rest
+                .keys()
+                .filter_map(|key| DomainName::parse(key.strip_prefix("move:")?).ok())
+                .collect(),
+        };
         domains.sort_by(|a, b| a.as_str().cmp(b.as_str()));
+        // One box per site, holding any number of names.
+        let databases = self
+            .rest
+            .iter()
+            .filter_map(|(key, names)| {
+                let domain = DomainName::parse(key.strip_prefix("db:")?).ok()?;
+                Some((domain, names))
+            })
+            .flat_map(|(domain, names)| {
+                names
+                    .split([' ', ','])
+                    .filter(|name| is_source_database(name))
+                    .map(move |name| (domain.clone(), name.to_owned()))
+            })
+            .collect();
         let job = MigrateJob {
             login,
             fingerprint: self.fingerprint.clone(),
             domains,
+            databases,
         };
         job.validate().ok()?;
         Some(job)
@@ -146,22 +174,87 @@ pub(super) async fn scan(
     step(&state, request.user, &headers, found).await
 }
 
-pub(super) async fn start(State(state): State<AppState>, request: Protected<MoveForm>) -> Page {
+async fn show(state: &AppState, user: CurrentUser, headers: &HeaderMap, refused: bool) -> Page {
+    let info = ask(state, ImportAction::Status, ASK_WAIT).await;
+    let frame = Frame::new(state, headers, user, &Outcome::default()).await;
+    render(&ProgressTemplate::of(frame, "migrate", info, refused))
+}
+
+pub(super) async fn progress(
+    user: CurrentUser,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Page {
+    show(&state, user, &headers, false).await
+}
+
+/// Sends an order and answers with how things stand. The page is not loaded
+/// again: the login stays in the form for another go.
+async fn told(
+    state: &AppState,
+    user: CurrentUser,
+    headers: &HeaderMap,
+    action: &str,
+    detail: &str,
+    order: ImportAction,
+) -> Page {
+    let request = DaemonRequest::ServerImport { action: order };
+    let reply = ipc_client::request(&state.daemon_socket, request, ASK_WAIT).await;
+    let done = matches!(reply, Some(DaemonResponse::Done));
+    audit::record(state, user.username.as_str(), action, detail, done).await;
+    show(state, user, headers, !done).await
+}
+
+pub(super) async fn start(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    request: Protected<MoveForm>,
+) -> Page {
     let Some(job) = request.form.job().filter(|job| !job.domains.is_empty()) else {
-        return redirect(&format!("{PAGE}?error=invalid"));
+        return show(&state, request.user, &headers, true).await;
     };
     let from = job.login.host().to_owned();
-    order(
+    let order = ImportAction::Start { job };
+    told(
         &state,
-        &request.user,
-        PAGE,
+        request.user,
+        &headers,
         "server.import",
         &from,
-        DaemonRequest::ServerImport {
-            action: ImportAction::Start { job },
-        },
+        order,
     )
     .await
+}
+
+/// Skipping and cancelling need nothing but the token.
+#[derive(Deserialize)]
+pub(super) struct Nothing {}
+
+pub(super) async fn skip(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    request: Protected<Nothing>,
+) -> Page {
+    let action = "server.import.skip";
+    told(
+        &state,
+        request.user,
+        &headers,
+        action,
+        "",
+        ImportAction::Skip,
+    )
+    .await
+}
+
+pub(super) async fn cancel(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    request: Protected<Nothing>,
+) -> Page {
+    let action = "server.import.cancel";
+    let order = ImportAction::Cancel;
+    told(&state, request.user, &headers, action, "", order).await
 }
 
 #[cfg(test)]

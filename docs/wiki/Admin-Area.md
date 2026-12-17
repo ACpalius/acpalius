@@ -29,4 +29,4 @@ See [Backups](Backups-and-Scans).
 Hostname and time zone, server IP addresses, panel domain and SSL, FTP server, Let's Encrypt test mode, **notifications** (Telegram, Discord, webhook, SMTP, ntfy) with "Send test".
 
 ## Move a server
-Enter an old CloudPanel server's address, SSH port, user and password, confirm its key, list the sites and move the ticked ones with their files and databases. The password is not stored. Not yet tried against a real CloudPanel: check the sites before changing DNS.
+Enter an old CloudPanel server's address, SSH port, user and password, confirm its key, list the sites and move the ticked ones with their files and databases. The password is not stored. A progress bar follows each step; a site can be skipped or retried, and the move cancelled. Not yet tried against a real CloudPanel: check the sites before changing DNS.

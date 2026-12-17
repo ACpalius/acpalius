@@ -11,18 +11,18 @@
 {% else %}
 <div class="table-responsive">
   <table class="table">
-    <thead><tr><th></th><th>{{ t.domain }}</th><th>PHP</th><th>{{ t.databases }}</th></tr></thead>
+    <thead><tr><th></th><th>{{ t.domain }}</th><th>PHP</th><th>{{ t.migrate_database }}</th></tr></thead>
     <tbody>
       {% for site in sites %}
       <tr>
         <td><input class="form-check-input" type="checkbox" name="move:{{ site.domain }}" checked></td>
         <td>{{ site.domain }}</td>
         <td>{% if let Some(php) = site.php %}{{ php }}{% else %}-{% endif %}</td>
-        <td>{% for name in site.databases %}{{ name }} {% endfor %}</td>
+        <td><input class="form-control" name="db:{{ site.domain }}" maxlength="512" value="{% for name in site.databases %}{{ name }} {% endfor %}" placeholder="{{ t.migrate_no_database }}" autocomplete="off"></td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
 </div>
-<button class="btn btn-cta">{{ t.migrate_start }}</button>
+<button type="button" class="btn btn-cta" hx-post="/admin/migrate" hx-target="#progress" hx-confirm="{{ t.migrate_confirm }}">{{ t.migrate_start }}</button>
 {% endif %}
