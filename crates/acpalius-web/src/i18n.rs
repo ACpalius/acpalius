@@ -516,6 +516,9 @@ texts! {
     firewall_confirm_hint: "Still reaching the panel? Confirm within a minute, or the previous firewall settings come back.", "Panele hâlâ ulaşabiliyor musunuz? Bir dakika içinde onaylayın, yoksa önceki güvenlik duvarı ayarları geri gelir.";
     export_csv: "Export as CSV", "CSV olarak indir";
     wp_login_now: "Sign in to WordPress", "WordPress'e giriş yap";
+    wp_update: "Back up and update", "Yedekle ve güncelle";
+    wp_update_hint: "Saves the database to tmp/wp-before-update.sql, then updates WordPress, plugins and themes.", "Veritabanını tmp/wp-before-update.sql dosyasına kaydeder, sonra WordPress'i, eklentileri ve temaları günceller.";
+    wp_updated: "Updated. The database from before is in tmp/wp-before-update.sql.", "Güncellendi. Önceki veritabanı tmp/wp-before-update.sql dosyasında.";
     wp_login_hint: "One click, no password: a link that works once, for five minutes.", "Tek tık, parola yok: beş dakika geçerli, tek kullanımlık bağlantı.";
     ntfy_topic: "your-secret-topic", "gizli-konu-adiniz";
     permissions_reset: "Reset file permissions", "Dosya izinlerini sıfırla";

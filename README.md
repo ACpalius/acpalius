@@ -35,6 +35,16 @@ http://YOUR-SERVER-IP:8870
 
 Paste it into your browser. The first page lets you **choose the administrator's user name and password**, and it closes for good once the account exists. The printed address carries a one-time token, so nobody else can take the page first. No tunnel, no generated password to copy. Then give the panel a domain with HTTPS (*Admin Area → Settings → Panel Access*, one button, Let's Encrypt is built in). Details, options and upgrades: [INSTALL.md](INSTALL.md).
 
+## Screenshots
+
+![Dashboard](docs/screenshots/dashboard.png)
+
+| Sites | Services |
+|---|---|
+| ![Sites](docs/screenshots/sites.png) | ![Services](docs/screenshots/instance.png) |
+
+![Sign in](docs/screenshots/login.png)
+
 ## Why ACpalius
 
 Shared PHP hosting panels usually run every site in one pool, as one user, behind a large privileged web application. ACpalius is built the other way round:
@@ -77,9 +87,9 @@ Passkeys, TOTP and recovery codes · Argon2id · the password again before dange
 | **Server** | Live CPU, memory, disk and process view from cgroups, service control, nftables firewall, CrowdSec bans, performance profiles, disk watchdog (85 % warning, 92 % emergency clean-up), notifications (Telegram, Discord, webhook, SMTP) |
 | **People** | Admin and Site Manager roles, **custom roles with permissions** (for example a staff role that can see every site but not change it), Argon2id passwords, optional TOTP two-factor login, API keys with IP allow-lists, audit log |
 | **Interface** | Hand-written CSS, English and Turkish, **deep search** that finds any page, setting or help sentence as you type |
-| **Everyday** | WordPress one-click admin sign-in with a real cron, **full-page cache** with one-click purge, **copy a site** for staging or a new domain, `www` redirect, extra domains, maintenance page, suspend and resume |
+| **Everyday** | WordPress one-click admin sign-in with a real cron and **back up and update**, **full-page cache** with one-click purge, **copy a site** for staging or a new domain, `www` redirect, extra domains, maintenance page, suspend and resume |
 | **Billing and monitoring** | REST API with an OpenAPI description, suspend, resume, limits and **single sign-on** for billing systems, Prometheus metrics, ntfy, Telegram, Discord, webhook and SMTP alerts; sign in as a customer and one-time support links, both logged |
-| **Recovery** | `acpalius-cli update` (upgrade in place), `health`, `rebuild-all`, `create-admin`, `reset-2fa`; a login banner with the panel address and server facts |
+| **Recovery** | `acpalius-cli update` (upgrade in place), `import` (move a site from another server), `health`, `rebuild-all`, `create-admin`, `reset-2fa`; a login banner with the panel address and server facts |
 
 ## Architecture
 

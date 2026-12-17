@@ -11,30 +11,27 @@
     + {{ t.add_new }}
   </button>
 {% endcall %}
+<section class="acp-core" aria-label="{{ t.system_summary }}">
+  {% if let Some(server) = system %}
+  <div class="acp-core-head">
+    <div class="acp-core-name">
+      <h2><span class="acp-pulse" aria-hidden="true"></span>{{ server.info.hostname }}</h2>
+      <p>{{ server.info.os }}, {{ server.info.kernel }}</p>
+    </div>
+    <div class="acp-core-uptime"><span>{{ t.uptime }}</span><strong>{{ server.uptime }}</strong></div>
+  </div>
+  <dl class="acp-core-facts">
+    <div><dt>{{ t.processor }}</dt><dd>{{ server.info.cores }} {{ t.cores }}<small>{{ server.info.cpu_model }}</small></dd></div>
+    <div><dt>RAM</dt><dd>{{ server.ram }}<small>Swap {{ server.swap }}</small></dd></div>
+    <div><dt>Disk</dt><dd>{{ server.disk }}{% if server.info.ssd %}<small>SSD</small>{% endif %}</dd></div>
+    <div><dt>IPv4</dt><dd>{% if let Some(address) = server.info.ipv4 %}{{ address }}{% else %}–{% endif %}<small>IPv6 {% if let Some(address) = server.info.ipv6 %}{{ address }}{% else %}–{% endif %}</small></dd></div>
+  </dl>
+  {% else %}
+  <p class="mb-0">{{ t.daemon_silent }}</p>
+  {% endif %}
+</section>
 {% include "web/parts/totals.html" %}
 {% include "web/parts/advice.html" %}
-<div class="card card-brand">
-  {% call ui::card_header(t.system_summary) %}{% endcall %}
-  <div class="card-body">
-    {% if let Some(server) = system %}
-    <div class="datagrid">
-      <div class="datagrid-item"><div class="datagrid-title">{{ t.os }}</div><div class="datagrid-content">{{ server.info.os }}</div></div>
-      <div class="datagrid-item"><div class="datagrid-title">{{ t.kernel }}</div><div class="datagrid-content text-break">{{ server.info.kernel }}</div></div>
-      <div class="datagrid-item"><div class="datagrid-title">{{ t.hostname }}</div><div class="datagrid-content text-break">{{ server.info.hostname }}</div></div>
-      <div class="datagrid-item"><div class="datagrid-title">{{ t.uptime }}</div><div class="datagrid-content">{{ server.uptime }}</div></div>
-      <div class="datagrid-item"><div class="datagrid-title">IPv4</div><div class="datagrid-content text-break">{% if let Some(address) = server.info.ipv4 %}{{ address }}{% else %}–{% endif %}</div></div>
-      <div class="datagrid-item"><div class="datagrid-title">IPv6</div><div class="datagrid-content text-break">{% if let Some(address) = server.info.ipv6 %}{{ address }}{% else %}–{% endif %}</div></div>
-      <div class="datagrid-item"><div class="datagrid-title">{{ t.processor }}</div><div class="datagrid-content">{{ server.info.cpu_model }} ({{ server.info.cores }} {{ t.cores }})</div></div>
-      <div class="datagrid-item"><div class="datagrid-title">RAM</div><div class="datagrid-content">{{ server.ram }}</div></div>
-      <div class="datagrid-item"><div class="datagrid-title">Swap</div><div class="datagrid-content">{{ server.swap }}</div></div>
-      <div class="datagrid-item"><div class="datagrid-title">Disk</div><div class="datagrid-content">{{ server.disk }}{% if server.info.ssd %} · SSD{% endif %}</div></div>
-    </div>
-    {% else %}
-    <p class="text-secondary mb-0">{{ t.daemon_silent }}</p>
-    {% endif %}
-  </div>
-</div>
-
 <div class="d-flex flex-wrap align-items-center gap-3 mb-2">
   <h2 class="h3 mb-0">{{ t.monitoring }}</h2>
   <div class="btn-group ms-auto" role="group" aria-label="{{ t.time_range }}" id="ranges">

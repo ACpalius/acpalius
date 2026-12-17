@@ -37,6 +37,21 @@ fn refuse<T>(code: ErrorCode, message: &str) -> Result<T, (ErrorCode, String)> {
     Err((code, message.to_owned()))
 }
 
+/// WP-CLI calls it a failure when what is installed is newer than the latest
+/// release and there was therefore nothing to update.
+fn nothing_newer(stderr: &str) -> bool {
+    let mut lines = stderr
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .peekable();
+    lines.peek().is_some()
+        && lines.all(|line| {
+            line.starts_with("Warning: ") && line.ends_with("version higher than expected.")
+                || line == "Error: No themes updated."
+                || line == "Error: No plugins updated."
+        })
+}
+
 impl<R: CommandRunner> Dispatcher<R> {
     pub(super) async fn install_wordpress(&self, id: SiteId, install: WpInstall) -> Outcome {
         let _gate = self.gate.lock().await;
@@ -222,6 +237,45 @@ impl<R: CommandRunner> Dispatcher<R> {
         Ok(DaemonResponse::WordpressLogin { file })
     }
 
+    /// Saves the database next to the site, outside its web root, then updates
+    /// WordPress. Nothing is updated when the copy cannot be made.
+    pub(super) async fn wordpress_update(&self, id: SiteId) -> Outcome {
+        let _gate = self.gate.lock().await;
+        let site = db::get_site(&self.pool, id)
+            .await
+            .map_err(|e| internal("site lookup")(&e))?;
+        if site.kind != SiteKind::Wordpress
+            || site.status != SiteStatus::Active
+            || !store::installed(&self.pool, id)
+                .await
+                .map_err(|e| internal("WordPress state")(&e))?
+        {
+            return refuse(ErrorCode::Conflict, "there is no WordPress to update");
+        }
+        let path = format!(
+            "--path={}",
+            self.layout.site_project_dir(&site.site_user, &site.domain)
+        );
+        let copy = format!(
+            "{}/tmp/wp-before-update.sql",
+            self.layout.site_dir(&site.site_user)
+        );
+        self.wp(&site, &["db", "export", &copy, &path], None)
+            .await?;
+        for step in [
+            &["core", "update"][..],
+            &["core", "update-db"],
+            &["plugin", "update", "--all"],
+            &["theme", "update", "--all"],
+        ] {
+            let mut args = step.to_vec();
+            args.push(&path);
+            self.wp(&site, &args, None).await?;
+        }
+        tracing::info!(site_id = %id, "WordPress updated");
+        Ok(DaemonResponse::Done)
+    }
+
     /// The site's WordPress database, made or given a new password, and its
     /// name and login. The password is only ever held here.
     async fn wordpress_database(
@@ -280,7 +334,9 @@ impl<R: CommandRunner> Dispatcher<R> {
             None => self.runner.run("runuser", &full).await,
         };
         match result {
-            Ok(output) if output.success => Ok(DaemonResponse::Done),
+            Ok(output) if output.success || nothing_newer(&output.stderr) => {
+                Ok(DaemonResponse::Done)
+            }
             Ok(output) => {
                 let step = args.get(..2).map(|step| step.join(" ")).unwrap_or_default();
                 tracing::warn!(step, stderr = %output.stderr, "WP-CLI failed");
@@ -418,6 +474,37 @@ mod tests {
         assert!(write.starts_with("runuser -u site_1 -- ") && write.ends_with(&file));
         let code = runner.inputs().pop().unwrap();
         assert!(code.contains("unlink(__FILE__)") && !code.contains("{expires}"));
+    }
+
+    #[tokio::test]
+    async fn an_update_saves_the_database_before_it_touches_anything() {
+        let (_dir, dispatcher, id) = ready(MockRunner::default()).await;
+        let update = || DaemonRequest::WordpressUpdate { site_id: id };
+        let early = dispatcher.handle(update()).await;
+        assert!(message(&early).contains("no WordPress"), "{early:?}");
+        store::mark_installed(&dispatcher.pool, id)
+            .await
+            .expect("installed");
+        assert!(matches!(
+            dispatcher.handle(update()).await,
+            DaemonResponse::Done
+        ));
+        let calls = dispatcher.runner.calls();
+        let at = |part: &str| calls.iter().position(|call| call.contains(part));
+        assert!(at("db export") < at("core update"));
+        assert!(at("plugin update --all").is_some());
+    }
+
+    #[test]
+    fn only_nothing_to_update_is_forgiven() {
+        assert!(super::nothing_newer(
+            "Warning: twentytwentyfive: version higher than expected.\nError: No themes updated.\n"
+        ));
+        assert!(!super::nothing_newer(
+            "Error: No themes updated.\nError: disk full"
+        ));
+        assert!(!super::nothing_newer("Warning: akismet: download failed."));
+        assert!(!super::nothing_newer(""));
     }
 
     #[tokio::test]

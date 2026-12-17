@@ -1,12 +1,12 @@
 {% extends "web/layout_main.html" %}
 
 {% block content %}
-<div class="container-tight py-4">
-  <div class="text-center mb-4">
+<div class="acp-auth">
+  <div class="acp-auth-brand">
     <img class="acp-logo" src="/assets/logo.png" alt="ACpalius, server management panel" width="340" height="130">
   </div>
+  <div class="acp-auth-form">
   <div class="card card-md">
-    <div class="card-status-top bg-primary"></div>
     <div class="card-body">
       <h1 class="h2 text-center mb-4">{{ t.log_in }}</h1>
       {% if let Some(message) = error %}<div class="alert alert-danger" role="alert">{{ message }}</div>{% endif %}
@@ -25,7 +25,7 @@
           <small class="form-hint">{{ t.code_if_on }}</small>
         </div>
         <div class="form-footer">
-          <button class="btn btn-primary w-100">{{ t.log_in }}</button>
+          <button class="btn btn-cta w-100">{{ t.log_in }}</button>
         </div>
       </form>
       <form method="post" action="/login/passkey" class="mt-2" data-passkey="login" data-challenge="{{ challenge }}" hidden>
@@ -40,6 +40,7 @@
   <div class="d-flex justify-content-center gap-3 mt-3">
     <a href="/lang/tr" lang="tr">Türkçe</a>
     <a href="/lang/en" lang="en">English</a>
+  </div>
   </div>
 </div>
 {% endblock %}

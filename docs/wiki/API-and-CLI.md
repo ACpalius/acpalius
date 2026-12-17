@@ -30,6 +30,7 @@ Changes are queued; follow them by the returned `job_id`. Billing systems such a
 | Command | Purpose |
 |---|---|
 | `health`, `doctor` | State, look for known breakages |
+| `import DOMAIN --files DIR [--sql FILE]` | Move a site in from another server (`--php`, `--memory`) |
 | `repair --auto` | Safe fixes |
 | `repair --all --yes` / `rebuild-all` | Write every file again from the database |
 | `update`, `update --check` | Upgrade, or only check |

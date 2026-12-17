@@ -42,6 +42,8 @@ Kurulum başarısız olursa site sayfasında **"Kurulumu yeniden dene"** düğme
 ## WordPress
 WordPress türünde site açınca **WordPress kur** kartı gelir: site başlığı, yönetici adı, parola (boşsa üretilir ve **bir kez** gösterilir), e-posta, istenirse çoklu site. Kurulumdan sonra **"WordPress'e giriş yap"** düğmesi parola sormadan yönetime sokar. WP-Cron yerine gerçek bir zamanlanmış görev kurulur.
 
+**Yedekle ve güncelle** önce veritabanını `tmp/wp-before-update.sql` dosyasına aktarır, sonra çekirdeği, eklentileri ve temaları günceller. Bir şey bozulursa bu dosyadan ya da bir [yedekten](Yedekleme-ve-Tarama) geri dönün.
+
 ## Zamanlanmış görevler
 **Görev ekle**: tür (PHP betiği, Laravel `schedule:run`, Symfony konsol komutu), zamanlama (her dakika, 5 dakikada bir, saatlik, günlük, haftalık, özel cron ifadesi). **Şimdi çalıştır**, **Duraklat**, son çıkış kodu ve **Son çıktı** görülebilir.
 

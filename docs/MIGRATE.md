@@ -1,38 +1,41 @@
 # Moving a site from another panel · Başka bir panelden site taşıma
 
-There is no automatic importer yet. A PHP or static site moves by hand in a few
-minutes, from CloudPanel or anything else, and the old server stays as it was
-until you switch DNS.
+Bring two things to the new server: the site's web folder and a dump of its
+database. On CloudPanel the folder is `/home/<user>/htdocs/<domain>`.
 
-1. On the old server, make an archive of the site's web folder and a dump of its
-   database. On CloudPanel the folder is `/home/<user>/htdocs/<domain>`.
-2. Here, **Sites → Add site** with the same domain and PHP version.
-3. Add your SSH key (*SFTP*), upload the archive into `htdocs/<domain>` and
-   extract it in the *File Manager*.
-4. **Databases → Add**, open the database manager and import the dump.
-5. Put the new database name, user and password into the application's
-   settings (`wp-config.php`, `.env`, …).
-6. Try it before switching DNS: point only your own computer at the new server
-   in its `hosts` file.
-7. Change the DNS record, then issue the certificate under *SSL/TLS*.
+```bash
+# on the old server
+tar -C /home/USER/htdocs/example.com -czf site.tar.gz .
+mariadb-dump --single-transaction DATABASE > site.sql
 
-Import only dumps and archives you trust: they are your application.
+# on the ACpalius server, as root, after copying both files over
+mkdir /root/incoming && tar -C /root/incoming -xzf site.tar.gz
+acpalius-cli import example.com --files /root/incoming --sql site.sql --php 8.3
+```
+
+The command makes the site and its database, unpacks the files as the site's
+user and loads the dump as the new database user. For WordPress it also writes
+the new database settings into `wp-config.php`; for other applications it prints
+them once. Then:
+
+1. Check the *root directory* in the site's settings (`public` for Laravel and
+   Symfony).
+2. Try the site before switching DNS, through your own computer's `hosts` file.
+3. Change the DNS record, then issue the certificate under *SSL/TLS*.
+
+Cron tasks, extra PHP settings and certificates are not carried over.
 
 ---
 
-Henüz otomatik içe aktarma yok. PHP ya da statik bir site birkaç dakikada elle
-taşınır; DNS'i değiştirene kadar eski sunucu olduğu gibi kalır.
+İki şeyi yeni sunucuya getirin: sitenin web klasörü ve veritabanı dökümü.
+CloudPanel'de klasör `/home/<kullanıcı>/htdocs/<alan adı>` yoludur.
+Yukarıdaki komutları aynen kullanın; `acpalius-cli import` siteyi ve
+veritabanını oluşturur, dosyaları sitenin kullanıcısıyla açar, dökümü yeni
+veritabanı kullanıcısıyla yükler. WordPress'te `wp-config.php` kendiliğinden
+güncellenir; diğer uygulamalarda yeni bilgiler bir kez ekrana yazılır. Sonra:
 
-1. Eski sunucuda sitenin web klasörünü arşivleyin, veritabanının dökümünü alın.
-   CloudPanel'de klasör `/home/<kullanıcı>/htdocs/<alan adı>` yoludur.
-2. Burada **Siteler → Site ekle**: aynı alan adı ve PHP sürümü.
-3. SSH anahtarınızı ekleyin (*SFTP*), arşivi `htdocs/<alan adı>` içine yükleyip
-   *Dosya Yöneticisi*'nde açın.
-4. **Veritabanları → Ekle**, veritabanı yöneticisini açıp dökümü içe aktarın.
-5. Yeni veritabanı adı, kullanıcısı ve parolasını uygulamanın ayarlarına yazın
-   (`wp-config.php`, `.env`, …).
-6. DNS'ten önce deneyin: yalnızca kendi bilgisayarınızın `hosts` dosyasında
-   alan adını yeni sunucuya yönlendirin.
-7. DNS kaydını değiştirin, ardından *SSL/TLS*'den sertifika alın.
+1. Site ayarlarında *kök dizini* denetleyin (Laravel ve Symfony için `public`).
+2. DNS'ten önce kendi bilgisayarınızın `hosts` dosyasıyla siteyi deneyin.
+3. DNS kaydını değiştirin, ardından *SSL/TLS*'den sertifika alın.
 
-Yalnızca güvendiğiniz döküm ve arşivleri içe aktarın: onlar uygulamanızdır.
+Zamanlanmış görevler, ek PHP ayarları ve sertifikalar taşınmaz.

@@ -6,35 +6,40 @@
   --ac-brand-hover: #A80B25;
   --ac-brand-soft: rgba(199, 14, 45, 0.08);
 
-  /* CPalius enterprise flat frame and steel tones */
-  --cp-primary: #3A6A87;
-  --cp-primary-dark: #2C5570;
-  --cp-primary-light: #4A7C9B;
-  --cp-gold: #C8A86E;
-  --cp-gold-hover: #B89858;
+  /* The sugar theme: ink, royal blue, yellow and mint. The red is the logo's. */
+  --ac-mint: #BAE8E8;
+  --ac-blue-tint: #DDEBFC;
+  --ac-success-ink: #0E7A56;
+  --ac-band: linear-gradient(291deg, #2E78B5 0%, #2A63B6 100%);
+  --ac-darken: inset 100px 0 100px 100px rgba(0, 0, 0, 0.1);
+  --cp-primary: #2A63B6;
+  --cp-primary-dark: #214F93;
+  --cp-primary-light: #4A90CC;
+  --cp-gold: #FFD803;
+  --cp-gold-hover: #E6C200;
 
   /* Surfaces */
-  --cp-dark: #1A2A3A;
-  --cp-darker: #0D1B2A;
-  --cp-darkest: #081420;
-  --cp-code-bg: #0A1628;
-  --cp-light: #F0F2F5;
-  --cp-lighter: #F7F8FA;
+  --cp-dark: #36476C;
+  --cp-darker: #2A63B6;
+  --cp-darkest: #214F93;
+  --cp-code-bg: #214F93;
+  --cp-light: #F0F7FC;
+  --cp-lighter: #F8F8F8;
   --cp-white: #FFFFFF;
 
   /* Borders and text */
-  --cp-border: #D0D5DD;
-  --cp-border-light: #E4E7EC;
-  --cp-text: #2C3E50;
-  --cp-text-secondary: #5A6B7D;
-  --cp-text-muted: #5F6F80;
-  --cp-steel: #8B9DAF;
-  --cp-steel-light: #A8B5C4;
+  --cp-border: #DDDDDD;
+  --cp-border-light: #ECEEF3;
+  --cp-text: #36476C;
+  --cp-text-secondary: #4C5B7E;
+  --cp-text-muted: #6B7794;
+  --cp-steel: #8A96B0;
+  --cp-steel-light: #DDEBFC;
 
   /* States */
-  --cp-success: #27AE60;
-  --cp-danger: #B91C1C;
-  --cp-danger-hover: #991B1B;
+  --cp-success: #1BC08A;
+  --cp-danger: #DA2424;
+  --cp-danger-hover: #B81D1D;
   --cp-warn: #D97706;
 
   /* Typography */
@@ -42,25 +47,34 @@
   --cp-font-heading: 'Roboto Condensed', 'Arial Narrow', Arial, sans-serif;
   --cp-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  --fs-xs: 11px;
+  --fs-xs: 12px;
   --fs-sm: 13px;
-  --fs-base: 15px;
-  --fs-md: 17px;
-  --fs-lg: 20px;
+  --fs-base: 14.5px;
+  --fs-md: 16px;
+  --fs-lg: 19px;
   --fs-xl: 26px;
 
   /* Sizes and sharp geometry */
-  --navbar-h: 64px;
-  --sidebar-w: 235px;
-  --container-max: clamp(1200px, 92vw, 1920px);
-  --radius: 2px;
+  --navbar-h: 60px;
+  --sidebar-w: 244px;
+  --container-max: 1360px;
+  --radius: 6px;
+  --radius-lg: 8px;
+  --shadow-sm: 0 1px 2px rgba(54, 71, 108, 0.06);
+  --shadow-md: 0 8px 24px rgba(54, 71, 108, 0.14);
+  --ac-focus-ring: 0 0 3px 1px #2A63B6;
+  --ac-success-soft: rgba(27, 192, 138, 0.14);
+  --ac-warn-soft: rgba(217, 119, 6, 0.12);
+  --ac-danger-soft: rgba(218, 36, 36, 0.09);
+  --ac-info-soft: rgba(42, 99, 182, 0.10);
+  --ac-hex: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
   --tr-fast: 0.15s ease;
 
   /* Derived: lines and hovers on the dark frame, the modal curtain and the
      chart series. They add no colour of their own. */
-  --ac-line-on-dark: rgba(255, 255, 255, 0.08);
+  --ac-line-on-dark: rgba(255, 255, 255, 0.12);
   --ac-hover-on-dark: rgba(255, 255, 255, 0.06);
-  --ac-backdrop: rgba(8, 20, 32, 0.6);
+  --ac-backdrop: rgba(38, 50, 79, 0.6);
   --series-1: var(--ac-brand);
   --series-2: var(--cp-primary);
   --series-3: var(--cp-gold);

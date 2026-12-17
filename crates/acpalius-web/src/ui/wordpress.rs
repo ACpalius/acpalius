@@ -35,6 +35,7 @@ pub(super) fn routes() -> Router<AppState> {
     Router::new()
         .route("/sites/{id}/wordpress", post(install))
         .route("/sites/{id}/wordpress/login", post(login))
+        .route("/sites/{id}/wordpress/update", post(update))
 }
 
 #[derive(Deserialize)]
@@ -90,18 +91,54 @@ async fn login(
     })
 }
 
+async fn update(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    request: Protected<Nothing>,
+) -> Page {
+    let Some(site) = find_site(&state, &id).await? else {
+        return not_found();
+    };
+    let user = request.user;
+    let order = DaemonRequest::WordpressUpdate { site_id: site.id };
+    let reply = ipc_client::request(&state.daemon_socket, order, INSTALL_WAIT).await;
+    let done = matches!(reply, Some(DaemonResponse::Done));
+    let detail = format!("site {}", site.id);
+    audit::record(
+        &state,
+        user.username.as_str(),
+        "wordpress.update",
+        &detail,
+        done,
+    )
+    .await;
+    if !done {
+        return redirect(&format!("/sites/{}?error=wordpress", site.id));
+    }
+    let mut page = SiteTemplate::new(&state, user, &headers, site, "dashboard", "").await?;
+    fill_dashboard(&state, &mut page).await?;
+    if let Some(wp) = page.wp.as_mut() {
+        wp.updated = true;
+    }
+    render(&page)
+}
+
 /// What the WordPress card of the dashboard shows.
 pub(super) struct WpCard {
     pub installed: bool,
     /// The generated password, on the one response that installed it.
     pub password: Option<String>,
     pub admin_url: String,
+    /// The answer to a successful update.
+    pub updated: bool,
 }
 
 pub(super) async fn card(state: &AppState, site: &Site) -> Result<WpCard, AppError> {
     Ok(WpCard {
         installed: store::installed(&state.pool, site.id).await?,
         password: None,
+        updated: false,
         admin_url: format!("http://{}/wp-admin/", site.domain.as_str()),
     })
 }

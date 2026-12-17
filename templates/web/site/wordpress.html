@@ -3,6 +3,7 @@
   <div class="card-body">
     {% if wp.installed %}
     <p>{{ t.wp_installed }}</p>
+    {% if wp.updated %}<div class="alert alert-success" role="status">{{ t.wp_updated }}</div>{% endif %}
     {% if let Some(password) = wp.password %}
     <div class="acp-secret">
       <div class="form-label">{{ t.wp_password_once }}</div>
@@ -15,6 +16,10 @@
         <button class="btn btn-primary">{{ t.wp_login_now }}</button>
       </form>
       <a class="btn btn-white" href="{{ wp.admin_url }}" target="_blank" rel="noopener">{{ t.wp_open_admin }}</a>
+      <form method="post" action="/sites/{{ site.id }}/wordpress/update">
+        {% call ui::csrf_field(csrf) %}{% endcall %}
+        <button class="btn btn-white" title="{{ t.wp_update_hint }}">{{ t.wp_update }}</button>
+      </form>
     </div>
     <small class="form-hint d-block mt-2">{{ t.wp_login_hint }}</small>
     {% else %}

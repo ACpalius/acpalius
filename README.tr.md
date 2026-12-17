@@ -35,6 +35,16 @@ http://SUNUCU-IP:8870
 
 Adresi tarayıcıya yapıştırın. İlk sayfada **yöneticinin kullanıcı adını ve parolasını kendiniz seçersiniz**; hesap oluşunca bu sayfa kalıcı olarak kapanır. Yazılan adres tek kullanımlık bir token taşır, sayfayı sizden önce başkası alamaz. Tünel yok, kopyalanacak üretilmiş parola yok. Sonra panele HTTPS'li bir alan adı verin (*Admin Area → Settings → Panel Access*, tek düğme, Let's Encrypt dahil). Ayrıntılar, seçenekler ve güncelleme: [KURULUM.md](KURULUM.md).
 
+## Ekran görüntüleri
+
+![Gösterge paneli](docs/screenshots/dashboard.png)
+
+| Siteler | Servisler |
+|---|---|
+| ![Siteler](docs/screenshots/sites.png) | ![Servisler](docs/screenshots/instance.png) |
+
+![Giriş](docs/screenshots/login.png)
+
 ## Neden ACpalius
 
 Ortak PHP barındırma panelleri genelde tüm siteleri tek havuzda, tek kullanıcıyla ve yetkili büyük bir web uygulamasının arkasında çalıştırır. ACpalius bunun tersini yapar:
