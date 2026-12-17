@@ -21,6 +21,7 @@ serde_urlencoded.workspace = true
 sqlx.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 tokio-util = { version = "0.7.20", features = ["io"] }
 tracing.workspace = true
 tracing-subscriber.workspace = true

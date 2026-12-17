@@ -8,6 +8,7 @@ pub mod auth;
 pub mod config;
 #[cfg(feature = "demo")]
 mod demo;
+mod dnscheck;
 mod error;
 pub mod forms;
 pub mod i18n;
@@ -17,6 +18,7 @@ pub mod peer;
 pub mod security;
 mod services;
 pub mod state;
+pub mod tls;
 pub mod ui;
 
 use axum::Router;

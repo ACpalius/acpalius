@@ -11,7 +11,9 @@
 # leaves them behind. PHP_VERSION and BIN_DIR override the defaults.
 set -euo pipefail
 
-PANEL=http://127.0.0.1:8870
+PANEL=https://127.0.0.1:8870
+# Without a name the panel serves HTTPS with its own certificate.
+curl() { command curl -k "$@"; }
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 bin="$(readlink -f "${BIN_DIR:-$repo/target/release}")"
 

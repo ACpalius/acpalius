@@ -27,7 +27,7 @@ const HEADERS: [(&str, &str); 5] = [
 ];
 
 /// Reached directly, the panel answers to `localhost` and to an IP address,
-/// which is how a new server is signed in to (`http://IP:8870`). A page on
+/// which is how a new server is signed in to (`https://IP:8870`). A page on
 /// another domain that resolves to the server (DNS rebinding) sends its own
 /// name, which is neither, and is refused.
 fn is_direct_host(host: &str) -> bool {
@@ -67,6 +67,10 @@ pub async fn guard(State(state): State<AppState>, request: Request, next: Next) 
     response
 }
 
+/// Marks a request that reached the panel's own listener over TLS.
+#[derive(Debug, Clone, Copy)]
+pub struct DirectTls;
+
 /// Cookies given out over TLS are never sent without it.
 fn secure_cookies(response: &mut Response) {
     let secured: Vec<HeaderValue> = response
@@ -87,6 +91,7 @@ fn secure_cookies(response: &mut Response) {
 
 async fn check(state: &AppState, mut request: Request, next: Next) -> Response {
     let proxied = request.extensions().get::<Proxied>().is_some();
+    let direct_tls = request.extensions().get::<DirectTls>().is_some();
     let headers = request.headers();
     let text = |name: header::HeaderName| headers.get(name).and_then(|value| value.to_str().ok());
     let host = text(header::HOST).unwrap_or_default().to_owned();
@@ -115,7 +120,8 @@ async fn check(state: &AppState, mut request: Request, next: Next) -> Response {
         if !is_direct_host(&host) {
             return StatusCode::MISDIRECTED_REQUEST.into_response();
         }
-        format!("http://{host}")
+        let scheme = if direct_tls { "https" } else { "http" };
+        format!("{scheme}://{host}")
     };
 
     let changes = !matches!(*request.method(), Method::GET | Method::HEAD);
@@ -126,7 +132,7 @@ async fn check(state: &AppState, mut request: Request, next: Next) -> Response {
         return StatusCode::FORBIDDEN.into_response();
     }
     let mut response = next.run(request).await;
-    if proxied {
+    if proxied || direct_tls {
         secure_cookies(&mut response);
     }
     response

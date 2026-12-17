@@ -73,7 +73,7 @@ impl<R: CommandRunner> Dispatcher<R> {
         {
             return refuse(ErrorCode::Conflict, "WordPress is already installed");
         }
-        let (name, password) = self.wordpress_database(&site).await?;
+        let (name, password) = self.site_database(&site, DATABASE_SUFFIX).await?;
         let path = self.layout.site_project_dir(&site.site_user, &site.domain);
         let path_arg = format!("--path={path}");
 
@@ -270,13 +270,14 @@ impl<R: CommandRunner> Dispatcher<R> {
         Ok(DaemonResponse::Done)
     }
 
-    /// The site's WordPress database, made or given a new password, and its
-    /// name and login. The password is only ever held here.
-    async fn wordpress_database(
+    /// An installer's database, made or given a new password, and its name and
+    /// login. The password is only ever held here.
+    pub(super) async fn site_database(
         &self,
         site: &Site,
+        suffix: &str,
     ) -> Result<(String, String), (ErrorCode, String)> {
-        let name = DbName::new(site.id, DATABASE_SUFFIX)
+        let name = DbName::new(site.id, suffix)
             .map_err(|_| (ErrorCode::Internal, "database name".to_owned()))?;
         let credential =
             new_credential(DbEngine::Mariadb).map_err(|e| internal("database password")(&e))?;

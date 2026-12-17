@@ -27,6 +27,7 @@ use crate::php::PhpIni;
 use crate::service_settings::{
     MariadbSettings, OpenrestySettings, PostgresqlSettings, RedisSettings,
 };
+use crate::validation::DomainName;
 use crate::validation::SiteId;
 
 /// Upper bound of one frame, newline included.
@@ -95,6 +96,14 @@ pub enum DaemonRequest {
     /// with the account of the administrator `user_id` and renewed by the daemon.
     IssuePanelLetsEncrypt {
         user_id: i64,
+        method: crate::acme::AcmeMethod,
+    },
+    /// Gives the panel a public name and its Let's Encrypt certificate in one
+    /// step. If the certificate cannot be had, how the panel was reached
+    /// before is put back.
+    SecurePanel {
+        user_id: i64,
+        domain: DomainName,
         method: crate::acme::AcmeMethod,
     },
     /// Use Let's Encrypt's test servers (or not). Only administrators ask.
@@ -247,6 +256,11 @@ pub enum DaemonRequest {
     InstallWordpress {
         site_id: SiteId,
         install: crate::wordpress::WpInstall,
+    },
+    /// Installs an application on an empty PHP site, ready to use.
+    InstallApp {
+        site_id: SiteId,
+        install: crate::apps::AppInstall,
     },
     /// A one-time sign-in to the admin of the site's WordPress.
     WordpressLogin {

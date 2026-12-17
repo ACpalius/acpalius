@@ -103,9 +103,10 @@
           <label class="form-label" for="php_version">{{ t.php_version }}</label>
           <select class="form-select" id="php_version" name="php_version">
             {% for version in versions %}
-            <option value="{{ version.as_str() }}"{% if version.as_str() == php.version %} selected{% endif %}>PHP {{ version.as_str() }}</option>
+            <option value="{{ version.as_str() }}"{% if version.as_str() == php.version %} selected{% endif %}>PHP {{ version.as_str() }}{% if !version.supported() %} ({{ t.php_eol }}){% endif %}</option>
             {% endfor %}
           </select>
+          {% if !site.php_version.supported() %}<small class="form-hint text-danger d-block">{{ t.php_eol_hint }}</small>{% endif %}
         </div>
       </div>
       <div class="col-sm-6 col-lg-3">

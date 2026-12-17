@@ -2,6 +2,26 @@
 
 All notable changes. English first, Türkçe below each entry.
 
+## [1.3.0] - 2026-12-18
+
+### Added · Eklenenler
+
+- **Applications**: put Joomla, Drupal, Laravel or Symfony on an empty PHP 8.3+ site, ready to use and with no setup wizard left open. **Not yet tried on a real server.**
+  **Uygulamalar**: boş bir PHP 8.3+ sitesine Joomla, Drupal, Laravel veya Symfony; kullanıma hazır, açık kurulum sihirbazı yok. **Gerçek sunucuda henüz denenmedi.**
+- The update page shows a progress bar, the stage and the live log.
+  Güncelleme sayfası ilerleme çubuğu, aşama ve canlı günlük gösteriyor.
+- The panel's address is checked against DNS and gets its certificate in one step; a site's page shows its domain, DNS and certificate.
+  Panel adresi DNS'e göre denetleniyor ve sertifikası tek adımda alınıyor; site sayfası alan adı, DNS ve sertifika durumunu gösteriyor.
+
+### Changed · Değişenler
+
+- **Until the panel has a domain it serves HTTPS** with its own certificate on port 8870; plain HTTP is redirected.
+  **Panele alan adı verilene kadar HTTPS sunuyor** (8870, kendi sertifikasıyla); düz HTTP yönlendiriliyor.
+- The malware scan runs in a sandbox, FTP with required TLS also encrypts data, and end-of-life PHP versions carry a warning.
+  Zararlı yazılım taraması kum havuzunda; TLS zorunlu FTP veriyi de şifreliyor; destek süresi dolmuş PHP sürümleri uyarı taşıyor.
+- Read-only roles no longer see buttons that would be refused.
+  Salt okunur roller reddedilecek düğmeleri artık görmüyor.
+
 ## [1.2.1] - 2026-12-17
 
 ### Added · Eklenenler

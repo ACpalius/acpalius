@@ -208,6 +208,7 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/admin/settings/hostname", post(settings::hostname))
         .route("/admin/settings/timezone", post(settings::timezone))
         .route("/admin/settings/panel", post(settings::panel))
+        .route("/admin/settings/pointing", get(super::pointing::typed))
         .route("/admin/settings/acme", post(settings::acme))
         .route("/admin/settings/ftp", post(settings::ftp))
         .route("/admin/settings/panel/secure", post(settings::secure_panel))

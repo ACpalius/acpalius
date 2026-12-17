@@ -71,12 +71,12 @@ pub(crate) fn write_private(path: &Path, contents: &str) -> io::Result<()> {
 
 /// The panel's certificate and key as they were, to put back when what
 /// replaced them is refused. Copies are private (`0600`) like the originals.
-struct CertBackup {
+pub(crate) struct CertBackup {
     files: Vec<(PathBuf, Option<PathBuf>)>,
 }
 
 impl CertBackup {
-    fn take(layout: &Layout) -> io::Result<Self> {
+    pub(crate) fn take(layout: &Layout) -> io::Result<Self> {
         let (chain, key) = certificate_files(layout);
         let mut files = Vec::new();
         for path in [chain, key] {
@@ -93,7 +93,7 @@ impl CertBackup {
     }
 
     /// What was there comes back; what was not there goes away again.
-    fn restore(self) -> io::Result<()> {
+    pub(crate) fn restore(self) -> io::Result<()> {
         for (path, copy) in self.files {
             match copy {
                 Some(copy) => fs::rename(copy, path)?,
@@ -103,7 +103,7 @@ impl CertBackup {
         Ok(())
     }
 
-    fn discard(self) -> io::Result<()> {
+    pub(crate) fn discard(self) -> io::Result<()> {
         for (_, copy) in self.files {
             if let Some(copy) = copy {
                 remove_if_exists(&copy)?;

@@ -333,6 +333,11 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
             DaemonRequest::IssuePanelLetsEncrypt { user_id, method } => {
                 answer(self.issue_panel_letsencrypt(user_id, method).await)
             }
+            DaemonRequest::SecurePanel {
+                user_id,
+                domain,
+                method,
+            } => answer(self.secure_panel(user_id, domain, method).await),
             DaemonRequest::SetAcmeStaging { enabled } => {
                 answer(self.set_acme_staging(enabled).await)
             }
@@ -447,6 +452,9 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
                 answer(self.wordpress_update(site_id).await)
             }
             DaemonRequest::ServerImport { action } => answer(self.server_import(action).await),
+            DaemonRequest::InstallApp { site_id, install } => {
+                answer(self.install_app(site_id, install).await)
+            }
             DaemonRequest::InstallWordpress { site_id, install } => {
                 answer(self.install_wordpress(site_id, install).await)
             }
@@ -656,6 +664,7 @@ fn answer(outcome: Result<DaemonResponse, (ErrorCode, String)>) -> DaemonRespons
 }
 
 mod admin;
+mod apps;
 mod backups;
 mod certificates;
 mod cfssl;

@@ -2,6 +2,7 @@
 
 pub mod acme;
 pub mod admin;
+pub mod apps;
 pub mod auth;
 pub mod backup;
 pub mod certificate;
@@ -24,6 +25,7 @@ pub mod migrate;
 pub mod models;
 pub mod php;
 pub mod php_versions;
+pub mod pointing;
 pub mod profile;
 pub mod service_settings;
 pub mod ssh;

@@ -18,6 +18,8 @@
 {% block content %}
 {% include "web/components/site_strip.html" %}
 {% include "web/components/tabs.html" %}
+<div{% if readonly %} class="acp-readonly"{% endif %}>
+{% if readonly %}<div class="alert alert-info d-block" role="status">{{ t.readonly_notice }}</div>{% endif %}
 
 {% if let Some(message) = error %}
 <div class="alert alert-danger d-block" role="alert">
@@ -50,4 +52,5 @@
 {% elif tab == "backups" %}{% include "web/site/backups.html" %}
 {% elif tab == "logs" %}{% include "web/site/logs.html" %}
 {% endif %}
+</div>
 {% endblock %}

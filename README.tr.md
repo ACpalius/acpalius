@@ -30,10 +30,10 @@ curl -fsSL https://raw.githubusercontent.com/ACpalius/acpalius/main/install-serv
 Bitince (5 ile 15 dakika, yavaş olan ilk derlemedir) kurulum betiği aynı SSH oturumunda panel adresini yazar:
 
 ```text
-http://SUNUCU-IP:8870
+https://SUNUCU-IP:8870
 ```
 
-Adresi tarayıcıya yapıştırın. İlk sayfada **yöneticinin kullanıcı adını ve parolasını kendiniz seçersiniz**; hesap oluşunca bu sayfa kalıcı olarak kapanır. Yazılan adres tek kullanımlık bir token taşır, sayfayı sizden önce başkası alamaz. Tünel yok, kopyalanacak üretilmiş parola yok. Sonra panele HTTPS'li bir alan adı verin (*Admin Area → Settings → Panel Access*, tek düğme, Let's Encrypt dahil). Ayrıntılar, seçenekler ve güncelleme: [KURULUM.md](KURULUM.md).
+Adresi tarayıcıya yapıştırın. Panele alan adı verilene kadar kendi sertifikasını kullanır, tarayıcı bir kez uyarır. İlk sayfada **yöneticinin kullanıcı adını ve parolasını kendiniz seçersiniz**; hesap oluşunca bu sayfa kalıcı olarak kapanır. Yazılan adres tek kullanımlık bir token taşır, sayfayı sizden önce başkası alamaz. Tünel yok, kopyalanacak üretilmiş parola yok. Sonra panele HTTPS'li bir alan adı verin (*Admin Area → Settings → Panel Access*, tek düğme, Let's Encrypt dahil). Ayrıntılar, seçenekler ve güncelleme: [KURULUM.md](KURULUM.md).
 
 ## Ekran görüntüleri
 

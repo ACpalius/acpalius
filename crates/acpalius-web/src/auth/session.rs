@@ -84,8 +84,9 @@ impl CurrentUser {
 
 /// Parts of a site a site manager may use. Anything not named is refused, so
 /// a new page is closed to them until it is added here.
-const MANAGER_AREAS: [&str; 23] = [
+const MANAGER_AREAS: [&str; 25] = [
     "",
+    "pointing",
     "settings",
     "metrics",
     "stats",
@@ -108,13 +109,15 @@ const MANAGER_AREAS: [&str; 23] = [
     "backups",
     "logs",
     "wordpress",
+    "apps",
 ];
 
 /// The parts of a site that may be read without being allowed to change the
 /// site. What can hold a secret is not among them: the files, the logs and
 /// the SSH keys.
-const VIEW_AREAS: [&str; 13] = [
+const VIEW_AREAS: [&str; 14] = [
     "",
+    "pointing",
     "settings",
     "metrics",
     "stats",

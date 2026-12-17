@@ -12,7 +12,9 @@
 # and BIN_DIR override the defaults.
 set -euo pipefail
 
-PANEL=http://127.0.0.1:8870
+PANEL=https://127.0.0.1:8870
+# Without a name the panel serves HTTPS with its own certificate.
+curl() { command curl -k "$@"; }
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 bin="$(readlink -f "${BIN_DIR:-$repo/target/release}")"
 
@@ -69,9 +71,11 @@ printf '%s\n' "$password" | acpalius-cli create-admin "$admin" --password-stdin 
 token="$(PANEL="$PANEL" ADMIN="$admin" PASSWORD="$password" python3 - <<'PY'
 import http.cookiejar, os, re
 import urllib.parse, urllib.request
+import ssl
 
 panel = os.environ["PANEL"]
-opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=ssl._create_unverified_context()),
+                                     urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 
 def page(path, fields=None):
     data = urllib.parse.urlencode(fields).encode() if fields is not None else None

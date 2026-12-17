@@ -465,6 +465,17 @@ pub struct IpNetwork {
 }
 
 impl IpNetwork {
+    /// Whether `address` is inside the network.
+    pub fn contains(&self, address: IpAddr) -> bool {
+        let bits = |ip: IpAddr| match ip {
+            IpAddr::V4(ip) => (u128::from(u32::from(ip)), 32),
+            IpAddr::V6(ip) => (u128::from(ip), 128),
+        };
+        let ((network, width), (other, other_width)) = (bits(self.address), bits(address));
+        let host = u32::from(width - self.prefix.min(width));
+        width == other_width && network.checked_shr(host) == other.checked_shr(host)
+    }
+
     pub fn parse(input: &str) -> Result<Self, ValidationError> {
         let fail = ValidationError::Unsupported("IP address");
         let (address, prefix) = match input.trim().split_once('/') {

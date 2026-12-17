@@ -777,3 +777,9 @@ select.form-select-sm { background-position: calc(100% - 16px) 12px, calc(100% -
 .btn.btn-sm:not(.btn-primary, .btn-cta, .btn-danger, .btn-white, .btn-outline-secondary, .btn-outline-danger, .btn-ghost-secondary, .btn-ghost-danger, .btn-link, .active) { background: var(--cp-white); border-color: var(--cp-border); color: var(--cp-dark); }
 .btn.btn-sm:not(.btn-primary, .btn-cta, .btn-danger, .btn-white, .btn-outline-secondary, .btn-outline-danger, .btn-ghost-secondary, .btn-ghost-danger, .btn-link, .active):hover { background: var(--cp-light); border-color: var(--cp-primary); color: var(--cp-primary); box-shadow: none; }
 .acp-strip .text-secondary { color: var(--ac-mint); }
+
+/* A role that only views a site is offered nothing that changes it; the server
+   refuses such requests either way. */
+.acp-readonly form[method="post"],
+.acp-readonly [hx-post],
+.acp-readonly form[hx-post] { display: none; }

@@ -10,7 +10,9 @@
 # override the defaults.
 set -euo pipefail
 
-PANEL=http://127.0.0.1:8870
+PANEL=https://127.0.0.1:8870
+# Without a name the panel serves HTTPS with its own certificate.
+curl() { command curl -k "$@"; }
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 bin="$(readlink -f "${BIN_DIR:-$repo/target/release}")"
 
@@ -56,7 +58,7 @@ expect() {
 expect "panel service" "$(systemctl is-active acpalius-web || true)" active
 pid="$(systemctl show -p MainPID --value acpalius-web)"
 expect "panel user" "$(ps -o user:20= -p "$pid" | tr -d ' ')" acpalius-web
-expect "panel address" "$(ss -ltnH 'sport = :8870' | awk '{print $4}')" 127.0.0.1:8870
+expect "panel address" "$(ss -ltnH 'sport = :8870' | awk '{print $4}')" 0.0.0.0:8870
 expect "state directory" "$(stat -c '%a %U %G' /var/lib/acpalius)" "3770 root acpalius"
 expect "state database" "$(stat -c '%a %U %G' /var/lib/acpalius/state.db)" "660 root acpalius"
 # The panel's user must not be able to swap the database for a link.
@@ -71,9 +73,11 @@ printf '%s\n' "$password" | acpalius-cli create-admin "$admin" --password-stdin 
 token="$(PANEL="$PANEL" ADMIN="$admin" PASSWORD="$password" python3 - <<'PY'
 import http.cookiejar, os, re
 import urllib.parse, urllib.request
+import ssl
 
 panel = os.environ["PANEL"]
-opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=ssl._create_unverified_context()),
+                                     urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 
 def page(path, fields=None):
     data = urllib.parse.urlencode(fields).encode() if fields is not None else None
@@ -126,7 +130,10 @@ expect "HTTP" "$body" "panel-ok $user"
 step "A site cannot reach the panel"
 expect "panel from root" "$(curl -s -o /dev/null -w '%{http_code}' "$PANEL/login")" 200
 expect "panel from $user" \
-  "$(runuser -u "$user" -- curl -s -o /dev/null -w '%{http_code}' "$PANEL/login")" 403
+  "$(runuser -u "$user" -- curl -ks -o /dev/null -w '%{http_code}' "$PANEL/login")" 403
+
+expect "plain HTTP is sent to HTTPS" \
+  "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:8870/login")" 301
 
 step "SSH key and SFTP"
 ssh-keygen -q -t ed25519 -N '' -f "$work/key"

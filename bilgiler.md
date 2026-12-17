@@ -16,7 +16,8 @@ Lisans MIT'dir. Depo, proje tamamlanana kadar kapalı (private) kalacaktır; `LI
 | 3.5 | Üst menü, site yönetim alanı, Admin Area, dosya yöneticisi | Tamamlandı; Ubuntu 24.04'te (WSL) uçtan uca denendi |
 | 3.6 | Dashboard, roller, Admin Area, Varnish, Basic Auth ve IP kuralları | Kod tamam; Ubuntu 24.04'te (WSL) `access-` ve `admin-smoke-test.sh` ile denendi |
 | 4 | Cloudflare DNS, DNS-01 SSL, Email Routing | Tamamlandı (Aşama 6 ve 7.2); gerçek Cloudflare ile denenmedi |
-| 5+ | Git deploy, queue/scheduler, yedekleme, izleme | Henüz planlanmadı |
+| 5+ | Yedekleme, izleme, imzalı sürümler, WordPress araçları, CloudPanel'den taşıma | Tamamlandı (v1.0.8 – v1.2.1); Git deploy ve queue/scheduler planlanmadı |
+| 1.3 | Güncelleme ilerlemesi, panel adresi denetimi, sertleştirme, uygulama mağazası | Kod tamam; gerçek sunucuda denenmedi |
 
 **Faz 2 kapsamı**
 
@@ -24,7 +25,7 @@ Lisans MIT'dir. Depo, proje tamamlanana kadar kapalı (private) kalacaktır; `LI
 - Panelden ve API'den site oluşturma, listeleme, silme; SFTP SSH anahtarı ekleme ve silme.
 - Binary içine gömülü saf CSS + HTMX + Alpine arayüzü (CSS framework yok); Türkçe ve İngilizce. Sunucuda Node.js gerekmez.
 - `acpalius-cli create-admin` ve `reset-2fa`.
-- Panel, alan adı verilene kadar `0.0.0.0:8870` üzerinde dinler (kurulumdan sonra `http://IP:8870` ile girilir); alan adı verilince `127.0.0.1` üzerinde OpenResty/TLS'nin arkasına geçer.
+- Panel, alan adı verilene kadar `0.0.0.0:8870` üzerinde kendinden imzalı sertifikayla HTTPS sunar (kurulumdan sonra `https://IP:8870` ile girilir; düz HTTP istekleri HTTPS'e yönlendirilir); alan adı verilince `127.0.0.1` üzerinde OpenResty/TLS'nin arkasına geçer.
 
 **Faz 3 kapsamı**
 
@@ -258,14 +259,14 @@ sudo acpalius-cli create-admin yonetici
 
 Veritabanı, Redis veya Varnish isteniyorsa `dev-setup-ubuntu.sh` komutuna ilgili `--with-…` bayrakları eklenir. Motor sonradan eklenecekse aynı komut bayrakla yeniden çalıştırılır, ardından `install.sh`.
 
-Kurulum sonunda panel `http://SUNUCU-IP:8870` adresindedir; giriş bilgileri ekrana ve `/root/acpalius-admin.txt` dosyasına yazılır. Alan adı verilene kadar trafik şifresizdir: kısa sürede Admin Area → Settings → Panel Access'ten alan adı ve Let's Encrypt verilmelidir (sonra panel loopback'e döner). İsteyen SSH tüneli de kullanabilir.
+Kurulum sonunda panel `https://SUNUCU-IP:8870` adresindedir; giriş bilgileri ekrana ve `/root/acpalius-admin.txt` dosyasına yazılır. Alan adı verilene kadar sertifika kendinden imzalıdır (`/etc/acpalius/panel-tls`), tarayıcı bir kez uyarır: kısa sürede Admin Area → Settings → Panel Access'ten alan adı ve Let's Encrypt verilmelidir (sonra panel loopback'e döner). İsteyen SSH tüneli de kullanabilir.
 
 ## Bilinen eksikler
 
 - Site sertifikası (elle, Cloudflare Origin CA, Let's Encrypt) vardır; Cloudflare'den alan adı içe aktarma, SRV/CAA düzenleme ve Cloudflare dışı DNS için önerilen kayıtlar henüz yoktur.
 - `acpalius-cli rebuild-all` ve `health` gerçek bir sunucuda denenmedi (Aşama 7.3).
 - FrankenPHP henüz desteklenmez.
-- Veritabanı yedeklemesi henüz yoktur.
+- 1.3 ile gelenler gerçek bir sunucuda denenmedi (`docs/KNOWN_ISSUES.md`).
 - Varnish belleği sabittir (256 MB); Laravel/Symfony oturum çerezi veren sayfalar önbelleğe girmez.
 - OpenResty ve PHP ayarları donanım profiline göre henüz değişmez; profiller yalnızca veritabanı motorlarını ayarlar.
 - Redis diske yazmaz: servis yeniden başlayınca önbellek ve kuyruktaki işler silinir.
@@ -551,6 +552,16 @@ Tek çıktıda dört denetim; hiçbiri diğerini gizlemez:
 - Kurulum betiği imzayı ve özeti denetlemeden indirilen hiçbir şeyi çalıştırmaz; eski sürümü `--allow-downgrade` olmadan reddeder. Başka anahtara güvenmek yalnızca sunucuda root'un işidir: `/etc/acpalius/release.pub`.
 - Geri alma `scripts/install.sh` içinde: eski ikililer, birimler ve `state.db` `/var/lib/acpalius-previous/` altında tutulur; yeni sürüm açılmazsa geri konur.
 - Panelden güncelleme: web yalnızca `Update {status|check|start}` gönderir. Daemon `systemd-run --unit=acpalius-update` ile `acpalius-cli update` başlatır. Web indirilen dosyaya hiç dokunmaz, bu yüzden ikinci bir doğrulamaya gerek yoktur.
+
+## 1.3 notları
+
+- **Güncelleme ilerlemesi:** Admin → Update sayfası `journal`daki `==>` adımlarından aşama ve yüzde çıkarır (`ui/admin/update_progress.rs`). Güncelleme birimi en fazla 90 dakika çalışır (`RuntimeMaxSec`); `scripts/install.sh` erken çıkışta da eski sürümü geri koyar.
+- **Panel adresi:** girilen alan adının A/AAAA kayıtları sunucu adresleriyle karşılaştırılır (`core/src/pointing.rs`, `web/src/dnscheck.rs`). "SSL al" tek adımdır (`SecurePanel`): sertifika alınamazsa eski erişim geri gelir.
+- **Panel TLS:** alan adı yokken `web/src/tls.rs` `/etc/acpalius/panel-tls` ile HTTPS sunar.
+- **Zararlı yazılım taraması** `systemd-run` kum havuzunda çalışır: yalnızca taranan site salt okunur görünür, ağ ve aygıtlar kapalıdır.
+- **FTP** TLS zorunluyken veri kanalı da şifrelidir. EOL PHP sürümleri seçimde uyarı gösterir.
+- **Uygulama mağazası** (`daemon/src/dispatch/apps.rs`, IPC `InstallApp`): boş, etkin, PHP 8.3+ bir PHP sitesine Joomla, Drupal, Laravel veya Symfony. Her adım site kullanıcısı olarak, argüman dizisiyle; parolalar stdin'den. Joomla arşivi ve Composer SHA-256 ile sabitlidir; diğerleri Packagist'ten tek bir ana sürüme bağlı gelir. Başarısız kurulum kopyaladığı dosyaları geri alır. SMF, MyBB ve ProcessWire yoktur: yalnızca web sihirbazı sunarlar, açık sihirbaz bırakmadan kurulamazlar.
+- Salt okunur rolde site sayfalarındaki formlar gizlenir (`.acp-readonly`); yetki denetimi sunucuda aynen kalır.
 
 ## 1.1.0 notları
 

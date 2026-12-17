@@ -34,6 +34,7 @@ pub(crate) const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 mod admin;
 mod advice;
+mod apps;
 mod backups;
 mod cron;
 mod dashboard;
@@ -43,6 +44,7 @@ mod ftp;
 mod logs;
 mod malware;
 mod passkeys;
+mod pointing;
 mod protection;
 mod search;
 mod services;
@@ -82,6 +84,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .merge(search::routes())
         .merge(ftp::routes())
         .merge(wordpress::routes())
+        .merge(apps::routes())
         .merge(logs::routes())
         .merge(admin::routes())
         .merge(styleguide::routes())

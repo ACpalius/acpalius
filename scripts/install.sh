@@ -37,7 +37,22 @@ case ",$mount_options," in
     ;;
 esac
 
-# Both stop first, so nothing holds the database while it is upgraded.
+# Both stop first, so nothing holds the database while it is upgraded. From
+# here on, leaving for any reason must not leave the panel stopped.
+finished=0
+on_exit() {
+  local status=$?
+  [ "$finished" = 1 ] && return
+  echo "the installation stopped early; starting the panel again" >&2
+  if declare -f restore_previous >/dev/null && [ -n "${previous:-}" ] && restore_previous; then
+    echo "the previous version is running again" >&2
+  else
+    systemctl start acpalius-daemon acpalius-web 2>/dev/null || true
+  fi
+  exit "$status"
+}
+trap on_exit EXIT
+trap 'exit 1' INT TERM
 systemctl stop acpalius-web acpalius-daemon 2>/dev/null || true
 
 # What runs now, kept to go back to if the new version does not start. The
@@ -62,6 +77,18 @@ for unit in acpalius-daemon.service acpalius-web.service; do
 done
 # New programs: the watchdog must not report them as tampered with.
 rm -f /etc/acpalius/integrity
+# The panel's own certificate, for as long as it has no name: it encrypts what
+# would otherwise cross the network in the clear. The panel's group reads it;
+# site users are not in that group.
+tls=/etc/acpalius/panel-tls
+if [ ! -s "$tls/fullchain.pem" ] || [ ! -s "$tls/privkey.pem" ]; then
+  install -d -o root -g acpalius -m 0750 "$tls"
+  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
+    -days 3650 -subj "/CN=ACpalius panel" \
+    -keyout "$tls/privkey.pem" -out "$tls/fullchain.pem" 2>/dev/null
+fi
+chgrp acpalius "$tls/fullchain.pem" "$tls/privkey.pem"
+chmod 0640 "$tls/fullchain.pem" "$tls/privkey.pem"
 # SQLite side files left by a root-only installation would keep the panel out.
 if [ -d /var/lib/acpalius ]; then
   find /var/lib/acpalius -maxdepth 1 -type f -name 'state.db-*' \
@@ -95,6 +122,22 @@ systemctl restart systemd-journald
 systemctl daemon-reload
 systemctl enable acpalius-daemon acpalius-web
 
+# The programs, units and database as they were before this run.
+restore_previous() {
+  [ -x "$previous/acpalius-daemon" ] || return 1
+  systemctl stop acpalius-web acpalius-daemon 2>/dev/null || true
+  for file in "${programs[@]}"; do
+    [ ! -e "$previous/${file##*/}" ] || cp -a "$previous/${file##*/}" "$file"
+  done
+  # Without a copy of the database the one that is there stays.
+  if [ -n "$(find "$previous/db" -type f -print -quit 2>/dev/null)" ]; then
+    rm -f /var/lib/acpalius/state.db*
+    find "$previous/db" -type f -exec cp -a {} /var/lib/acpalius/ \;
+  fi
+  systemctl daemon-reload
+  start
+}
+
 # Both services running, and still running a few seconds later.
 start() {
   # A deliberate start: earlier starts in quick succession must not count
@@ -117,17 +160,12 @@ start() {
 if ! start; then
   [ -d "$previous" ] || die "the new version did not start; see journalctl -u acpalius-daemon -u acpalius-web"
   echo "the new version did not start; putting the previous one back" >&2
-  systemctl stop acpalius-web acpalius-daemon 2>/dev/null || true
-  for file in "${programs[@]}"; do
-    [ ! -e "$previous/${file##*/}" ] || cp -a "$previous/${file##*/}" "$file"
-  done
-  rm -f /var/lib/acpalius/state.db*
-  find "$previous/db" -type f -exec cp -a {} /var/lib/acpalius/ \;
-  systemctl daemon-reload
-  start || die "the previous version does not start either; see journalctl -u acpalius-daemon -u acpalius-web"
+  finished=1
+  restore_previous || die "the previous version does not start either; see journalctl -u acpalius-daemon -u acpalius-web"
   die "the update failed and the previous version is running again"
 fi
+finished=1
 
 echo "ACpalius is installed."
 echo "First account:  sudo acpalius-cli create-admin <name>"
-echo "Open the panel: http://<server-ip>:8870"
+echo "Open the panel: https://<server-ip>:8870"

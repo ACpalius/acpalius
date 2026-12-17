@@ -1650,6 +1650,26 @@ mod letsencrypt {
     }
 
     #[tokio::test]
+    async fn a_panel_name_without_a_certificate_is_taken_back() {
+        // No e-mail address: the certificate cannot be asked for.
+        let (_dir, dispatcher, _site, user, _ca, _) = ready(None, vec![]).await;
+        panel_request_files(&dispatcher);
+        let reply = dispatcher
+            .handle(DaemonRequest::SecurePanel {
+                user_id: user,
+                domain: acpalius_core::validation::DomainName::parse(PANEL).unwrap(),
+                method: AcmeMethod::Http,
+            })
+            .await;
+        assert!(matches!(reply, DaemonResponse::Error { .. }), "{reply:?}");
+        let name = config::setting(&dispatcher.pool, "panel_domain")
+            .await
+            .unwrap();
+        assert_eq!(name.as_deref().unwrap_or_default(), "");
+        assert!(!dispatcher.layout.panel_dir.join("panel.conf").exists());
+    }
+
+    #[tokio::test]
     async fn the_panel_gets_a_certificate_for_its_own_name_only() {
         let (_dir, dispatcher, _site, user, ca, _) = ready(Some("alice@example.org"), vec![]).await;
         named_panel(&dispatcher).await;

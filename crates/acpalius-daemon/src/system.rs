@@ -32,6 +32,18 @@ pub trait CommandRunner: Send + Sync + 'static {
         input: &str,
     ) -> impl Future<Output = io::Result<CommandOutput>> + Send;
 
+    /// `run_input` with its own time limit, for an installer that is slow.
+    fn run_input_within(
+        &self,
+        program: &str,
+        args: &[&str],
+        input: &str,
+        timeout: Duration,
+    ) -> impl Future<Output = io::Result<CommandOutput>> + Send {
+        let _ = timeout;
+        self.run_input(program, args, input)
+    }
+
     /// Same, with environment variables only the child sees (a secret key must
     /// not show in the process list) and its own time limit. A runner that
     /// cannot do either just runs the command.
@@ -85,6 +97,16 @@ impl CommandRunner for SystemRunner {
     ) -> io::Result<CommandOutput> {
         self.execute(program, args, Some(input), &[], self.timeout)
             .await
+    }
+
+    async fn run_input_within(
+        &self,
+        program: &str,
+        args: &[&str],
+        input: &str,
+        timeout: Duration,
+    ) -> io::Result<CommandOutput> {
+        self.execute(program, args, Some(input), &[], timeout).await
     }
 
     async fn run_with(

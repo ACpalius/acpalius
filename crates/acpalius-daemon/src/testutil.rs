@@ -187,6 +187,7 @@ pub fn layout() -> (tempfile::TempDir, Layout) {
         ftp_dir: root.join("pure-ftpd"),
         ftp_certificate: root.join("pure-ftpd.pem"),
         wp_cli: root.join("wp-cli.phar"),
+        composer: root.join("composer.phar"),
         backup_work: root.join("backup-work"),
         backup_downloads: root.join("backup-downloads"),
         backup_dir: root.join("backup"),

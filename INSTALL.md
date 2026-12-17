@@ -30,16 +30,16 @@ The installer finishes with the panel address, in the same SSH session:
 
 ```text
  Open this address in your browser:
-        http://203.0.113.10:8870
+        https://203.0.113.10:8870
 ```
 
-- Paste the address into your browser. No SSH tunnel is needed.
+- Paste the address into your browser. No SSH tunnel is needed. The panel uses its own certificate until it has a domain, so the browser warns once: choose to continue.
 - **The first page asks you to create the administrator:** choose your own user name and password. That page closes for good once the account exists, The address the installer prints ends in a one-time token and only that address opens the page; lost it? Run `sudo acpalius-cli setup-token` and open `/setup?token=` followed by the result.
 - Want a ready-made account instead? Install with `--admin NAME`: the installer then generates a password, prints it and saves it in `/root/acpalius-admin.txt` (mode `0600`, root only).
 - At every root SSH login a short reminder shows the panel address.
 - Two-factor login can be turned on under *Security*.
-- *Admin Area → Security* also has an option to let the server's `root` login sign in to the panel. It is off by default and **not recommended**: the root password is the key to the whole server, and over plain HTTP it travels unencrypted.
-- **Until the panel has a domain it speaks plain HTTP on port 8870.** Give it one soon: *Admin Area → Settings → Panel Access* (Let's Encrypt is built in). The panel then moves behind HTTPS and closes port 8870. The built-in firewall keeps port 8870 open while the panel has no domain, so turning it on cannot lock you out.
+- *Admin Area → Security* also has an option to let the server's `root` login sign in to the panel. It is off by default and **not recommended**: the root password is the key to the whole server, and it would then be typed into the panel.
+- **Until the panel has a domain it serves HTTPS on port 8870 with a self-signed certificate.** Give it one soon: *Admin Area → Settings → Panel Access* (Let's Encrypt is built in). The panel then moves behind HTTPS and closes port 8870. The built-in firewall keeps port 8870 open while the panel has no domain, so turning it on cannot lock you out.
 - If your provider has a network firewall, allow TCP 8870 (and 80 and 443 for sites). For the optional database manager allow 8871; for FTP allow 21 and 40000-40049.
 
 ### Options
