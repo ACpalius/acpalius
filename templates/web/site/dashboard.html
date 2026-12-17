@@ -3,15 +3,16 @@
 <div class="card card-brand">
   {% call ui::card_header(t.site_overview) %}{% endcall %}
   <div class="card-body">
+    {% let site_root = "/home/{}/htdocs/{}"|format(site_user, site.domain) %}
     <div class="datagrid">
-      <div class="datagrid-item"><div class="datagrid-title">{{ t.domain }}</div><div class="datagrid-content text-break">{{ site.domain }}</div></div>
-      <div class="datagrid-item"><div class="datagrid-title">{{ t.site_state }}</div><div class="datagrid-content">{{ t.site_status(site.status) }}</div></div>
-      <div class="datagrid-item"><div class="datagrid-title">{{ t.runtime }}</div><div class="datagrid-content">{{ self.runtime_label() }}</div></div>
-      <div class="datagrid-item"><div class="datagrid-title">{{ t.site_user }}</div><div class="datagrid-content">{{ site_user }}</div></div>
-      <div class="datagrid-item"><div class="datagrid-title">{{ t.databases }}</div><div class="datagrid-content">{{ dash.databases }}</div></div>
-      <div class="datagrid-item"><div class="datagrid-title">Redis</div><div class="datagrid-content">{% if site.redis_enabled %}{{ t.on }}{% else %}{{ t.off }}{% endif %}</div></div>
+      <div class="datagrid-item"><div class="datagrid-title">{{ t.root_path }}</div><div class="datagrid-content text-break">{% call ui::copy(site_root, t.copied) %}{% endcall %}</div></div>
+      <div class="datagrid-item"><div class="datagrid-title">{{ t.certificate }}</div><div class="datagrid-content"><a href="/sites/{{ site.id }}/ssl">{% if let Some(days) = dash.certificate_days %}{% if *days < 0 %}{{ t.summary_cert_expired }}{% else %}{{ days }} {{ t.summary_days_left }}{% endif %}{% else %}{{ t.summary_none }}{% endif %}</a></div></div>
+      {% if site.kind.upstream().is_none() %}<div class="datagrid-item"><div class="datagrid-title">{{ t.summary_auto_backup }}</div><div class="datagrid-content"><a href="/sites/{{ site.id }}/backups">{% if dash.auto_backup %}{{ t.on }}{% else %}{{ t.off }}{% endif %}</a></div></div>{% endif %}
+      {% if site.kind.runs_php() %}<div class="datagrid-item"><div class="datagrid-title">{{ t.summary_cron }}</div><div class="datagrid-content"><a href="/sites/{{ site.id }}/cron">{{ dash.cron_jobs }}</a></div></div>{% endif %}
+      {% if site.kind.runs_php() %}<div class="datagrid-item"><div class="datagrid-title">{{ t.databases }}</div><div class="datagrid-content"><a href="/sites/{{ site.id }}/databases">{{ dash.databases }}</a></div></div>{% endif %}
+      {% if site.kind.runs_php() %}<div class="datagrid-item"><div class="datagrid-title">Redis</div><div class="datagrid-content">{% if site.redis_enabled %}{{ t.on }}{% else %}{{ t.off }}{% endif %}</div></div>{% endif %}
       <div class="datagrid-item"><div class="datagrid-title">Varnish</div><div class="datagrid-content">{% if site.varnish_enabled %}{{ t.on }}{% else %}{{ t.off }}{% endif %}</div></div>
-      <div class="datagrid-item"><div class="datagrid-title">{{ t.site_limits }}</div><div class="datagrid-content">{{ site.limits.memory_limit_mb() }} MB · {{ site.limits.cpu_quota_pct() }}% CPU · {{ site.limits.disk_limit_gb() }} GB</div></div>
+      <div class="datagrid-item"><div class="datagrid-title">{{ t.site_limits }}</div><div class="datagrid-content">{{ site.limits.memory_limit_mb() }} MB · {{ site.limits.cpu_quota_pct() }}% CPU · {{ site.limits.disk_limit_gb() }} GB · {{ dash.transfer_limit }}</div></div>
     </div>
   </div>
 </div>

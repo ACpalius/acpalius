@@ -51,7 +51,7 @@ sudo ./install-server.sh --admin ali            # ilk yöneticinin adı (varsay�
 sudo ./install-server.sh --without-postgresql --without-varnish
 sudo ./install-server.sh --without-redis --without-mariadb
 sudo ./install-server.sh --without-phpmyadmin --without-ftp --without-maldet
-sudo ./install-server.sh --branch v1.1.0        # belirli bir sürüm (dal için --from-source gerekir)
+sudo ./install-server.sh --branch v1.2.0        # belirli bir sürüm (dal için --from-source gerekir)
 sudo ./install-server.sh --help
 ```
 
@@ -66,7 +66,7 @@ curl -fsSL https://raw.githubusercontent.com/ACpalius/acpalius/main/install-serv
 ### Belirli bir sürümü kurma
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ACpalius/acpalius/main/install-server.sh | sudo bash -s -- --branch v1.1.0
+curl -fsSL https://raw.githubusercontent.com/ACpalius/acpalius/main/install-server.sh | sudo bash -s -- --branch v1.2.0
 ```
 
 ## Kurulumdan sonra

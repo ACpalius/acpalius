@@ -20,6 +20,7 @@ pub mod ipc;
 pub mod logs;
 pub mod malware;
 pub mod metrics;
+pub mod migrate;
 pub mod models;
 pub mod php;
 pub mod php_versions;

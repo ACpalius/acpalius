@@ -15,8 +15,8 @@ Please try these on a test server first and [report](https://github.com/ACpalius
 
 ## Not built
 
-- An automatic importer from CloudPanel or another panel: it cannot be written
-  safely without such a server to try it on. See [MIGRATE.md](MIGRATE.md).
+- Importers for cPanel, Plesk and DirectAdmin. Only CloudPanel has one, and it
+  has not been tried against a real CloudPanel yet. See [MIGRATE.md](MIGRATE.md).
 - A hosted demo. `cargo build --features demo` gives a read-only panel to host.
 
 ## Limits

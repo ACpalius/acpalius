@@ -446,6 +446,7 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
             DaemonRequest::WordpressUpdate { site_id } => {
                 answer(self.wordpress_update(site_id).await)
             }
+            DaemonRequest::ServerImport { action } => answer(self.server_import(action).await),
             DaemonRequest::InstallWordpress { site_id, install } => {
                 answer(self.install_wordpress(site_id, install).await)
             }
@@ -666,6 +667,7 @@ mod ftp;
 mod heal;
 mod jobs;
 mod letsencrypt;
+mod migrate;
 mod rebuild;
 mod rootlogin;
 mod stats;

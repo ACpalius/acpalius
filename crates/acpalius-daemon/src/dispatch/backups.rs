@@ -12,7 +12,10 @@ use crate::system::CommandRunner;
 /// that it failed, with the cause in the log.
 fn told(what: &str, error: BackupError) -> (ErrorCode, String) {
     match error {
-        BackupError::Failed(message) => (ErrorCode::Rejected, message),
+        BackupError::Failed(message) => {
+            tracing::warn!(reason = %message, "{what}");
+            (ErrorCode::Rejected, message)
+        }
         other => {
             tracing::error!(error = %other, "{what}");
             (

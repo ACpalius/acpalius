@@ -742,7 +742,11 @@ impl<R: CommandRunner> Dispatcher<R> {
         }
         crowdsec::apply(runner, layout, &settings)
             .await
-            .map_err(|e| fail(&e))?;
+            .map_err(|e| {
+                // Logged in full; the person is told what CrowdSec said.
+                fail(&e);
+                (ErrorCode::Rejected, e.to_string())
+            })?;
         // Recorded only now that CrowdSec took it.
         self.store_settings(CROWDSEC_SETTING, &settings)
             .await

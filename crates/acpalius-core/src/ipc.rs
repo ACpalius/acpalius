@@ -284,6 +284,10 @@ pub enum DaemonRequest {
     Update {
         action: crate::admin::UpdateAction,
     },
+    /// Looking at an old server's sites and moving them in.
+    ServerImport {
+        action: crate::migrate::ImportAction,
+    },
     /// How long bans last, the logs CrowdSec reads, its collections and the
     /// networks it never bans.
     SetCrowdsecSettings {
@@ -429,6 +433,9 @@ pub enum DaemonResponse {
     /// The operation succeeded; `body_len` bytes follow.
     Files {
         body_len: u64,
+    },
+    ServerImport {
+        state: crate::migrate::ImportState,
     },
     Error {
         code: ErrorCode,

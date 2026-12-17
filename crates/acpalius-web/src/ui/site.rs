@@ -4,7 +4,7 @@
 // Askama writes the comparisons of the tab templates; clippy flags one of them.
 #![allow(clippy::cmp_owned)]
 
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use acpalius_core::admin::PANEL_DOMAIN_SETTING;
 use acpalius_core::db::access::{self, Access, Addresses, WwwRedirect};
@@ -219,6 +219,10 @@ pub(super) struct DashView {
     pub memory_pct: u32,
     pub cpu_pct: u32,
     pub databases: usize,
+    /// Days the installed certificate has left; `None` without one.
+    pub certificate_days: Option<i64>,
+    pub auto_backup: bool,
+    pub cron_jobs: usize,
 }
 
 /// `used` of `limit` as a whole percent, capped for a bar.
@@ -421,6 +425,16 @@ pub(super) async fn fill_dashboard(
         memory_pct,
         cpu_pct,
         databases: store::list_databases(&state.pool, id).await?.len(),
+        certificate_days: db::certificates::installed(&state.pool, id)
+            .await?
+            .map(|cert| {
+                let now = SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map_or(0, |since| since.as_secs() as i64);
+                (cert.not_after - now).div_euclid(86_400)
+            }),
+        auto_backup: db::backup::policy(&state.pool, id).await?.enabled,
+        cron_jobs: db::cron::list(&state.pool, id).await?.len(),
     });
     if page.site.kind == SiteKind::Wordpress {
         page.wp = Some(super::wordpress::card(state, &page.site).await?);

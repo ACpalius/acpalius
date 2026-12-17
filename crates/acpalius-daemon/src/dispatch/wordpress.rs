@@ -216,16 +216,10 @@ impl<R: CommandRunner> Dispatcher<R> {
             .as_secs();
         let code = LOGIN_PHP.replace("{expires}", &(now + LOGIN_SECS).to_string());
         let target = format!("{folder}/{file}");
-        let write = [
-            "-u",
-            user,
-            "--",
-            "install",
-            "-m",
-            "600",
-            "/dev/stdin",
-            &target,
-        ];
+        // `tee`, not `install`: the file must take the folder's default ACL,
+        // which is how the web server may read it. The user cannot open the
+        // pipe again as /dev/stdin, only read the one it is handed.
+        let write = ["-u", user, "--", "tee", &target];
         let written = self
             .runner
             .run_input("runuser", &write, &code)
@@ -469,7 +463,7 @@ mod tests {
         let write = runner
             .calls()
             .into_iter()
-            .find(|call| call.contains("install -m 600"))
+            .find(|call| call.contains("-- tee "))
             .unwrap();
         assert!(write.starts_with("runuser -u site_1 -- ") && write.ends_with(&file));
         let code = runner.inputs().pop().unwrap();

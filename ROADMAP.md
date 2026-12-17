@@ -21,7 +21,7 @@ ACpalius has two goals: **the safest defaults** and **the least overhead**, behi
 
 ### Next
 
-- Importer for an existing CloudPanel server ([by hand today](docs/MIGRATE.md))
+- Importers for cPanel, Plesk and DirectAdmin ([CloudPanel is in](docs/MIGRATE.md))
 - Database backup before a WordPress update
 - Outgoing rules by destination
 
@@ -50,7 +50,7 @@ ACpalius'un iki hedefi var: **en güvenli varsayılanlar** ve **en az yük**; bu
 
 ### Sırada
 
-- Mevcut bir CloudPanel sunucusundan içe aktarma ([bugün elle](docs/MIGRATE.md))
+- cPanel, Plesk ve DirectAdmin'den içe aktarma ([CloudPanel hazır](docs/MIGRATE.md))
 - WordPress güncellemesinden önce veritabanı yedeği
 - Hedefe göre çıkış kuralları
 

@@ -26,7 +26,7 @@ impl Handler for Daemon {
                 DaemonResponse::Update {
                     info: UpdateInfo {
                         version: "1.1.0".to_owned(),
-                        latest: (action == UpdateAction::Check).then(|| "v1.2.0".to_owned()),
+                        latest: (action == UpdateAction::Check).then(|| "v9.9.9".to_owned()),
                         checked: action == UpdateAction::Check,
                         running: false,
                         log: "<b>built</b>".to_owned(),
@@ -63,13 +63,13 @@ async fn the_page_shows_the_version_and_asks_only_when_told_to() {
     let page = app.get("/admin/instance/update", Some(&login)).await;
     assert_eq!(page.status, StatusCode::OK);
     assert!(page.body.contains("1.1.0"));
-    assert!(!page.body.contains("v1.2.0"));
+    assert!(!page.body.contains("v9.9.9"));
     // The log is text, never markup.
     assert!(!page.body.contains("<b>built</b>"));
     let page = app
         .get("/admin/instance/update?check=1", Some(&login))
         .await;
-    assert!(page.body.contains("v1.2.0"));
+    assert!(page.body.contains("v9.9.9"));
     assert_eq!(
         *daemon.0.lock().unwrap(),
         [UpdateAction::Status, UpdateAction::Check]

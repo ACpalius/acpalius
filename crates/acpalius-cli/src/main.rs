@@ -6,6 +6,7 @@ mod doctor;
 mod health;
 mod import;
 mod secret;
+mod server_import;
 mod update;
 
 use std::io::{self, BufRead};
@@ -41,7 +42,17 @@ const NOT_CHECKED: &str = "not checked: the daemon does not answer";
 const ASK_WAIT: Duration = Duration::from_secs(10);
 
 #[derive(Subcommand)]
+enum ServerImport {
+    Fingerprint { host: String, port: u16 },
+    Scan { job: PathBuf },
+    Run { job: PathBuf },
+}
+
+#[derive(Subcommand)]
 enum Command {
+    /// Used by the panel to move sites in from another server
+    #[command(subcommand, hide = true)]
+    ServerImport(ServerImport),
     /// Create a panel administrator
     CreateAdmin {
         username: String,
@@ -449,14 +460,29 @@ async fn run(cli: Cli) -> Result<(), CliError> {
             }
             prepare(&cli.db)?;
             let pool = db::connect(&cli.db).await?;
+            let wordpress = files.join("wp-config.php").is_file();
             let what = import::Import {
                 domain,
-                files,
+                wordpress,
+                kind: acpalius_core::migrate::SourceKind::Php,
+                password_to_file: false,
+                files: import::Files::Folder(files),
                 sql,
                 php,
                 memory,
             };
             let result = import::run(&pool, what).await;
+            pool.close().await;
+            Ok(result?)
+        }
+        Command::ServerImport(ServerImport::Fingerprint { host, port }) => {
+            Ok(server_import::fingerprint(&host, port).await?)
+        }
+        Command::ServerImport(ServerImport::Scan { job }) => Ok(server_import::scan(&job).await?),
+        Command::ServerImport(ServerImport::Run { job }) => {
+            prepare(&cli.db)?;
+            let pool = db::connect(&cli.db).await?;
+            let result = server_import::run(&pool, &job).await;
             pool.close().await;
             Ok(result?)
         }

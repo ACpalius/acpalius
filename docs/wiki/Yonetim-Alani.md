@@ -27,3 +27,6 @@ Denetim kayıtları (CSV indirilebilir), arka plan işleri, sistem olayları.
 
 ## Ayarlar
 Sunucu adı ve saat dilimi, sunucu IP adresleri, panel alan adı ve SSL, FTP sunucusu, Let's Encrypt deneme kipi, **bildirimler** (Telegram, Discord, webhook, SMTP, ntfy) ve "Test gönder".
+
+## Sunucu taşı
+Eski CloudPanel sunucusunun adresini, SSH portunu, kullanıcısını ve parolasını yazın, anahtarını onaylayın, siteleri listeleyin ve seçtiklerinizi dosya ve veritabanlarıyla taşıyın. Parola saklanmaz. Gerçek bir CloudPanel'de henüz denenmedi: DNS'i çevirmeden siteleri kontrol edin.

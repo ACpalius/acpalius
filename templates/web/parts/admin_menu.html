@@ -1,6 +1,7 @@
 <a class="app-group" href="/admin">{{ t.admin_area }}</a>
 <a{% if section == "instance" %} class="active" aria-current="page"{% endif %} href="/admin/instance">{% include "web/icons/server.svg" %}<span>{{ t.instance }}</span></a>
 <a{% if section == "databases" %} class="active" aria-current="page"{% endif %} href="/admin/databases">{% include "web/icons/database.svg" %}<span>{{ t.database_engines }}</span></a>
+<a{% if section == "migrate" %} class="active" aria-current="page"{% endif %} href="/admin/migrate">{% include "web/icons/archive.svg" %}<span>{{ t.migrate_title }}</span></a>
 <a{% if section == "users" %} class="active" aria-current="page"{% endif %} href="/admin/users">{% include "web/icons/users.svg" %}<span>{{ t.users }}</span></a>
 <a{% if section == "roles" %} class="active" aria-current="page"{% endif %} href="/admin/roles">{% include "web/icons/key.svg" %}<span>{{ t.roles_title }}</span></a>
 <a{% if section == "events" %} class="active" aria-current="page"{% endif %} href="/admin/events">{% include "web/icons/bell.svg" %}<span>{{ t.events }}</span></a>

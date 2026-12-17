@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use acpalius_core::db::{self, DbError, SqlitePool, panel, services};
 use acpalius_core::dbauth::new_credential;
+use acpalius_core::migrate::SourceKind;
 use acpalius_core::models::{
     CageLimits, DatabaseStatus, DbEngine, Framework, NewSite, PhpVersion, RuntimeMode, Site,
     SiteKind, SiteStatus,
@@ -48,12 +49,23 @@ pub enum ImportError {
     Tool(String, String),
 }
 
+pub enum Files {
+    Folder(PathBuf),
+    /// A tar file, as fetched from another server.
+    Archive(PathBuf),
+}
+
 pub struct Import {
     pub domain: String,
-    pub files: PathBuf,
+    pub files: Files,
+    pub wordpress: bool,
+    pub kind: acpalius_core::migrate::SourceKind,
     pub sql: Option<PathBuf>,
     pub php: String,
     pub memory: u32,
+    /// Keep the new password out of the output, which is a log when the panel
+    /// started the move.
+    pub password_to_file: bool,
 }
 
 fn new_site(import: &Import, kind: SiteKind, domain: DomainName) -> Result<NewSite, ImportError> {
@@ -61,7 +73,11 @@ fn new_site(import: &Import, kind: SiteKind, domain: DomainName) -> Result<NewSi
         // Replaced by a name no other site has.
         site_user: acpalius_core::validation::SiteUser::suggest(&domain),
         domain,
-        framework: Framework::parse("generic")?,
+        framework: Framework::parse(match import.kind {
+            SourceKind::Laravel => "laravel",
+            SourceKind::Symfony => "symfony",
+            _ => "generic",
+        })?,
         kind,
         php_version: PhpVersion::parse(&import.php)?,
         runtime_mode: RuntimeMode::Fpm,
@@ -72,15 +88,23 @@ fn new_site(import: &Import, kind: SiteKind, domain: DomainName) -> Result<NewSi
 }
 
 pub async fn run(pool: &SqlitePool, import: Import) -> Result<(), ImportError> {
-    if !import.files.is_dir() {
-        return Err(ImportError::NoFiles(import.files));
+    match &import.files {
+        Files::Folder(path) if !path.is_dir() => {
+            return Err(ImportError::NoFiles(path.clone()));
+        }
+        Files::Archive(path) if !path.is_file() => {
+            return Err(ImportError::NoFiles(path.clone()));
+        }
+        _ => {}
     }
     if let Some(sql) = import.sql.as_deref().filter(|sql| !sql.is_file()) {
         return Err(ImportError::NoDump(sql.to_owned()));
     }
-    let wordpress = import.files.join("wp-config.php").is_file();
+    let wordpress = import.wordpress;
     let kind = if wordpress {
         SiteKind::Wordpress
+    } else if import.kind == SourceKind::Static {
+        SiteKind::Static
     } else {
         SiteKind::Php
     };
@@ -135,6 +159,31 @@ pub async fn run(pool: &SqlitePool, import: Import) -> Result<(), ImportError> {
         .await?;
         acpalius_core::db::wordpress::mark_installed(pool, id).await?;
         println!("Done. WordPress now uses its new database.");
+    } else if import.password_to_file {
+        let file = format!("{home}/tmp/new-database.txt");
+        let text = format!(
+            "database={name}\nuser={name}\npassword={password}\nhost=localhost",
+            name = name.as_str(),
+            password = credential.password
+        );
+        let mut empty = Command::new("runuser");
+        empty.args([
+            "-u",
+            &user,
+            "--",
+            "install",
+            "-m",
+            "600",
+            "/dev/null",
+            &file,
+        ]);
+        check(empty, "install", None).await?;
+        // `tee` reads the pipe it is handed; it cannot be opened as /dev/stdin.
+        let mut save = Command::new("runuser");
+        save.args(["-u", &user, "--", "tee", &file])
+            .stdout(Stdio::null());
+        check(save, "tee", Some(&text)).await?;
+        println!("Done. The new database settings are in {file}");
     } else {
         println!("Done. Put these into the application's settings (shown once):");
         println!("  database: {}", name.as_str());
@@ -204,7 +253,7 @@ async fn check(mut command: Command, name: &str, input: Option<&str>) -> Result<
 
 /// Root packs, the site's user unpacks: a link or a path in the source cannot
 /// make anything be written outside what that user may write.
-async fn copy_files(source: &Path, user: &str, project: &str) -> Result<(), ImportError> {
+async fn copy_files(source: &Files, user: &str, project: &str) -> Result<(), ImportError> {
     let folder = Path::new(WORK).join(format!("import_{user}"));
     fs::create_dir_all(&folder)?;
     restrict(Path::new(WORK), 0o711)?;
@@ -212,15 +261,22 @@ async fn copy_files(source: &Path, user: &str, project: &str) -> Result<(), Impo
     let archive = folder.join("files.tar");
     let group = format!("root:{user}");
 
-    let mut pack = Command::new("tar");
-    pack.arg("--create")
-        .arg("--file")
-        .arg(&archive)
-        .arg("--directory")
-        .arg(source)
-        .arg(".");
     let result = async {
-        check(pack, "tar", None).await?;
+        match source {
+            Files::Folder(source) => {
+                let mut pack = Command::new("tar");
+                pack.arg("--create")
+                    .arg("--file")
+                    .arg(&archive)
+                    .arg("--directory")
+                    .arg(source)
+                    .arg(".");
+                check(pack, "tar", None).await?;
+            }
+            Files::Archive(source) => {
+                fs::rename(source, &archive)?;
+            }
+        }
         for path in [&folder, &archive] {
             let mut own = Command::new("chown");
             own.arg(&group).arg(path);
@@ -245,7 +301,7 @@ async fn copy_files(source: &Path, user: &str, project: &str) -> Result<(), Impo
     result
 }
 
-fn restrict(path: &Path, mode: u32) -> std::io::Result<()> {
+pub(crate) fn restrict(path: &Path, mode: u32) -> std::io::Result<()> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -293,7 +349,10 @@ mod tests {
     fn import(php: &str, memory: u32) -> Import {
         Import {
             domain: "example.com".to_owned(),
-            files: PathBuf::from("."),
+            files: Files::Folder(PathBuf::from(".")),
+            wordpress: false,
+            kind: SourceKind::Php,
+            password_to_file: false,
             sql: None,
             php: php.to_owned(),
             memory,

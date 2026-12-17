@@ -1,0 +1,28 @@
+{% if failed %}
+<div class="alert alert-danger">{{ t.migrate_failed }}</div>
+{% elif let Some(fingerprint) = fingerprint %}
+<input type="hidden" name="fingerprint" value="{{ fingerprint }}">
+<p>{{ t.migrate_key }} <code>{{ fingerprint }}</code></p>
+<p class="text-secondary">{{ t.migrate_key_hint }}</p>
+<button type="button" class="btn btn-primary" hx-post="/admin/migrate/scan" hx-target="#found">{{ t.migrate_list }}</button>
+<div id="found" class="mt-3"></div>
+{% elif sites.is_empty() %}
+<p>{{ t.migrate_none }}</p>
+{% else %}
+<div class="table-responsive">
+  <table class="table">
+    <thead><tr><th></th><th>{{ t.domain }}</th><th>PHP</th><th>{{ t.databases }}</th></tr></thead>
+    <tbody>
+      {% for site in sites %}
+      <tr>
+        <td><input class="form-check-input" type="checkbox" name="move:{{ site.domain }}" checked></td>
+        <td>{{ site.domain }}</td>
+        <td>{% if let Some(php) = site.php %}{{ php }}{% else %}-{% endif %}</td>
+        <td>{% for name in site.databases %}{{ name }} {% endfor %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<button class="btn btn-cta">{{ t.migrate_start }}</button>
+{% endif %}
