@@ -46,3 +46,6 @@ changed.
 | Shell or web terminal for site users | SFTP by key covers file access without opening a shell. |
 | Content-Security-Policy switch | Differs too much between applications; a wrong one breaks the site silently. |
 | Web Push notifications | ntfy gives the same push with no keys to keep and no service worker. |
+| A panel that reaches into the old server to import it | It would need root on a server we cannot test against. `acpalius-cli import` takes files and a dump from anywhere. |
+| An API for every screen | The API is for provisioning and monitoring (billing systems). A test keeps its description equal to its routes. |
+| Hosted demo | The demo build exists (`--features demo`); running a public server is not part of the project. |

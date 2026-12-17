@@ -252,6 +252,10 @@ pub enum DaemonRequest {
     WordpressLogin {
         site_id: SiteId,
     },
+    /// Saves the database, then brings WordPress, its plugins and themes up to date.
+    WordpressUpdate {
+        site_id: SiteId,
+    },
     /// Makes the database manager's administrator account in an engine, or gives it
     /// a new password, and answers with it once.
     ResetDbAdmin {

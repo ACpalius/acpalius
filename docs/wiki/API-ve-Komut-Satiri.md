@@ -30,6 +30,7 @@ Değişiklikler sıraya alınır; dönen `job_id` ile izlenir. WHMCS gibi sistem
 | Komut | İşlev |
 |---|---|
 | `health`, `doctor` | Durum, bilinen bozuklukları ara |
+| `import ALANADI --files KLASÖR [--sql DOSYA]` | Başka sunucudan site taşıma (`--php`, `--memory`) |
 | `repair --auto` | Güvenli onarımlar |
 | `repair --all --yes` / `rebuild-all` | Tüm dosyaları veritabanından yeniden yaz |
 | `update`, `update --check` | Güncelle, yalnızca denetle |

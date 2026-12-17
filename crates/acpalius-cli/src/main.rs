@@ -4,6 +4,7 @@ mod confine;
 mod daemon;
 mod doctor;
 mod health;
+mod import;
 mod secret;
 mod update;
 
@@ -76,6 +77,21 @@ enum Command {
     /// Watch over the files that decide who has root
     #[command(subcommand)]
     Integrity(Integrity),
+    /// Make a site from files and an SQL dump brought from another server
+    Import {
+        domain: String,
+        /// The folder with the site's files (its web root)
+        #[arg(long)]
+        files: PathBuf,
+        /// A MariaDB or MySQL dump of its database
+        #[arg(long)]
+        sql: Option<PathBuf>,
+        #[arg(long, default_value = "8.3")]
+        php: String,
+        /// Memory limit in MB
+        #[arg(long, default_value_t = 512)]
+        memory: u32,
+    },
     /// Write every server and site file again from state.db
     #[command(name = "rebuild-all")]
     RebuildAll,
@@ -144,6 +160,8 @@ enum CliError {
     Daemon(#[from] daemon::DaemonError),
     #[error(transparent)]
     Update(#[from] update::UpdateError),
+    #[error(transparent)]
+    Import(#[from] import::ImportError),
     #[error("the daemon answered something else than a rebuild report")]
     NotAReport,
     #[error("{0} of the things to rebuild failed")]
@@ -418,6 +436,29 @@ async fn run(cli: Cli) -> Result<(), CliError> {
             let result = setup_token(&pool).await;
             pool.close().await;
             result
+        }
+        Command::Import {
+            domain,
+            files,
+            sql,
+            php,
+            memory,
+        } => {
+            if !cli.db.try_exists()? {
+                return Err(CliError::NoDatabase(cli.db));
+            }
+            prepare(&cli.db)?;
+            let pool = db::connect(&cli.db).await?;
+            let what = import::Import {
+                domain,
+                files,
+                sql,
+                php,
+                memory,
+            };
+            let result = import::run(&pool, what).await;
+            pool.close().await;
+            Ok(result?)
         }
         Command::Reset2fa { username } => {
             let username = Username::parse(&username)?;

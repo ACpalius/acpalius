@@ -2,12 +2,16 @@
 
 All notable changes. English first, Türkçe below each entry.
 
-## [1.1.0] - **New panel design**: one white side menu, a server summary at the top of the dashboard, calmer cards and tables, and a new sign-in page, a light blue palette with yellow main buttons and the red of the logo.
-  **Yeni panel tasarımı**: tek beyaz yan menü, gösterge panelinin başında sunucu özeti, daha sade kart ve tablolar, yeni giriş sayfası, açık mavi palet, sarı ana düğmeler ve logonun kırmızısı.
-- 2026-12-16
+## [1.1.0] - 2026-12-17
 
 ### Added · Eklenenler
 
+- **New panel design**: one white side menu, a server summary at the top of the dashboard, calmer cards and tables, a new sign-in page, and a light blue palette with yellow main buttons and the red of the logo.
+  **Yeni panel tasarımı**: tek beyaz yan menü, gösterge panelinin başında sunucu özeti, daha sade kart ve tablolar, yeni giriş sayfası; açık mavi palet, sarı ana düğmeler ve logonun kırmızısı.
+- **Back up and update WordPress** in one button: the database is exported first, then core, plugins and themes are updated.
+  **WordPress'i yedekleyip güncelleme** tek düğmeyle: önce veritabanı dışa aktarılır, sonra çekirdek, eklentiler ve temalar güncellenir.
+- **Move a site in from another server**: `acpalius-cli import <domain> --files DIR --sql FILE` makes the site, copies the files as the site's own user and loads the database with that database's user only.
+  **Başka sunucudan site taşıma**: `acpalius-cli import <alan-adı> --files KLASÖR --sql DOSYA` siteyi açar, dosyaları sitenin kendi kullanıcısıyla kopyalar, veritabanını yalnızca o veritabanının kullanıcısıyla yükler.
 - **Signed releases, ready to switch on**: once a signing key is set up (`scripts/release-key.sh`), the installer downloads programs for amd64 and arm64 and checks their ed25519 signature; until then every server builds from source.
   **İmzalı sürümler hazır**: imza anahtarı tanımlanınca (`scripts/release-key.sh`) kurulum amd64 ve arm64 hazır programlarını indirip ed25519 imzasını doğrular; o zamana kadar her sunucu kaynaktan derler.
 - **Update from the panel** (*Instance → Update*): check for a new release, install it, read the log.

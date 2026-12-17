@@ -773,3 +773,7 @@ select.form-select-sm { background-position: calc(100% - 16px) 12px, calc(100% -
 .btn-group .btn.active { background: var(--cp-primary); border-color: var(--cp-primary); color: var(--cp-white); }
 .acp-tabs a.active, .nav-link.active { border-bottom-color: var(--cp-primary); color: var(--cp-primary); }
 .acp-badge-ok { color: var(--ac-success-ink); }
+/* A small button with no role is one of many in a toolbar, so it stays quiet. */
+.btn.btn-sm:not(.btn-primary, .btn-cta, .btn-danger, .btn-white, .btn-outline-secondary, .btn-outline-danger, .btn-ghost-secondary, .btn-ghost-danger, .btn-link, .active) { background: var(--cp-white); border-color: var(--cp-border); color: var(--cp-dark); }
+.btn.btn-sm:not(.btn-primary, .btn-cta, .btn-danger, .btn-white, .btn-outline-secondary, .btn-outline-danger, .btn-ghost-secondary, .btn-ghost-danger, .btn-link, .active):hover { background: var(--cp-light); border-color: var(--cp-primary); color: var(--cp-primary); box-shadow: none; }
+.acp-strip .text-secondary { color: var(--ac-mint); }

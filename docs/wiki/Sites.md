@@ -40,6 +40,8 @@ Each site gets its own Linux user, PHP-FPM service, systemd sandbox and web serv
 ## WordPress
 A WordPress site shows an **Install WordPress** card: title, admin name, password (generated and shown **once** if empty), e-mail, optional multisite. Afterwards **"Sign in to WordPress"** opens the admin without a password. A real scheduled task replaces WP-Cron.
 
+**Back up and update** exports the database to `tmp/wp-before-update.sql`, then updates the core, plugins and themes. If something breaks, restore from that file or from a [backup](Backups-and-Scans).
+
 ## Cron jobs
 **Add task**: type (PHP script, Laravel `schedule:run`, Symfony console), schedule (every minute, 5 minutes, hourly, daily, weekly, custom cron expression). **Run now**, **Pause**, last exit code and **Last output**.
 

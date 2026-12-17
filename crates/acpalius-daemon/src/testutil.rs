@@ -117,7 +117,8 @@ impl CommandRunner for MockRunner {
 
     async fn run(&self, program: &str, args: &[&str]) -> io::Result<CommandOutput> {
         let line = format!("{program} {}", args.join(" "));
-        for arg in args {
+        // Never a device: reading /dev/stdin waits for as long as the terminal is open.
+        for arg in args.iter().filter(|arg| !arg.starts_with("/dev/")) {
             if let Ok(contents) = std::fs::read_to_string(arg) {
                 self.seen_files
                     .lock()

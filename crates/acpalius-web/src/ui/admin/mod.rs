@@ -225,7 +225,6 @@ pub(super) fn routes() -> Router<AppState> {
 /// The line about the server above every page of the area.
 struct Band {
     info: SystemInfo,
-    ram: String,
 }
 
 /// What every page of the area has.
@@ -263,10 +262,7 @@ impl Frame {
         let t = i18n::from_request(headers);
         let admin = user.is_admin();
         let server = if admin {
-            system_info(state).await.map(|info| Band {
-                ram: super::dashboard::size(info.ram_mb),
-                info,
-            })
+            system_info(state).await.map(|info| Band { info })
         } else {
             None
         };

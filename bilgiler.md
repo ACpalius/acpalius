@@ -551,3 +551,9 @@ Tek çıktıda dört denetim; hiçbiri diğerini gizlemez:
 - Kurulum betiği imzayı ve özeti denetlemeden indirilen hiçbir şeyi çalıştırmaz; eski sürümü `--allow-downgrade` olmadan reddeder. Başka anahtara güvenmek yalnızca sunucuda root'un işidir: `/etc/acpalius/release.pub`.
 - Geri alma `scripts/install.sh` içinde: eski ikililer, birimler ve `state.db` `/var/lib/acpalius-previous/` altında tutulur; yeni sürüm açılmazsa geri konur.
 - Panelden güncelleme: web yalnızca `Update {status|check|start}` gönderir. Daemon `systemd-run --unit=acpalius-update` ile `acpalius-cli update` başlatır. Web indirilen dosyaya hiç dokunmaz, bu yüzden ikinci bir doğrulamaya gerek yoktur.
+
+## 1.1.0 notları
+
+- Arayüz: tek beyaz sol menü (`parts/admin_menu.html`), renkler yalnızca `assets/tokens.css` içinde (açık mavi palet, sarı ana düğme; marka kırmızısı yalnızca logo ve altıgen işaretler).
+- `acpalius-cli import`: siteyi panel yolundan açar; dosyalar site kullanıcısı olarak açılır, SQL dökümü yalnızca o veritabanının kullanıcısıyla (`--local-infile=0`) yüklenir.
+- IPC `WordpressUpdate { site_id }`: önce `wp db export`, sonra çekirdek, eklenti ve tema güncellemesi (site kullanıcısı olarak).
