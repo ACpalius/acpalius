@@ -1,5 +1,6 @@
 use acpalius_core::db::services::Database;
 use acpalius_core::dbauth::DbVerifier;
+use acpalius_core::isolation::Isolation;
 use acpalius_core::models::{DatabaseStatus, DbEngine};
 use acpalius_core::validation::{DbName, SiteId};
 
@@ -101,4 +102,99 @@ async fn a_client_error_is_reported() {
         apply(&runner, &database(DbEngine::Mariadb, HASH)).await,
         Err(ApplyError::CommandFailed { .. })
     ));
+}
+
+fn ceilings(connections: u32, queries: u32) -> Isolation {
+    Isolation::new(64, 100, 0, 0, 0, 0, connections, queries).unwrap()
+}
+
+#[tokio::test]
+async fn a_mariadb_user_gets_the_ceilings_of_its_site() {
+    let runner = MockRunner::default();
+    set_limits(
+        &runner,
+        &database(DbEngine::Mariadb, HASH),
+        ceilings(12, 3_000),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        runner.inputs(),
+        [
+            "ALTER USER `s3_my_app`@`localhost` WITH MAX_USER_CONNECTIONS 12 MAX_QUERIES_PER_HOUR 3000;\n"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn no_ceiling_is_a_zero_so_that_an_old_ceiling_goes() {
+    let runner = MockRunner::default();
+    set_limits(&runner, &database(DbEngine::Mariadb, HASH), ceilings(0, 0))
+        .await
+        .unwrap();
+    assert!(runner.inputs()[0].contains("MAX_USER_CONNECTIONS 0 MAX_QUERIES_PER_HOUR 0;"));
+    let runner = MockRunner::default();
+    set_limits(
+        &runner,
+        &database(DbEngine::Postgresql, SCRAM),
+        ceilings(0, 0),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        runner.inputs(),
+        ["ALTER ROLE \"s3_my_app\" CONNECTION LIMIT -1;\n"]
+    );
+}
+
+#[tokio::test]
+async fn postgresql_counts_connections_only() {
+    let runner = MockRunner::default();
+    set_limits(
+        &runner,
+        &database(DbEngine::Postgresql, SCRAM),
+        ceilings(7, 9_999),
+    )
+    .await
+    .unwrap();
+    let sql = &runner.inputs()[0];
+    assert_eq!(sql, "ALTER ROLE \"s3_my_app\" CONNECTION LIMIT 7;\n");
+    assert!(!sql.contains("9999"));
+}
+
+#[tokio::test]
+async fn a_user_made_new_is_limited_in_the_same_batch() {
+    let runner = MockRunner::default();
+    apply_limited(&runner, &database(DbEngine::Mariadb, HASH), ceilings(5, 0))
+        .await
+        .unwrap();
+    assert_eq!(runner.calls().len(), 1, "one trip to the engine");
+    let sql = &runner.inputs()[0];
+    let created = sql.find("CREATE OR REPLACE USER").unwrap();
+    let limited = sql.find("ALTER USER").unwrap();
+    assert!(
+        created < limited,
+        "limits come after the user exists:\n{sql}"
+    );
+    assert!(sql.contains("MAX_USER_CONNECTIONS 5"));
+}
+
+#[tokio::test]
+async fn nothing_but_digits_follows_the_limit_keywords() {
+    let runner = MockRunner::default();
+    set_limits(
+        &runner,
+        &database(DbEngine::Mariadb, HASH),
+        ceilings(10_000, 100_000_000),
+    )
+    .await
+    .unwrap();
+    let sql = &runner.inputs()[0];
+    let tail = sql.split("WITH ").nth(1).unwrap();
+    assert!(
+        tail.chars().all(|c| c.is_ascii_uppercase()
+            || c.is_ascii_digit()
+            || matches!(c, ' ' | '_' | ';' | '\n')),
+        "{tail:?}"
+    );
 }

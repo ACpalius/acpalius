@@ -1,0 +1,18 @@
+# Managed by ACpalius. Generated from state.db; manual changes are overwritten.
+# Everything of one site that runs on the server lives in this slice, so the
+# limits below are the site's as a whole, whatever number of processes it uses.
+[Unit]
+Description=ACpalius cage of {{ user }} (site {{ id }})
+Before=slices.target
+
+[Slice]
+MemoryAccounting=true
+CPUAccounting=true
+IOAccounting=true
+TasksAccounting=true
+MemoryHigh={{ memory_high_mb }}M
+MemoryMax={{ memory_limit_mb }}M
+CPUQuota={{ cpu_quota_pct }}%
+TasksMax={{ tasks_max }}
+IOWeight={{ io_weight }}
+{{ io_directives }}

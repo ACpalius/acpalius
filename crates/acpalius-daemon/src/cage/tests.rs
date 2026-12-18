@@ -139,17 +139,22 @@ async fn apply_tests_both_files_then_reloads_systemd() {
             layout.sites_root
         )
     }));
-    let calls = &all_calls[all_calls.len() - 7..];
+    let calls = &all_calls[all_calls.len() - 8..];
     // As the site user: as root, the test would open logs the user controls.
     assert!(calls[0].starts_with("runuser -u site_1 -- /usr/sbin/php-fpm8.3 -t --fpm-config "));
     assert!(calls[0].ends_with("site_1.conf.tmp"));
     assert!(calls[1].starts_with("systemd-analyze verify --recursive-errors=no "));
     assert!(calls[1].ends_with("acpalius-fpm-site_1.service"));
-    assert!(calls[2].starts_with("setquota -u site_1 "));
+    assert!(calls[2].starts_with("systemd-analyze verify --recursive-errors=no "));
+    assert!(
+        calls[2].ends_with("acpalius-cage-1.slice"),
+        "the slice is tested too"
+    );
+    assert!(calls[3].starts_with("setquota -u site_1 "));
     // Enabled so that the site is back after a reboot, restarted so that
     // changed sandbox settings take effect.
     assert_eq!(
-        calls[3..],
+        calls[4..],
         [
             "systemctl daemon-reload",
             "systemctl enable acpalius-fpm-site_1.service",
@@ -160,10 +165,17 @@ async fn apply_tests_both_files_then_reloads_systemd() {
     let unit = layout.unit_dir.join("acpalius-fpm-site_1.service");
     let unit = std::fs::read_to_string(unit).unwrap();
     assert!(unit.contains("MemoryMax=512M"));
+    assert!(unit.contains("Slice=acpalius-cage-1.slice"));
+    let slice = layout.unit_dir.join("acpalius-cage-1.slice");
+    assert!(
+        std::fs::read_to_string(slice)
+            .unwrap()
+            .contains("MemoryMax=512M")
+    );
     assert!(layout.pool_dir.join("site_1.conf").exists());
     assert_eq!(
         std::fs::read_to_string(layout.quota_dir.join("site_1")).unwrap(),
-        "10\n"
+        "10\n0\n"
     );
 }
 
@@ -384,4 +396,316 @@ async fn removal_of_a_site_that_never_existed_succeeds() {
     assert!(!calls.iter().any(|call| {
         call.starts_with("userdel") || call.starts_with("pkill") || call.contains("disable")
     }));
+}
+
+fn caged(isolation: acpalius_core::isolation::Isolation) -> Site {
+    let mut caged = site(Framework::Laravel);
+    caged.limits = caged.limits.with_isolation(isolation);
+    caged
+}
+
+fn strict() -> acpalius_core::isolation::Isolation {
+    acpalius_core::isolation::Isolation::new(32, 20, 40, 15, 250_000, 6, 12, 3_000).unwrap()
+}
+
+#[test]
+fn the_unit_hides_the_machine_from_the_site() {
+    let text = render_unit(&Layout::default(), &site(Framework::Laravel)).unwrap();
+    let service = section(&text, "[Service]");
+    for line in [
+        "ProtectProc=invisible",
+        "ProtectKernelTunables=true",
+        "ProtectKernelModules=true",
+        "ProtectKernelLogs=true",
+        "ProtectControlGroups=true",
+        "ProtectClock=true",
+        "ProtectHostname=true",
+        "RestrictNamespaces=true",
+        "RestrictRealtime=true",
+        "RestrictSUIDSGID=true",
+        "LockPersonality=true",
+        "SystemCallArchitectures=native",
+        "CapabilityBoundingSet=",
+        "AmbientCapabilities=",
+        "Slice=acpalius-cage-1.slice",
+    ] {
+        has_line(service, line);
+    }
+    let hidden = service
+        .lines()
+        .find(|line| line.starts_with("InaccessiblePaths="))
+        .unwrap();
+    for path in [
+        "/etc/acpalius/ssl",
+        "/var/lib/acpalius",
+        "/var/lib/acpalius-backup",
+    ] {
+        assert!(hidden.contains(&format!("-{path}")), "{path}");
+    }
+    // The pool file lives next to them and has to stay readable.
+    assert!(!hidden.contains(" -/etc/acpalius/php") && !hidden.contains("=-/etc/acpalius "));
+    // A site may not be made more powerful than it was.
+    for forbidden in [
+        "CAP_",
+        "Delegate=",
+        "PrivateUsers=no",
+        "NoNewPrivileges=false",
+    ] {
+        assert!(!text.contains(forbidden), "{forbidden}");
+    }
+}
+
+#[test]
+fn the_slice_carries_every_limit_of_the_site() {
+    let text = render_slice(&caged(strict()), Some("/dev/vda1")).unwrap();
+    let slice = section(&text, "[Slice]");
+    for line in [
+        "MemoryAccounting=true",
+        "CPUAccounting=true",
+        "IOAccounting=true",
+        "TasksAccounting=true",
+        "MemoryHigh=461M",
+        "MemoryMax=512M",
+        "CPUQuota=150%",
+        "TasksMax=32",
+        "IOWeight=20",
+        "IOReadBandwidthMax=/dev/vda1 40M",
+        "IOWriteBandwidthMax=/dev/vda1 15M",
+    ] {
+        has_line(slice, line);
+    }
+    has_line(section(&text, "[Unit]"), "Before=slices.target");
+    assert!(text.contains("site 1"));
+}
+
+#[test]
+fn the_default_slice_asks_for_nothing_the_site_did_not_have() {
+    let text = render_slice(&site(Framework::Laravel), Some("/dev/vda1")).unwrap();
+    assert!(!text.contains("BandwidthMax"));
+    has_line(section(&text, "[Slice]"), "TasksMax=64");
+    has_line(section(&text, "[Slice]"), "IOWeight=100");
+}
+
+#[test]
+fn the_speed_of_a_disk_is_limited_only_where_the_disk_is_known() {
+    let text = render_slice(&caged(strict()), None).unwrap();
+    assert!(!text.contains("BandwidthMax"), "{text}");
+    has_line(section(&text, "[Slice]"), "IOWeight=20");
+}
+
+#[test]
+fn only_a_device_path_gets_into_a_unit_file() {
+    for good in [
+        "/dev/sda1",
+        "/dev/nvme0n1p2",
+        "/dev/mapper/ubuntu--vg-ubuntu--lv",
+        "/dev/disk/by-uuid/0a1b",
+        "  /dev/vda1\n",
+    ] {
+        assert_eq!(clean_device(good), Some(good.trim()), "{good:?}");
+    }
+    for bad in [
+        "",
+        "overlay",
+        "tmpfs",
+        "/dev/",
+        "/etc/passwd",
+        "/dev/sda1 100M\nExecStartPre=/bin/sh",
+        "/dev/sda1\n[Service]",
+        "/dev/../etc/shadow",
+        "/dev//sda",
+        "/dev/sda1;id",
+        "/dev/sda1 \"x\"",
+        "/dev/sd%a",
+        "/dev/sd$a",
+        "/dev/sd\\a",
+        "/dev/sda1\0",
+        &format!("/dev/{}", "a".repeat(80)),
+    ] {
+        assert_eq!(clean_device(bad), None, "{bad:?}");
+    }
+    // Even a path that slipped through could not add a line.
+    let sneaky = render_slice(&caged(strict()), Some("/dev/sda1\nExecStart=/bin/sh")).unwrap();
+    assert!(!sneaky.contains("ExecStart"));
+}
+
+#[test]
+fn the_pool_follows_the_workers_the_administrator_chose() {
+    let chosen = render_pool(&Layout::default(), &caged(strict()), &Default::default()).unwrap();
+    has_line(&chosen, "pm.max_children = 6");
+    let mut roomy = site(Framework::Generic);
+    roomy.limits = roomy.limits.with_isolation(
+        acpalius_core::isolation::Isolation::new(16, 100, 0, 0, 0, 0, 0, 0).unwrap(),
+    );
+    let capped = render_pool(&Layout::default(), &roomy, &Default::default()).unwrap();
+    // 512 MB would be 8 workers; 16 processes leave room for 8 of them.
+    has_line(&capped, "pm.max_children = 8");
+}
+
+#[tokio::test]
+async fn the_disk_is_asked_for_once_and_only_when_its_speed_is_limited() {
+    let (_dir, layout) = layout();
+    let answers = [("findmnt", "/dev/vda1\n")];
+    let (cage, runner) = provisioner(&layout, MockRunner::answering(&answers)).await;
+
+    cage.apply(&site(Framework::Generic), &Default::default())
+        .await
+        .unwrap();
+    assert!(!runner.calls().iter().any(|c| c.starts_with("findmnt")));
+
+    cage.apply(&caged(strict()), &Default::default())
+        .await
+        .unwrap();
+    cage.apply(&caged(strict()), &Default::default())
+        .await
+        .unwrap();
+    let asked = runner
+        .calls()
+        .iter()
+        .filter(|c| c.starts_with("findmnt"))
+        .count();
+    assert_eq!(asked, 1);
+    let slice = std::fs::read_to_string(layout.unit_dir.join("acpalius-cage-1.slice")).unwrap();
+    has_line(&slice, "IOReadBandwidthMax=/dev/vda1 40M");
+}
+
+#[tokio::test]
+async fn a_disk_that_cannot_be_named_leaves_the_speed_alone_and_the_site_up() {
+    for answer in ["overlay\n", "", "/dev/sda1\nExecStart=/bin/sh\n"] {
+        let (_dir, layout) = layout();
+        let answers = [("findmnt", answer)];
+        let (cage, _) = provisioner(&layout, MockRunner::answering(&answers)).await;
+        cage.apply(&caged(strict()), &Default::default())
+            .await
+            .unwrap();
+        let slice = std::fs::read_to_string(layout.unit_dir.join("acpalius-cage-1.slice")).unwrap();
+        // Only the first line is the disk; what follows it goes nowhere.
+        assert_eq!(
+            slice.contains("BandwidthMax"),
+            answer.starts_with("/dev/"),
+            "{answer:?}"
+        );
+        assert!(!slice.contains("ExecStart"), "{answer:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_slice_the_system_refuses_installs_nothing() {
+    let (_dir, layout) = layout();
+    let refusing = MockRunner::failing("acpalius-cage-1.slice");
+    let (cage, runner) = provisioner(&layout, refusing).await;
+    let result = cage
+        .apply(&site(Framework::Generic), &Default::default())
+        .await;
+    assert!(matches!(result, Err(ApplyError::Rejected { .. })));
+    assert!(!layout.unit_dir.join("acpalius-cage-1.slice").exists());
+    assert!(!layout.unit_dir.join("acpalius-fpm-site_1.service").exists());
+    assert!(!runner.calls().iter().any(|c| c.contains("daemon-reload")));
+}
+
+#[tokio::test]
+async fn a_slice_goes_back_with_the_service_when_the_service_will_not_start() {
+    let (_dir, layout) = layout();
+    let slice = layout.unit_dir.join("acpalius-cage-1.slice");
+    std::fs::write(&slice, "# old slice").unwrap();
+    let (cage, _) = provisioner(&layout, MockRunner::failing("systemctl restart")).await;
+    let result = cage
+        .apply(&site(Framework::Generic), &Default::default())
+        .await;
+    assert!(matches!(result, Err(ApplyError::Activation(_))));
+    assert_eq!(std::fs::read_to_string(slice).unwrap(), "# old slice");
+
+    let (_dir2, layout) = crate::testutil::layout();
+    let (cage, _) = provisioner(&layout, MockRunner::failing("systemctl restart")).await;
+    cage.apply(&site(Framework::Generic), &Default::default())
+        .await
+        .unwrap_err();
+    assert!(
+        !layout.unit_dir.join("acpalius-cage-1.slice").exists(),
+        "a first slice leaves nothing"
+    );
+}
+
+#[tokio::test]
+#[cfg_attr(
+    not(unix),
+    ignore = "a fake /proc/mounts cannot hold a Windows path with spaces in it"
+)]
+async fn the_file_limit_goes_to_the_quota_with_the_disk_limit() {
+    let (_dir, layout) = layout();
+    with_quotas(&layout);
+    let (cage, runner) = provisioner(&layout, MockRunner::default()).await;
+    cage.apply(&caged(strict()), &Default::default())
+        .await
+        .unwrap();
+    assert!(runner.calls().iter().any(|call| {
+        call == &format!(
+            "setquota -u site_1 10485760 10485760 250000 250000 {}",
+            layout.sites_root
+        )
+    }));
+    assert_eq!(
+        std::fs::read_to_string(layout.quota_dir.join("site_1")).unwrap(),
+        "10\n250000\n"
+    );
+}
+
+#[tokio::test]
+async fn removing_a_site_removes_its_slice() {
+    let (_dir, layout) = layout();
+    let (cage, _runner) = provisioner(&layout, MockRunner::default()).await;
+    let the_site = site(Framework::Generic);
+    cage.apply(&the_site, &Default::default()).await.unwrap();
+    assert!(layout.unit_dir.join("acpalius-cage-1.slice").exists());
+    cage.remove(the_site.id, &the_site.site_user).await.unwrap();
+    assert!(!layout.unit_dir.join("acpalius-cage-1.slice").exists());
+    assert!(!layout.unit_dir.join("acpalius-cage-1.slice.bak").exists());
+}
+
+#[test]
+fn the_slice_is_named_by_number_so_that_no_two_sites_nest() {
+    use acpalius_core::validation::SiteId;
+    assert_eq!(
+        slice_name(SiteId::new(12).unwrap()),
+        "acpalius-cage-12.slice"
+    );
+    // A user called "a-b" would sit inside the slice of "a" if names were used.
+    assert!(!slice_name(SiteId::new(1).unwrap()).contains("site_"));
+}
+
+/// Not a test of its own. The Linux job of CI runs it to get the files that
+/// the panel would write for a site, then installs them on a real systemd and
+/// attacks them (`scripts/ci/isolation-pentest.sh`).
+#[test]
+#[ignore = "feeds the isolation job of CI, which installs the files on a real systemd"]
+fn writes_the_units_for_the_real_systemd_job() {
+    let out = std::path::PathBuf::from(std::env::var("ACPALIUS_UNIT_OUT").unwrap());
+    let (_dir, mut layout) = layout();
+    layout.sites_root = "/home".into();
+    layout.pool_dir = "/etc/acpalius/php".into();
+    layout.run_root = "/run/acpalius".into();
+    let mut the_site = site(Framework::Generic);
+    the_site.site_user = acpalius_core::validation::SiteUser::parse("acpsite1").unwrap();
+    let isolation = acpalius_core::isolation::Isolation::new(40, 100, 40, 20, 0, 0, 0, 0).unwrap();
+    the_site.limits = acpalius_core::models::CageLimits::with_quotas(256, 50, 10, 100)
+        .unwrap()
+        .with_isolation(isolation);
+    let device = std::env::var("ACPALIUS_DEVICE").ok();
+    let device = device.as_deref().and_then(clean_device);
+    std::fs::create_dir_all(&out).unwrap();
+    std::fs::write(
+        out.join(slice_name(the_site.id)),
+        render_slice(&the_site, device).unwrap(),
+    )
+    .unwrap();
+    std::fs::write(
+        out.join(unit_name(&the_site.site_user)),
+        render_unit(&layout, &the_site).unwrap(),
+    )
+    .unwrap();
+    std::fs::write(
+        out.join("acpsite1.conf"),
+        render_pool(&layout, &the_site, &Default::default()).unwrap(),
+    )
+    .unwrap();
 }

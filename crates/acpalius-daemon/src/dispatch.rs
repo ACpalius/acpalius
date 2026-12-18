@@ -380,6 +380,9 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
             DaemonRequest::Metrics { range } => self.measured(|sampler| DaemonResponse::Metrics {
                 metrics: sampler.metrics(range, unix_now()),
             }),
+            DaemonRequest::CagePressure => self.measured(|sampler| DaemonResponse::CagePressure {
+                cages: sampler.pressures(),
+            }),
             DaemonRequest::SiteUsage { site_id } => {
                 self.measured(|sampler| DaemonResponse::SiteUsage {
                     usage: sampler.site_usage(site_id),
@@ -475,6 +478,7 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
             DaemonRequest::Update { action } => answer(self.update(action).await),
             DaemonRequest::Packages { action } => answer(self.packages(action).await),
             DaemonRequest::SetResolver { resolver } => answer(self.set_resolver(resolver).await),
+            DaemonRequest::Fix { fix } => answer(self.host_fix(fix).await),
             DaemonRequest::Cleanup { action } => answer(self.cleanup(action).await),
             DaemonRequest::ManageFirewall { change } => answer(self.manage_firewall(change).await),
             DaemonRequest::SetFirewallPolicy { policy } => {
@@ -678,6 +682,7 @@ mod dbmanager;
 mod dns;
 mod ftp;
 mod heal;
+mod hostfix;
 mod jobs;
 mod letsencrypt;
 mod migrate;

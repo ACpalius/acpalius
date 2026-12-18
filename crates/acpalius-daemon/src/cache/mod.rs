@@ -216,6 +216,7 @@ impl<R: CommandRunner> RedisProvisioner<R> {
             unit,
             config,
             staged_unit,
+            None,
         )
         .await
     }

@@ -162,6 +162,9 @@ async fn put_limits(
         input.monthly_transfer_gb,
     )
     .map_err(|_| ApiError::Invalid)?;
+    // The four numbers are the API's; what Isolation set stays as it was.
+    let current = acpalius_core::db::get_site(&state.pool, id).await?;
+    let limits = limits.with_isolation(current.limits.isolation());
     let job = panel::set_site_limits(&state.pool, id, limits).await?;
     tracing::info!(api_key = %key.name, site_id = %id, "limits changed");
     Ok((StatusCode::ACCEPTED, Json(json!({ "job_id": job }))).into_response())

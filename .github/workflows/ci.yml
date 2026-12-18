@@ -28,3 +28,31 @@ jobs:
         run: cargo clippy -p acpalius-web --features demo -- -D warnings
       - name: Installer syntax
         run: bash -n install-server.sh
+
+  # The isolation of a site is only worth what the kernel enforces, so this job
+  # installs the files the panel writes for a site on a real systemd, starts a
+  # real php-fpm under them and attacks it from inside PHP: reading other
+  # sites and the panel's secrets, escaping the sandbox, fork bombs, processor
+  # and memory hogs. See scripts/ci/isolation-pentest.sh.
+  isolation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Packages the attack needs
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends pkg-config openssl sqlite3 php8.3-fpm libfcgi-bin python3 acl jq
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - name: Build the files a site gets, with the daemon's own code
+        run: |
+          set -eu
+          BIN=$(cargo test -p acpalius-daemon --lib --no-run --message-format=json \
+            | jq -r 'select(.reason=="compiler-artifact" and .profile.test==true and (.target.kind|index("lib"))) | .executable' | tail -n1)
+          echo "BIN=$BIN" >> "$GITHUB_ENV"
+          UNITS="$RUNNER_TEMP/units"
+          ACPALIUS_UNIT_OUT="$UNITS" ACPALIUS_DEVICE="$(findmnt -n -o SOURCE --target /home | head -n1)" \
+            "$BIN" --ignored --exact cage::tests::writes_the_units_for_the_real_systemd_job
+          ls -l "$UNITS"
+          echo "UNITS=$UNITS" >> "$GITHUB_ENV"
+      - name: Attack it
+        run: sudo bash scripts/ci/isolation-pentest.sh "$UNITS" "$BIN"

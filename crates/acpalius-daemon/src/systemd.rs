@@ -7,28 +7,35 @@ use crate::layout::Layout;
 use crate::system::CommandRunner;
 use crate::webserver::ApplyError;
 
-/// Commits the already tested `config` and `unit`, then enables and restarts
-/// the service. A failure restores what was there before.
+/// Commits the already tested `config` and `unit` (and `also`, a file the unit
+/// depends on, such as its slice), then enables and restarts the service. A
+/// failure restores what was there before.
 pub(crate) async fn install<R: CommandRunner>(
     runner: &R,
     layout: &Layout,
     name: &str,
     config: StagedFile,
     unit: StagedFile,
+    also: Option<StagedFile>,
 ) -> Result<(), ApplyError> {
     let had_service = layout.unit_dir.join(name).try_exists()?;
-    let config = config.commit()?;
-    let unit = match unit.commit() {
-        Ok(committed) => committed,
-        Err(error) => {
-            config.rollback()?;
-            return Err(error.into());
+    // What the unit names goes first.
+    let mut committed = Vec::new();
+    for staged in also.into_iter().chain([config, unit]) {
+        match staged.commit() {
+            Ok(done) => committed.push(done),
+            Err(error) => {
+                for done in committed {
+                    done.rollback()?;
+                }
+                return Err(error.into());
+            }
         }
-    };
+    }
     let Err(reason) = enable_and_restart(runner, name).await else {
         return Ok(());
     };
-    restore(runner, name, had_service, [config, unit]).await?;
+    restore(runner, name, had_service, committed).await?;
     Err(ApplyError::Activation(reason))
 }
 
@@ -36,7 +43,7 @@ async fn restore<R: CommandRunner>(
     runner: &R,
     name: &str,
     had_service: bool,
-    committed: [Committed; 2],
+    committed: Vec<Committed>,
 ) -> Result<(), ApplyError> {
     // `disable` needs the unit file, so it goes before the rollback.
     if !had_service {

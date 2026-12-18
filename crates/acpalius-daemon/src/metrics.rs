@@ -6,6 +6,7 @@ use std::collections::{HashMap, VecDeque};
 use std::fs;
 use std::path::PathBuf;
 
+use acpalius_core::isolation::CagePressure;
 use acpalius_core::metrics::{
     MAX_COMMAND_BYTES, MAX_POINTS, MAX_PROCESSES, MetricRange, Metrics, Process, Series,
     SiteMetrics, SiteUsage, SystemInfo,
@@ -80,6 +81,74 @@ impl Sampler {
         }
     }
 
+    /// Where the kernel keeps the cage of a site: the slice that holds the
+    /// service of its PHP, its scheduled tasks and whatever they start.
+    fn cage_dir(id: SiteId) -> String {
+        format!(
+            "sys/fs/cgroup/acpalius.slice/acpalius-cage.slice/{}",
+            crate::cage::slice_name(id)
+        )
+    }
+
+    /// What the kernel counted for the cage of a site, from the slice, or from
+    /// the PHP service alone while the site has not been applied since slices
+    /// were introduced.
+    pub fn pressure(&self, id: SiteId, user: &str) -> CagePressure {
+        let mut dir = Self::cage_dir(id);
+        if self.read(&format!("{dir}/cpu.stat")).is_empty() {
+            dir = format!("sys/fs/cgroup/system.slice/acpalius-fpm-{user}.service");
+        }
+        let file = |name: &str| self.read(&format!("{dir}/{name}"));
+        let (io_read_bytes, io_write_bytes) = parse::io_bytes(&file("io.stat"));
+        // The services in the slice carry limits of their own, and the kernel
+        // counts a refusal at the cgroup whose limit was reached: that may be
+        // the service and not the slice. Which one is not for us to guess, so
+        // the larger of the slice's count and what its services counted is used.
+        let services = self.services_in(&dir);
+        let counted = |name: &str, key: &str| {
+            let slice = parse::keyed(&file(name), key);
+            let inside: u64 = services
+                .iter()
+                .map(|service| parse::keyed(&self.read(&format!("{dir}/{service}/{name}")), key))
+                .sum();
+            slice.max(inside)
+        };
+        CagePressure {
+            memory_bytes: parse::single(&file("memory.current")),
+            memory_high: counted("memory.events", "high"),
+            memory_max: counted("memory.events", "max"),
+            oom_kills: counted("memory.events", "oom_kill"),
+            cpu_throttled: counted("cpu.stat", "nr_throttled"),
+            tasks: parse::single(&file("pids.current")),
+            tasks_denied: counted("pids.events", "max"),
+            io_read_bytes,
+            io_write_bytes,
+        }
+    }
+
+    /// The names of the services that run in a cgroup directory.
+    fn services_in(&self, dir: &str) -> Vec<String> {
+        let Ok(entries) = fs::read_dir(self.root.join(dir)) else {
+            return Vec::new();
+        };
+        entries
+            .filter_map(Result::ok)
+            .filter_map(|entry| entry.file_name().into_string().ok())
+            .filter(|name| name.starts_with("acpalius-") && name.ends_with(".service"))
+            .collect()
+    }
+
+    /// The pressure on every cage the last sample knew of, by site.
+    pub fn pressures(&self) -> Vec<(SiteId, CagePressure)> {
+        let mut all: Vec<_> = self
+            .site_users
+            .iter()
+            .map(|(id, user)| (*id, self.pressure(*id, user)))
+            .collect();
+        all.sort_by_key(|(id, _)| id.get());
+        all
+    }
+
     fn read(&self, path: &str) -> String {
         // A missing file reads as nothing: the value shows as zero.
         fs::read_to_string(self.root.join(path)).unwrap_or_default()
@@ -108,12 +177,22 @@ impl Sampler {
             .iter()
             .map(|(id, user)| (*id, user.as_str().to_owned()))
             .collect();
-        for (_, site_user) in sites {
+        for (id, site_user) in sites {
             let user = site_user.as_str().to_owned();
             let mut usage = 0;
             let mut memory = 0;
-            for unit in ["acpalius-fpm", "acpalius-redis"] {
-                let dir = format!("sys/fs/cgroup/system.slice/{unit}-{user}.service");
+            // The slice holds PHP and the tasks; a site not applied since
+            // slices exist still has them in the PHP service alone.
+            let slice = Self::cage_dir(*id);
+            let php = if self.read(&format!("{slice}/cpu.stat")).is_empty() {
+                format!("sys/fs/cgroup/system.slice/acpalius-fpm-{user}.service")
+            } else {
+                slice
+            };
+            for dir in [
+                php,
+                format!("sys/fs/cgroup/system.slice/acpalius-redis-{user}.service"),
+            ] {
                 usage += parse::usage_usec(&self.read(&format!("{dir}/cpu.stat")));
                 memory += self
                     .read(&format!("{dir}/memory.current"))

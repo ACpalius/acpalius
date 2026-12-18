@@ -316,6 +316,7 @@ pub struct CageLimits {
     cpu_quota_pct: u32,
     disk_limit_gb: u32,
     monthly_transfer_gb: u32,
+    isolation: crate::isolation::Isolation,
 }
 
 impl CageLimits {
@@ -357,7 +358,18 @@ impl CageLimits {
                 monthly_transfer_gb,
                 Self::MONTHLY_TRANSFER_GB,
             )?,
+            isolation: crate::isolation::Isolation::standard(),
         })
+    }
+
+    /// The same limits with these processes, disk speed, file, worker and
+    /// database limits.
+    pub fn with_isolation(self, isolation: crate::isolation::Isolation) -> Self {
+        Self { isolation, ..self }
+    }
+
+    pub fn isolation(self) -> crate::isolation::Isolation {
+        self.isolation
     }
 
     pub fn memory_limit_mb(self) -> u32 {

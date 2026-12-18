@@ -2,6 +2,28 @@
 
 All notable changes. English first, Türkçe below each entry.
 
+## [1.4.4] - 2026-12-18
+
+### Added · Eklenenler
+
+- **Isolation** (*Tools → Isolation*): one place for what every site may take from the server, built on profiles like a hosting plan. A profile is a named set of limits; Starter, Standard, Business and Performance come with the panel. A site follows a profile, or has limits of its own. Changing a profile can update the sites that follow it at the same time, or leave them as they are and mark them "behind". Each account has a default profile for its new sites and a budget (memory and disk) that all its sites together may not exceed; a site manager cannot choose a bigger profile than the one given.
+  **İzolasyon** (*Araçlar → İzolasyon*): her sitenin sunucudan ne kadar alabileceği tek yerde, hosting paketleri gibi profillerle yönetilir. Profil, adı olan bir sınır takımıdır; Starter, Standard, Business ve Performance panelle birlikte gelir. Bir site profili izler veya kendi sınırlarına sahip olur. Profil değişince, onu izleyen siteler aynı anda güncellenebilir ya da olduğu gibi bırakılıp "geride" diye işaretlenir. Her hesabın yeni siteleri için varsayılan profili ve tüm sitelerinin toplamda aşamayacağı bir bütçesi (bellek ve disk) vardır; site yöneticisi kendisine verilenden büyük profil seçemez.
+- **New limits per site**: processes (TasksMax), disk share and disk read/write speed, number of files (inodes), PHP workers, and for databases the connections and the queries an hour of the site's database users. Every site also gets a slice of its own, so memory, processor, processes and disk speed are limited for everything the site runs together (PHP, scheduled tasks and what they start), not one service at a time.
+  **Siteye yeni sınırlar**: süreç sayısı (TasksMax), disk payı ve disk okuma/yazma hızı, dosya sayısı (inode), PHP işçileri; veritabanları için sitenin veritabanı kullanıcılarının bağlantı sayısı ve saatlik sorgu sayısı. Her siteye ayrıca kendi dilimi (slice) verilir; böylece bellek, işlemci, süreç ve disk hızı, sitenin çalıştırdığı her şey için (PHP, zamanlanmış görevler ve başlattıkları) birlikte sınırlanır, tek tek servis için değil.
+- **What each site runs into**: on the Isolation page every site shows how close it is to its memory and process limits, and how often the kernel stopped it at a ceiling, killed a process for memory, or held back its processor.
+  **Siteler neye çarpıyor**: İzolasyon sayfasında her site bellek ve süreç sınırlarına ne kadar yaklaştığını, çekirdeğin onu kaç kez bir sınırda durdurduğunu, bellek yüzünden süreç kapattığını veya işlemcisini kıstığını gösterir.
+- **Real attack tests in CI**: a new job installs the files of a site on a real systemd, starts php-fpm under them and attacks from inside PHP (other sites' files, the panel's secrets, the sandbox, fork bombs, processor and memory hogs), and checks the numbers the kernel reports against the panel's own reader.
+  **CI'da gerçek saldırı testleri**: yeni bir iş, bir sitenin dosyalarını gerçek bir systemd üzerine kurar, php-fpm'i bunların altında çalıştırır ve PHP'nin içinden saldırır (başka sitelerin dosyaları, panelin sırları, kum havuzu, fork bombası, işlemci ve bellek canavarları); çekirdeğin bildirdiği sayıları panelin kendi okuyucusuyla karşılaştırır.
+
+### Changed · Değişenler
+
+- The limits of a site are set in Isolation; the resource card of a site's settings shows them and links there. New sites in *Add site* take a profile instead of four numbers, and a site manager's new sites always take their account's profile.
+  Sitenin sınırları İzolasyon'dan ayarlanır; site ayarlarındaki kaynak kartı onları gösterir ve oraya bağlanır. *Site ekle*'de yeni siteler dört sayı yerine bir profil alır; site yöneticisinin yeni siteleri her zaman hesabının profilini alır.
+- PHP and scheduled-task services are confined further: other users' processes are invisible, the kernel's settings, logs, clock and host name are closed, no namespaces, no capabilities at all, and the panel's keys and the copies of other sites are out of sight even if a file mode were wrong.
+  PHP ve zamanlanmış görev servisleri daha sıkı kısıtlanır: başka kullanıcıların süreçleri görünmez, çekirdeğin ayarları, günlükleri, saati ve sunucu adı kapalıdır; ad alanı ve hiçbir yetki yoktur; panelin anahtarları ve diğer sitelerin kopyaları dosya izni yanlış olsa bile görünmez.
+- After the upgrade every site is applied once, so its PHP service restarts once.
+  Yükseltmeden sonra her site bir kez yeniden uygulanır; PHP servisi bir kez yeniden başlar.
+
 ## [1.4.3] - 2026-12-18
 
 ### Added · Eklenenler

@@ -23,6 +23,8 @@ pub async fn list_sites(pool: &SqlitePool) -> Result<Vec<Site>, DbError> {
         SiteRow,
         r#"SELECT id, domain, site_user, framework, kind, proxy_upstream, php_version, runtime_mode, memory_limit_mb,
                   cpu_quota_pct, disk_limit_gb, monthly_transfer_gb,
+                  tasks_max, io_weight, io_read_mbps, io_write_mbps, inodes, php_workers,
+                  db_connections, db_queries_per_hour,
                   redis_enabled AS "redis_enabled: bool",
                   varnish_enabled AS "varnish_enabled: bool", cf_zone_id, status
            FROM sites ORDER BY id"#
@@ -68,7 +70,7 @@ pub async fn search_sites(
 
 /// Inserts the site and queues its provisioning in one transaction.
 pub async fn create_site(pool: &SqlitePool, site: &NewSite) -> Result<(SiteId, i64), DbError> {
-    create_site_with_owner(pool, site, None, None).await
+    create_site_with_owner(pool, site, None, None, None).await
 }
 
 /// Same, for a site the daemon then fills with what `source` holds.
@@ -77,7 +79,7 @@ pub async fn create_copy(
     site: &NewSite,
     source: SiteId,
 ) -> Result<(SiteId, i64), DbError> {
-    create_site_with_owner(pool, site, None, Some(source)).await
+    create_site_with_owner(pool, site, None, Some(source), None).await
 }
 
 /// The site `id` still has to be filled from.
@@ -123,7 +125,18 @@ pub async fn create_site_for_user(
     site: &NewSite,
     user_id: i64,
 ) -> Result<(SiteId, i64), DbError> {
-    create_site_with_owner(pool, site, Some(user_id), None).await
+    create_site_with_owner(pool, site, Some(user_id), None, None).await
+}
+
+/// Creates a site whose limits were copied from an isolation profile, so that
+/// the page can say which profile the site follows.
+pub async fn create_site_in_profile(
+    pool: &SqlitePool,
+    site: &NewSite,
+    owner_user_id: Option<i64>,
+    profile_id: Option<i64>,
+) -> Result<(SiteId, i64), DbError> {
+    create_site_with_owner(pool, site, owner_user_id, None, profile_id).await
 }
 
 async fn create_site_with_owner(
@@ -131,6 +144,7 @@ async fn create_site_with_owner(
     site: &NewSite,
     owner_user_id: Option<i64>,
     copy_of: Option<SiteId>,
+    profile_id: Option<i64>,
 ) -> Result<(SiteId, i64), DbError> {
     let domain = site.domain.as_str();
     let site_user = site.site_user.as_str();
@@ -179,6 +193,33 @@ async fn create_site_with_owner(
     .await
     .map_err(conflict_on_duplicate)?;
     let id = SiteId::new(inserted.last_insert_rowid())?;
+    if let Some(profile) = profile_id {
+        let known: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM isolation_profiles WHERE id = ?")
+            .bind(profile)
+            .fetch_one(&mut *tx)
+            .await?;
+        if known == 0 {
+            return Err(DbError::NotFound);
+        }
+    }
+    let isolation = site.limits.isolation();
+    sqlx::query(
+        "UPDATE sites SET tasks_max = ?, io_weight = ?, io_read_mbps = ?, io_write_mbps = ?,
+             inodes = ?, php_workers = ?, db_connections = ?, db_queries_per_hour = ?,
+             profile_id = ? WHERE id = ?",
+    )
+    .bind(i64::from(isolation.tasks_max()))
+    .bind(i64::from(isolation.io_weight()))
+    .bind(i64::from(isolation.io_read_mbps()))
+    .bind(i64::from(isolation.io_write_mbps()))
+    .bind(i64::from(isolation.inodes()))
+    .bind(i64::from(isolation.php_workers()))
+    .bind(i64::from(isolation.db_connections()))
+    .bind(i64::from(isolation.db_queries_per_hour()))
+    .bind(profile_id)
+    .bind(id.get())
+    .execute(&mut *tx)
+    .await?;
     if let Some(root) = WebRoot::for_new_site(site.framework) {
         let (key, path) = (id.get(), root.as_str());
         sqlx::query!("UPDATE sites SET root_dir = ? WHERE id = ?", path, key)
@@ -209,6 +250,9 @@ async fn create_site_with_owner(
         .execute(&mut *tx)
         .await
         .map_err(conflict_on_duplicate)?;
+        if account.role == "site_manager" {
+            super::isolation::require_budget(&mut tx, user_id).await?;
+        }
     }
     if let Some(source) = copy_of {
         sqlx::query("UPDATE sites SET copy_of = ? WHERE id = ?")
@@ -228,23 +272,7 @@ pub async fn set_site_limits(
     id: SiteId,
     limits: CageLimits,
 ) -> Result<i64, DbError> {
-    let mut tx = pool.begin().await?;
-    ensure_site_accepts(&mut tx, id, JobKind::ApplySite).await?;
-    let key = id.get();
-    sqlx::query!(
-        "UPDATE sites SET memory_limit_mb = ?, cpu_quota_pct = ?, disk_limit_gb = ?,
-             monthly_transfer_gb = ? WHERE id = ?",
-        i64::from(limits.memory_limit_mb()),
-        i64::from(limits.cpu_quota_pct()),
-        i64::from(limits.disk_limit_gb()),
-        i64::from(limits.monthly_transfer_gb()),
-        key,
-    )
-    .execute(&mut *tx)
-    .await?;
-    let job = queue(&mut tx, id, JobKind::ApplySite).await?;
-    tx.commit().await?;
-    Ok(job)
+    super::isolation::set_site_limits(pool, id, limits).await
 }
 
 /// Takes an installed site off the air, or puts it back, and queues the job
