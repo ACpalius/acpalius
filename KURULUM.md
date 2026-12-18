@@ -30,16 +30,16 @@ Betik aynı SSH oturumunda panel adresini yazar:
 
 ```text
  Tarayıcınızda şu adresi açın:
-        http://203.0.113.10:8870
+        https://203.0.113.10:8870
 ```
 
-- Adresi tarayıcıya yapıştırın. SSH tüneli gerekmez.
+- Adresi tarayıcıya yapıştırın. SSH tüneli gerekmez. Panel alan adı alana kadar kendi sertifikasını kullanır, tarayıcı bir kez uyarır: devam etmeyi seçin.
 - **İlk sayfa yöneticiyi oluşturmanızı ister:** kullanıcı adını ve parolayı kendiniz seçersiniz. Hesap oluşunca bu sayfa kalıcı olarak kapanır; Kurulumun yazdığı adres tek kullanımlık bir token ile biter ve sayfayı yalnızca o adres açar; kaybettiyseniz `sudo acpalius-cli setup-token` çalıştırıp çıktısını `/setup?token=` sonuna ekleyin.
 - Hazır bir hesap isterseniz `--admin AD` ile kurun: betik parola üretir, ekrana yazar ve `/root/acpalius-admin.txt` dosyasına (izin `0600`, yalnızca root) kaydeder.
 - Her root SSH girişinde kısa bir hatırlatma panel adresini gösterir.
 - İki adımlı giriş *Security* altından açılabilir.
-- *Admin Area → Security* altında sunucunun `root` girişinin panele de girebilmesi için bir seçenek vardır. Varsayılan olarak kapalıdır ve **önerilmez**: root parolası tüm sunucunun anahtarıdır, düz HTTP'de şifrelenmeden gider.
-- **Panele alan adı verilene kadar 8870 portunda düz HTTP konuşur.** Kısa süre içinde verin: *Admin Area → Settings → Panel Access* (Let's Encrypt yerleşiktir). Panel HTTPS'in arkasına geçer ve 8870 portu kapanır. Yerleşik güvenlik duvarı, panelin alan adı yokken 8870 portunu açık tutar; açmak sizi dışarıda bırakmaz.
+- *Admin Area → Security* altında sunucunun `root` girişinin panele de girebilmesi için bir seçenek vardır. Varsayılan olarak kapalıdır ve **önerilmez**: root parolası tüm sunucunun anahtarıdır ve panele yazılmış olur.
+- **Panele alan adı verilene kadar 8870 portunda kendinden imzalı sertifikayla HTTPS sunar.** Kısa süre içinde verin: *Admin Area → Settings → Panel Access* (Let's Encrypt yerleşiktir). Panel HTTPS'in arkasına geçer ve 8870 portu kapanır. Yerleşik güvenlik duvarı, panelin alan adı yokken 8870 portunu açık tutar; açmak sizi dışarıda bırakmaz.
 - Sağlayıcınızın ağ güvenlik duvarı varsa TCP 8870 (ve siteler için 80 ile 443) portlarına izin verin. İsteğe bağlı veritabanı yöneticisi için 8871, FTP için 21 ve 40000-40049 portlarını da açın.
 
 ### Seçenekler

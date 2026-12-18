@@ -171,6 +171,10 @@ async fn a_viewing_role_reads_every_site_and_changes_none() {
             "{uri}"
         );
     }
+    // What it may only read offers no controls; its own site does.
+    let other = app.get("/sites/2/databases", Some(&helper)).await.body;
+    let own = app.get("/sites/1/databases", Some(&helper)).await.body;
+    assert!(other.contains("acp-readonly") && !own.contains("acp-readonly"));
     // Reading is all it does: a change is refused on another site...
     assert_eq!(add_database(&app, &helper, 2).await, StatusCode::FORBIDDEN);
     // ...while their own site stays theirs.

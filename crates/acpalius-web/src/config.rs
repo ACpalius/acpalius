@@ -1,5 +1,5 @@
 //! Start-up checks. Until the panel is given a domain it listens on every
-//! address, so a new server can be signed in to at `http://IP:8870`. With a
+//! address, so a new server can be signed in to at `https://IP:8870`. With a
 //! domain, the daemon moves it to loopback behind OpenResty and TLS.
 
 use std::net::SocketAddr;

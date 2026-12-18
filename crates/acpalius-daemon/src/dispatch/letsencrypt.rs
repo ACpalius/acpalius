@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use acpalius_core::acme::{ACME_STAGING_SETTING, AcmeMethod, AcmePlan, AcmeProblem};
+use acpalius_core::admin::{Certificate, PanelAccess};
 use acpalius_core::certificate::{ChainPem, PrivateKeyPem};
 use acpalius_core::db::acme as store;
 use acpalius_core::db::events::Severity;
@@ -22,6 +23,7 @@ use super::{Dispatcher, unix_now};
 use crate::acme::{self, Client, Order};
 use crate::dns::Api;
 use crate::panel_access;
+use crate::panel_access::CertBackup;
 use crate::secrets;
 use crate::system::CommandRunner;
 
@@ -379,6 +381,57 @@ impl<R: CommandRunner> Dispatcher<R> {
         self.install_panel_certificate(user_id, method, &domain, chain, key)
             .await?;
         Ok(DaemonResponse::Done)
+    }
+
+    /// A public name and its certificate in one step. A browser must never be
+    /// left with a name that does not work, so a certificate that cannot be
+    /// had puts back the name, certificate and renewal there were before.
+    pub(super) async fn secure_panel(
+        &self,
+        user_id: i64,
+        domain: DomainName,
+        method: AcmeMethod,
+    ) -> Outcome {
+        let role = accounts::role_of(&self.pool, user_id)
+            .await
+            .map_err(|e| internal(&e))?;
+        if role != Some(Role::Admin) {
+            return Err(refused(AcmeProblem::NotAdmin));
+        }
+        let before = self.panel_domain().await.map_err(|e| internal(&e))?;
+        if before.as_ref() == Some(&domain) {
+            return self.issue_panel_letsencrypt(user_id, method).await;
+        }
+        let port = self.panel_port().await.map_err(|e| internal(&e))?;
+        let renewal = store::panel_renewal(&self.pool)
+            .await
+            .map_err(|e| internal(&e))?;
+        let files = CertBackup::take(&self.layout).map_err(|e| internal(&e))?;
+        self.set_panel_access(PanelAccess {
+            port,
+            domain: Some(domain),
+            certificate: Certificate::SelfSigned,
+        })
+        .await?;
+        let issued = self.issue_panel_letsencrypt(user_id, method).await;
+        if issued.is_ok() {
+            files.discard().map_err(|e| internal(&e))?;
+            return issued;
+        }
+        files.restore().map_err(|e| internal(&e))?;
+        self.set_panel_access(PanelAccess {
+            port,
+            domain: before,
+            certificate: Certificate::Keep,
+        })
+        .await?;
+        if let Some(renewal) = renewal {
+            store::set_panel_renewal(&self.pool, &renewal)
+                .await
+                .map_err(|e| internal(&e))?;
+        }
+        tracing::warn!("no certificate for the new panel name; the earlier access is back");
+        issued
     }
 
     /// Checks, serves and remembers the certificate the panel was issued.

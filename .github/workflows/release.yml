@@ -19,10 +19,10 @@ jobs:
           - { runner: ubuntu-24.04-arm, arch: arm64 }
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: The tag is the version that is built
         run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       - run: cargo build --release --locked
       - name: Package
         run: |
@@ -31,7 +31,7 @@ jobs:
           echo "$GITHUB_REF_NAME" > package/VERSION
           cp target/release/acpalius-daemon target/release/acpalius-web target/release/acpalius-cli package/bin/
           tar -czf "acpalius-$GITHUB_REF_NAME-linux-${{ matrix.arch }}.tar.gz" -C package .
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ${{ matrix.arch }}
           path: acpalius-*.tar.gz
@@ -43,8 +43,8 @@ jobs:
       contents: write
     # No third-party action runs in the job that sees the signing key.
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: out
           merge-multiple: true

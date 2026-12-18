@@ -52,7 +52,7 @@
               <label class="form-label" for="new-site-php-version">{{ t.php_version }}</label>
               <select class="form-select" id="new-site-php-version" name="php_version">
                 {% for version in versions %}
-                <option value="{{ version.as_str() }}">{{ version.as_str() }}</option>
+                <option value="{{ version.as_str() }}">{{ version.as_str() }}{% if !version.supported() %} ({{ t.php_eol }}){% endif %}</option>
                 {% endfor %}
               </select>
             </div>

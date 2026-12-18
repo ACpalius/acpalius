@@ -11,7 +11,9 @@
 # script installs ACpalius and leaves one test account behind.
 set -euo pipefail
 
-PANEL=http://127.0.0.1:8870
+PANEL=https://127.0.0.1:8870
+# Without a name the panel serves HTTPS with its own certificate.
+curl() { command curl -k "$@"; }
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 bin="$(readlink -f "${BIN_DIR:-$repo/target/release}")"
 
@@ -186,10 +188,12 @@ expect "remove it" "$(post /admin/settings/panel port=8870 domain=)" "/admin/set
 
 step "Panel port"
 expect "move to 8871" "$(post /admin/settings/panel port=8871 domain=)" "/admin/settings?done=1"
-wait_panel http://127.0.0.1:8871 && pass "the panel answers on 8871" || fail "not on 8871"
-PANEL=http://127.0.0.1:8871
+wait_panel https://127.0.0.1:8871 && pass "the panel answers on 8871" || fail "not on 8871"
+PANEL=https://127.0.0.1:8871
 expect "move back" "$(post /admin/settings/panel port=8870 domain=)" "/admin/settings?done=1"
-PANEL=http://127.0.0.1:8870
+PANEL=https://127.0.0.1:8870
+# Without a name the panel serves HTTPS with its own certificate.
+curl() { command curl -k "$@"; }
 wait_panel "$PANEL" && pass "the panel answers on 8870" || fail "not back on 8870"
 
 step "Cloudflare token"

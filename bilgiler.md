@@ -16,7 +16,8 @@ Lisans MIT'dir. Depo, proje tamamlanana kadar kapalı (private) kalacaktır; `LI
 | 3.5 | Üst menü, site yönetim alanı, Admin Area, dosya yöneticisi | Tamamlandı; Ubuntu 24.04'te (WSL) uçtan uca denendi |
 | 3.6 | Dashboard, roller, Admin Area, Varnish, Basic Auth ve IP kuralları | Kod tamam; Ubuntu 24.04'te (WSL) `access-` ve `admin-smoke-test.sh` ile denendi |
 | 4 | Cloudflare DNS, DNS-01 SSL, Email Routing | Tamamlandı (Aşama 6 ve 7.2); gerçek Cloudflare ile denenmedi |
-| 5+ | Git deploy, queue/scheduler, yedekleme, izleme | Henüz planlanmadı |
+| 5+ | Yedekleme, izleme, imzalı sürümler, WordPress araçları, CloudPanel'den taşıma | Tamamlandı (v1.0.8 – v1.2.1); Git deploy ve queue/scheduler planlanmadı |
+| 1.3 | Güncelleme ilerlemesi, panel adresi denetimi, sertleştirme, uygulama mağazası | Kod tamam; gerçek sunucuda denenmedi |
 
 **Faz 2 kapsamı**
 
@@ -24,7 +25,7 @@ Lisans MIT'dir. Depo, proje tamamlanana kadar kapalı (private) kalacaktır; `LI
 - Panelden ve API'den site oluşturma, listeleme, silme; SFTP SSH anahtarı ekleme ve silme.
 - Binary içine gömülü saf CSS + HTMX + Alpine arayüzü (CSS framework yok); Türkçe ve İngilizce. Sunucuda Node.js gerekmez.
 - `acpalius-cli create-admin` ve `reset-2fa`.
-- Panel, alan adı verilene kadar `0.0.0.0:8870` üzerinde dinler (kurulumdan sonra `http://IP:8870` ile girilir); alan adı verilince `127.0.0.1` üzerinde OpenResty/TLS'nin arkasına geçer.
+- Panel, alan adı verilene kadar `0.0.0.0:8870` üzerinde kendinden imzalı sertifikayla HTTPS sunar (kurulumdan sonra `https://IP:8870` ile girilir; düz HTTP istekleri HTTPS'e yönlendirilir); alan adı verilince `127.0.0.1` üzerinde OpenResty/TLS'nin arkasına geçer.
 
 **Faz 3 kapsamı**
 
@@ -258,14 +259,14 @@ sudo acpalius-cli create-admin yonetici
 
 Veritabanı, Redis veya Varnish isteniyorsa `dev-setup-ubuntu.sh` komutuna ilgili `--with-…` bayrakları eklenir. Motor sonradan eklenecekse aynı komut bayrakla yeniden çalıştırılır, ardından `install.sh`.
 
-Kurulum sonunda panel `http://SUNUCU-IP:8870` adresindedir; giriş bilgileri ekrana ve `/root/acpalius-admin.txt` dosyasına yazılır. Alan adı verilene kadar trafik şifresizdir: kısa sürede Admin Area → Settings → Panel Access'ten alan adı ve Let's Encrypt verilmelidir (sonra panel loopback'e döner). İsteyen SSH tüneli de kullanabilir.
+Kurulum sonunda panel `https://SUNUCU-IP:8870` adresindedir; giriş bilgileri ekrana ve `/root/acpalius-admin.txt` dosyasına yazılır. Alan adı verilene kadar sertifika kendinden imzalıdır (`/etc/acpalius/panel-tls`), tarayıcı bir kez uyarır: kısa sürede Admin Area → Settings → Panel Access'ten alan adı ve Let's Encrypt verilmelidir (sonra panel loopback'e döner). İsteyen SSH tüneli de kullanabilir.
 
 ## Bilinen eksikler
 
 - Site sertifikası (elle, Cloudflare Origin CA, Let's Encrypt) vardır; Cloudflare'den alan adı içe aktarma, SRV/CAA düzenleme ve Cloudflare dışı DNS için önerilen kayıtlar henüz yoktur.
 - `acpalius-cli rebuild-all` ve `health` gerçek bir sunucuda denenmedi (Aşama 7.3).
 - FrankenPHP henüz desteklenmez.
-- Veritabanı yedeklemesi henüz yoktur.
+- 1.3 ile gelenler gerçek bir sunucuda denenmedi (`docs/KNOWN_ISSUES.md`).
 - Varnish belleği sabittir (256 MB); Laravel/Symfony oturum çerezi veren sayfalar önbelleğe girmez.
 - OpenResty ve PHP ayarları donanım profiline göre henüz değişmez; profiller yalnızca veritabanı motorlarını ayarlar.
 - Redis diske yazmaz: servis yeniden başlayınca önbellek ve kuyruktaki işler silinir.
@@ -315,7 +316,7 @@ Kurulum sonunda panel `http://SUNUCU-IP:8870` adresindedir; giriş bilgileri ekr
 * **Deneme sunucusu:** Yalnızca admin, `Admin Area → Settings → Let's Encrypt sunucusu` kartından (`POST /admin/settings/acme`, IPC `SetAcmeStaging`) açar; ayar `settings.acme_staging`.
 * **Uyarı:** Cloudflare proxy'si açıkken ve mod `strict` değilken sekme, Full (strict) seçilmesini önerir.
 * **Yetki:** `IssueLetsEncrypt` isteği oturum sahibinin `user_id`'sini ve site sahipliğini taşır (oturum katmanı site erişimini denetler); gövdedeki `user_id` yok sayılır.
-* **CLAUDE.md notu:** İstisna 3 listesine "Let's Encrypt planı (yöntem, www, joker) ve deneme sunucusu anahtarı" tipli değerleri olarak eklenmelidir; CLAUDE.md depoda olmadığı için burada belirtilir.
+* **Proje kuralları notu:** İstisna 3 listesine "Let's Encrypt planı (yöntem, www, joker) ve deneme sunucusu anahtarı" tipli değerleri olarak eklenmelidir; Kural burada belirtilir.
 
 ## Cloudflare / DNS / SSL özeti (Aşama 6)
 
@@ -341,7 +342,7 @@ Kurulum sonunda panel `http://SUNUCU-IP:8870` adresindedir; giriş bilgileri ekr
 
 **Kurulum notu:** Daemon `/usr/local/sbin/acpalius-daemon` yolundan çalışır; ikilileri elle kopyalamayın, `scripts/install.sh` çalıştırın. Eski bir daemon yeni migration'ları uygulamaz ve panel `no such table` hatası verir.
 
-**CLAUDE.md:** İstisna 3'e "Let's Encrypt planı (yöntem, www, joker), deneme sunucusu anahtarı, DNS kaydı girdisi, Cloudflare şifreleme modu ve Origin sertifika süresi" tipli değerleri eklenmelidir. `CLAUDE.md` depoda tutulmadığı için bu not burada durur.
+**Proje kuralları:** İstisna 3'e "Let's Encrypt planı (yöntem, www, joker), deneme sunucusu anahtarı, DNS kaydı girdisi, Cloudflare şifreleme modu ve Origin sertifika süresi" tipli değerleri eklenmelidir.
 
 **Gerçek ortamda denenmesi gerekenler:** Let's Encrypt deneme sunucusu ile HTTP-01 ve DNS-01 (joker dahil), OpenResty'nin challenge konumunu ve 443 bloğunu kabulü, Cloudflare Origin CA ve mod değişikliği, tarayıcıda yeni arayüz.
 
@@ -392,7 +393,7 @@ Kurulum sonunda panel `http://SUNUCU-IP:8870` adresindedir; giriş bilgileri ekr
 * **Testler:** çekirdek `email/tests.rs` (doğrulayıcılar, `local_in`), daemon `email_routing/tests.rs` (JSON ayrıştırma, matcher üretimi, başka alan adının kuralı), `dispatch::tests::email` (token sahipliği, bölge/alt alan adı, başka alan adının kuralı değiştirilemez/silinemez, catch-all kimliği silinemez, doğrulanmamış hedef, yabancı hedef kimliği), web `tests/email.rs` (tip denetimi, oturum `user_id`, 403, denetim kaydı, gizli değer yokluğu).
 * **Gerçek Cloudflare ile denenmedi.** Token'da "Email Routing Rules: Edit", "Email Routing Addresses: Edit" (hesap) ve "Zone: Read" izinleri gerekir; `enable`/`disable` uç noktaları Cloudflare belgelerinde "eski" olarak geçebilir, gerçek hesapta denenmeli.
 
-**CLAUDE.md notu:** İstisna 3'e "panel Let's Encrypt isteği (yöntem) ve Email Routing kuralı (yerel kısım, eylem), catch-all, hedef adres" tipli değerleri eklenmelidir; CLAUDE.md depoda olmadığı için burada belirtilir.
+**Proje kuralları notu:** İstisna 3'e "panel Let's Encrypt isteği (yöntem) ve Email Routing kuralı (yerel kısım, eylem), catch-all, hedef adres" tipli değerleri eklenmelidir; Kural burada belirtilir.
 
 **Gerçek ortamda denenmesi gerekenler (7.2):** panel alan adı için deneme sunucusuyla HTTP-01 ve DNS-01; OpenResty'nin panelin 80 numaralı bloğundaki challenge konumunu kabulü ve sertifika değişiminde reload; Email Routing'in gerçek bir bölgede açılması, kural/catch-all/hedef adres akışı.
 
@@ -429,7 +430,7 @@ Tek çıktıda dört denetim; hiçbiri diğerini gizlemez:
 
 "CPalius Forum" bağlantısı `https://www.cpalius.com/tr/forums/forum/acpalius` adresine gider (`templates/web/layout.html`, `rel="noreferrer"`; `tests/fonts.rs` denetler).
 
-**CLAUDE.md notu:** Depoda olmadığı için burada: İstisna 2'ye "günlükler site kullanıcısı olarak okunur" satırı (Aşama 7.1) ve İstisna 3'e panel Let's Encrypt/Email Routing tipli değerleri (Aşama 7.2) hâlâ eklenmelidir. `RebuildAll` yeni bir tipli değer taşımaz; yalnızca root'un `acpalius-cli`'sinden çağrılması amaçlanır (soket `acpalius` grubuna açık olduğundan web de gönderebilirdi, ancak web'de böyle bir yol yoktur).
+**Proje kuralları notu:** İstisna 2'ye "günlükler site kullanıcısı olarak okunur" satırı (Aşama 7.1) ve İstisna 3'e panel Let's Encrypt/Email Routing tipli değerleri (Aşama 7.2) hâlâ eklenmelidir. `RebuildAll` yeni bir tipli değer taşımaz; yalnızca root'un `acpalius-cli`'sinden çağrılması amaçlanır (soket `acpalius` grubuna açık olduğundan web de gönderebilirdi, ancak web'de böyle bir yol yoktur).
 
 **Gerçek ortamda denenmesi gerekenler (7.3):** `rebuild-all` ile dolu bir sunucuda tüm unit'lerin yeniden yazılması ve `openresty` reload; `health` çıktısı; yazı tiplerinin gerçek tarayıcıda yüklenmesi (ağ sekmesinde yalnızca kendi adresin görünmeli).
 
@@ -458,7 +459,7 @@ Tek çıktıda dört denetim; hiçbiri diğerini gizlemez:
 * Web: kullanıcı adı `root`, seçenek açık ve `root` adlı panel hesabı kendi parolasını korumuyorsa giriş daemon'a sorulur; doğruysa `root` adlı Admin hesabı ilk girişte açılır. Parola hash'i `!` olarak saklanır (geçerli hash değil: hiçbir panel parolası eşleşmez). Kendi parolası olan bir `root` hesabı varsa o eskisi gibi çalışır. Başka bir rolde `root` hesabı reddedilir. Ayar kapatılınca bu hesabın oturumları silinir.
 * Testler: `dispatch::rootlogin::tests` (ayar kapalı, stdin, hız sınırı, tip), `tests/root_login.rs` (kapalıyken daemon'a sorulmaz, açma parola ister, giriş, kapatınca oturum biter, kendi parolalı `root` hesabı), `tests/roles.rs` (Site Manager 403).
 
-**CLAUDE.md notu:** Depoda olmadığı için burada: panelin "yalnızca 127.0.0.1" kuralı alan adı verilene kadar `0.0.0.0` olarak değişti (1.0.1); İstisna 3'e `VerifyRootLogin` (tipli `RootPassword`, yalnızca root girişi açıkken) ve `/setup` ilk yönetici sayfası eklenmelidir.
+**Proje kuralları notu:** panelin "yalnızca 127.0.0.1" kuralı alan adı verilene kadar `0.0.0.0` olarak değişti (1.0.1); İstisna 3'e `VerifyRootLogin` (tipli `RootPassword`, yalnızca root girişi açıkken) ve `/setup` ilk yönetici sayfası eklenmelidir.
 
 **Gerçek ortamda denenecekler (8):** `/usr/sbin/unix_chkpwd root` ile root parolasının doğrulanması (Ubuntu 24.04'te kökte parolası olmayan hesaplar için çalışmaz), `/setup` sayfasının ilk açılışı, site gösterge panelinde disk ve veritabanı boyutları.
 
@@ -490,7 +491,7 @@ Tek çıktıda dört denetim; hiçbiri diğerini gizlemez:
 
 ## Aşama 10: FTP, ayrı veritabanı kullanıcısı, phpMyAdmin seçimi, panel SSL düğmesi (v1.0.4)
 
-- **Düz FTP (Pure-FTPd, sanal kullanıcı).** `CLAUDE.md` "parolalı FTP kapsam dışı" diyordu; kullanıcı istedi, kapsama alındı. SFTP anahtarlı olarak kalır. Admin Settings → "FTP sunucusu" kartı sunucuyu açar/kapatır (`SetFtp { enabled, require_tls }`, durum `settings` tablosunda `ftp` ve `ftp_tls`). Varsayılan TLS zorunludur; kapatılırsa düz FTP'ye izin verilir (kartta uyarı var).
+- **Düz FTP (Pure-FTPd, sanal kullanıcı).** Proje kuralları "parolalı FTP kapsam dışı" diyordu; kullanıcı istedi, kapsama alındı. SFTP anahtarlı olarak kalır. Admin Settings → "FTP sunucusu" kartı sunucuyu açar/kapatır (`SetFtp { enabled, require_tls }`, durum `settings` tablosunda `ftp` ve `ftp_tls`). Varsayılan TLS zorunludur; kapatılırsa düz FTP'ye izin verilir (kartta uyarı var).
 - **Hesap = ad + parola + klasör.** Ad `<site_user>_<ek>` (ek `[a-z][a-z0-9]{0,15}`), klasör `htdocs/<domain>` altında göreceli (`FtpFolder`: en çok 8 düzey, başında nokta yok, yalnızca `[A-Za-z0-9._-]`). Boş klasör = projenin tamamı. Site başına en çok 20 hesap. Tablo: `site_ftp_accounts` (migration 0020).
 - **Daemon.** `pureftpd.passwd` her seferinde `state.db`'den baştan üretilir (0600), `pure-pw mkdb` ile indekslenir. Hesap sitenin kendi uid/gid'iyle çalışır (Linux hesabı ve kabuk yok). Klasör `runuser -u <site_user> -- mkdir -p` ile oluşturulur ve `realpath -e` çıktısı yolun kendisine eşit olmalıdır (bağ ile dışarı çıkılamaz). Askıdaki/silinmiş site ve duraklatılmış hesap yazılmaz. Parola yalnızca `$6$` sha-crypt özeti olarak durur (`FtpHash`). Güvenlik duvarında 21 ve pasif 40000-40049 yalnızca FTP açıkken açılır. Kimlik doğrulama yalnızca PureDB; sistem/PAM kapalı.
 - **Arayüz.** Site → SSH/FTP sekmesinde "FTP hesapları" kartı: ekle (parola boşsa üretilir ve bir kez gösterilir), yeni parola, duraklat/sürdür, sil. Yetki: Admin ve ilgili sitenin Site Manager'ı (`ftp` MANAGER_AREAS'ta, VIEW_AREAS'ta değil). Denetim: `ftp.create`, `ftp.password`, `ftp.toggle`, `ftp.delete`, `ftp.server`.
@@ -509,7 +510,7 @@ Tek çıktıda dört denetim; hiçbiri diğerini gizlemez:
 - **Sayfa genişliği** `--container-max: clamp(1200px, 92vw, 1920px)`; `dl`/`dd` tarayıcı girintisi sıfırlandı.
 - **Arama** (`ui/search.rs`, `GET /search`): site alan adları, hesaplar (yalnızca Admin) ve sayfa metinleri. Sayfa metinleri şablonlardan (`include_str!`) ve çeviri tablosundan (`Texts::lookup`) çıkarılır, ayrı bir liste tutulmaz. Siteye ait sekmeler, aramanın yapıldığı sitede (htmx `HX-Current-URL`) ya da kişinin ilk sitesinde sunulur. Hesabın açamayacağı yerler gösterilmez (`session::area_open`, istek korumasıyla aynı kural). Yeni bir sayfa eklenirse `ENTRIES` listesine yazılmalıdır.
 - **Test durumu:** fmt, clippy ve tüm testler temiz (WSL). Gerçek sunucuda denenmedi.
-- **Site türleri** (`SiteKind`: `Php`, `Wordpress`, `Static`, `Proxy(ProxyUpstream)`; `migrations/0021_site_kinds.sql`). Tür siteyi oluştururken seçilir ve değişmez. Node.js ve Python `CLAUDE.md`'de kapsam dışı olduğundan yok.
+- **Site türleri** (`SiteKind`: `Php`, `Wordpress`, `Static`, `Proxy(ProxyUpstream)`; `migrations/0021_site_kinds.sql`). Tür siteyi oluştururken seçilir ve değişmez. Node.js ve Python proje kurallarında kapsam dışı olduğundan yok.
   - Her türün OpenResty şablonu var: `wordpress.conf` ve `static.conf` `site.conf`'u `deny`/`front`/`php` bloklarıyla genişletir, `proxy.conf` bağımsızdır. `templates/openresty/README.md` (EN/TR) başka CMS'lerin (Drupal, Joomla) aynı yoldan eklenmesi için anlatır.
   - Statik site ve vekil PHP-FPM havuzu/servisi kurmaz (`SiteKind::runs_php`); kafes yine hesabı, klasörü ve kotayı açar. Bu türlerde Veritabanı, Önbellek ve Cron sekmeleri gizlidir ve o rotalar 404 verir. İzleme, `control` ve PHP yeniden başlatma listeleri de yalnızca PHP türlerini içerir.
   - **Vekili yalnızca Admin açar** (SSRF ve DNS yeniden bağlama riski). `ProxyUpstream` yalnızca `http(s)://sunucu[:port]` kabul eder; loopback, link-local, belirsiz/çok noktaya adres, `localhost`, köşeli parantez, yol, kullanıcı bilgisi ve tek etiketli ad reddedilir. Kalan risk: adı loopback'e çözülen bir alan adı doğrulamada yakalanmaz.
@@ -534,15 +535,15 @@ Tek çıktıda dört denetim; hiçbiri diğerini gizlemez:
   - Dosyalar `runuser -u <kullanıcı> -- tar --acls` ile (site kullanıcısı olarak), veritabanları `mariadb-dump` / `pg_dump` ile yedeklenir ve `restic backup --stdin-from-command` ile akıtılır. `nice -n 19 ionice -c 3`, `GOMAXPROCS=2`.
   - İlke: sıklık (günlük/haftalık/aylık), kapsam (hepsi/dosyalar/veritabanları), yer, saklanacak sayı (admin üst sınırı `max_keep`), saat aralığı (varsayılan 02-06). Zamanlayıcı dakikada bir bakar; disk acil durumunda yedek almaz. `restic forget --prune` ile en eskiler silinir; geri yükleme öncesi güvenlik kopyaları ayrı sayılır (`SAFETY_KEEP = 2`).
   - Geri yükleme: önce güvenlik kopyası, sonra `<proje>.acp-restore` / `.acp-old` ile takas (site kullanıcısı olarak). İndirme `/var/lib/acpalius-backup-downloads/<24 hex>/` içinde hazırlanır, 60 dakika sonra silinir, web sunar.
-  - Ayrı kuyruk `backup_tasks`; daemon'da `work_backups`. Site silinince uzak veri silinmez. IPC: `SetBackupSettings`, `TestBackupTarget` (**CLAUDE.md İstisna 3'e eklenmeli**).
-- **Zararlı yazılım taraması** (`malware.rs` çekirdek/daemon, `db/malware.rs`, migration 0024): LMD `maldet` root olarak, yalnızca rapor (`quarantine_hits=0,quarantine_clean=0,email_alert=0`), `nice`+`ionice`. Klasör önce `runuser -u <kullanıcı> -- find <yol> -maxdepth 0 -type d` ile denetlenir. Kipler: tümü / son N gün (`--scan-recent`, 0-30) / tek klasör. Kuyruk `malware_scans` (web yazar, daemon sonucu yazar). Gece taraması yalnızca admin (`malware_schedule`, saat; günde bir; öncesinde `--update-sigs`). Site kullanıcısı yalnızca kendi sitesini elle tarar. **CLAUDE.md sapması:** root tarayıcı site dizinlerini okur ("root site dizinine inmez" kuralının tek istisnası; yalnızca rapor ve klasör denetimiyle hafifletildi). Kurulum: `--with-maldet` / `--without-maldet`; LMD'nin kendi cron'u ve servisi kapatılır.
+  - Ayrı kuyruk `backup_tasks`; daemon'da `work_backups`. Site silinince uzak veri silinmez. IPC: `SetBackupSettings`, `TestBackupTarget` (**İstisna 3'e eklenmeli**).
+- **Zararlı yazılım taraması** (`malware.rs` çekirdek/daemon, `db/malware.rs`, migration 0024): LMD `maldet` root olarak, yalnızca rapor (`quarantine_hits=0,quarantine_clean=0,email_alert=0`), `nice`+`ionice`. Klasör önce `runuser -u <kullanıcı> -- find <yol> -maxdepth 0 -type d` ile denetlenir. Kipler: tümü / son N gün (`--scan-recent`, 0-30) / tek klasör. Kuyruk `malware_scans` (web yazar, daemon sonucu yazar). Gece taraması yalnızca admin (`malware_schedule`, saat; günde bir; öncesinde `--update-sigs`). Site kullanıcısı yalnızca kendi sitesini elle tarar. **Proje kurallarından sapma:** root tarayıcı site dizinlerini okur ("root site dizinine inmez" kuralının tek istisnası; yalnızca rapor ve klasör denetimiyle hafifletildi). Kurulum: `--with-maldet` / `--without-maldet`; LMD'nin kendi cron'u ve servisi kapatılır.
 - **PHP sürümleri 7.0-8.5** (`PhpVersion` 11 değer; migration 0025 `sites.php_version` CHECK'ini sütun değişimiyle kaldırır, tablo yeniden kurulmaz çünkü `DROP TABLE` ON DELETE CASCADE'i tetiklerdi):
   - Admin sayfası: Admin Area → Settings → PHP. Kur / Aç-Kapat / Kaldır. Kuyruk `php_tasks` (web yazar, daemon `php_versions.rs` çalıştırır, bir seferde bir görev). Kurulum: `add-apt-repository ppa:ondrej/php` (yoksa), `apt-get update`, `php<v>-fpm/-cli/-common`, sonra yaygın modüller (önce hepsi birden, olmazsa tek tek; olmayan paket atlanır), paylaşılan `php<v>-fpm` servisi kapatılır, ionCube, modül durumu kaydı. Kaldırma: `apt-get purge ^php<v>\.-`, `/etc/php/<v>` silinir.
   - Açık/kapalı durumu `settings.php_inactive`; kurulu liste `settings.php_installed` (daemon yazar; yoksa dosya sistemi). Sitelerin kullandığı sürüm kapatılamaz ve kaldırılamaz (web ve daemon ikisi de denetler). 8.3 altı "güvenlik güncellemesi yok" diye işaretlenir.
   - **ionCube her sürümle gelir, kapalıdır:** `/usr/local/lib/acpalius-ioncube/` (HTTPS ile ionCube'dan, bir kez), `mods-available/ioncube.ini` (`priority=00`); bağlantı yalnızca admin açınca kurulur. Yükleyicisi olmayan sürümde (ör. en yeni) modül yoktur. İndirmenin ayrı sağlama toplamı yok. Daemon açılışta eksik olan sürümlere tamamlar.
   - **Tüm modüller** (`PhpExtension` artık doğrulanmış ad: `^[a-z][a-z0-9_]{0,31}$`) `mods-available/*.ini` içinden listelenir; `phpenmod`/`phpdismod -s fpm` ile açılıp kapatılır, `php-fpm -t` hata verirse geri alınır. Ayarlar `PhpServerSettings.modules` (ad → açık/kapalı); eski `enabled_extensions` bir kez okunur.
   - Önbellek sekmesi menüden kalktı (kart yalnızca Ayarlar'da). Email Routing kaldırıldı.
-  - **CLAUDE.md:** "PHP 7.x için varsayılan destek yok" kuralı korunur (varsayılan yalnızca 8.3-8.5); 7.x-8.2 admin tercihiyle isteğe bağlıdır. İstisna 3'e `PhpExtension` adı, panelin PHP sürümü kuyruğu eklenmeli.
+  - **Proje kuralları:** "PHP 7.x için varsayılan destek yok" kuralı korunur (varsayılan yalnızca 8.3-8.5); 7.x-8.2 admin tercihiyle isteğe bağlıdır. İstisna 3'e `PhpExtension` adı, panelin PHP sürümü kuyruğu eklenmeli.
 - **Gerçek sunucuda denenecek:** restic ile gerçek S3/R2, geri yükleme takası, `tar --acls`, `pg_dump`/`mariadb-dump`; LMD kurulumu ve taraması; PPA'dan eski PHP sürümlerinin kurulumu (7.0-7.4 Ubuntu 24.04'te PPA'dan gelir), modül paketlerinin adları, ionCube indirmesi, `phpenmod` önceliği.
 
 ## Aşama 14: imzalı sürümler ve güncelleme (v1.1.0)
@@ -551,6 +552,16 @@ Tek çıktıda dört denetim; hiçbiri diğerini gizlemez:
 - Kurulum betiği imzayı ve özeti denetlemeden indirilen hiçbir şeyi çalıştırmaz; eski sürümü `--allow-downgrade` olmadan reddeder. Başka anahtara güvenmek yalnızca sunucuda root'un işidir: `/etc/acpalius/release.pub`.
 - Geri alma `scripts/install.sh` içinde: eski ikililer, birimler ve `state.db` `/var/lib/acpalius-previous/` altında tutulur; yeni sürüm açılmazsa geri konur.
 - Panelden güncelleme: web yalnızca `Update {status|check|start}` gönderir. Daemon `systemd-run --unit=acpalius-update` ile `acpalius-cli update` başlatır. Web indirilen dosyaya hiç dokunmaz, bu yüzden ikinci bir doğrulamaya gerek yoktur.
+
+## 1.3 notları
+
+- **Güncelleme ilerlemesi:** Admin → Update sayfası `journal`daki `==>` adımlarından aşama ve yüzde çıkarır (`ui/admin/update_progress.rs`). Güncelleme birimi en fazla 90 dakika çalışır (`RuntimeMaxSec`); `scripts/install.sh` erken çıkışta da eski sürümü geri koyar.
+- **Panel adresi:** girilen alan adının A/AAAA kayıtları sunucu adresleriyle karşılaştırılır (`core/src/pointing.rs`, `web/src/dnscheck.rs`). "SSL al" tek adımdır (`SecurePanel`): sertifika alınamazsa eski erişim geri gelir.
+- **Panel TLS:** alan adı yokken `web/src/tls.rs` `/etc/acpalius/panel-tls` ile HTTPS sunar.
+- **Zararlı yazılım taraması** `systemd-run` kum havuzunda çalışır: yalnızca taranan site salt okunur görünür, ağ ve aygıtlar kapalıdır.
+- **FTP** TLS zorunluyken veri kanalı da şifrelidir. EOL PHP sürümleri seçimde uyarı gösterir.
+- **Uygulama mağazası** (`daemon/src/dispatch/apps.rs`, IPC `InstallApp`): boş, etkin, PHP 8.3+ bir PHP sitesine Joomla, Drupal, Laravel veya Symfony. Her adım site kullanıcısı olarak, argüman dizisiyle; parolalar stdin'den. Joomla arşivi ve Composer SHA-256 ile sabitlidir; diğerleri Packagist'ten tek bir ana sürüme bağlı gelir. Başarısız kurulum kopyaladığı dosyaları geri alır. SMF, MyBB ve ProcessWire yoktur: yalnızca web sihirbazı sunarlar, açık sihirbaz bırakmadan kurulamazlar.
+- Salt okunur rolde site sayfalarındaki formlar gizlenir (`.acp-readonly`); yetki denetimi sunucuda aynen kalır.
 
 ## 1.1.0 notları
 

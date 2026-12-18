@@ -39,7 +39,8 @@ fn options(tls_required: bool, certificate: &Path, pdb: &Path) -> Vec<(&'static 
         // Only virtual users: nobody signs in with a Linux or PAM account.
         ("UnixAuthentication", "no".into()),
         ("PAMAuthentication", "no".into()),
-        ("TLS", if tls_required { "2" } else { "1" }.into()),
+        // 3: the file transfers too, not only the sign-in and commands.
+        ("TLS", if tls_required { "3" } else { "1" }.into()),
         ("TLSCipherSuite", "HIGH:MEDIUM:+TLSv1:!SSLv2:!SSLv3".into()),
         (
             "PassivePortRange",

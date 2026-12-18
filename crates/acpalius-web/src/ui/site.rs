@@ -50,6 +50,7 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/sites/{id}/settings", get(settings_tab))
         .route("/sites/{id}/metrics", get(site_metrics))
         .route("/sites/{id}/stats", get(site_stats))
+        .route("/sites/{id}/pointing", get(super::pointing::site))
         .route("/sites/{id}/status", get(status))
         .route("/sites/{id}/usage", get(usage))
         .route("/sites/{id}/retry", post(retry))
@@ -161,6 +162,8 @@ pub(super) struct SiteTemplate {
     csrf: Option<String>,
     account: String,
     pub admin: bool,
+    /// A role lets the account look at this site, not change it.
+    readonly: bool,
     installed: Installed,
     pub error: Option<&'static str>,
     /// What the validator said about the refused value.
@@ -208,6 +211,7 @@ pub(super) struct SiteTemplate {
     transfer_used_mb: i64,
     pub dash: Option<DashView>,
     pub wp: Option<super::wordpress::WpCard>,
+    pub apps: Option<super::apps::AppCard>,
 }
 
 /// What the dashboard tab shows that the other tabs do not.
@@ -266,8 +270,12 @@ impl SiteTemplate {
         error: &str,
     ) -> Result<Self, AppError> {
         let t = i18n::from_request(headers);
+        let readonly = !user.is_admin()
+            && !user.permissions.edits_sites()
+            && !acpalius_core::db::accounts::manages_site(&state.pool, user.id, site.id).await?;
         Ok(Self {
             t,
+            readonly,
             account: user.username.as_str().to_owned(),
             admin: user.is_admin(),
             csrf: Some(user.csrf),
@@ -316,6 +324,7 @@ impl SiteTemplate {
             transfer_used_mb: 0,
             dash: None,
             wp: None,
+            apps: None,
             site,
         })
     }
@@ -439,6 +448,7 @@ pub(super) async fn fill_dashboard(
     if page.site.kind == SiteKind::Wordpress {
         page.wp = Some(super::wordpress::card(state, &page.site).await?);
     }
+    page.apps = super::apps::card(state, &page.site).await?;
     Ok(())
 }
 #[derive(Deserialize)]

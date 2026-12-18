@@ -7,6 +7,11 @@ use axum::extract::{Query, State};
 use axum::http::HeaderMap;
 use serde::Deserialize;
 
+#[path = "update_progress.rs"]
+mod progress;
+
+use progress::{Outcome as RunOutcome, Progress};
+
 use super::{Frame, Outcome, order, page};
 use crate::auth::session::{CurrentUser, Protected};
 use crate::ipc_client;
@@ -19,6 +24,10 @@ const ASK_WAIT: std::time::Duration = std::time::Duration::from_secs(45);
 
 page!("web/admin/update.html" UpdateTemplate {
     info: Option<UpdateInfo>,
+    progress: Option<Progress>,
+    state_text: &'static str,
+    level: &'static str,
+    live: bool,
     instance_tab: &'static str
 });
 
@@ -47,7 +56,25 @@ pub(super) async fn page(
         _ => None,
     };
     let frame = Frame::new(&state, &headers, user, &outcome).await;
-    render(&UpdateTemplate::of(frame, "instance", info, "update"))
+    let run = info
+        .as_ref()
+        .map(|info| progress::read(&info.log, info.running))
+        .filter(|run| run.outcome != RunOutcome::Idle);
+    let t = crate::i18n::from_request(&headers);
+    let (state_text, level) = match run.as_ref().map(|run| run.outcome) {
+        Some(RunOutcome::Running) => (t.update_running, "ok"),
+        Some(RunOutcome::Done) => (t.update_done, "ok"),
+        Some(RunOutcome::UpToDate) => (t.up_to_date, "ok"),
+        Some(RunOutcome::RolledBack) => (t.update_rolled_back, "warn"),
+        Some(RunOutcome::TimedOut) => (t.update_timed_out, "danger"),
+        Some(RunOutcome::Failed) => (t.update_failed, "danger"),
+        Some(RunOutcome::Idle) | None => ("", "ok"),
+    };
+    // Also while nothing answers: the update is restarting the daemon.
+    let live = info.as_ref().is_none_or(|info| info.running);
+    render(&UpdateTemplate::of(
+        frame, "instance", info, run, state_text, level, live, "update",
+    ))
 }
 
 #[derive(Deserialize)]

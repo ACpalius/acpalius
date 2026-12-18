@@ -12,7 +12,7 @@ use crate::system::CommandRunner;
 
 const CLI: &str = "/usr/local/sbin/acpalius-cli";
 const UNIT: &str = "acpalius-update";
-const LOG_LINES: &str = "200";
+const LOG_LINES: &str = "400";
 
 /// The release `update --check` names, when it is newer than the installed one.
 fn newer(output: &str) -> Option<String> {
@@ -60,6 +60,9 @@ impl<R: CommandRunner> Dispatcher<R> {
                             "--unit",
                             UNIT,
                             "--setenv=HOME=/root",
+                            // Building from source on a small server is slow;
+                            // anything past this is stuck.
+                            "--property=RuntimeMaxSec=5400",
                             CLI,
                             "update",
                         ],

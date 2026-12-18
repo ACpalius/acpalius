@@ -250,6 +250,36 @@ else
   rm -rf "$tmp"
 fi
 
+step "Composer (the application store installs Drupal, Laravel and Symfony with it)"
+# Pinned like WP-CLI. Joomla needs no Composer.
+COMPOSER_VERSION=2.11.4
+COMPOSER_SHA256=564e8ef1c09f08d3e3244b652e61379ee5153a8ea014debce0490ac9f81ec8de
+COMPOSER=/usr/local/bin/composer.phar
+if [ -f "$COMPOSER" ] && echo "$COMPOSER_SHA256  $COMPOSER" | sha256sum -c --quiet - >/dev/null 2>&1; then
+  echo "already installed"
+else
+  tmp="$(mktemp -d)"
+  if curl -fsSL -o "$tmp/composer.phar" \
+      "https://github.com/composer/composer/releases/download/$COMPOSER_VERSION/composer.phar" \
+    && echo "$COMPOSER_SHA256  $tmp/composer.phar" | sha256sum -c --quiet -; then
+    install -m 0644 -o root -g root "$tmp/composer.phar" "$COMPOSER"
+    echo "Composer $COMPOSER_VERSION installed"
+  else
+    echo "warning: Composer could not be downloaded or its checksum did not match; Drupal, Laravel and Symfony cannot be installed"
+  fi
+  rm -rf "$tmp"
+fi
+
+step "PHP modules the applications need"
+# For every PHP from 8.3 on that is already there; the panel names what is
+# still missing when an installation is refused.
+for version in 8.3 8.4 8.5; do
+  [ -x "/usr/bin/php$version" ] || continue
+  apt-get install -y -qq -o DPkg::Lock::Timeout=900 \
+    "php$version-gd" "php$version-mbstring" "php$version-mysql" "php$version-xml" "php$version-zip" >/dev/null \
+    || echo "warning: some PHP $version modules could not be installed"
+done
+
 step "phpMyAdmin (the database manager can use it instead of Adminer)"
 # A release with a pinned checksum, put where the daemon looks. phpMyAdmin 5.2
 # does not support PHP 8.4, so it needs PHP 8.3 next to the sites' PHP.
@@ -292,7 +322,7 @@ cred=/root/acpalius-admin.txt
 # Where the panel is. It listens on every address until it is given a domain.
 ip="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "src") {print $(i + 1); exit}}')"
 ip="${ip:-<server-ip>}"
-panel_url="http://$ip:8870"
+panel_url="https://$ip:8870"
 private_note=""
 case "$ip" in
   10.* | 192.168.* | 172.1[6-9].* | 172.2[0-9].* | 172.3[0-1].*)
@@ -355,7 +385,7 @@ acpalius-cli integrity accept >/dev/null || true
 
 step "Health check"
 systemctl is-active acpalius-daemon acpalius-web openresty || die "a service is not running; see: journalctl -u acpalius-daemon -u acpalius-web"
-curl -fsS -o /dev/null http://127.0.0.1:8870/login && echo "panel answers on 127.0.0.1:8870" ||
+curl -kfsS -o /dev/null https://127.0.0.1:8870/login && echo "panel answers on 127.0.0.1:8870" ||
   echo "note: nothing answers on port 8870 (a changed panel port is fine)"
 acpalius-cli health || echo "acpalius-cli health reported a problem (see above)"
 
@@ -380,9 +410,10 @@ cat <<DONE
 $( [ -z "$private_note" ] || printf '\n        (%s)\n' "$private_note" )
 $signin
 
- The panel speaks plain HTTP on port 8870 until you give it a domain.
- Do that soon: Admin Area > Settings > Panel access (Let's Encrypt is
- built in). The panel then moves behind HTTPS and closes port 8870.
+ Until the panel has a domain it uses a certificate of its own on port
+ 8870, so the browser warns once: choose to continue. Give it a domain
+ soon: Admin Area > Settings > Panel access (Let's Encrypt is built in).
+ The panel then moves to that name and closes port 8870.
  Two-factor login can be turned on under Security.
 
  Health check any time:   acpalius-cli health

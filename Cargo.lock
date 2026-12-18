@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "acpalius-cli"
-version = "1.2.1"
+version = "1.3.0"
 dependencies = [
  "acpalius-core",
  "clap",
@@ -19,7 +19,7 @@ dependencies = [
 
 [[package]]
 name = "acpalius-core"
-version = "1.2.1"
+version = "1.3.0"
 dependencies = [
  "argon2",
  "data-encoding",
@@ -39,7 +39,7 @@ dependencies = [
 
 [[package]]
 name = "acpalius-daemon"
-version = "1.2.1"
+version = "1.3.0"
 dependencies = [
  "acpalius-core",
  "askama",
@@ -70,7 +70,7 @@ dependencies = [
 
 [[package]]
 name = "acpalius-web"
-version = "1.2.1"
+version = "1.3.0"
 dependencies = [
  "acpalius-core",
  "acpalius-daemon",
@@ -88,6 +88,7 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tokio",
+ "tokio-rustls",
  "tokio-util",
  "tower",
  "tracing",

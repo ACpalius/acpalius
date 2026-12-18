@@ -1,0 +1,53 @@
+<div class="card card-brand">
+  {% call ui::card_header(t.app_card) %}{% endcall %}
+  <div class="card-body">
+    {% if let Some(app) = apps.installed %}
+    <p>{{ t.app_installed }} <strong>{{ app.label() }}</strong></p>
+    {% if let Some(login) = apps.login %}
+    <p>{{ t.app_admin_user }}: <strong>{{ login }}</strong></p>
+    {% endif %}
+    {% if let Some(password) = apps.password %}
+    <div class="acp-secret">
+      <div class="form-label">{{ t.app_password_once }}</div>
+      {% call ui::copy(password, t.copied) %}{% endcall %}
+    </div>
+    {% endif %}
+    <a class="btn btn-white" href="{{ apps.open_url }}" target="_blank" rel="noopener">{{ t.app_open }}</a>
+    {% else %}
+    <p class="text-secondary">{{ t.app_card_hint }}</p>
+    <form method="post" action="/sites/{{ site.id }}/apps">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <div class="row g-3">
+        <div class="col-md-6">
+          <label class="form-label" for="app-kind">{{ t.app_choose }}</label>
+          <select class="form-select" id="app-kind" name="app">
+            {% for choice in apps.choices.iter() %}
+            <option value="{{ choice.name() }}">{{ choice.label() }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label" for="app-title">{{ t.app_title }}</label>
+          <input class="form-control" id="app-title" name="title" maxlength="100">
+        </div>
+        <div class="col-md-6">
+          <label class="form-label" for="app-user">{{ t.app_admin_user }}</label>
+          <input class="form-control" id="app-user" name="admin_user" autocapitalize="none" spellcheck="false">
+        </div>
+        <div class="col-md-6">
+          <label class="form-label" for="app-email">{{ t.app_admin_email }}</label>
+          <input class="form-control" type="email" id="app-email" name="admin_email">
+        </div>
+        <div class="col-md-6">
+          <label class="form-label" for="app-password">{{ t.app_admin_password }}</label>
+          <input class="form-control" type="password" id="app-password" name="password" minlength="12" maxlength="128" autocomplete="new-password" data-strength="app-strength">
+          {% call ui::strength("app-strength", t.strength_labels) %}{% endcall %}
+          <small class="form-hint">{{ t.app_password_hint }}</small>
+        </div>
+      </div>
+      <p class="text-secondary mt-3 mb-2">{{ t.app_waiting }}</p>
+      <button class="btn btn-primary">{{ t.app_install }}</button>
+    </form>
+    {% endif %}
+  </div>
+</div>

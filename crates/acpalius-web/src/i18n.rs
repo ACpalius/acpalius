@@ -57,7 +57,6 @@ texts! {
     two_factor_menu: "2FA security", "İki adımlı giriş";
     jobs_active: "Background jobs in progress", "Süren arka plan işleri";
     backups: "Backups", "Yedekler";
-    soon_backups: "Encrypted Restic backups to Cloudflare R2 or S3.", "Cloudflare R2 veya S3'e şifreli Restic yedekleri.";
     security: "Security", "Güvenlik";
     settings: "Settings", "Ayarlar";
     language: "Language", "Dil";
@@ -77,7 +76,6 @@ texts! {
     type_to_confirm: "To confirm, type:", "Onaylamak için şunu yazın:";
     copy: "Copy", "Kopyala";
     copied: "Copied!", "Kopyalandı!";
-    redis_when_enabled: "Redis is not enabled yet. These connection details apply as soon as you switch it on below.", "Redis henüz etkin değil. Aşağıdan açtığınız anda bu bağlantı bilgileri geçerli olur.";
     generate_password: "Generate a strong password", "Güçlü parola üret";
     runtime: "Runtime", "Çalışma ortamı";
     manage: "Manage", "Yönet";
@@ -147,6 +145,24 @@ texts! {
         "İsteklerin gideceği yer, örneğin http://203.0.113.10:3000. Yalnızca genel bir adres kabul edilir, bu sunucunun kendisi olmaz.";
     runtime_static: "Static files, no PHP", "Statik dosyalar, PHP yok";
     runtime_proxy: "Reverse proxy to", "Ters vekil, hedef:";
+    app_card: "Applications", "Uygulamalar";
+    app_card_hint: "Puts a ready-to-use application on this empty site: files, database and administrator, with no setup wizard left open. Laravel and Symfony come as an empty project without accounts.",
+        "Bu boş siteye kullanıma hazır bir uygulama kurar: dosyalar, veritabanı ve yönetici; açık kurulum sihirbazı kalmaz. Laravel ve Symfony hesapsız, boş proje olarak gelir.";
+    app_choose: "Application", "Uygulama";
+    app_title: "Site name (Joomla, Drupal)", "Site adı (Joomla, Drupal)";
+    app_admin_user: "Administrator (Joomla, Drupal)", "Yönetici (Joomla, Drupal)";
+    app_admin_email: "Administrator e-mail (Joomla, Drupal)", "Yönetici e-postası (Joomla, Drupal)";
+    app_admin_password: "Administrator password (Joomla, Drupal)", "Yönetici parolası (Joomla, Drupal)";
+    app_password_hint: "At least 12 characters. Leave empty to get a generated one, shown once.",
+        "En az 12 karakter. Boş bırakırsan üretilir ve bir kez gösterilir.";
+    app_password_once: "Administrator password, shown once", "Yönetici parolası, bir kez gösterilir";
+    app_waiting: "The installation takes a few minutes. Keep this page open.",
+        "Kurulum birkaç dakika sürer. Bu sayfayı açık tut.";
+    app_install: "Install", "Kur";
+    app_installed: "Installed:", "Kurulu uygulama:";
+    app_open: "Open", "Aç";
+    error_app: "The application could not be installed. The site must be empty and the daemon log says which step failed.",
+        "Uygulama kurulamadı. Site boş olmalı; hangi adımın başarısız olduğu daemon günlüğünde yazıyor.";
     wp_card: "Install WordPress", "WordPress kur";
     wp_card_hint: "Downloads WordPress, makes its database and creates the first administrator. The password is shown once when you leave it empty.",
         "WordPress'i indirir, veritabanını açar ve ilk yöneticiyi oluşturur. Parolayı boş bırakırsan bir kez gösterilir.";
@@ -167,7 +183,6 @@ texts! {
     php_version: "PHP version", "PHP sürümü";
     memory: "Memory limit (MB)", "Bellek sınırı (MB)";
     cpu: "CPU limit (%, 100 is one core)", "İşlemci sınırı (%, 100 bir çekirdek)";
-    resources: "RAM / CPU / Disk / Transfer", "RAM / CPU / Disk / Aktarım";
     disk_limit: "Site disk limit (GiB)", "Site disk sınırı (GiB)";
     disk_limit_hint: "Limits files under this site's /home directory.",
         "Bu sitenin /home altındaki dosyalarını sınırlar.";
@@ -259,7 +274,6 @@ texts! {
     port: "Port", "Port";
     database_user: "User", "Kullanıcı";
     new_password: "New password", "Yeni parola";
-    type_name: "Type the database name to delete it", "Silmek için veritabanı adını yazın";
     delete: "Delete", "Sil";
     db_pending: "Setting up", "Kuruluyor";
     db_active: "Ready", "Hazır";
@@ -274,7 +288,6 @@ texts! {
     save: "Save", "Kaydet";
     job_databases: "Updating databases", "Veritabanlarını güncelleme";
     job_redis: "Updating Redis", "Redis'i güncelleme";
-    type_domain: "Type the domain to confirm", "Onaylamak için alan adını yazın";
     new_api_key: "New API key", "Yeni API anahtarı";
     no_api_keys: "No API keys yet.", "Henüz API anahtarı yok.";
     scope: "Permission", "Yetki";
@@ -312,7 +325,6 @@ texts! {
     site_user: "Site user", "Site kullanıcısı";
     site_user_hint: "Linux user for this site, e.g. cayci. Letters, digits, _ and - only.",
         "Bu sitenin Linux kullanıcısı, örn. cayci. Harf, rakam, _ ve - kullanılabilir.";
-    ip_address: "IP address", "IP adresi";
     file_manager: "File Manager", "Dosya Yöneticisi";
     cron_jobs: "Cron Jobs", "Zamanlanmış Görevler";
     logs: "Logs", "Günlükler";
@@ -331,10 +343,7 @@ texts! {
     php_save_custom: "Save custom PHP settings", "Özel PHP ayarlarını kaydet";
     php_reset_custom: "Reset to package defaults", "Paket varsayılanlarına dön";
     php_reset_confirm: "This removes the ACpalius override for this version and restarts its active site PHP-FPM services.", "Bu sürümün ACpalius özel ayar dosyasını kaldırır ve etkin site PHP-FPM servislerini yeniden başlatır.";
-    php_extensions: "PHP-FPM extensions", "PHP-FPM modülleri";
     php_extensions_hint: "Every module of this version is listed. Switching one restarts the PHP-FPM service of the sites that use this version. If PHP rejects the change, it is undone.", "Bu sürümün tüm modülleri listelenir. Birini değiştirmek, bu sürümü kullanan sitelerin PHP-FPM servisini yeniden başlatır. PHP değişikliği reddederse geri alınır.";
-    php_extension_installed: "Installed", "Kurulu";
-    php_extension_missing: "Not installed", "Kurulu değil";
     php_extension_enabled: "Enabled", "Etkin";
     php_extension_disabled: "Disabled", "Kapalı";
     php_enable: "Enable", "Aç";
@@ -351,7 +360,6 @@ texts! {
     vhost_missing: "The vhost is not written yet. It appears once the site is set up.", "Vhost henüz yazılmadı. Site kurulunca burada görünür.";
     validate_and_save: "Check and save", "Denetle ve kaydet";
     vhost_reset: "Go back to the generated vhost", "Panelin ürettiği vhost'a dön";
-    coming_soon: "Coming soon", "Yakında";
     cron_count: "Tasks", "Görev";
     cron_status_missing: "Run status unavailable", "Çalışma durumu alınamadı";
     cron_command: "Command", "Komut";
@@ -398,7 +406,6 @@ texts! {
     bk_schedule_intro: "Only an administrator sets these. Site users can still take, download and restore backups by hand.", "Bunları yalnızca yönetici ayarlar. Site kullanıcıları yine elle yedek alabilir, indirebilir ve geri yükleyebilir.";
     bk_schedule_off: "Off", "Kapalı";
     bk_no_sites: "There are no sites yet.", "Henüz site yok.";
-    bk_window: "Time window for scheduled backups", "Zamanlanmış yedekler için saat aralığı";
     bk_window_hint: "Scheduled backups only start between these hours (server time), so they stay out of the way of your visitors. Equal hours mean any time.", "Zamanlanmış yedekler yalnızca bu saatler arasında (sunucu saati) başlar; ziyaretçileri yormaz. Eşit saatler her zaman demektir.";
     bk_from: "From (hour)", "Başlangıç (saat)";
     bk_to: "Until (hour)", "Bitiş (saat)";
@@ -419,11 +426,9 @@ texts! {
     bk_secret_hint: "Stored encrypted. It is never shown again.", "Şifrelenerek saklanır. Bir daha gösterilmez.";
     bk_account: "Account ID", "Hesap kimliği";
     bk_test: "Test this place", "Bu yeri dene";
-    bk_test_done: "The place works.", "Yer çalışıyor.";
     bk_save: "Save backup settings", "Yedek ayarlarını kaydet";
     bk_key_note: "Backups are encrypted with a key worked out from /etc/acpalius/secret.key. Keep a copy of that file somewhere else: without it the backups cannot be opened.", "Yedekler, /etc/acpalius/secret.key dosyasından türetilen bir anahtarla şifrelenir. Bu dosyanın bir kopyasını başka bir yerde saklayın: o olmadan yedekler açılamaz.";
     bk_remote_note: "Deleting a site does not delete its backups from AWS S3 or Cloudflare R2; remove them there if you no longer need them.", "Bir siteyi silmek yedeklerini AWS S3 veya Cloudflare R2'den silmez; gerekmiyorsa oralardan kaldırın.";
-    bk_http_note: "Without a place switched on, sites cannot be backed up.", "Hiçbir yer açık değilse siteler yedeklenemez.";
     bk_no_place: "The administrator has not switched on a place for backups yet.", "Yönetici henüz yedekler için bir yer açmadı.";
     bk_now: "Back up now", "Şimdi yedekle";
     bk_what: "What to back up", "Neyi yedekle";
@@ -456,10 +461,8 @@ texts! {
     bk_delete_confirm: "Delete this backup for good?", "Bu yedek kalıcı olarak silinsin mi?";
     bk_download: "Download", "İndir";
     bk_prepare: "Prepare download", "İndirmeyi hazırla";
-    bk_ready: "Ready", "Hazır";
     bk_download_note: "A prepared download is kept for one hour.", "Hazırlanan indirme bir saat saklanır.";
     bk_part_files: "Files", "Dosyalar";
-    bk_part_db: "Database", "Veritabanı";
     bk_tasks: "Recent activity", "Son işlemler";
     bk_task_backup: "Backup", "Yedekleme";
     bk_task_restore: "Restore", "Geri yükleme";
@@ -537,6 +540,31 @@ texts! {
     update_available: "New version", "Yeni sürüm";
     up_to_date: "Up to date", "Güncel";
     update_now: "Update now", "Şimdi güncelle";
+    update_restarts: "The page follows along by itself. The panel restarts near the end and may not answer for a moment.", "Sayfa kendiliğinden yenilenir. Sona doğru panel yeniden başlar ve kısa süre yanıt vermeyebilir.";
+    update_done: "Update finished", "Güncelleme tamamlandı";
+    readonly_notice: "You can view this site but not change it.", "Bu siteyi görüntüleyebilirsiniz, değiştiremezsiniz.";
+    pointing_title: "Domain, DNS and SSL", "Alan adı, DNS ve SSL";
+    pointing_checking: "Checking DNS…", "DNS kontrol ediliyor…";
+    pointing_check: "Check DNS", "DNS'i kontrol et";
+    pointing_check_name: "Name to check", "Kontrol edilecek ad";
+    pointing_this_server: "this server", "bu sunucu";
+    pointing_server_addresses: "This server", "Bu sunucu";
+    pointing_here: "Points to this server", "Bu sunucuyu gösteriyor";
+    pointing_here_help: "Visitors of this name reach this server.", "Bu adı açan ziyaretçiler bu sunucuya gelir.";
+    pointing_partly: "Partly elsewhere", "Kısmen başka yeri gösteriyor";
+    pointing_partly_help: "Some records lead here and some do not. Remove or fix the others, or certificates and visitors may fail.", "Kayıtların bir kısmı burayı, bir kısmı başka yeri gösteriyor. Diğerlerini silin veya düzeltin; yoksa sertifika ve ziyaretler hata verebilir.";
+    pointing_elsewhere: "Points to another address", "Başka bir IP'yi gösteriyor";
+    pointing_elsewhere_help: "Visitors do not reach this server. Change the A (and AAAA) records at your DNS provider.", "Ziyaretçiler bu sunucuya gelmiyor. DNS sağlayıcınızda A (ve AAAA) kayıtlarını değiştirin.";
+    pointing_cloudflare: "Behind Cloudflare", "Cloudflare arkasında";
+    pointing_cloudflare_help: "Cloudflare answers for this name, so DNS cannot show which server it forwards to. Check the records in Cloudflare.", "Bu ad için Cloudflare yanıt veriyor; hangi sunucuya yönlendirdiği DNS'ten görülemez. Kayıtları Cloudflare'de kontrol edin.";
+    pointing_missing: "No DNS record", "DNS kaydı yok";
+    pointing_missing_help: "The name has no address. The record was removed, not created yet, or the domain registration has ended.", "Bu adın adresi yok. Kayıt silinmiş, henüz eklenmemiş ya da alan adı tescili bitmiş olabilir.";
+    pointing_unknown: "Could not check", "Kontrol edilemedi";
+    pointing_unknown_help: "DNS did not answer in time. Try again.", "DNS zamanında yanıt vermedi. Yeniden deneyin.";
+    panel_through_proxy: "The name reaches this server through a proxy (for example Cloudflare): get the certificate without the DNS check", "Ad bu sunucuya bir proxy üzerinden ulaşıyor (örn. Cloudflare): sertifikayı DNS kontrolü olmadan al";
+    update_rolled_back: "The new version did not start, so the previous one was put back. The panel and sites work as before.", "Yeni sürüm açılmadığı için önceki sürüm geri getirildi. Panel ve siteler eskisi gibi çalışıyor.";
+    update_timed_out: "The update took too long and was stopped. Check the log, then try again.", "Güncelleme çok uzun sürdü ve durduruldu. Günlüğe bakıp yeniden deneyin.";
+    update_failed: "The update failed. The reason is in the log below.", "Güncelleme başarısız oldu. Nedeni aşağıdaki günlükte.";
     migrate_title: "Move a server", "Sunucu taşı";
     migrate_hint: "Sign in to the old server over SSH and bring its sites and databases here. The old server is only read. The password is not stored.", "Eski sunucuya SSH ile bağlanıp sitelerini ve veritabanlarını buraya alın. Eski sunucudan yalnızca okunur. Parola saklanmaz.";
     migrate_panel: "Old panel", "Kaynak panel";
@@ -620,14 +648,12 @@ texts! {
     logs_refused: "This log cannot be read: it is not a regular file.", "Bu günlük okunamıyor: düzenli bir dosya değil.";
     logs_unavailable: "The log could not be read. The daemon may be unavailable.", "Günlük okunamadı. Daemon yanıt vermiyor olabilir.";
     users: "Users", "Kullanıcılar";
-    system_settings: "System settings", "Sistem ayarları";
     on: "on", "açık";
     off: "off", "kapalı";
     new_user: "New user", "Yeni kullanıcı";
     add_user: "Add user", "Kullanıcı ekle";
     no_sites_found: "No site matches.", "Eşleşen site yok.";
     site_search_hint: "Type part of a domain and pick from the list.", "Alan adının bir kısmını yazın, listeden seçin.";
-    back_to_dashboard: "Back to Dashboard", "Dashboard'a dön";
     add_new: "Add new", "Yeni ekle";
     new_title: "What do you want to add?", "Ne eklemek istiyorsunuz?";
     search_username: "Search by user name", "Kullanıcı adına göre ara";
@@ -810,7 +836,6 @@ texts! {
     db_manager_text: "Adminer, a single-file tool to browse and edit the databases of MariaDB and PostgreSQL, runs on its own port as a service with no access to your sites. Sign in with a database user and its password; it lists only what that user may see.", "Adminer, MariaDB ve PostgreSQL veritabanlarını gezmek ve düzenlemek için tek dosyalık bir araçtır; kendi portunda, sitelerinize erişimi olmayan bir servis olarak çalışır. Bir veritabanı kullanıcısı ve parolasıyla girilir; yalnızca o kullanıcının görebildiğini gösterir.";
     db_manager_warning: "It is served over plain HTTP on its own port, so the password travels unencrypted until the panel has a domain with HTTPS. Turn it off when you are not using it.", "Kendi portunda düz HTTP ile sunulur; panele HTTPS'li bir alan adı verilene kadar parola şifrelenmeden gider. Kullanmadığınız zaman kapatın.";
     db_manager_open: "Open the database manager", "Veritabanı yöneticisini aç";
-    db_manager_admin_hint: "Each database has its own user, shown in its site's Databases tab. The manager signs in as that user, so it only shows that database.", "Her veritabanının kendi kullanıcısı vardır ve sitesinin Veritabanları sekmesinde görünür. Yönetici o kullanıcıyla girer, bu yüzden yalnızca o veritabanını gösterir.";
     db_manager_site_hint: "Opens this database in the manager, already signed in. No password to type.", "Bu veritabanını yönetici içinde, giriş yapılmış olarak açar. Parola yazmanız gerekmez.";
     error_manager_off: "The database manager is off. The administrator turns it on.", "Veritabanı yöneticisi kapalı. Yönetici açar.";
     error_manager_tool: "The chosen manager cannot open this database engine. The administrator can pick Adminer.", "Seçili yönetici bu veritabanı motorunu açamıyor. Yönetici Adminer seçebilir.";
@@ -826,7 +851,6 @@ texts! {
     db_admin_warning: "This login can change every database of the engine. Over plain HTTP the password is not encrypted.", "Bu giriş motorun tüm veritabanlarını değiştirebilir. Düz HTTP üzerinde parola şifrelenmez.";
     engine_running: "running", "çalışıyor";
     engine_stopped: "stopped", "durdu";
-    engine_unknown: "unknown", "bilinmiyor";
     restart: "Restart", "Yeniden başlat";
     performance_profile: "Performance profile", "Performans profili";
     profile_hint: "Applying writes these values and restarts the database engines; sites lose their database for a moment.",
@@ -897,7 +921,6 @@ texts! {
     summary_none: "none", "yok";
     summary_auto_backup: "Automatic backup", "Otomatik yedek";
     summary_cron: "Scheduled tasks", "Zamanlanmış görevler";
-    site_state: "Status", "Durum";
     site_limits: "Limits", "Sınırlar";
     res_memory: "Memory", "Bellek";
     res_cpu: "CPU", "İşlemci";
@@ -929,13 +952,11 @@ texts! {
         "Arka plan servisi yanıt vermiyor; bu yüzden değerler gösterilemiyor.";
     processes: "Running processes", "Çalışan süreçler";
     filter_all: "All", "Tümü";
-    filter_sites: "Sites", "Siteler";
     filter_system: "System", "Sistem";
     process_user: "User", "Kullanıcı";
     command: "Command", "Komut";
     process_state: "State", "Durum";
     timezone: "Time zone", "Saat dilimi";
-    back_to_sites: "Back to Sites", "Sitelere dön";
     instance: "Instance", "Sunucu (Instance)";
     events: "Events", "Olaylar";
     change_done: "Done. The server took the change.", "Tamamlandı. Sunucu değişikliği uyguladı.";
@@ -1148,7 +1169,6 @@ texts! {
     ssl_force: "Redirect HTTP to HTTPS", "HTTP isteklerini HTTPS'e yönlendir";
     ssl_force_hint: "Every plain request is answered with a permanent redirect to the secure address.", "Düz her istek güvenli adrese kalıcı yönlendirmeyle yanıtlanır.";
     ssl_install_title: "Install your own certificate", "Kendi sertifikanızı yükleyin";
-    ssl_replace_title: "Replace the certificate", "Sertifikayı değiştirin";
     ssl_chain: "Certificate and chain (PEM)", "Sertifika ve zincir (PEM)";
     ssl_chain_hint: "The certificate of this site first, then the intermediate certificates.", "Önce bu sitenin sertifikası, ardından ara sertifikalar.";
     ssl_key: "Private key (PEM)", "Özel anahtar (PEM)";
@@ -1229,37 +1249,7 @@ texts! {
     panel_le_need_cloudflare: "DNS-01 needs your own Cloudflare token (Account → Cloudflare).", "DNS-01 için kendi Cloudflare token'ınız gerekir (Hesabım → Cloudflare).";
     error_acme_no_panel: "The panel has no public name yet. Save one first.", "Panelin henüz bir genel adı yok. Önce bir ad kaydedin.";
     error_acme_not_admin: "Only an administrator can get the panel's certificate.", "Panelin sertifikasını yalnızca yönetici alabilir.";
-    email_routing_tab: "Email", "E-posta";
-    email_routing: "Email Routing", "E-posta yönlendirme";
-    email_hint: "Cloudflare Email Routing forwards mail sent to addresses of this domain to your own mailbox. It works in your own Cloudflare account and only for this domain.", "Cloudflare E-posta Yönlendirme, bu alan adının adreslerine gelen postayı kendi posta kutunuza iletir. Kendi Cloudflare hesabınızda ve yalnızca bu alan adı için çalışır.";
-    email_unavailable: "Email Routing cannot be shown now.", "E-posta yönlendirme şu an gösterilemiyor.";
-    email_on: "On", "Açık";
-    email_off: "Off", "Kapalı";
-    email_paused: "Paused", "Duraklatıldı";
-    email_turn_on: "Turn on", "Aç";
-    email_turn_off: "Turn off", "Kapat";
-    email_rules: "Addresses", "Adresler";
-    email_address: "Address", "Adres";
-    email_state: "State", "Durum";
-    email_sends_to: "Send to", "İlet";
-    email_drop: "Throw away", "At";
-    email_other: "Set up elsewhere", "Başka yerde ayarlı";
-    email_no_rules: "There are no addresses yet.", "Henüz adres yok.";
-    email_local_hint: "The part before the @. Only addresses of this domain.", "@ işaretinden önceki bölüm. Yalnızca bu alan adının adresleri.";
-    email_rule_name: "Name (optional)", "Ad (isteğe bağlı)";
-    email_to_hint: "Only verified destinations can be chosen.", "Yalnızca doğrulanmış hedefler seçilebilir.";
-    email_delete_confirm: "Remove this address?", "Bu adres kaldırılsın mı?";
-    email_catch_all: "Catch-all", "Tümünü yakala";
-    email_catch_all_hint: "What happens to mail sent to any address of this domain that has no rule.", "Bu alan adında kuralı olmayan adreslere gelen postaya ne yapılacağı.";
-    email_destinations: "Destination addresses", "Hedef adresler";
-    email_destinations_hint: "These belong to your Cloudflare account, not to this domain: removing one stops forwarding to it for every domain of the account.", "Bunlar bu alan adına değil Cloudflare hesabınıza aittir: birini kaldırmak, hesaptaki tüm alan adlarında ona iletmeyi durdurur.";
-    email_destination_new: "New destination address", "Yeni hedef adres";
-    email_destination_hint: "Cloudflare sends a message to it; it can be used after the link in it is opened.", "Cloudflare ona bir ileti gönderir; içindeki bağlantı açılınca kullanılabilir.";
-    email_destination_add: "Add", "Ekle";
-    email_verified: "Verified", "Doğrulandı";
     email_unverified: "Waiting for verification", "Doğrulama bekliyor";
-    email_no_destinations: "There are no destination addresses.", "Hedef adres yok.";
-    email_destination_delete_confirm: "Remove this destination address from the Cloudflare account?", "Bu hedef adres Cloudflare hesabından kaldırılsın mı?";
     error_email_apex: "Email Routing works on a whole Cloudflare zone, so it is offered only for a domain that is a zone of its own, not for a subdomain.", "E-posta yönlendirme tüm Cloudflare bölgesi üzerinde çalışır; bu yüzden yalnızca kendi başına bir bölge olan alan adı için sunulur, alt alan adı için değil.";
     error_email_unverified: "That destination address has not been verified yet. Open the link in the message Cloudflare sent to it.", "Bu hedef adres henüz doğrulanmadı. Cloudflare'in ona gönderdiği iletideki bağlantıyı açın.";
     error_acme_method: "A wildcard needs the DNS method and your connected Cloudflare account.", "Joker sertifika DNS yöntemini ve bağlı Cloudflare hesabınızı gerektirir.";
@@ -1402,6 +1392,7 @@ impl Texts {
             "invalid" => Some(self.error_invalid),
             "invalid_key" => Some(self.error_invalid_key),
             "wordpress" => Some(self.error_wordpress),
+            "app" => Some(self.error_app),
             "manager_off" => Some(self.error_manager_off),
             "manager_tool" => Some(self.error_manager_tool),
             "manager_failed" => Some(self.error_manager_failed),

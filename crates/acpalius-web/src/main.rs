@@ -10,9 +10,33 @@ use acpalius_web::config::{ConfigError, DEFAULT_LISTEN, parse_listen, runs_as_ro
 use acpalius_web::installed::Installed;
 use acpalius_web::ipc_client::DEFAULT_SOCKET;
 use acpalius_web::peer::refuse_site_users;
+use acpalius_web::security::DirectTls;
 use acpalius_web::state::AppState;
-use axum::Router;
+use acpalius_web::tls::{self, TlsListener};
 use axum::middleware;
+use axum::serve::ListenerExt;
+use axum::{Extension, Router};
+use tokio_rustls::TlsAcceptor;
+
+/// Where the installer puts the panel's own certificate.
+const TLS_DIR: &str = "/etc/acpalius/panel-tls";
+
+/// TLS for a panel that faces the network. On loopback OpenResty does it. A
+/// certificate that cannot be read leaves plain HTTP, so that nobody is locked
+/// out of their server, and says so loudly.
+fn network_tls(listen: SocketAddr) -> Option<TlsAcceptor> {
+    if listen.ip().is_loopback() {
+        return None;
+    }
+    let directory = PathBuf::from(env_or("ACPALIUS_TLS_DIR", TLS_DIR));
+    match tls::acceptor(&directory) {
+        Ok(acceptor) => Some(acceptor),
+        Err(error) => {
+            tracing::error!(%error, "the panel is reachable over plain HTTP: run the installer again");
+            None
+        }
+    }
+}
 
 #[derive(Debug, thiserror::Error)]
 enum WebError {
@@ -79,7 +103,20 @@ async fn run() -> Result<(), WebError> {
     let listener = tokio::net::TcpListener::bind(listen).await?;
     // Port 0 would leave the table lookup with the wrong port.
     let router = restrict(router, listener.local_addr()?);
-    tracing::info!(%listen, "acpalius-web listening");
+    let acceptor = network_tls(listen);
+    tracing::info!(%listen, tls = acceptor.is_some(), "acpalius-web listening");
+    let Some(acceptor) = acceptor else {
+        axum::serve(
+            listener,
+            router.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .with_graceful_shutdown(shutdown())
+        .await?;
+        return Ok(());
+    };
+    let router = router.layer(Extension(DirectTls));
+    // `tap_io` is what lets the handlers ask who connected.
+    let listener = TlsListener::new(listener, acceptor)?.tap_io(|_| {});
     axum::serve(
         listener,
         router.into_make_service_with_connect_info::<SocketAddr>(),

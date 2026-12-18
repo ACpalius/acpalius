@@ -12,6 +12,7 @@ use acpalius_core::certificate::format_date;
 use acpalius_core::db::{acme as acme_store, cloudflare, config};
 use acpalius_core::dns::DnsProblem;
 use acpalius_core::ipc::{DaemonRequest, DaemonResponse, ErrorCode};
+use acpalius_core::pointing::Pointing;
 use acpalius_core::validation::DomainName;
 use axum::extract::{Query, State};
 use axum::http::HeaderMap;
@@ -466,23 +467,16 @@ pub(super) struct SecureForm {
     domain: String,
     #[serde(default)]
     method: String,
-}
-
-/// Whether `domain` answers with one of this server's own addresses.
-async fn points_here(state: &AppState, domain: &str) -> Result<bool, crate::error::AppError> {
-    let ours = crate::ui::server_ips(state).await?;
-    let lookup = tokio::net::lookup_host((domain, 80));
-    let found = tokio::time::timeout(std::time::Duration::from_secs(8), lookup).await;
-    Ok(match found {
-        Ok(Ok(mut addresses)) => addresses.any(|address| ours.contains(&address.ip().to_string())),
-        _ => false,
-    })
+    /// `yes`: the name leads here through a proxy, so DNS shows other addresses.
+    #[serde(default)]
+    through_proxy: String,
 }
 
 /// One step for the panel: gives it this name and gets a Let's Encrypt
 /// certificate for it. With the HTTP proof the name has to point here already,
-/// so a name that does not is refused before anything changes. Afterwards the
-/// browser goes to the new address, since the old one stops answering.
+/// unless the person says it is reached through a proxy, so a name that does
+/// not is refused before anything changes. The daemon puts the old access back
+/// if no certificate can be had; on success the browser goes to the new name.
 pub(super) async fn secure_panel(
     State(state): State<AppState>,
     request: Protected<SecureForm>,
@@ -499,64 +493,38 @@ pub(super) async fn secure_panel(
     } else {
         return redirect("/admin/settings?error=invalid#panel");
     };
-    if method == AcmeMethod::Http && !points_here(&state, domain.as_str()).await? {
+    if method == AcmeMethod::Http
+        && form.through_proxy != "yes"
+        && crate::ui::pointing::look(&state, domain.as_str())
+            .await?
+            .pointing
+            != Pointing::Here
+    {
         return redirect("/admin/settings?error=dns_not_here#panel");
     }
-    let port = config::setting(&state.pool, PANEL_PORT_SETTING)
-        .await?
-        .and_then(|port| port.parse().ok())
-        .unwrap_or(8870);
-    let current = config::setting(&state.pool, PANEL_DOMAIN_SETTING).await?;
-    let mut failure = None;
-    if current.as_deref() != Some(domain.as_str()) {
-        let access = PanelAccess {
-            port,
-            domain: Some(domain.clone()),
-            certificate: Certificate::SelfSigned,
-        };
-        let ask = DaemonRequest::SetPanelAccess { access };
-        failure = match ipc_client::request(&state.daemon_socket, ask, LE_WAIT).await {
-            Some(DaemonResponse::Done) => None,
-            Some(DaemonResponse::Error { code, message }) => {
-                Some(certificate_failure(code, &message))
-            }
-            _ => Some("daemon"),
-        };
-        audit::record(
-            &state,
-            user.username.as_str(),
-            "panel.access",
-            &format!("port {port}, {}", domain.as_str()),
-            failure.is_none(),
-        )
-        .await;
-    }
-    if failure.is_none() {
-        let ask = DaemonRequest::IssuePanelLetsEncrypt {
-            user_id: user.id,
-            method,
-        };
-        failure = match ipc_client::request(&state.daemon_socket, ask, LE_WAIT).await {
-            Some(DaemonResponse::Done) => None,
-            Some(DaemonResponse::Error { code, message }) => {
-                Some(certificate_failure(code, &message))
-            }
-            _ => Some("daemon"),
-        };
-        audit::record(
-            &state,
-            user.username.as_str(),
-            "panel.letsencrypt",
-            method.as_str(),
-            failure.is_none(),
-        )
-        .await;
-    }
-    // The panel now answers on its name only.
-    let name = domain.as_str();
+    let name = domain.to_string();
+    let ask = DaemonRequest::SecurePanel {
+        user_id: user.id,
+        domain,
+        method,
+    };
+    let failure = match ipc_client::request(&state.daemon_socket, ask, LE_WAIT).await {
+        Some(DaemonResponse::Done) => None,
+        Some(DaemonResponse::Error { code, message }) => Some(certificate_failure(code, &message)),
+        _ => Some("daemon"),
+    };
+    audit::record(
+        &state,
+        user.username.as_str(),
+        "panel.letsencrypt",
+        &format!("{name}, {}", method.as_str()),
+        failure.is_none(),
+    )
+    .await;
     match failure {
         None => redirect(&format!("https://{name}/admin/settings?done=1#panel")),
-        Some(code) => redirect(&format!("https://{name}/admin/settings?error={code}#panel")),
+        // The earlier address still works.
+        Some(code) => redirect(&format!("/admin/settings?error={code}#panel")),
     }
 }
 

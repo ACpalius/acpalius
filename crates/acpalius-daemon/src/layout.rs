@@ -56,6 +56,8 @@ pub struct Layout {
     pub ftp_certificate: PathBuf,
     /// WP-CLI, which installs WordPress.
     pub wp_cli: PathBuf,
+    /// Composer, pinned by the installer; the application store uses it.
+    pub composer: PathBuf,
     /// Where the installer puts phpMyAdmin.
     pub pma_dir: PathBuf,
     /// Where a restore unpacks what it takes out of a backup; only root may look.
@@ -112,6 +114,7 @@ impl Default for Layout {
             ftp_dir: "/etc/pure-ftpd".into(),
             ftp_certificate: "/etc/ssl/private/pure-ftpd.pem".into(),
             wp_cli: "/usr/local/bin/wp-cli.phar".into(),
+            composer: "/usr/local/bin/composer.phar".into(),
             backup_work: "/var/lib/acpalius-backup-work".into(),
             backup_downloads: acpalius_core::backup::DOWNLOADS_DIR.into(),
             backup_dir: "/var/lib/acpalius-backup".into(),

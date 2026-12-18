@@ -1,0 +1,7 @@
+{% import "web/components/ui.html" as ui %}
+<div class="acp-pointing">
+  <p class="mb-1">{% call ui::badge(tone, label) %}{% endcall %} <strong class="text-break">{{ domain }}</strong></p>
+  <p class="text-secondary mb-1">{{ help }}</p>
+  {% if !addresses.is_empty() %}<ul class="mb-1">{% for (address, here) in addresses %}<li><code>{{ address }}</code>{% if *here %} ({{ t.pointing_this_server }}){% endif %}</li>{% endfor %}</ul>{% endif %}
+  <p class="text-secondary mb-0">{{ t.pointing_server_addresses }}: <code>{{ ours }}</code></p>
+</div>

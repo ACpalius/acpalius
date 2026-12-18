@@ -3,6 +3,7 @@
 pub mod access;
 pub mod accounts;
 pub mod acme;
+pub mod apps;
 pub mod audit;
 pub mod backup;
 pub mod certificates;
