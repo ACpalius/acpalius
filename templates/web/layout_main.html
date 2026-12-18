@@ -9,6 +9,7 @@
     <a class="{% block on_sites %}{% endblock %}" href="/sites">{% include "web/icons/world.svg" %}<span>{{ t.sites }}</span></a>
     {% if admin %}{% let section = "" %}{% include "web/parts/admin_menu.html" %}{% endif %}
   </nav>
+  {% include "web/parts/sidebar_foot.html" %}
 </aside>
 <header class="app-header">
   <button class="app-toggler d-lg-none" type="button" data-ui-toggle="drawer" data-ui-target="#sidebar" aria-controls="sidebar" aria-expanded="false" aria-label="{{ t.menu }}"><span class="navbar-toggler-icon"></span></button>

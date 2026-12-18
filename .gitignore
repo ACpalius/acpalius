@@ -3,3 +3,9 @@
 *.db-wal
 *.db-shm
 CLAUDE.md
+
+# Local notes, not published
+/bilgiler.md
+/ROADMAP.md
+/INSTALL.md
+/KURULUM.md

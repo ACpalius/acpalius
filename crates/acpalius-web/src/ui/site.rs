@@ -211,7 +211,7 @@ pub(super) struct SiteTemplate {
     transfer_used_mb: i64,
     pub dash: Option<DashView>,
     pub wp: Option<super::wordpress::WpCard>,
-    pub apps: Option<super::apps::AppCard>,
+    pub app: Option<super::apps::AppNote>,
 }
 
 /// What the dashboard tab shows that the other tabs do not.
@@ -324,7 +324,7 @@ impl SiteTemplate {
             transfer_used_mb: 0,
             dash: None,
             wp: None,
-            apps: None,
+            app: None,
             site,
         })
     }
@@ -446,9 +446,11 @@ pub(super) async fn fill_dashboard(
         cron_jobs: db::cron::list(&state.pool, id).await?.len(),
     });
     if page.site.kind == SiteKind::Wordpress {
-        page.wp = Some(super::wordpress::card(state, &page.site).await?);
+        // Only an installed WordPress has a card: nothing is installed here.
+        let card = super::wordpress::card(state, &page.site).await?;
+        page.wp = card.installed.then_some(card);
     }
-    page.apps = super::apps::card(state, &page.site).await?;
+    page.app = super::apps::note(state, &page.site).await?;
     Ok(())
 }
 #[derive(Deserialize)]

@@ -40,6 +40,8 @@ const HEALTH_ROUNDS: u64 = 4;
 const GRACE: Duration = Duration::from_secs(30);
 const HOUR: u64 = 3600;
 const SELF: &str = "acpalius-daemon.service";
+/// Set once the administrator has heard that disk limits are not enforced.
+const QUOTA_TOLD: &str = "disk_quota_told";
 /// Services the administrator stopped from the panel, space separated.
 pub const PAUSED_SETTING: &str = "watchdog_paused";
 pub const EMERGENCY_SETTING: &str = "disk_emergency";
@@ -395,12 +397,21 @@ impl<R: CommandRunner> Watchdog<R> {
                 .is_ok_and(|sites| !sites.is_empty())
         {
             self.quota_told = true;
-            alerts.push(Alert {
-                severity: Severity::Warning,
-                source: "disk".into(),
-                message: "site disk limits are not enforced: /home has no user quotas".into(),
-                announce: true,
-            });
+            // Said once, not again after every restart.
+            let told = config::setting(&self.pool, QUOTA_TOLD).await;
+            if !matches!(told, Ok(Some(_))) {
+                if let Err(error) = config::set_setting(&self.pool, QUOTA_TOLD, "1").await {
+                    tracing::warn!(%error, "cannot remember the disk quota warning");
+                }
+                alerts.push(Alert {
+                    severity: Severity::Warning,
+                    source: "disk".into(),
+                    message: "site disk limits are not enforced: add usrquota to the /home line \
+                              of /etc/fstab (the / line if there is no /home) and reboot"
+                        .into(),
+                    announce: true,
+                });
+            }
         }
         alerts
     }

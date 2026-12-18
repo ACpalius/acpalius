@@ -12,6 +12,7 @@
     <a href="/sites">{% include "web/icons/world.svg" %}<span>{{ t.sites }}</span></a>
     {% include "web/parts/admin_menu.html" %}
   </nav>
+  {% include "web/parts/sidebar_foot.html" %}
 </aside>
 <header class="app-header">
   <button class="app-toggler d-lg-none" type="button" data-ui-toggle="drawer" data-ui-target="#sidebar" aria-controls="sidebar" aria-expanded="false" aria-label="{{ t.menu }}"><span class="navbar-toggler-icon"></span></button>
@@ -38,7 +39,7 @@
 <main class="app-main">
   <div class="app-container">
     <div class="acp-page-header">
-      <h1 class="app-page-title">{% if section == "instance" %}{{ t.instance }}{% elif section == "databases" %}{{ t.database_engines }}{% elif section == "users" %}{{ t.users }}{% elif section == "events" %}{{ t.events }}{% elif section == "backups" %}{{ t.backups }}{% elif section == "security" %}{{ t.security }}{% elif section == "settings" %}{{ t.settings }}{% endif %}</h1>
+      <h1 class="app-page-title">{% if section == "instance" %}{{ t.instance }}{% elif section == "databases" %}{{ t.database_engines }}{% elif section == "users" %}{{ t.users }}{% elif section == "events" %}{{ t.events }}{% elif section == "backups" %}{{ t.backups }}{% elif section == "security" %}{{ t.security }}{% elif section == "settings" %}{{ t.settings }}{% elif section == "tools" %}{{ t.tools_title }}{% endif %}</h1>
     </div>
     {% if let Some(message) = error %}<div class="alert alert-danger" role="alert">{{ message }}</div>{% endif %}
     {% if done %}<div class="alert alert-success" role="status">{{ t.change_done }}</div>{% endif %}

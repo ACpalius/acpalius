@@ -21,7 +21,7 @@ All three must pass before a pull request is merged. Tests use test doubles for 
 
 - **Never** use `sh -c` or `bash -c`, and never build a command by joining strings with user input. Use `tokio::process::Command` with an argument array. Validate every input with the typed validators in `acpalius-core`.
 - **No `.unwrap()` or `.expect()`** in production code. Use `thiserror` types and `tracing`.
-- The web process stays unprivileged. A system change is a *typed* IPC request that the daemon re-validates; the web side never sends a path, a command or config text (the few documented exceptions are listed in `bilgiler.md`).
+- The web process stays unprivileged. A system change is a *typed* IPC request that the daemon re-validates; the web side never sends a path, a command or config text (the few documented exceptions are listed in `docs/DECISIONS.md`).
 - Configuration files are written atomically (temporary file, `fsync`, syntax test, `rename`, reload).
 - `state.db` is the source of truth: a new setting needs a migration, and the daemon must be able to rebuild its files from it.
 - The interface has **no CDN and no Node.js**. New assets are vendored into `crates/acpalius-web/assets/` with their licence recorded in `VENDORED.md`.
@@ -51,7 +51,7 @@ cargo test --workspace
 
 - **Asla** `sh -c` veya `bash -c` kullanmayın; kullanıcı girdisini string birleştirmeyle komuta vermeyin. `tokio::process::Command` ve argüman dizisi kullanın. Her girdiyi `acpalius-core` içindeki tipli doğrulayıcılardan geçirin.
 - Üretim kodunda **`.unwrap()` ve `.expect()` yok**. `thiserror` tipleri ve `tracing` kullanın.
-- Web süreci yetkisiz kalır. Sistemde değişiklik *tipli* bir IPC isteğidir ve daemon onu yeniden doğrular; web tarafı yol, komut veya config metni göndermez (belgelenmiş birkaç istisna `bilgiler.md` içindedir).
+- Web süreci yetkisiz kalır. Sistemde değişiklik *tipli* bir IPC isteğidir ve daemon onu yeniden doğrular; web tarafı yol, komut veya config metni göndermez (belgelenmiş birkaç istisna `docs/DECISIONS.md` içindedir).
 - Yapılandırma dosyaları atomik yazılır (geçici dosya, `fsync`, sözdizimi sınaması, `rename`, reload).
 - `state.db` doğruluk kaynağıdır: yeni bir ayar migration ister ve daemon dosyalarını ondan yeniden üretebilmelidir.
 - Arayüzde **CDN ve Node.js yoktur**. Yeni dosyalar `crates/acpalius-web/assets/` içine alınır, lisansları `VENDORED.md`'ye yazılır.

@@ -9,6 +9,10 @@
               <select class="form-select" id="new-site-kind" name="kind" data-kind>
                 <option value="php">{{ t.site_type_php }}</option>
                 <option value="wordpress">{{ t.site_type_wordpress }}</option>
+                <option value="joomla">Joomla</option>
+                <option value="drupal">Drupal</option>
+                <option value="laravel">Laravel</option>
+                <option value="symfony">Symfony</option>
                 <option value="static">{{ t.site_type_static }}</option>
                 {% if admin %}<option value="proxy">{{ t.site_type_proxy }}</option>{% endif %}
               </select>
@@ -48,7 +52,32 @@
                 {% endfor %}
               </select>
             </div>
-            <div class="col-sm-6" data-for="php wordpress">
+            <div class="col-sm-6" data-for="wordpress joomla drupal" hidden>
+              <label class="form-label" for="new-site-app-title">{{ t.app_title }}</label>
+              <input class="form-control" id="new-site-app-title" name="app_title" maxlength="100" disabled>
+            </div>
+            <div class="col-sm-6" data-for="wordpress joomla drupal" hidden>
+              <label class="form-label" for="new-site-admin-user">{{ t.app_admin_user }}</label>
+              <input class="form-control" id="new-site-admin-user" name="admin_user" autocapitalize="none" spellcheck="false" autocomplete="off" disabled>
+            </div>
+            <div class="col-sm-6" data-for="wordpress joomla drupal" hidden>
+              <label class="form-label" for="new-site-admin-email">{{ t.app_admin_email }}</label>
+              <input class="form-control" type="email" id="new-site-admin-email" name="admin_email" disabled>
+            </div>
+            <div class="col-sm-6" data-for="wordpress joomla drupal" hidden>
+              <label class="form-label" for="new-site-app-password">{{ t.app_admin_password }}</label>
+              <input class="form-control" type="password" id="new-site-app-password" name="app_password" minlength="12" maxlength="128" autocomplete="new-password" data-strength="new-site-strength" disabled>
+              {% call ui::strength("new-site-strength", t.strength_labels) %}{% endcall %}
+              {% call ui::generate("new-site-app-password", "", t.generate_password) %}{% endcall %}
+              <small class="form-hint">{{ t.app_new_site_hint }}</small>
+            </div>
+            <div class="col-12" data-for="wordpress" hidden>
+              <label class="form-check">
+                <input class="form-check-input" type="checkbox" name="multisite" value="1" disabled>
+                <span class="form-check-label">{{ t.wp_multisite }}</span>
+              </label>
+            </div>
+            <div class="col-sm-6" data-for="php wordpress joomla drupal laravel symfony">
               <label class="form-label" for="new-site-php-version">{{ t.php_version }}</label>
               <select class="form-select" id="new-site-php-version" name="php_version">
                 {% for version in versions %}

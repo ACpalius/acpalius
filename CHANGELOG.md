@@ -2,6 +2,37 @@
 
 All notable changes. English first, Türkçe below each entry.
 
+## [1.4.1] - 2026-12-18
+
+From here on, releases are 1.4.x (up to 1.4.100). · Bundan sonraki sürümler 1.4.x olarak çıkar (1.4.100'e kadar).
+
+### Changed · Değişenler
+
+- **Applications are chosen while a site is added**: WordPress, Joomla, Drupal, Laravel or Symfony in the *Add site* window. The dashboard no longer has installation cards.
+  **Uygulama, site eklenirken seçilir**: *Site ekle* penceresinde WordPress, Joomla, Drupal, Laravel veya Symfony. Gösterge panelinde kurulum kartları yok.
+- The domain and certificate state is part of the site overview, with a shield when the certificate is valid.
+  Alan adı ve sertifika durumu site özetinde; sertifika geçerliyse kalkan simgesi görünür.
+- **Menu**: a *Tools* page holds moving a server, updates and backups; roles are under *Users*, which also has an edit button on your own line. The sidebar shows the version and marks a waiting update.
+  **Menü**: *Araçlar* sayfasında taşıma, güncelleme ve yedekleme var; roller *Kullanıcılar* altında, kendi satırınızda da düzenle düğmesi var. Kenar çubuğu sürümü ve bekleyen güncellemeyi gösterir.
+- **Updates** is one page with the panel, the services and the operating system, each with its own check and update button.
+  **Güncelleme** tek sayfada: panel, servisler ve işletim sistemi; her birinde ayrı denetle ve güncelle düğmesi.
+
+### Fixed · Düzeltilenler
+
+- Starting a panel update no longer shows an error; the panel notifies you when it is done or fails.
+  Panel güncellemesi başlatınca artık hata görünmüyor; bitince veya başarısız olunca bildirim gelir.
+- Static and proxy sites were reported as rebuilt at every start of the daemon.
+  Statik ve proxy siteleri daemon her açıldığında yeniden kuruldu diye bildiriliyordu.
+- Pure-FTPd left as a failed unit while FTP is off is now stopped and disabled.
+  FTP kapalıyken hatalı birim olarak kalan Pure-FTPd artık durdurulup devre dışı bırakılıyor.
+- The disk quota warning is given once, with what to do.
+  Disk kotası uyarısı bir kez verilir ve ne yapılacağını söyler.
+
+### Security · Güvenlik
+
+- Prebuilt releases are signed; the installer checks the signature.
+  Hazır sürümler imzalıdır; kurulum betiği imzayı doğrular.
+
 ## [1.4.0] - 2026-12-18
 
 ### Added · Eklenenler

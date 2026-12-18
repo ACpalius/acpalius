@@ -27,7 +27,6 @@ mod instance;
 mod mariadb;
 mod migrate;
 mod openresty;
-mod packages;
 mod php;
 mod php_versions;
 mod postgresql;
@@ -35,8 +34,9 @@ mod redis;
 mod roles;
 mod security;
 mod settings;
+mod tools;
 mod tweaks;
-mod update;
+mod updates;
 mod users;
 mod wall;
 
@@ -55,9 +55,11 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/admin/instance/processes", get(instance::processes))
         .route("/admin/instance/service", post(instance::control))
         .route("/admin/instance/signal", post(instance::signal))
-        .route(update::PAGE, get(update::page).post(update::start))
-        .route(packages::PAGE, get(packages::page).post(packages::upgrade))
-        .route("/admin/packages/refresh", post(packages::refresh))
+        .route("/admin/tools", get(tools::page))
+        .route(updates::PAGE, get(updates::page))
+        .route("/admin/updates/panel", post(updates::panel))
+        .route("/admin/updates/packages", post(updates::upgrade))
+        .route("/admin/updates/refresh", post(updates::refresh))
         .route(migrate::PAGE, get(migrate::page).post(migrate::start))
         .route("/admin/migrate/fingerprint", post(migrate::fingerprint))
         .route("/admin/migrate/scan", post(migrate::scan))
@@ -419,7 +421,9 @@ async fn order_within(
     // Why it was refused is written down with it, or nobody can tell.
     let mut said = detail.to_owned();
     let failure = match reply {
-        Some(DaemonResponse::Done | DaemonResponse::Packages { .. }) => None,
+        Some(
+            DaemonResponse::Done | DaemonResponse::Update { .. } | DaemonResponse::Packages { .. },
+        ) => None,
         Some(DaemonResponse::Error { code, message }) => {
             said = format!(
                 "{detail}: {}",

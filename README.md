@@ -11,9 +11,9 @@ Every site in its own sandbox. OpenResty, PHP 8.3/8.4, WordPress, Let's Encrypt,
 [![License: MIT](https://img.shields.io/badge/license-MIT-C70E2D.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/ACpalius/acpalius?color=C70E2D)](https://github.com/ACpalius/acpalius/releases)
 [![Rust](https://img.shields.io/badge/rust-2024-orange.svg)](Cargo.toml)
-[![Ubuntu 24.04](https://img.shields.io/badge/Ubuntu-24.04%20LTS-E95420.svg)](INSTALL.md)
+[![Ubuntu 24.04](https://img.shields.io/badge/Ubuntu-24.04%20LTS-E95420.svg)](#install-in-one-command)
 
-**English** · [Türkçe](README.tr.md) · [Install](INSTALL.md) · [Forum](https://www.cpalius.com/tr/forums/forum/acpalius) · [Changelog](CHANGELOG.md)
+**English** · [Türkçe](README.tr.md) · [Install](#install-in-one-command) · [Forum](https://www.cpalius.com/tr/forums/forum/acpalius) · [Changelog](CHANGELOG.md)
 
 </div>
 
@@ -33,7 +33,22 @@ When it finishes (5 to 15 minutes, the first build is the slow part), the instal
 https://YOUR-SERVER-IP:8870
 ```
 
-Paste it into your browser. Until the panel has a domain it uses its own certificate, so the browser warns once. The first page lets you **choose the administrator's user name and password**, and it closes for good once the account exists. The printed address carries a one-time token, so nobody else can take the page first. No tunnel, no generated password to copy. Then give the panel a domain with HTTPS (*Admin Area → Settings → Panel Access*, one button, Let's Encrypt is built in). Details, options and upgrades: [INSTALL.md](INSTALL.md).
+Paste it into your browser. Until the panel has a domain it uses its own certificate, so the browser warns once. The first page lets you **choose the administrator's user name and password**, and it closes for good once the account exists. The printed address carries a one-time token, so nobody else can take the page first. No tunnel, no generated password to copy. Then give the panel a domain with HTTPS (*Admin Area → Settings → Panel Access*, one button, Let's Encrypt is built in). Options and updates are below.
+
+## Options and updates
+
+```bash
+sudo ./install-server.sh --minimal        # MariaDB and Redis only
+sudo ./install-server.sh --php 8.4        # default PHP for new sites
+sudo ./install-server.sh --admin alice    # create this administrator, print a generated password
+sudo ./install-server.sh --without-postgresql --without-varnish
+sudo ./install-server.sh --help
+```
+
+With the one-liner, add them after `| sudo bash -s --`. To update, run `sudo acpalius-cli update` or use *Tools → Updates* in the panel; sites and data are kept.
+
+If something is wrong: `acpalius-cli health`, `acpalius-cli doctor`, `acpalius-cli reset-password USER`, `acpalius-cli setup-token` (lost first-run address) and `journalctl -u acpalius-daemon -u acpalius-web -e`. The installer log is `/var/log/acpalius-install.log`. Per-site disk limits need `/home` mounted with `usrquota`.
+
 
 ## Screenshots
 
@@ -63,7 +78,7 @@ A server panel matters most on the day something breaks.
 
 - **Watchdog.** Services that fall are restarted; the disk is watched and cleaned before it fills; the panel and daemon are protected from the out-of-memory killer.
 - **Everything can be rebuilt.** `acpalius-cli doctor`, `repair` and `rebuild-all` write every generated file again from one database.
-- **Updates that undo themselves.** Checksummed releases; if the new version does not start, the previous one and its database come back.
+- **Updates that undo themselves.** Signed and checksummed releases; if the new version does not start, the previous one and its database come back.
 - **Changes that cannot lock you out.** A firewall change returns by itself unless confirmed, and the administrator's own address is never banned.
 
 ## Security you do not have to configure
@@ -123,17 +138,14 @@ Out of scope on purpose: Node.js and Python sites, Docker, a mail server, DNS ho
 
 ## Documentation
 
-- [INSTALL.md](INSTALL.md) / [KURULUM.md](KURULUM.md): install, options, upgrade, troubleshooting
 - [User guide](https://github.com/ACpalius/acpalius/wiki) (also in [docs/wiki](docs/wiki)): every page and setting
 - [docs/MIGRATE.md](docs/MIGRATE.md): move a site from another panel
 - [docs/RUNBOOK.md](docs/RUNBOOK.md): what to do when something is wrong
 - [docs/DECISIONS.md](docs/DECISIONS.md) and [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md): why it is so, and what is not there
-- [ROADMAP.md](ROADMAP.md): what comes next
 - [templates/openresty/README.md](templates/openresty/README.md): the site templates, and how to add a CMS
 - [CONTRIBUTING.md](CONTRIBUTING.md): build, test and contribute
 - [SECURITY.md](SECURITY.md): how to report a vulnerability
 - [CHANGELOG.md](CHANGELOG.md): what changed in each release
-- [bilgiler.md](bilgiler.md): architecture, rules and decisions (Turkish developer notes)
 - [Forum](https://www.cpalius.com/tr/forums/forum/acpalius): questions and discussion
 
 ## Contributing

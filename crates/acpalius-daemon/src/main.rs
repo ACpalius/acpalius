@@ -107,6 +107,7 @@ mod daemon {
             tracing::error!(%error, "PostgreSQL settings restore failed");
         }
         dispatcher.heal().await;
+        dispatcher.announce_version(env!("CARGO_PKG_VERSION")).await;
         tokio::join!(
             serve(listener, dispatcher.clone(), shutdown(stopped.clone())),
             dispatcher.sample(shutdown(stopped.clone())),

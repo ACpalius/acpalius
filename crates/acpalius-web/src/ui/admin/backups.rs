@@ -86,7 +86,7 @@ pub(super) async fn page(
     let sites = schedules(&state).await?;
     let places = settings.enabled_targets().into_iter().map(place).collect();
     render(&BackupsTemplate::of(
-        frame, "backups", settings, s3_hint, r2_hint, kept, sites, places,
+        frame, "tools", settings, s3_hint, r2_hint, kept, sites, places,
     ))
 }
 

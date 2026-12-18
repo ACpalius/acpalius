@@ -221,3 +221,11 @@ a.app-header-item:hover, button.app-header-item:hover, summary.app-header-item:h
 .acp-search-item:hover, .acp-search-item:focus-visible { background: var(--cp-lighter); }
 .acp-search-snippet { color: var(--cp-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .acp-search-none { padding: 12px; color: var(--cp-text-secondary); }
+
+/* The version and, when there is one, the newer release: bottom of the rail. */
+.app-sidebar-foot { margin-top: auto; padding: 12px 24px 16px; border-top: 1px solid var(--cp-border-light); color: var(--cp-text-muted); font-size: var(--fs-xs); }
+.app-sidebar-foot .app-update { display: flex; align-items: center; gap: 6px; margin-top: 6px; color: var(--ac-brand); }
+.app-sidebar-foot .app-update svg { width: 15px; height: 15px; }
+
+.acp-secure { color: var(--ac-success-ink); }
+.acp-secure svg { width: 1.1rem; height: 1.1rem; vertical-align: -0.2rem; }

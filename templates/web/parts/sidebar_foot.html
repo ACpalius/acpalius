@@ -1,0 +1,6 @@
+<div class="app-sidebar-foot">
+  <span>© 2026 ACpalius v{{ crate::ui::VERSION }}</span>
+  {% if admin %}{% if let Some(latest) = crate::ui::newer_release() %}
+  <a class="app-update" href="/admin/updates" title="{{ t.update_available }}: {{ latest }}">{% include "web/icons/bell.svg" %}<span>{{ latest }}</span></a>
+  {% endif %}{% endif %}
+</div>
