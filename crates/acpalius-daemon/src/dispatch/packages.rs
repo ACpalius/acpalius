@@ -96,7 +96,7 @@ impl<R: CommandRunner> Dispatcher<R> {
         })
     }
 
-    async fn unit_active(&self, unit: &str) -> Result<bool, (ErrorCode, String)> {
+    pub(super) async fn unit_active(&self, unit: &str) -> Result<bool, (ErrorCode, String)> {
         let output = self
             .runner
             .run("systemctl", &["is-active", unit])

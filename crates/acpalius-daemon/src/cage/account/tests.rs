@@ -209,7 +209,7 @@ fn the_welcome_page_says_what_acpalius_is_and_where_to_ask() {
     assert!(page.contains("app.example.com"));
     assert!(page.contains("PHP_MAJOR_VERSION"));
     assert!(page.contains("data:image/png;base64,"));
-    assert!(page.contains("https://www.cpalius.com/tr/forums/forum/acpalius"));
+    assert!(page.contains("https://a.cpalius.com/forum"));
     assert!(page.contains("https://github.com/ACpalius/acpalius"));
     assert!(!page.contains("__"), "a placeholder is left in the page");
 

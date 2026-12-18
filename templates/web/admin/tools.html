@@ -2,19 +2,27 @@
 {% import "web/components/ui.html" as ui %}
 
 {% block section %}
-<div class="acp-tools">
-  <a class="acp-tool" href="/admin/migrate">
-    {% include "web/icons/file-symlink.svg" %}
-    <span class="acp-tool-name">{{ t.migrate_title }}</span>
-  </a>
+<p class="text-secondary">{{ t.tools_intro }}</p>
+<div class="acp-tools acp-tools-wide">
   <a class="acp-tool" href="/admin/updates">
-    {% include "web/icons/plug.svg" %}
+    <span class="acp-tool-head">{% include "web/icons/plug.svg" %}{% if let Some(latest) = crate::ui::newer_release() %}{% call ui::badge("warn", latest) %}{% endcall %}{% endif %}</span>
     <span class="acp-tool-name">{{ t.updates_title }}</span>
-    {% if let Some(latest) = crate::ui::newer_release() %}{% call ui::badge("warn", latest) %}{% endcall %}{% endif %}
+    <span class="acp-tool-text">{{ t.tool_updates_text }}</span>
   </a>
   <a class="acp-tool" href="/admin/backups">
-    {% include "web/icons/archive.svg" %}
+    <span class="acp-tool-head">{% include "web/icons/archive.svg" %}</span>
     <span class="acp-tool-name">{{ t.backups }}</span>
+    <span class="acp-tool-text">{{ t.tool_backups_text }}</span>
+  </a>
+  <a class="acp-tool" href="/admin/cleanup">
+    <span class="acp-tool-head">{% include "web/icons/broom.svg" %}</span>
+    <span class="acp-tool-name">{{ t.cleanup_title }}</span>
+    <span class="acp-tool-text">{{ t.tool_cleanup_text }}</span>
+  </a>
+  <a class="acp-tool" href="/admin/migrate">
+    <span class="acp-tool-head">{% include "web/icons/file-symlink.svg" %}</span>
+    <span class="acp-tool-name">{{ t.migrate_title }}</span>
+    <span class="acp-tool-text">{{ t.tool_migrate_text }}</span>
   </a>
 </div>
 {% endblock %}

@@ -13,12 +13,13 @@ use acpalius_core::db::{acme as acme_store, cloudflare, config};
 use acpalius_core::dns::DnsProblem;
 use acpalius_core::ipc::{DaemonRequest, DaemonResponse, ErrorCode};
 use acpalius_core::pointing::Pointing;
+use acpalius_core::resolver::{RESOLVER_SETTING, Resolver};
 use acpalius_core::validation::DomainName;
 use axum::extract::{Query, State};
 use axum::http::HeaderMap;
 use serde::Deserialize;
 
-use super::{Frame, Outcome, order, page};
+use super::{Frame, Outcome, order, order_within, page};
 use crate::audit;
 use crate::auth::session::{CurrentUser, Protected};
 use crate::ipc_client;
@@ -57,7 +58,9 @@ page!("web/admin/settings.html" SettingsTemplate {
     acme_staging: bool,
     panel_le: PanelLe,
     ftp_on: bool,
-    ftp_tls_required: bool
+    ftp_tls_required: bool,
+    dns_choice: &'static str,
+    dns_custom: String
 });
 
 /// The zones the server knows, from the table that ships with them.
@@ -121,6 +124,15 @@ pub(super) async fn page(
             .unwrap_or_default(),
         cloudflare: cloudflare::account(&state.pool, user.id).await?.is_some(),
     };
+    let resolver = Resolver::from_stored(&read(RESOLVER_SETTING).await?.unwrap_or_default());
+    let dns_custom = match &resolver {
+        Resolver::Custom(list) => list
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join(" "),
+        _ => String::new(),
+    };
     let frame = Frame::new(&state, &headers, user, &outcome).await;
     let zones = zones(
         frame
@@ -141,7 +153,36 @@ pub(super) async fn page(
         panel_le,
         ftp_on,
         ftp_tls_required,
+        resolver.name(),
+        dns_custom,
     ))
+}
+
+#[derive(Deserialize)]
+pub(super) struct DnsForm {
+    resolver: String,
+    #[serde(default)]
+    custom: String,
+}
+
+pub(super) async fn dns(State(state): State<AppState>, request: Protected<DnsForm>) -> Page {
+    let Ok(resolver) = Resolver::parse(&request.form.resolver, &request.form.custom) else {
+        return redirect("/admin/settings?error=invalid#dns");
+    };
+    let detail = resolver.stored();
+    let change = DaemonRequest::SetResolver { resolver };
+    // Restarting the resolver and asking it takes a moment.
+    let wait = std::time::Duration::from_secs(40);
+    order_within(
+        &state,
+        &request.user,
+        "/admin/settings",
+        "server.dns",
+        &detail,
+        change,
+        wait,
+    )
+    .await
 }
 
 #[derive(Deserialize)]

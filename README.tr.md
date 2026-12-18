@@ -13,7 +13,7 @@ Her site kendi kafesinde. OpenResty, PHP 8.3/8.4, WordPress, Let's Encrypt, Clou
 [![Rust](https://img.shields.io/badge/rust-2024-orange.svg)](Cargo.toml)
 [![Ubuntu 24.04](https://img.shields.io/badge/Ubuntu-24.04%20LTS-E95420.svg)](#seçenekler-ve-güncelleme)
 
-[English](README.md) · **Türkçe** · [Kurulum](#seçenekler-ve-güncelleme) · [Forum](https://www.cpalius.com/tr/forums/forum/acpalius) · [Değişiklik günlüğü](CHANGELOG.md)
+[English](README.md) · **Türkçe** · [Kurulum](#seçenekler-ve-güncelleme) · [Forum](https://a.cpalius.com/forum) ve [Dokümantasyon](https://a.cpalius.com/docs/) · [Değişiklik günlüğü](CHANGELOG.md)
 
 </div>
 
@@ -146,7 +146,7 @@ Bilerek kapsam dışı: Node.js ve Python siteleri, Docker, e-posta sunucusu, DN
 - [CONTRIBUTING.md](CONTRIBUTING.md): derleme, test ve katkı
 - [SECURITY.md](SECURITY.md): güvenlik açığı bildirimi
 - [CHANGELOG.md](CHANGELOG.md): her sürümde ne değişti
-- [Forum](https://www.cpalius.com/tr/forums/forum/acpalius): sorular ve tartışma
+- [Forum](https://a.cpalius.com/forum) ve [Dokümantasyon](https://a.cpalius.com/docs/): sorular ve tartışma
 
 ## Katkı
 

@@ -1,7 +1,7 @@
 blank_issues_enabled: false
 contact_links:
   - name: Forum · Questions and discussion / Sorular ve tartışma
-    url: https://www.cpalius.com/tr/forums/forum/acpalius
+    url: https://a.cpalius.com/forum
     about: Ask questions and share ideas on the forum. · Forumda soru sorun, fikir paylaşın.
   - name: Report a vulnerability · Güvenlik açığı bildir
     url: https://github.com/ACpalius/acpalius/security/advisories/new

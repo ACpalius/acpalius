@@ -13,7 +13,7 @@ Every site in its own sandbox. OpenResty, PHP 8.3/8.4, WordPress, Let's Encrypt,
 [![Rust](https://img.shields.io/badge/rust-2024-orange.svg)](Cargo.toml)
 [![Ubuntu 24.04](https://img.shields.io/badge/Ubuntu-24.04%20LTS-E95420.svg)](#install-in-one-command)
 
-**English** · [Türkçe](README.tr.md) · [Install](#install-in-one-command) · [Forum](https://www.cpalius.com/tr/forums/forum/acpalius) · [Changelog](CHANGELOG.md)
+**English** · [Türkçe](README.tr.md) · [Install](#install-in-one-command) · [Forum](https://a.cpalius.com/forum) and [Docs](https://a.cpalius.com/docs/) · [Changelog](CHANGELOG.md)
 
 </div>
 
@@ -146,7 +146,7 @@ Out of scope on purpose: Node.js and Python sites, Docker, a mail server, DNS ho
 - [CONTRIBUTING.md](CONTRIBUTING.md): build, test and contribute
 - [SECURITY.md](SECURITY.md): how to report a vulnerability
 - [CHANGELOG.md](CHANGELOG.md): what changed in each release
-- [Forum](https://www.cpalius.com/tr/forums/forum/acpalius): questions and discussion
+- [Forum](https://a.cpalius.com/forum) and [Docs](https://a.cpalius.com/docs/): questions and discussion
 
 ## Contributing
 

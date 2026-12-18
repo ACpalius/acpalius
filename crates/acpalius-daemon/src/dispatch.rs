@@ -474,6 +474,8 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
             DaemonRequest::ConfirmFirewall => answer(self.confirm_firewall().await),
             DaemonRequest::Update { action } => answer(self.update(action).await),
             DaemonRequest::Packages { action } => answer(self.packages(action).await),
+            DaemonRequest::SetResolver { resolver } => answer(self.set_resolver(resolver).await),
+            DaemonRequest::Cleanup { action } => answer(self.cleanup(action).await),
             DaemonRequest::ManageFirewall { change } => answer(self.manage_firewall(change).await),
             DaemonRequest::SetFirewallPolicy { policy } => {
                 answer(self.set_firewall_policy(policy).await)
@@ -669,6 +671,7 @@ mod apps;
 mod backups;
 mod certificates;
 mod cfssl;
+mod cleanup;
 mod copy;
 mod cron;
 mod dbmanager;
@@ -680,6 +683,7 @@ mod letsencrypt;
 mod migrate;
 mod packages;
 mod rebuild;
+mod resolver;
 mod rootlogin;
 mod stats;
 mod update;

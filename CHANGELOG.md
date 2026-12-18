@@ -2,6 +2,22 @@
 
 All notable changes. English first, Türkçe below each entry.
 
+## [1.4.2] - 2026-12-18
+
+### Added · Eklenenler
+
+- **Clean up** (*Tools → Clean up*): shows what can be freed and removes what you tick: old journal entries, apt downloads, rotated logs older than 30 days, files left in `/tmp` for days, crash reports and unfetched backup downloads. Sites, databases, backups, the panel's data and the system itself are never touched; links are never followed.
+  **Temizlik** (*Araçlar → Temizlik*): açılabilecek yeri gösterir ve işaretlediklerinizi siler: eski günlük kayıtları, apt indirmeleri, 30 günden eski döndürülmüş günlükler, günlerdir `/tmp` içinde duran dosyalar, çökme raporları ve alınmamış yedek indirmeleri. Siteler, veritabanları, yedekler, panelin verisi ve sistemin kendisi asla etkilenmez; bağlantılar izlenmez.
+- **DNS servers** (*Settings*): Cloudflare, Google, Quad9 or your own addresses. The change is tried first and undone when nothing answers.
+  **DNS sunucuları** (*Ayarlar*): Cloudflare, Google, Quad9 veya kendi adresleriniz. Değişiklik önce denenir, yanıt gelmezse geri alınır.
+
+### Changed · Değişenler
+
+- The Tools page shows an icon, a title and what each tool is for.
+  Araçlar sayfasında her aracın simgesi, adı ve ne işe yaradığı görünür.
+- Documentation and forum links point to a.cpalius.com.
+  Dokümantasyon ve forum bağlantıları a.cpalius.com adresine gider.
+
 ## [1.4.1] - 2026-12-18
 
 From here on, releases are 1.4.x (up to 1.4.100). · Bundan sonraki sürümler 1.4.x olarak çıkar (1.4.100'e kadar).
