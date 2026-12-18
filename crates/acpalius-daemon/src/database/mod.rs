@@ -8,6 +8,7 @@
 //! [`DbVerifier`]: acpalius_core::dbauth::DbVerifier
 
 use acpalius_core::db::services::Database;
+use acpalius_core::isolation::Isolation;
 use acpalius_core::models::DbEngine;
 
 use crate::system::CommandRunner;
@@ -90,9 +91,51 @@ fn remove_sql(database: &Database) -> String {
     }
 }
 
+/// The ceilings of a site's database user, as the engine writes them. MariaDB
+/// counts connections and queries; PostgreSQL counts connections. `0` is no
+/// ceiling for either. Every number is a checked integer, so nothing but digits
+/// is ever added to the SQL.
+fn limits_sql(database: &Database, isolation: Isolation) -> String {
+    let user = database.user.as_str();
+    match database.engine() {
+        DbEngine::Mariadb => format!(
+            "ALTER USER `{user}`@`localhost` WITH MAX_USER_CONNECTIONS {} MAX_QUERIES_PER_HOUR {};\n",
+            isolation.db_connections(),
+            isolation.db_queries_per_hour()
+        ),
+        DbEngine::Postgresql => {
+            let connections = match isolation.db_connections() {
+                0 => "-1".to_owned(),
+                limit => limit.to_string(),
+            };
+            format!("ALTER ROLE \"{user}\" CONNECTION LIMIT {connections};\n")
+        }
+    }
+}
+
 /// Creates what is missing and sets the password. Safe to repeat.
 pub async fn apply<R: CommandRunner>(runner: &R, database: &Database) -> Result<(), ApplyError> {
     send(runner, database.engine(), &apply_sql(database)).await
+}
+
+/// As [`apply`], and the user gets the ceilings of its site in the same
+/// statement batch: a user made new has none until it is told.
+pub async fn apply_limited<R: CommandRunner>(
+    runner: &R,
+    database: &Database,
+    isolation: Isolation,
+) -> Result<(), ApplyError> {
+    let sql = format!("{}{}", apply_sql(database), limits_sql(database, isolation));
+    send(runner, database.engine(), &sql).await
+}
+
+/// Gives an existing user the ceilings of its site, or takes them away.
+pub async fn set_limits<R: CommandRunner>(
+    runner: &R,
+    database: &Database,
+    isolation: Isolation,
+) -> Result<(), ApplyError> {
+    send(runner, database.engine(), &limits_sql(database, isolation)).await
 }
 
 /// Drops the database and its user. Safe to repeat.

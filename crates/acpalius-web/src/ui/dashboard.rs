@@ -76,6 +76,7 @@ struct DashboardTemplate {
     ranges: &'static [MetricRange],
     /// For the "Add new" dialog, which creates a site or a user.
     managers: Vec<Account>,
+    profiles: Vec<super::ProfileChoice>,
     frameworks: &'static [Framework],
     versions: Vec<PhpVersion>,
 }
@@ -123,6 +124,7 @@ async fn dashboard(user: CurrentUser, State(state): State<AppState>, headers: He
         wizard,
         ranges: &MetricRange::ALL,
         managers,
+        profiles: super::profile_choices(&state.pool).await?,
         frameworks: Framework::ALL,
         versions: state.php_versions().await,
     })

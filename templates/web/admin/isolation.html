@@ -1,0 +1,195 @@
+{% extends "web/layout_admin.html" %}
+{% import "web/components/ui.html" as ui %}
+
+{% macro limit_fields(n) %}
+<div class="row g-3">
+  <div class="col-6 col-md-3"><label class="form-label">{{ t.iso_memory }}</label><input class="form-control" name="memory_limit_mb" inputmode="numeric" required value="{{ n.memory }}"></div>
+  <div class="col-6 col-md-3"><label class="form-label">{{ t.iso_cpu }}</label><input class="form-control" name="cpu_quota_pct" inputmode="numeric" required value="{{ n.cpu }}"></div>
+  <div class="col-6 col-md-3"><label class="form-label">{{ t.iso_disk }}</label><input class="form-control" name="disk_limit_gb" inputmode="numeric" required value="{{ n.disk }}"></div>
+  <div class="col-6 col-md-3"><label class="form-label">{{ t.iso_transfer }}</label><input class="form-control" name="monthly_transfer_gb" inputmode="numeric" required value="{{ n.transfer }}"></div>
+  <div class="col-6 col-md-3"><label class="form-label">{{ t.iso_tasks }}</label><input class="form-control" name="tasks_max" inputmode="numeric" required value="{{ n.tasks }}"></div>
+  <div class="col-6 col-md-3"><label class="form-label">{{ t.iso_io_weight }}</label><input class="form-control" name="io_weight" inputmode="numeric" required value="{{ n.io_weight }}"></div>
+  <div class="col-6 col-md-3"><label class="form-label">{{ t.iso_io_read }}</label><input class="form-control" name="io_read_mbps" inputmode="numeric" placeholder="{{ t.iso_none }}" value="{% if n.io_read > 0 %}{{ n.io_read }}{% endif %}"></div>
+  <div class="col-6 col-md-3"><label class="form-label">{{ t.iso_io_write }}</label><input class="form-control" name="io_write_mbps" inputmode="numeric" placeholder="{{ t.iso_none }}" value="{% if n.io_write > 0 %}{{ n.io_write }}{% endif %}"></div>
+  <div class="col-6 col-md-3"><label class="form-label">{{ t.iso_inodes }}</label><input class="form-control" name="inodes" inputmode="numeric" placeholder="{{ t.iso_none }}" value="{% if n.inodes > 0 %}{{ n.inodes }}{% endif %}"></div>
+  <div class="col-6 col-md-3"><label class="form-label">{{ t.iso_workers }}</label><input class="form-control" name="php_workers" inputmode="numeric" placeholder="{{ t.iso_auto }}" value="{% if n.workers > 0 %}{{ n.workers }}{% endif %}"></div>
+  <div class="col-6 col-md-3"><label class="form-label">{{ t.iso_db_conn }}</label><input class="form-control" name="db_connections" inputmode="numeric" placeholder="{{ t.iso_none }}" value="{% if n.db_conn > 0 %}{{ n.db_conn }}{% endif %}"></div>
+  <div class="col-6 col-md-3"><label class="form-label">{{ t.iso_db_queries }}</label><input class="form-control" name="db_queries_per_hour" inputmode="numeric" placeholder="{{ t.iso_none }}" value="{% if n.db_queries > 0 %}{{ n.db_queries }}{% endif %}"></div>
+</div>
+{% endmacro %}
+
+{% macro dialog(id, title) %}
+<div class="modal modal-blur fade" id="{{ id }}" tabindex="-1" role="dialog" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered" role="document">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">{{ title }}</h5>
+        <button type="button" class="btn-close" data-ui-dismiss="modal" aria-label="{{ t.close }}"></button>
+      </div>
+      {{ caller() }}
+    </div>
+  </div>
+</div>
+{% endmacro %}
+
+{% block section %}
+{% if over %}
+<div class="alert alert-warning" role="status">{{ t.iso_over }}</div>
+{% endif %}
+{% if done %}
+<div class="alert alert-success" role="status">{{ t.iso_saved }}</div>
+{% endif %}
+
+<div class="card mb-3">
+  {% call ui::card_header(t.iso_server) %}{% endcall %}
+  <div class="card-body">
+    <span class="acp-cardhelp">{% call ui::help("help-iso-1", t.iso_help_title, t.close) %}{{ t.iso_help_intro }}<br><br>{{ t.iso_help_limits }}{% endcall %}</span>
+    <div>{{ t.iso_promised }}: <strong>{{ promised_mb }} MB</strong>{% if ram_mb > 0 %} / {{ ram_mb }} MB {{ t.iso_of_ram }}{% endif %}</div>
+  </div>
+</div>
+
+<div class="card mb-3">
+  {% call ui::card_header(t.iso_profiles) %}{% endcall %}
+  <div class="card-body">
+    <button type="button" class="btn btn-primary mb-3" data-ui-toggle="modal" data-ui-target="#modal-iso-new">{{ t.iso_add_profile }}</button>
+    <div class="table-responsive">
+      <table class="table table-vcenter">
+        <thead><tr><th>{{ t.iso_name }}</th><th>{{ t.iso_memory }}</th><th>{{ t.iso_cpu }}</th><th>{{ t.iso_disk }}</th><th>{{ t.iso_tasks }}</th><th></th></tr></thead>
+        <tbody>
+          {% for p in profiles %}
+          <tr>
+            <td><strong>{{ p.name }}</strong><div class="text-secondary">{{ p.sites }} {{ t.iso_followers }} · {{ p.accounts }} {{ t.iso_users }}{% if p.behind > 0 %} · {% call ui::badge("warn", t.iso_behind) %}{% endcall %} {{ p.behind }}{% endif %}</div></td>
+            <td>{{ p.n.memory }}</td>
+            <td>{{ p.n.cpu }}</td>
+            <td>{{ p.n.disk }}</td>
+            <td>{{ p.n.tasks }}</td>
+            <td class="text-end text-nowrap">
+              <button type="button" class="btn btn-white btn-sm" data-ui-toggle="modal" data-ui-target="#modal-iso-profile-{{ p.id }}">{{ t.iso_edit }}</button>
+              <form method="post" action="/admin/isolation/profiles/{{ p.id }}/delete" class="d-inline" data-confirm="{{ t.iso_delete_confirm }}">
+                {% call ui::csrf_field(csrf) %}{% endcall %}
+                <button class="btn btn-white btn-sm">{{ t.iso_delete }}</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="card mb-3">
+  {% call ui::card_header(t.iso_sites) %}{% endcall %}
+  <div class="card-body">
+    <span class="acp-cardhelp">{% call ui::help("help-iso-2", t.iso_help_title, t.close) %}{{ t.iso_help_pressure }}<br><br>{{ t.iso_since }}{% endcall %}</span>
+    <div class="table-responsive">
+      <table class="table table-vcenter">
+        <thead><tr><th>{{ t.iso_sites }}</th><th>{{ t.iso_follow }}</th><th>{{ t.iso_memory }}</th><th></th></tr></thead>
+        <tbody>
+          {% for s in sites %}
+          <tr>
+            <td><strong>{{ s.domain }}</strong>
+              {% if s.known %}
+              <div class="text-secondary">
+                {% if s.hit_memory > 0 %}{{ s.hit_memory }}× {{ t.iso_hit_memory }} · {% endif %}
+                {% if s.hit_oom > 0 %}{{ s.hit_oom }}× {{ t.iso_hit_oom }} · {% endif %}
+                {% if s.hit_cpu > 0 %}{{ s.hit_cpu }}× {{ t.iso_hit_cpu }} · {% endif %}
+                {% if s.hit_tasks > 0 %}{{ s.hit_tasks }}× {{ t.iso_hit_tasks }} · {% endif %}
+                {% if s.hit_memory == 0 && s.hit_oom == 0 && s.hit_cpu == 0 && s.hit_tasks == 0 %}{{ t.iso_calm }}{% endif %}
+              </div>
+              {% endif %}
+            </td>
+            <td>
+              <form method="post" action="/admin/isolation/sites/{{ s.id }}/profile" class="d-flex gap-2">
+                {% call ui::csrf_field(csrf) %}{% endcall %}
+                <select class="form-select form-select-sm" name="profile_id" aria-label="{{ t.iso_follow }}">
+                  {% for c in choices %}
+                  <option value="{{ c.id }}"{% if c.id == s.profile_id %} selected{% endif %}>{{ c.name }}</option>
+                  {% endfor %}
+                  {% if s.profile_id == 0 %}<option value="" selected disabled>{{ t.iso_custom }}</option>{% endif %}
+                </select>
+                <button class="btn btn-white btn-sm">{{ t.iso_apply }}</button>
+              </form>
+              {% if s.behind %}<div>{% call ui::badge("warn", t.iso_behind) %}{% endcall %}</div>{% endif %}
+            </td>
+            <td style="min-width: 10rem">
+              <div class="acp-meter"><span data-level="{% if s.used_pct >= 90 %}danger{% else if s.used_pct >= 70 %}warn{% else %}ok{% endif %}" style="width: {{ s.used_pct }}%"></span></div>
+              <div class="text-secondary">{{ s.used_mb }} / {{ s.n.memory }} MB · {{ s.tasks_now }} / {{ s.n.tasks }}</div>
+            </td>
+            <td class="text-end"><button type="button" class="btn btn-white btn-sm" data-ui-toggle="modal" data-ui-target="#modal-iso-site-{{ s.id }}">{{ t.iso_edit }}</button></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="card mb-3">
+  {% call ui::card_header(t.iso_accounts) %}{% endcall %}
+  <div class="card-body">
+    <span class="acp-cardhelp">{% call ui::help("help-iso-3", t.iso_help_title, t.close) %}{{ t.iso_help_accounts }}{% endcall %}</span>
+    <div class="table-responsive">
+      <table class="table table-vcenter">
+        <thead><tr><th>{{ t.iso_accounts }}</th><th>{{ t.iso_default_profile }}</th><th>{{ t.iso_budget_memory }}</th><th>{{ t.iso_budget_disk }}</th><th></th></tr></thead>
+        <tbody>
+          {% for a in accounts %}
+          <tr>
+            <form method="post" action="/admin/isolation/accounts/{{ a.id }}">
+              {% call ui::csrf_field(csrf) %}{% endcall %}
+              <td><strong>{{ a.name }}</strong><div class="text-secondary">{{ a.sites }} {{ t.iso_followers }} · {{ a.used_memory }} MB · {{ a.used_disk }} GB {{ t.iso_used }}</div></td>
+              <td>
+                <select class="form-select form-select-sm" name="profile_id" aria-label="{{ t.iso_default_profile }}">
+                  <option value="">{{ t.iso_none }}</option>
+                  {% for c in choices %}
+                  <option value="{{ c.id }}"{% if c.id == a.profile_id %} selected{% endif %}>{{ c.name }}</option>
+                  {% endfor %}
+                </select>
+              </td>
+              <td>{% if a.admin %}<span class="text-secondary">{{ t.iso_none }}</span>{% else %}<input class="form-control form-control-sm" name="budget_memory_mb" inputmode="numeric" placeholder="{{ t.iso_none }}" value="{% if a.budget_memory > 0 %}{{ a.budget_memory }}{% endif %}">{% endif %}</td>
+              <td>{% if a.admin %}<span class="text-secondary">{{ t.iso_none }}</span>{% else %}<input class="form-control form-control-sm" name="budget_disk_gb" inputmode="numeric" placeholder="{{ t.iso_none }}" value="{% if a.budget_disk > 0 %}{{ a.budget_disk }}{% endif %}">{% endif %}</td>
+              <td class="text-end"><button class="btn btn-white btn-sm">{{ t.save }}</button></td>
+            </form>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+{% call dialog("modal-iso-new", t.iso_add_profile) %}
+      <form method="post" action="/admin/isolation/profiles">
+        {% call ui::csrf_field(csrf) %}{% endcall %}
+        <div class="modal-body">
+          <div class="mb-3"><label class="form-label">{{ t.iso_name }}</label><input class="form-control" name="name" required maxlength="40"></div>
+          {% call limit_fields(fresh) %}{% endcall %}
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-white" data-ui-dismiss="modal">{{ t.cancel }}</button><button class="btn btn-primary">{{ t.save }}</button></div>
+      </form>
+{% endcall %}
+
+{% for p in profiles %}
+{% call dialog(format!("modal-iso-profile-{}", p.id), p.name) %}
+      <form method="post" action="/admin/isolation/profiles/{{ p.id }}/update">
+        {% call ui::csrf_field(csrf) %}{% endcall %}
+        <div class="modal-body">
+          <div class="mb-3"><label class="form-label">{{ t.iso_name }}</label><input class="form-control" name="name" required maxlength="40" value="{{ p.name }}"></div>
+          {% call limit_fields(p.n) %}{% endcall %}
+          <div class="form-check mt-3"><input class="form-check-input" type="checkbox" name="apply" value="1" id="iso-apply-{{ p.id }}"><label class="form-check-label" for="iso-apply-{{ p.id }}">{{ t.iso_apply }}</label></div>
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-white" data-ui-dismiss="modal">{{ t.cancel }}</button><button class="btn btn-primary">{{ t.save }}</button></div>
+      </form>
+{% endcall %}
+{% endfor %}
+
+{% for s in sites %}
+{% call dialog(format!("modal-iso-site-{}", s.id), s.domain) %}
+      <form method="post" action="/admin/isolation/sites/{{ s.id }}/limits">
+        {% call ui::csrf_field(csrf) %}{% endcall %}
+        <div class="modal-body">{% call limit_fields(s.n) %}{% endcall %}</div>
+        <div class="modal-footer"><button type="button" class="btn btn-white" data-ui-dismiss="modal">{{ t.cancel }}</button><button class="btn btn-primary">{{ t.save }}</button></div>
+      </form>
+{% endcall %}
+{% endfor %}
+{% endblock %}

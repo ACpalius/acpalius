@@ -208,3 +208,36 @@ pub fn usage_usec(cpu_stat: &str) -> u64 {
         .and_then(|value| value.trim().parse().ok())
         .unwrap_or(0)
 }
+
+/// The value of `key` in a file of `key value` lines (`memory.events`,
+/// `cpu.stat`, `pids.events`); zero when the line is not there.
+pub fn keyed(text: &str, key: &str) -> u64 {
+    text.lines()
+        .find_map(|line| {
+            let (name, value) = line.split_once(' ')?;
+            (name == key).then(|| value.trim().parse().ok()).flatten()
+        })
+        .unwrap_or(0)
+}
+
+/// One number alone in a file (`memory.current`, `pids.current`).
+pub fn single(text: &str) -> u64 {
+    text.trim().parse().unwrap_or(0)
+}
+
+/// Bytes read and written over all disks of an `io.stat`:
+/// `8:0 rbytes=1 wbytes=2 rios=3 ...`, one line per disk.
+pub fn io_bytes(io_stat: &str) -> (u64, u64) {
+    let mut read = 0_u64;
+    let mut written = 0_u64;
+    for line in io_stat.lines() {
+        for field in line.split_whitespace() {
+            if let Some(value) = field.strip_prefix("rbytes=") {
+                read = read.saturating_add(value.parse().unwrap_or(0));
+            } else if let Some(value) = field.strip_prefix("wbytes=") {
+                written = written.saturating_add(value.parse().unwrap_or(0));
+            }
+        }
+    }
+    (read, written)
+}

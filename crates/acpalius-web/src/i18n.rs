@@ -603,6 +603,12 @@ texts! {
     health_intro: "The server is scanned for settings that are wrong or missing. Do the open items to reach 100%.",
         "Sunucu, hatalı veya eksik ayarlar için taranır. %100'e ulaşmak için açık maddeleri tamamlayın.";
     health_scan: "Scan again", "Yeniden tara";
+    health_fix_swap: "Create swap", "Takas alanı oluştur";
+    health_fix_quota: "Turn on disk quotas", "Disk kotalarını aç";
+    health_fix_swap_confirm: "Create a swap file of the chosen size on the disk? It is kept after restarts.", "Seçilen boyutta bir takas dosyası diskte oluşturulsun mu? Yeniden başlatmalarda korunur.";
+    health_fix_quota_confirm: "Add usrquota to the disk of the sites in /etc/fstab, install the quota tools and remount it? The sites keep running.", "Sitelerin diski için /etc/fstab dosyasına usrquota eklenip kota araçları kurulsun ve disk yeniden bağlansın mı? Siteler çalışmaya devam eder.";
+    error_fix_exists: "Nothing was changed: that is set up already, or there is no room for it.", "Hiçbir şey değişmedi: bu zaten kurulu ya da bunun için yer yok.";
+    error_fix_unsupported: "Nothing was changed: this disk needs the option set when it is mounted at boot. Add usrquota to its line in /etc/fstab and restart the server.", "Hiçbir şey değişmedi: bu diskte seçenek açılışta bağlanırken verilmelidir. /etc/fstab içindeki satırına usrquota ekleyip sunucuyu yeniden başlatın.";
     health_done: "Done", "Tamam";
     health_todo: "To do", "Yapılacak";
     health_area_security: "Security", "Güvenlik";
@@ -640,6 +646,65 @@ texts! {
         "Sitelerin disk sınırları uygulanmıyor: /home için usrquota gerekli.";
     tool_health_text: "Scan the server for wrong or missing settings, and see what to do about each one. The score on the dashboard comes from here.",
         "Sunucuyu hatalı veya eksik ayarlar için tarayın ve her biri için ne yapılacağını görün. Dashboard'daki skor buradan gelir.";
+    tool_isolation_text: "Decide what every site may take from the server: memory, processors, disk, files, database use. Sites share profiles, so a hundred sites are one decision.",
+        "Her sitenin sunucudan ne kadar alabileceğine karar verin: bellek, işlemci, disk, dosya, veritabanı kullanımı. Siteler profilleri paylaşır; yüz site tek bir karardır.";
+    iso_title: "Isolation", "İzolasyon";
+    iso_profiles: "Profiles", "Profiller";
+    iso_sites: "Sites", "Siteler";
+    iso_accounts: "Accounts", "Hesaplar";
+    iso_server: "Server", "Sunucu";
+    iso_add_profile: "Add profile", "Profil ekle";
+    iso_edit: "Edit", "Düzenle";
+    iso_delete: "Delete", "Sil";
+    iso_delete_confirm: "Delete this profile?", "Bu profil silinsin mi?";
+    iso_name: "Name", "Ad";
+    iso_memory: "Memory (MB)", "Bellek (MB)";
+    iso_cpu: "Processor (%)", "İşlemci (%)";
+    iso_disk: "Disk (GB)", "Disk (GB)";
+    iso_transfer: "Transfer (GB a month)", "Aktarım (GB / ay)";
+    iso_tasks: "Processes", "Süreçler";
+    iso_io_weight: "Disk share", "Disk payı";
+    iso_io_read: "Disk read (MB/s)", "Disk okuma (MB/sn)";
+    iso_io_write: "Disk write (MB/s)", "Disk yazma (MB/sn)";
+    iso_inodes: "Files", "Dosyalar";
+    iso_workers: "PHP workers", "PHP işçileri";
+    iso_db_conn: "Database connections", "Veritabanı bağlantıları";
+    iso_db_queries: "Queries an hour", "Saatlik sorgu";
+    iso_none: "no limit", "sınırsız";
+    iso_auto: "automatic", "otomatik";
+    iso_apply: "Apply to the sites that follow it now", "Onu izleyen sitelere şimdi uygula";
+    iso_follow: "Follows", "İzlediği profil";
+    iso_custom: "Own limits", "Kendi sınırları";
+    iso_behind: "behind its profile", "profilinin gerisinde";
+    iso_followers: "sites", "site";
+    iso_users: "accounts", "hesap";
+    iso_budget_memory: "Memory budget (MB)", "Bellek bütçesi (MB)";
+    iso_budget_disk: "Disk budget (GB)", "Disk bütçesi (GB)";
+    iso_default_profile: "New sites start with", "Yeni siteler şununla başlar";
+    iso_used: "in use", "kullanımda";
+    iso_hit_memory: "memory ceiling", "bellek sınırı";
+    iso_hit_oom: "killed for memory", "bellek yüzünden kapatıldı";
+    iso_hit_cpu: "processor held back", "işlemci kısıldı";
+    iso_hit_tasks: "process limit", "süreç sınırı";
+    iso_calm: "no limit reached", "sınıra ulaşılmadı";
+    iso_since: "Since the site's service last started.", "Sitenin servisi en son başladığından beri.";
+    iso_promised: "Memory promised to sites", "Sitelere söz verilen bellek";
+    iso_of_ram: "of the server's memory", "sunucunun belleğinden";
+    iso_over: "More is promised than the server has. That works while sites do not all ask at once.",
+        "Sunucuda olandan fazlası söz verilmiş. Siteler aynı anda istemedikçe bu çalışır.";
+    iso_no_answer: "The background service does not answer, so there are no numbers.",
+        "Arka plan servisi yanıt vermiyor, bu yüzden sayı yok.";
+    iso_help_title: "How isolation works", "İzolasyon nasıl çalışır";
+    iso_help_intro: "Every site runs in its own cage: its own account, its own PHP service and a share of the server that it cannot go over. A profile is a named set of those limits. Give a site a profile and it takes the limits; change the profile and, when you say so, the sites that follow it change with it.",
+        "Her site kendi kafesinde çalışır: kendi hesabı, kendi PHP servisi ve aşamayacağı bir sunucu payı. Profil, bu sınırların adlandırılmış bir kümesidir. Bir siteye profil verirseniz sınırları alır; profili değiştirip isterseniz onu izleyen siteler de değişir.";
+    iso_help_limits: "Memory and processor are for everything the site runs, PHP and scheduled tasks together. Processes are the most it may start at once. The disk share matters when sites compete for the disk; speeds put a ceiling on it. Files is the number of files and folders the account may own. PHP workers are how many requests PHP answers at once; automatic follows the memory. Database limits count connections and queries an hour per database user; PostgreSQL counts connections only. Empty means no limit.",
+        "Bellek ve işlemci, sitenin çalıştırdığı her şey içindir: PHP ve zamanlanmış görevler birlikte. Süreçler, aynı anda başlatabileceği en fazla sayıdır. Siteler diski çekiştiğinde disk payı belirleyicidir; hızlar tavan koyar. Dosyalar, hesabın sahip olabileceği dosya ve klasör sayısıdır. PHP işçileri, PHP'nin aynı anda yanıtladığı istek sayısıdır; otomatik, belleği izler. Veritabanı sınırları, veritabanı kullanıcısı başına bağlantıyı ve saatlik sorguyu sayar; PostgreSQL yalnızca bağlantıyı sayar. Boş bırakmak sınır yok demektir.";
+    iso_help_accounts: "A budget is the most all the sites of one account may add up to. It stops a site manager from using a bigger profile than they were given room for. Administrators have none.",
+        "Bütçe, bir hesabın tüm sitelerinin toplayabileceği en fazla değerdir. Bir site yöneticisinin payından büyük bir profil kullanmasını engeller. Yöneticilerin bütçesi yoktur.";
+    iso_help_pressure: "These counters come from the kernel and only grow while the site's service runs. A site that often reaches a ceiling needs a bigger profile, or has a problem.",
+        "Bu sayaçlar çekirdekten gelir ve yalnızca sitenin servisi çalışırken artar. Sık sık bir sınıra ulaşan site daha büyük bir profile ihtiyaç duyar ya da sorunludur.";
+    iso_saved: "Saved. The sites are being updated.", "Kaydedildi. Siteler güncelleniyor.";
+    iso_owner_default: "The account's own profile", "Hesabın kendi profili";
     wizard_title: "Welcome: set the server up", "Hoş geldiniz: sunucuyu hazırlayın";
     wizard_intro: "These are the settings we recommend for a server that is safe to leave running. Open any of them to set it up.",
         "Sorunsuz ve güvenli çalışması için önerdiğimiz ayarlar bunlar. Ayarlamak için birini açın.";
@@ -1507,6 +1572,8 @@ impl Texts {
     /// bar cannot put words on the page.
     pub fn error(&self, code: &str) -> Option<&'static str> {
         match code {
+            "fix_exists" => Some(self.error_fix_exists),
+            "fix_unsupported" => Some(self.error_fix_unsupported),
             "exists" => Some(self.error_exists),
             "invalid" => Some(self.error_invalid),
             "invalid_key" => Some(self.error_invalid_key),

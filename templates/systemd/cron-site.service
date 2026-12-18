@@ -14,15 +14,32 @@ TimeoutStartSec=300
 ProtectSystem=strict
 PrivateTmp=true
 NoNewPrivileges=true
-# tmpfs over /home hides all other sites; only this site's directory is visible.
-ProtectHome=tmpfs
+# A read-only, empty /home hides all other sites and cannot be written to; only this
+# site's directory is bound into it.
+TemporaryFileSystem=/home:ro,nosuid,nodev,noexec,mode=0555
 BindPaths={{ site_dir }}
 PrivateDevices=true
 ReadWritePaths={{ site_dir }}/htdocs {{ site_dir }}/tmp {{ site_dir }}/logs
 SystemCallFilter=@system-service
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ProtectProc=invisible
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+InaccessiblePaths=-/etc/acpalius/ssl -/root -/run/user -/etc/acpalius/ssh -/etc/acpalius/quotas -/var/lib/acpalius -/var/lib/acpalius-backup -/var/lib/acpalius-backup-work -/var/lib/acpalius-acme
+Slice={{ slice }}
 
 MemoryHigh={{ memory_high_mb }}M
 MemoryMax={{ memory_limit_mb }}M
 CPUQuota={{ cpu_quota_pct }}%
-TasksMax=64
+TasksMax={{ tasks_max }}

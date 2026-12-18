@@ -155,6 +155,8 @@ pub enum DaemonRequest {
     SiteUsage {
         site_id: SiteId,
     },
+    /// What the kernel counted for every cage: memory, CPU, processes, disk.
+    CagePressure,
     /// One site's CPU and memory over the last `range`.
     SiteMetrics {
         site_id: SiteId,
@@ -228,6 +230,10 @@ pub enum DaemonRequest {
     /// kept: when nothing answers, the old setting comes back.
     SetResolver {
         resolver: crate::resolver::Resolver,
+    },
+    /// Put right something the health page found.
+    Fix {
+        fix: crate::hostfix::HostFix,
     },
     /// The cleanup tool: how much can go, or cleaning what was chosen.
     Cleanup {
@@ -407,6 +413,9 @@ pub enum DaemonResponse {
     /// Empty until two samples have been taken.
     SiteUsage {
         usage: Option<SiteUsage>,
+    },
+    CagePressure {
+        cages: Vec<(SiteId, crate::isolation::CagePressure)>,
     },
     SiteMetrics {
         metrics: SiteMetrics,

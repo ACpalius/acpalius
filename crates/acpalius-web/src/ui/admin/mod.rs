@@ -26,6 +26,7 @@ mod events;
 mod guard;
 mod health;
 mod instance;
+mod isolation;
 mod mariadb;
 mod migrate;
 mod openresty;
@@ -60,7 +61,27 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/admin/tools", get(tools::page))
         .route("/admin/cleanup", get(cleanup::page).post(cleanup::run))
         .route("/admin/health", get(health::page))
+        .route("/admin/isolation", get(isolation::page))
+        .route("/admin/isolation/profiles", post(isolation::create))
+        .route(
+            "/admin/isolation/profiles/{id}/update",
+            post(isolation::update),
+        )
+        .route(
+            "/admin/isolation/profiles/{id}/delete",
+            post(isolation::delete),
+        )
+        .route(
+            "/admin/isolation/sites/{id}/profile",
+            post(isolation::assign),
+        )
+        .route(
+            "/admin/isolation/sites/{id}/limits",
+            post(isolation::site_limits),
+        )
+        .route("/admin/isolation/accounts/{id}", post(isolation::account))
         .route("/admin/health/dismiss", post(health::dismiss))
+        .route("/admin/health/fix", post(health::fix))
         .route("/admin/settings/dns", post(settings::dns))
         .route(updates::PAGE, get(updates::page))
         .route("/admin/updates/panel", post(updates::panel))

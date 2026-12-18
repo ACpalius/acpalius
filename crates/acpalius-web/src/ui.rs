@@ -172,8 +172,28 @@ struct SitesTemplate {
     error: Option<&'static str>,
     sites: Vec<SiteListRow>,
     managers: Vec<Account>,
+    profiles: Vec<ProfileChoice>,
     frameworks: &'static [Framework],
     versions: Vec<PhpVersion>,
+}
+
+/// An isolation profile as the "Add site" form offers it.
+pub(crate) struct ProfileChoice {
+    pub id: i64,
+    pub name: String,
+}
+
+pub(crate) async fn profile_choices(
+    pool: &sqlx::SqlitePool,
+) -> Result<Vec<ProfileChoice>, DbError> {
+    Ok(acpalius_core::db::isolation::profiles(pool)
+        .await?
+        .into_iter()
+        .map(|profile| ProfileChoice {
+            id: profile.id,
+            name: profile.name.as_str().to_owned(),
+        })
+        .collect())
 }
 
 struct SiteListRow {
@@ -490,6 +510,7 @@ async fn sites(
         error: t.error(&query.error),
         sites,
         managers,
+        profiles: profile_choices(&state.pool).await?,
         frameworks: Framework::ALL,
         versions: state.php_versions().await,
     })
@@ -522,6 +543,9 @@ struct SiteForm {
     monthly_transfer_gb: String,
     #[serde(default)]
     owner_user_id: String,
+    /// The isolation profile the site starts with; empty is the owner's default.
+    #[serde(default)]
+    profile_id: String,
     /// The application's administrator, for the kinds that install one.
     #[serde(default)]
     app_title: String,
@@ -563,8 +587,13 @@ const MANAGER_CPU_PCT: u32 = 100;
 async fn create_site(State(state): State<AppState>, request: Protected<SiteForm>) -> Page {
     let (user, form) = (request.user, request.form);
     let number = |text: &str| text.trim().parse().unwrap_or(0);
+    // Limits typed by hand are an administrator's way in for scripts and tests;
+    // the form chooses an isolation profile instead.
+    let by_hand = user.is_admin()
+        && form.profile_id.trim().is_empty()
+        && !form.memory_limit_mb.trim().is_empty();
     // Whatever a site manager sends, their sites get the standard limits.
-    let limits = if user.is_admin() {
+    let limits = if by_hand {
         (
             number(&form.memory_limit_mb),
             number(&form.cpu_quota_pct),
@@ -660,10 +689,46 @@ async fn create_site(State(state): State<AppState>, request: Protected<SiteForm>
     } else {
         Some(user.id)
     };
-    let result = match owner_user_id {
-        Some(owner) => panel::create_site_for_user(&state.pool, &site, owner).await,
-        None => panel::create_site(&state.pool, &site).await,
+    // The limits come from a profile: the one an administrator chose, else the
+    // account's own, else the first one. A site manager cannot choose.
+    let profile = if by_hand {
+        None
+    } else {
+        let chosen = if user.is_admin() && !form.profile_id.trim().is_empty() {
+            match form.profile_id.trim().parse::<i64>() {
+                Ok(id) => Some(id),
+                Err(_) => return redirect("/sites?error=invalid"),
+            }
+        } else if let Some(owner) = owner_user_id {
+            acpalius_core::db::isolation::account(&state.pool, owner)
+                .await?
+                .profile_id
+        } else {
+            None
+        };
+        let profile = match chosen {
+            Some(id) => match acpalius_core::db::isolation::profile(&state.pool, id).await {
+                Ok(profile) => profile,
+                Err(DbError::NotFound) => return redirect("/sites?error=invalid"),
+                Err(error) => return Err(error.into()),
+            },
+            // Neither chosen nor given: the plain "Standard" size, else the first.
+            None => {
+                let mut all = acpalius_core::db::isolation::profiles(&state.pool).await?;
+                let at = all
+                    .iter()
+                    .position(|profile| profile.name.as_str() == "Standard")
+                    .unwrap_or(0);
+                if at >= all.len() {
+                    return redirect("/sites?error=invalid");
+                }
+                all.swap_remove(at)
+            }
+        };
+        site.limits = profile.limits;
+        Some(profile.id)
     };
+    let result = panel::create_site_in_profile(&state.pool, &site, owner_user_id, profile).await;
     match result {
         Ok((id, _)) => {
             let actor = user.username.as_str();

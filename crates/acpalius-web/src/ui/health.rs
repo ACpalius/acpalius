@@ -45,6 +45,8 @@ impl Area {
 }
 
 pub(crate) struct Check {
+    /// What the page can do about it by itself, if anything: `swap` or `quota`.
+    pub fix: Option<&'static str>,
     pub area: &'static str,
     /// What to do, or what is fine.
     pub text: &'static str,
@@ -100,7 +102,16 @@ pub(crate) async fn check(
 ) -> Result<Health, DbError> {
     let mut checks = Vec::new();
     let mut add = |area: Area, done: bool, text: &'static str, href: &'static str| {
+        // Two of the checks have a button of their own.
+        let fix = if text == t.health_swap {
+            Some("swap")
+        } else if text == t.health_quotas {
+            Some("quota")
+        } else {
+            None
+        };
         checks.push(Check {
+            fix,
             area: area.label(t),
             text,
             href,

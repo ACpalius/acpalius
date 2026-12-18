@@ -163,35 +163,10 @@
 <div class="card">
   {% call ui::card_header(t.resource_limits) %}{% endcall %}
   <div class="card-body">
-    <form method="post" action="/sites/{{ site.id }}/limits" class="row g-3">
-      {% call ui::csrf_field(csrf) %}{% endcall %}
-      <div class="col-sm-6 col-lg-3">
-        <div class="acp-field">
-          <label class="form-label" for="resource_memory_limit_mb">{{ t.memory }}</label>
-          <input class="form-control" type="number" id="resource_memory_limit_mb" name="memory_limit_mb" value="{{ site.limits.memory_limit_mb() }}" min="64" max="65536" required>
-        </div>
-      </div>
-      <div class="col-sm-6 col-lg-3">
-        <div class="acp-field">
-          <label class="form-label" for="resource_cpu_quota_pct">{{ t.cpu }}</label>
-          <input class="form-control" type="number" id="resource_cpu_quota_pct" name="cpu_quota_pct" value="{{ site.limits.cpu_quota_pct() }}" min="5" max="6400" required>
-        </div>
-      </div>
-      <div class="col-sm-6 col-lg-3">
-        <div class="acp-field">
-          <label class="form-label" for="resource_disk_limit_gb">{{ t.disk_limit }} {% call ui::help("help-disk", t.disk_limit, t.close) %}{{ t.disk_limit_hint }}{% endcall %}</label>
-          <input class="form-control" type="number" id="resource_disk_limit_gb" name="disk_limit_gb" value="{{ site.limits.disk_limit_gb() }}" min="1" max="1048576" required>
-        </div>
-      </div>
-      <div class="col-sm-6 col-lg-3">
-        <div class="acp-field">
-          <span class="acp-labelrow"><label class="form-label" for="resource_monthly_transfer_gb">{{ t.monthly_transfer }} {% call ui::help("help-transfer", t.monthly_transfer, t.close) %}{{ t.monthly_transfer_hint }}{% endcall %}</label>{% call ui::help("help-settings-7", t.help_title, t.close) %}{{ t.monthly_transfer_usage }} {{ transfer_used_mb }} MiB / {{ site.limits.monthly_transfer_gb() }} GiB{% endcall %}</span>
-          <input class="form-control" type="number" id="resource_monthly_transfer_gb" name="monthly_transfer_gb" value="{{ site.limits.monthly_transfer_gb() }}" min="1" max="1048576" required>
-          
-        </div>
-      </div>
-      <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.save }}</button></div>
-    </form>
+    <div class="d-flex flex-wrap align-items-center gap-3">
+      <span>{{ site.limits.memory_limit_mb() }} MB · {{ site.limits.cpu_quota_pct() }}% · {{ site.limits.disk_limit_gb() }} GB · {{ transfer_used_mb }} MiB / {{ site.limits.monthly_transfer_gb() }} GiB</span>
+      <a class="btn btn-white" href="/admin/isolation">{{ t.iso_title }}</a>
+    </div>
   </div>
 </div>
 {% endif %}

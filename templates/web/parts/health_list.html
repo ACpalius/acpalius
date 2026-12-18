@@ -5,6 +5,21 @@
     <div class="flex-fill">
       <a href="{{ item.href }}">{{ item.text }}</a>
       <div class="text-secondary small">{{ item.area }}</div>
+      {% if let Some(fix) = item.fix %}
+      <form method="post" action="/admin/health/fix" class="d-flex flex-wrap gap-2 mt-2" data-confirm="{% if *fix == "swap" %}{{ t.health_fix_swap_confirm }}{% else %}{{ t.health_fix_quota_confirm }}{% endif %}">
+        {% call ui::csrf_field(csrf) %}{% endcall %}
+        <input type="hidden" name="fix" value="{{ fix }}">
+        {% if *fix == "swap" %}
+        <select class="form-select form-select-sm w-auto" name="mb" aria-label="{{ t.health_fix_swap }}">
+          <option value="1024">1 GB</option>
+          <option value="2048" selected>2 GB</option>
+          <option value="4096">4 GB</option>
+          <option value="8192">8 GB</option>
+        </select>
+        {% endif %}
+        <button class="btn btn-sm btn-primary">{% if *fix == "swap" %}{{ t.health_fix_swap }}{% else %}{{ t.health_fix_quota }}{% endif %}</button>
+      </form>
+      {% endif %}
     </div>
   </li>
   {% endfor %}

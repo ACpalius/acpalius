@@ -86,23 +86,14 @@
               </select>
             </div>
             {% if admin %}
-            <div class="col-sm-6 col-lg-3">
-              <label class="form-label" for="new-site-memory">{{ t.memory }}</label>
-              <input class="form-control" type="number" id="new-site-memory" name="memory_limit_mb" value="512" min="64" max="65536" required>
-            </div>
-            <div class="col-sm-6 col-lg-3">
-              <label class="form-label" for="new-site-cpu">{{ t.cpu }}</label>
-              <input class="form-control" type="number" id="new-site-cpu" name="cpu_quota_pct" value="100" min="5" max="6400" required>
-            </div>
-            <div class="col-sm-6 col-lg-3">
-              <span class="acp-labelrow"><label class="form-label" for="new-site-disk">{{ t.disk_limit }}</label>{% call ui::help("help-new-site-fields-6", t.help_title, t.close) %}{{ t.disk_limit_hint }}{% endcall %}</span>
-              <input class="form-control" type="number" id="new-site-disk" name="disk_limit_gb" value="10" min="1" max="1048576" required>
-              
-            </div>
-            <div class="col-sm-6 col-lg-3">
-              <span class="acp-labelrow"><label class="form-label" for="new-site-transfer">{{ t.monthly_transfer }}</label>{% call ui::help("help-new-site-fields-7", t.help_title, t.close) %}{{ t.monthly_transfer_hint }}{% endcall %}</span>
-              <input class="form-control" type="number" id="new-site-transfer" name="monthly_transfer_gb" value="100" min="1" max="1048576" required>
-              
+            <div class="col-12">
+              <label class="form-label" for="new-site-profile">{{ t.iso_follow }}</label>
+              <select class="form-select" id="new-site-profile" name="profile_id">
+                <option value="">{{ t.iso_owner_default }}</option>
+                {% for profile in profiles %}
+                <option value="{{ profile.id }}">{{ profile.name }}</option>
+                {% endfor %}
+              </select>
             </div>
             {% endif %}
           </div>

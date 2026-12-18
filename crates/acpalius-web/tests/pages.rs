@@ -65,8 +65,9 @@ async fn creating_a_site_queues_it_for_the_daemon() {
 
     let list = app.get("/sites", Some(&login)).await;
     assert!(list.body.contains("example.com"));
-    assert!(list.body.contains("name=\"disk_limit_gb\""));
-    assert!(list.body.contains("name=\"monthly_transfer_gb\""));
+    // The size of a new site is a profile of Isolation, not four numbers.
+    assert!(list.body.contains("name=\"profile_id\""));
+    assert!(!list.body.contains("name=\"disk_limit_gb\""));
     // The page keeps checking while the job is open.
     let page = app.get(&format!("/sites/{id}"), Some(&login)).await;
     assert!(
@@ -76,11 +77,7 @@ async fn creating_a_site_queues_it_for_the_daemon() {
     let settings = app
         .get(&format!("/sites/{id}/settings"), Some(&login))
         .await;
-    assert!(
-        settings
-            .body
-            .contains(&format!("action=\"/sites/{id}/limits\""))
-    );
+    assert!(settings.body.contains("href=\"/admin/isolation\""));
 }
 
 #[tokio::test]

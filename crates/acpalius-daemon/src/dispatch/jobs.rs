@@ -140,6 +140,27 @@ impl<R: CommandRunner> Dispatcher<R> {
         }
         // The PHP binary of a task follows the site's version.
         self.sync_cron(id).await?;
+        self.sync_database_limits(id).await
+    }
+
+    /// The ceilings of the site's database users follow the site's limits. A
+    /// site with no ceilings asks too, so that ones it had are taken away; the
+    /// engine being down then does not stop the rest of the job.
+    async fn sync_database_limits(&self, id: SiteId) -> Result<(), Failure> {
+        let site = db::get_site(&self.pool, id).await?;
+        let isolation = site.limits.isolation();
+        for database in services::list_databases(&self.pool, id).await? {
+            if database.status != DatabaseStatus::Active {
+                continue;
+            }
+            match database::set_limits(self.runner.as_ref(), &database, isolation).await {
+                Ok(()) => {}
+                Err(error) if isolation.limits_database() => return Err(Failure::Database(error)),
+                Err(error) => {
+                    tracing::warn!(database = %database.name, %error, "database ceilings were not cleared");
+                }
+            }
+        }
         Ok(())
     }
 
@@ -256,12 +277,13 @@ impl<R: CommandRunner> Dispatcher<R> {
     /// is the job's result.
     pub(super) async fn sync_databases(&self, id: SiteId) -> Result<(), Failure> {
         let mut first_failure = None;
+        let isolation = db::get_site(&self.pool, id).await?.limits.isolation();
         for database in services::list_databases(&self.pool, id).await? {
             let deleting = database.status == DatabaseStatus::Deleting;
             let result = if deleting {
                 database::remove(self.runner.as_ref(), &database).await
             } else {
-                database::apply(self.runner.as_ref(), &database).await
+                database::apply_limited(self.runner.as_ref(), &database, isolation).await
             };
             match result {
                 Ok(()) if deleting => {

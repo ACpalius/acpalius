@@ -71,3 +71,53 @@ async fn the_health_page_is_for_administrators_only() {
     let page = app.get("/admin/health", None).await;
     assert_ne!(page.status, StatusCode::OK);
 }
+
+#[tokio::test]
+async fn the_fix_buttons_take_only_what_they_know_and_only_from_an_administrator() {
+    let app = App::new().await;
+    let admin = app.login().await;
+    // Without the token, nothing happens.
+    let bare = app
+        .post("/admin/health/fix", Some(&admin), &[("fix", "quota")])
+        .await;
+    assert_eq!(bare.status, StatusCode::FORBIDDEN);
+    assert_eq!(
+        app.post("/admin/health/fix", None, &[("fix", "quota")])
+            .await
+            .status,
+        StatusCode::SEE_OTHER
+    );
+    // What is not a fix, or not a sensible size, is refused before the daemon hears of it.
+    for fields in [
+        vec![("fix", "reboot")],
+        vec![("fix", "")],
+        vec![("fix", "swap")],
+        vec![("fix", "swap"), ("mb", "abc")],
+        vec![("fix", "swap"), ("mb", "0")],
+        vec![("fix", "swap"), ("mb", "255")],
+        vec![("fix", "swap"), ("mb", "-5")],
+        vec![("fix", "swap"), ("mb", "999999999")],
+        vec![("fix", "swap"), ("mb", "99999999999999999999")],
+        vec![("fix", "swap;rm -rf /"), ("mb", "2048")],
+    ] {
+        let reply = app.submit("/admin/health/fix", &admin, &fields).await;
+        assert_eq!(
+            reply.header("location"),
+            "/admin/health?error=invalid",
+            "{fields:?}"
+        );
+    }
+    // A good request with no daemon behind it fails in the open, not silently.
+    let reply = app
+        .submit(
+            "/admin/health/fix",
+            &admin,
+            &[("fix", "swap"), ("mb", "2048")],
+        )
+        .await;
+    assert_eq!(reply.header("location"), "/admin/health?error=daemon");
+    let reply = app
+        .submit("/admin/health/fix", &admin, &[("fix", "quota")])
+        .await;
+    assert_eq!(reply.header("location"), "/admin/health?error=daemon");
+}

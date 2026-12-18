@@ -29,6 +29,8 @@ struct ServiceTemplate<'a> {
     memory_high_mb: u32,
     memory_limit_mb: u32,
     cpu_quota_pct: u32,
+    tasks_max: u32,
+    slice: &'a str,
 }
 
 #[derive(Template)]
@@ -66,6 +68,8 @@ pub fn render_service(layout: &Layout, site: &Site, job: &CronJob) -> Result<Str
         memory_high_mb: crate::cage::memory_high(site.limits.memory_limit_mb()),
         memory_limit_mb: site.limits.memory_limit_mb(),
         cpu_quota_pct: site.limits.cpu_quota_pct(),
+        tasks_max: site.limits.isolation().tasks_max(),
+        slice: &crate::cage::slice_name(site.id),
     }
     .render()?)
 }

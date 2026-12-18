@@ -13,6 +13,7 @@ pub mod cron;
 pub mod events;
 pub mod firewall;
 pub mod ftp;
+pub mod isolation;
 pub mod malware;
 pub mod panel;
 pub mod passkeys;
@@ -144,6 +145,14 @@ struct SiteRow {
     cpu_quota_pct: i64,
     disk_limit_gb: i64,
     monthly_transfer_gb: i64,
+    tasks_max: i64,
+    io_weight: i64,
+    io_read_mbps: i64,
+    io_write_mbps: i64,
+    inodes: i64,
+    php_workers: i64,
+    db_connections: i64,
+    db_queries_per_hour: i64,
     redis_enabled: bool,
     varnish_enabled: bool,
     cf_zone_id: Option<String>,
@@ -169,7 +178,20 @@ impl TryFrom<SiteRow> for Site {
                 u32::try_from(row.cpu_quota_pct).unwrap_or(0),
                 u32::try_from(row.disk_limit_gb).unwrap_or(0),
                 u32::try_from(row.monthly_transfer_gb).unwrap_or(0),
-            )?,
+            )?
+            .with_isolation({
+                let number = |value: i64| u32::try_from(value).unwrap_or(u32::MAX);
+                crate::isolation::Isolation::new(
+                    number(row.tasks_max),
+                    number(row.io_weight),
+                    number(row.io_read_mbps),
+                    number(row.io_write_mbps),
+                    number(row.inodes),
+                    number(row.php_workers),
+                    number(row.db_connections),
+                    number(row.db_queries_per_hour),
+                )?
+            }),
             redis_enabled: row.redis_enabled,
             varnish_enabled: row.varnish_enabled,
             cf_zone_id: row.cf_zone_id,
@@ -184,6 +206,8 @@ pub async fn get_site(pool: &SqlitePool, id: SiteId) -> Result<Site, DbError> {
         SiteRow,
         r#"SELECT id, domain, site_user, framework, kind, proxy_upstream, php_version, runtime_mode, memory_limit_mb,
                   cpu_quota_pct, disk_limit_gb, monthly_transfer_gb,
+                  tasks_max, io_weight, io_read_mbps, io_write_mbps, inodes, php_workers,
+                  db_connections, db_queries_per_hour,
                   redis_enabled AS "redis_enabled: bool",
                   varnish_enabled AS "varnish_enabled: bool", cf_zone_id, status
            FROM sites WHERE id = ?"#,

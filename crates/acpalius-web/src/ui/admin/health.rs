@@ -3,7 +3,8 @@
 use acpalius_core::db::{accounts, config, panel};
 use std::time::Duration;
 
-use acpalius_core::ipc::{DaemonRequest, DaemonResponse};
+use acpalius_core::hostfix::HostFix;
+use acpalius_core::ipc::{DaemonRequest, DaemonResponse, ErrorCode};
 use axum::extract::{Query, State};
 use axum::http::HeaderMap;
 use serde::Deserialize;
@@ -71,4 +72,52 @@ pub(super) async fn dismiss(State(state): State<AppState>, request: Protected<No
     )
     .await;
     redirect("/")
+}
+
+#[derive(Deserialize)]
+pub(super) struct FixForm {
+    fix: String,
+    #[serde(default)]
+    mb: String,
+}
+
+/// A button of the list: the daemon does it, and says if it could not.
+pub(super) async fn fix(State(state): State<AppState>, request: Protected<FixForm>) -> Page {
+    let form = &request.form;
+    let fix = match form.fix.as_str() {
+        "quota" => HostFix::DiskQuota,
+        "swap" => match form.mb.trim().parse().ok().map(HostFix::swap) {
+            Some(Ok(fix)) => fix,
+            _ => return redirect("/admin/health?error=invalid"),
+        },
+        _ => return redirect("/admin/health?error=invalid"),
+    };
+    // Installing the quota tools can take a while.
+    let wait = Duration::from_secs(900);
+    let reply = ipc_client::request(&state.daemon_socket, DaemonRequest::Fix { fix }, wait).await;
+    let (ok, error) = match reply {
+        Some(DaemonResponse::Done) => (true, ""),
+        Some(DaemonResponse::Error { code, .. }) => (
+            false,
+            match code {
+                ErrorCode::Conflict => "fix_exists",
+                ErrorCode::Unsupported => "fix_unsupported",
+                _ => "daemon",
+            },
+        ),
+        _ => (false, "daemon"),
+    };
+    audit::record(
+        &state,
+        request.user.username.as_str(),
+        "health.fix",
+        fix.name(),
+        ok,
+    )
+    .await;
+    if ok {
+        redirect("/admin/health?done=1")
+    } else {
+        redirect(&format!("/admin/health?error={error}"))
+    }
 }

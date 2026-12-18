@@ -881,6 +881,8 @@ async fn save_limits(
     ) else {
         return redirect(&format!("/sites/{}/settings?error=invalid", site.id));
     };
+    // The four numbers are this form's; what Isolation set stays as it was.
+    let limits = limits.with_isolation(site.limits.isolation());
     tracing::info!(user = %request.user.username, site_id = %site.id, "site resource limits changed");
     let result = panel::set_site_limits(&state.pool, site.id, limits).await;
     after_change(&format!("/sites/{}/settings", site.id), result.map(drop))
