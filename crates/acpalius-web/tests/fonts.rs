@@ -61,9 +61,8 @@ async fn the_footer_links_to_the_forum() {
     let admin = app.login().await;
     let page = app.get("/sites", Some(&admin)).await;
     assert!(
-        page.body.contains(
-            "<a href=\"https://www.cpalius.com/tr/forums/forum/acpalius\" rel=\"noreferrer\">CPalius Forum</a>"
-        ),
+        page.body
+            .contains("<a href=\"https://a.cpalius.com/forum\" rel=\"noreferrer\">Forum</a>"),
         "{}",
         page.body
     );

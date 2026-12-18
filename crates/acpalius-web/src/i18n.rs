@@ -146,6 +146,55 @@ texts! {
     runtime_static: "Static files, no PHP", "Statik dosyalar, PHP yok";
     runtime_proxy: "Reverse proxy to", "Ters vekil, hedef:";
     tools_title: "Tools", "Araçlar";
+    tools_intro: "Occasional jobs for the server. Nothing here runs by itself.",
+        "Sunucu için ara sıra yapılan işler. Burada hiçbir şey kendiliğinden çalışmaz.";
+    tool_updates_text: "Update the panel, the services it uses (PHP, MariaDB, OpenResty and more) and the operating system. Each has its own check and update button.",
+        "Paneli, kullandığı servisleri (PHP, MariaDB, OpenResty ve diğerleri) ve işletim sistemini güncelleyin. Her birinin ayrı denetle ve güncelle düğmesi vardır.";
+    tool_backups_text: "Where backups are kept, when they run, and the backups of every site. Restore or download one.",
+        "Yedeklerin nerede tutulacağı, ne zaman alınacağı ve tüm sitelerin yedekleri. Birini geri yükleyin veya indirin.";
+    tool_cleanup_text: "Free disk space by removing old logs, temporary files and caches. You see what goes before it goes; sites and databases are never touched.",
+        "Eski günlükleri, geçici dosyaları ve önbellekleri silerek yer açın. Silinecekleri önceden görürsünüz; siteler ve veritabanları asla etkilenmez.";
+    tool_migrate_text: "Bring the sites of another server or panel here, with their files and databases.",
+        "Başka bir sunucunun veya panelin sitelerini dosyaları ve veritabanlarıyla buraya taşıyın.";
+    cleanup_title: "Clean up", "Temizlik";
+    cleanup_intro: "Tick what to clean. Only the places listed here are looked at; nothing else on the server is changed.",
+        "Temizlenecekleri işaretleyin. Yalnızca burada yazan yerlere bakılır; sunucudaki başka hiçbir şey değişmez.";
+    cleanup_what: "What", "Ne";
+    cleanup_size: "Can be freed", "Açılabilecek yer";
+    cleanup_files: "files", "dosya";
+    cleanup_run: "Clean the ticked", "İşaretlileri temizle";
+    cleanup_again: "Look again", "Yeniden bak";
+    cleanup_done: "Freed", "Açılan yer";
+    cleanup_confirm: "Remove what is ticked? This cannot be undone.",
+        "İşaretlenenler silinsin mi? Bu geri alınamaz.";
+    cleanup_no_answer: "The background service did not answer.",
+        "Arka plan servisi yanıt vermedi.";
+    cleanup_kept: "Never touched: sites and their files, databases, backups, the panel's data, the system's programs and settings.",
+        "Asla dokunulmaz: siteler ve dosyaları, veritabanları, yedekler, panelin verisi, sistemin programları ve ayarları.";
+    cleanup_journal: "System journal", "Sistem günlüğü";
+    cleanup_journal_text: "Journal entries older than 7 days.", "7 günden eski günlük kayıtları.";
+    cleanup_apt: "Package downloads", "İndirilmiş paketler";
+    cleanup_apt_text: "Installer files apt keeps after installing. They are downloaded again if needed.",
+        "apt'nin kurulumdan sonra sakladığı kurulum dosyaları. Gerekirse yeniden indirilir.";
+    cleanup_logs: "Old rotated logs", "Eski döndürülmüş günlükler";
+    cleanup_logs_text: "Compressed and numbered logs in /var/log that are older than 30 days. The log being written stays.",
+        "/var/log içinde 30 günden eski sıkıştırılmış ve numaralı günlükler. Yazılmakta olan günlük kalır.";
+    cleanup_tmp: "Temporary files", "Geçici dosyalar";
+    cleanup_tmp_text: "Files left in /tmp and /var/tmp for more than 3 days.",
+        "/tmp ve /var/tmp içinde 3 günden uzun süredir duran dosyalar.";
+    cleanup_crashes: "Crash reports", "Çökme raporları";
+    cleanup_crashes_text: "Crash reports and core dumps older than 7 days.",
+        "7 günden eski çökme raporları ve bellek dökümleri.";
+    cleanup_downloads: "Unfetched backup downloads", "Alınmamış yedek indirmeleri";
+    cleanup_downloads_text: "Backup files prepared for download more than a day ago.",
+        "Bir günden önce indirilmek üzere hazırlanmış yedek dosyaları.";
+    dns_title: "DNS servers", "DNS sunucuları";
+    dns_text: "The servers this server asks to find addresses. Choose a public one, or enter your own. The panel tries the change and goes back if nothing answers.",
+        "Bu sunucunun adres sorarken kullandığı sunucular. Herkese açık birini seçin veya kendinizinkini yazın. Panel değişikliği dener, yanıt gelmezse eskisine döner.";
+    dns_system: "The network's own (default)", "Ağın kendi ayarı (varsayılan)";
+    dns_custom: "Own servers", "Kendi sunucularım";
+    dns_custom_hint: "Up to four addresses, IPv4 or IPv6, separated by spaces or commas. Used only with \"Own servers\".",
+        "En fazla dört adres, IPv4 veya IPv6, boşluk veya virgülle ayrılmış. Yalnızca \"Kendi sunucularım\" seçiliyken kullanılır.";
     app_label: "Application", "Uygulama";
     app_installing: "installing…", "kuruluyor…";
     app_new_site_hint: "At least 12 characters. It is not stored: note it before you add the site. The installation takes a few minutes and you are notified when it is done.",

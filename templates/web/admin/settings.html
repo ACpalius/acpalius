@@ -28,6 +28,32 @@
   </div>
 </div>
 
+<div class="card" id="dns">
+  {% call ui::card_header(t.dns_title) %}{% endcall %}
+  <div class="card-body">
+    <p class="text-secondary">{{ t.dns_text }}</p>
+    <form method="post" action="/admin/settings/dns" class="row g-2 align-items-end">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <div class="col-sm-6">
+        <label class="form-label" for="dns-resolver">{{ t.dns_title }}</label>
+        <select class="form-select" id="dns-resolver" name="resolver">
+          <option value="system"{% if dns_choice == "system" %} selected{% endif %}>{{ t.dns_system }}</option>
+          <option value="cloudflare"{% if dns_choice == "cloudflare" %} selected{% endif %}>Cloudflare (1.1.1.1)</option>
+          <option value="google"{% if dns_choice == "google" %} selected{% endif %}>Google (8.8.8.8)</option>
+          <option value="quad9"{% if dns_choice == "quad9" %} selected{% endif %}>Quad9 (9.9.9.9)</option>
+          <option value="custom"{% if dns_choice == "custom" %} selected{% endif %}>{{ t.dns_custom }}</option>
+        </select>
+      </div>
+      <div class="col-sm-6">
+        <label class="form-label" for="dns-custom">{{ t.dns_custom }}</label>
+        <input class="form-control" id="dns-custom" name="custom" value="{{ dns_custom }}" placeholder="1.1.1.1 8.8.8.8" autocapitalize="none" spellcheck="false" maxlength="200">
+        <small class="form-hint">{{ t.dns_custom_hint }}</small>
+      </div>
+      <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.change }}</button></div>
+    </form>
+  </div>
+</div>
+
 <div class="card" id="acme">
   {% call ui::card_header(t.acme_server_title) %}
     {% if acme_staging %}{% call ui::badge("warn", t.acme_staging_on) %}{% endcall %}{% else %}{% call ui::badge("ok", t.acme_production) %}{% endcall %}{% endif %}

@@ -1,0 +1,38 @@
+{% extends "web/layout_admin.html" %}
+{% import "web/components/ui.html" as ui %}
+
+{% block section %}
+{% if let Some(freed) = freed %}
+<div class="alert alert-success" role="status">{{ t.cleanup_done }}: <strong>{{ freed }}</strong></div>
+{% endif %}
+<div class="card">
+  {% call ui::card_header(t.cleanup_title) %}{% endcall %}
+  <div class="card-body">
+    <p class="text-secondary">{{ t.cleanup_intro }}</p>
+    {% if rows.is_empty() %}
+    <p>{{ t.cleanup_no_answer }}</p>
+    {% else %}
+    <form method="post" action="/admin/cleanup" data-confirm="{{ t.cleanup_confirm }}">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <div class="table-responsive">
+        <table class="table table-vcenter">
+          <thead><tr><th></th><th>{{ t.cleanup_what }}</th><th class="text-end">{{ t.cleanup_size }}</th></tr></thead>
+          <tbody>
+            {% for row in rows %}
+            <tr>
+              <td><input class="form-check-input" type="checkbox" name="{{ row.name }}" value="1" id="clean-{{ row.name }}"{% if row.bytes > 0 %} checked{% endif %}></td>
+              <td><label for="clean-{{ row.name }}"><strong>{{ row.title }}</strong></label><div class="text-secondary">{{ row.text }}</div></td>
+              <td class="text-end text-nowrap">{{ row.size }}{% if row.files > 0 %}<div class="text-secondary">{{ row.files }} {{ t.cleanup_files }}</div>{% endif %}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p class="text-secondary">{{ t.cleanup_kept }}</p>
+      <button class="btn btn-primary">{{ t.cleanup_run }}</button>
+      <a class="btn btn-white" href="/admin/cleanup">{{ t.cleanup_again }}</a>
+    </form>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

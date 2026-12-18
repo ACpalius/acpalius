@@ -61,7 +61,7 @@ a.card:hover, .card.acp-hover:hover { border-color: var(--cp-steel); }
 .alert { margin-bottom: 16px; padding: 12px 16px; background: var(--ac-info-soft); border: 1px solid transparent; border-radius: var(--radius); color: var(--cp-text); }
 
 .alert-danger { background: var(--ac-danger-soft); color: var(--cp-danger-hover); }
-.alert-success { background: var(--ac-success-soft); }
+.alert-success { background: var(--cp-border-light); }
 .alert-warning { background: var(--ac-warn-soft); }
 .acp-toasts > .alert { border-color: var(--cp-border-light); background: var(--cp-white); box-shadow: var(--shadow-md); }
 .acp-toasts > .alert-danger { border-color: var(--cp-danger); }
@@ -254,7 +254,7 @@ select.form-select {
 /* ---------- Technical tags: square, monospace, 1px border ---------- */
 .badge, .acp-badge { display: inline-block; padding: 2px 9px; background: var(--cp-light); border-radius: 999px; color: var(--cp-text-secondary); font-size: var(--fs-xs); font-weight: 500; line-height: 1.6; vertical-align: middle; }
 
-.acp-badge-ok { background: var(--ac-success-soft); color: var(--cp-success); }
+.acp-badge-ok { background: var(--cp-border-light); color: var(--cp-success); }
 .acp-badge-warn { background: var(--ac-warn-soft); color: var(--cp-warn); }
 .acp-badge-err { background: var(--ac-danger-soft); color: var(--cp-danger); }
 .acp-badge-info { background: var(--ac-info-soft); color: var(--cp-primary-dark); }
@@ -742,7 +742,7 @@ body.modal-open { overflow: hidden; }
 /* Small corrections where the pieces meet. */
 .acp-core::after { top: auto; bottom: -150px; right: -30px; width: 240px; height: 276px; }
 .acp-strip .badge { background: var(--ac-hover-on-dark); color: var(--cp-white); }
-.acp-strip .acp-badge-ok { background: var(--ac-success-soft); color: var(--cp-success); }
+.acp-strip .acp-badge-ok { background: var(--cp-border-light); color: var(--cp-success); }
 .table .btn { font-family: var(--cp-font-body); }
 .card-footer label { white-space: nowrap; }
 select.form-select-sm { background-position: calc(100% - 16px) 12px, calc(100% - 11px) 12px; }
@@ -783,3 +783,11 @@ select.form-select-sm { background-position: calc(100% - 16px) 12px, calc(100% -
 .acp-readonly form[method="post"],
 .acp-readonly [hx-post],
 .acp-readonly form[hx-post] { display: none; }
+
+/* The Tools page: a card per tool, with what it is for. */
+.acp-tools-wide { grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); }
+.acp-tools-wide .acp-tool { min-height: 11rem; gap: .5rem; }
+.acp-tool-head { display: flex; align-items: center; justify-content: space-between; width: 100%; }
+.acp-tools-wide .acp-tool .icon { width: 2.5rem; height: 2.5rem; padding: .5rem; box-sizing: content-box; background: var(--cp-border-light); border-radius: var(--radius-lg); }
+.acp-tool-name { font-size: 1.1rem; }
+.acp-tool-text { color: var(--cp-steel); line-height: 1.5; }

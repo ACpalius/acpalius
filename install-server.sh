@@ -381,7 +381,7 @@ else
 fi
 {
   printf 'url: %s\n' "$panel_url"
-  printf 'forum: https://www.cpalius.com/tr/forums/forum/acpalius\n'
+  printf 'forum: https://a.cpalius.com/forum\n'
 } >>"$cred.new"
 mv "$cred.new" "$cred"
 chmod 600 "$cred"
@@ -438,7 +438,7 @@ $signin
  Health check any time:   acpalius-cli health
  Rebuild every config:    acpalius-cli rebuild-all
  Upgrade:                 acpalius-cli update
- Help and forum:          https://www.cpalius.com/tr/forums/forum/acpalius
+ Help and forum:          https://a.cpalius.com/forum
 DONE
 
 }

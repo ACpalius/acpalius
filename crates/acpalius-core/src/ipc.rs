@@ -224,6 +224,15 @@ pub enum DaemonRequest {
     SetTimezone {
         timezone: Timezone,
     },
+    /// Which DNS servers the server asks. The change is tried before it is
+    /// kept: when nothing answers, the old setting comes back.
+    SetResolver {
+        resolver: crate::resolver::Resolver,
+    },
+    /// The cleanup tool: how much can go, or cleaning what was chosen.
+    Cleanup {
+        action: crate::cleanup::CleanupAction,
+    },
     FirewallStatus,
     /// Whether this is the password of the server's `root` login. Answered
     /// only while the administrator has allowed root sign-in.
@@ -438,6 +447,9 @@ pub enum DaemonResponse {
     },
     Packages {
         report: crate::packages::PackageReport,
+    },
+    Cleanup {
+        report: crate::cleanup::CleanupReport,
     },
     Dns {
         view: crate::dns::DnsView,

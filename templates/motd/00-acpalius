@@ -4,7 +4,7 @@
 # is right after a domain has been given to the panel.
 
 db=/var/lib/acpalius/state.db
-forum=https://www.cpalius.com/tr/forums/forum/acpalius
+forum=https://a.cpalius.com/forum
 
 # The interface that reaches the internet, and its addresses.
 iface="$(ip -o -4 route show to default 2>/dev/null | awk '{print $5; exit}')"
@@ -53,7 +53,7 @@ cat <<'BANNER'
 
 BANNER
 
-printf '* Website:                https://www.cpalius.com\n'
+printf '* Website:                https://a.cpalius.com\n'
 printf '* Documentation:          %s\n' "$forum"
 printf '* Panel:                  %s\n' "$panel"
 printf '* Health check any time:  acpalius-cli health\n'
