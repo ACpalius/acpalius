@@ -1,0 +1,17 @@
+<ul class="list-group list-group-flush acp-health-list">
+  {% for item in health.open() %}
+  <li class="list-group-item d-flex align-items-start gap-2">
+    <span class="acp-health-mark acp-health-todo" aria-label="{{ t.health_todo }}">!</span>
+    <div class="flex-fill">
+      <a href="{{ item.href }}">{{ item.text }}</a>
+      <div class="text-secondary small">{{ item.area }}</div>
+    </div>
+  </li>
+  {% endfor %}
+  {% if health.passed() > 0 %}
+  <li class="list-group-item d-flex align-items-center gap-2">
+    <span class="acp-health-mark acp-health-ok" aria-label="{{ t.health_done }}">✓</span>
+    <span class="text-secondary">{{ health.passed() }} {{ t.health_passed }}</span>
+  </li>
+  {% endif %}
+</ul>

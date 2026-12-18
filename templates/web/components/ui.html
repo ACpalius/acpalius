@@ -20,9 +20,8 @@
 {# A label, the control given as the body, and a hint under it. #}
 {% macro field(label, id, hint) %}
 <div class="acp-field">
-  <label class="form-label" for="{{ id }}">{{ label }}</label>
+  {% if hint.is_empty() %}<label class="form-label" for="{{ id }}">{{ label }}</label>{% else %}<span class="acp-labelrow"><label class="form-label" for="{{ id }}">{{ label }}</label>{% call help(id ~ "-help", "?", "×") %}{{ hint }}{% endcall %}</span>{% endif %}
   {{ caller() }}
-  {% if !hint.is_empty() %}<small class="form-hint">{{ hint }}</small>{% endif %}
 </div>
 {% endmacro %}
 

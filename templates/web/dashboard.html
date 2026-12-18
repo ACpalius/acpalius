@@ -7,7 +7,8 @@
 
 {% block content %}
 {% call ui::page_header(t.dashboard) %}
-  <button class="btn btn-cta ms-auto" type="button" data-ui-toggle="modal" data-ui-target="#modal-add-new">
+  <a class="acp-health-score acp-health-{{ health.tone() }} ms-auto" href="/admin/health" title="{{ t.health_title }}">{% include "web/icons/shield-lock.svg" %}<span>{{ t.health_title }}</span><strong>{{ health.score() }}%</strong></a>
+  <button class="btn btn-cta" type="button" data-ui-toggle="modal" data-ui-target="#modal-add-new">
     + {{ t.add_new }}
   </button>
 {% endcall %}
@@ -31,7 +32,32 @@
   {% endif %}
 </section>
 {% include "web/parts/totals.html" %}
-{% include "web/parts/advice.html" %}
+{% if wizard %}
+<div class="modal modal-blur fade" id="modal-setup" tabindex="-1" aria-labelledby="modal-setup-title" aria-hidden="true" data-ui-autoshow>
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title fs-3" id="modal-setup-title">{{ t.wizard_title }}</h2>
+        <button type="button" class="btn-close" data-ui-dismiss="modal" aria-label="{{ t.close }}"></button>
+      </div>
+      <div class="modal-body">
+        <p>{{ t.wizard_intro }}</p>
+        <p class="mb-2"><strong>{{ t.health_title }}: {{ health.score() }}%</strong></p>
+        <div class="acp-meter mb-3" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ health.score() }}"><span style="width: {{ health.score() }}%" data-level="{{ health.tone() }}"></span></div>
+        {% include "web/parts/health_list.html" %}
+      </div>
+      <div class="modal-footer">
+        <form method="post" action="/admin/health/dismiss" class="me-auto">
+          {% call ui::csrf_field(csrf) %}{% endcall %}
+          <button class="btn btn-ghost-secondary">{{ t.wizard_dismiss }}</button>
+        </form>
+        <a class="btn btn-white" href="/admin/health">{{ t.wizard_details }}</a>
+        <button type="button" class="btn btn-primary" data-ui-dismiss="modal">{{ t.wizard_later }}</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
 <div class="d-flex flex-wrap align-items-center gap-3 mb-2">
   <h2 class="h3 mb-0">{{ t.monitoring }}</h2>
   <div class="btn-group ms-auto" role="group" aria-label="{{ t.time_range }}" id="ranges">

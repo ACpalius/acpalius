@@ -1,9 +1,10 @@
+{% import "web/components/ui.html" as ui %}
 {% import "web/components/scans.html" as sc %}
 {% if let Some(scans) = scans %}
 <div class="card" id="scan">
   {% call ui::card_header(t.scan_title) %}{% endcall %}
   <div class="card-body">
-    <p class="text-secondary">{{ t.scan_intro }}</p>
+    <span class="acp-cardhelp">{% call ui::help("help-scan-1", t.help_title, t.close) %}{{ t.scan_intro }}{% endcall %}</span>
     <form method="post" action="/sites/{{ site.id }}/security/scan" class="row g-3">
       {% call ui::csrf_field(csrf) %}{% endcall %}
       <div class="col-md-4">

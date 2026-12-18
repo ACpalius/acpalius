@@ -17,6 +17,11 @@
     if (!document.querySelector(".modal.show")) document.body.classList.remove("modal-open");
   };
 
+  // A dialog that opens by itself when the page loads.
+  const autoshow = () => document.querySelectorAll("[data-ui-autoshow]").forEach((modal) => open(modal));
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", autoshow);
+  else autoshow();
+
   const target = (button) => {
     const selector = button.dataset.uiTarget;
     return selector ? document.querySelector(selector) : null;

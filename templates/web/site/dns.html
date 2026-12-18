@@ -1,3 +1,4 @@
+{% import "web/components/ui.html" as ui %}
 {% if let Some(dns) = dns %}
 <div class="card">
   {% call ui::card_header("DNS") %}
@@ -96,7 +97,7 @@
         {% if !dns.edit.id.is_empty() %}<a class="btn btn-lg btn-white" href="/sites/{{ site.id }}/dns">{{ t.cancel }}</a>{% endif %}
       </div>
     </form>
-    <p class="text-secondary mt-3 mb-0">{{ t.dns_more }}</p>
+    <span class="acp-cardhelp">{% call ui::help("help-dns-1", t.help_title, t.close) %}{{ t.dns_more }}{% endcall %}</span>
   </div>
 </div>
 {% endif %}

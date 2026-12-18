@@ -146,6 +146,7 @@ texts! {
     runtime_static: "Static files, no PHP", "Statik dosyalar, PHP yok";
     runtime_proxy: "Reverse proxy to", "Ters vekil, hedef:";
     tools_title: "Tools", "Araçlar";
+    help_title: "Help", "Yardım";
     tools_intro: "Occasional jobs for the server. Nothing here runs by itself.",
         "Sunucu için ara sıra yapılan işler. Burada hiçbir şey kendiliğinden çalışmaz.";
     tool_updates_text: "Update the panel, the services it uses (PHP, MariaDB, OpenResty and more) and the operating system. Each has its own check and update button.",
@@ -598,7 +599,53 @@ texts! {
     ntfy_topic: "your-secret-topic", "gizli-konu-adiniz";
     permissions_reset: "Reset file permissions", "Dosya izinlerini sıfırla";
     permissions_reset_hint: "Gives every file in the project folder back to the site's account and sets folders to 755 and files to 644. Use it when uploads fail or the site shows permission errors.", "Proje klasöründeki her dosyayı sitenin hesabına geri verir; klasörleri 755, dosyaları 644 yapar. Yükleme başarısız olduğunda ya da site izin hatası verdiğinde kullanın.";
-    advice_title: "Do these next", "Sırada bunlar var";
+    health_title: "Server health", "Sunucu sağlığı";
+    health_intro: "The server is scanned for settings that are wrong or missing. Do the open items to reach 100%.",
+        "Sunucu, hatalı veya eksik ayarlar için taranır. %100'e ulaşmak için açık maddeleri tamamlayın.";
+    health_scan: "Scan again", "Yeniden tara";
+    health_done: "Done", "Tamam";
+    health_todo: "To do", "Yapılacak";
+    health_area_security: "Security", "Güvenlik";
+    health_area_backups: "Backups", "Yedekleme";
+    health_area_alerts: "Notifications", "Bildirimler";
+    health_area_sites: "Sites", "Siteler";
+    health_area_updates: "Updates", "Güncellemeler";
+    health_area_server: "Server", "Sunucu";
+    health_passed: "checks passed", "kontrol sorunsuz";
+    health_admins_two_factor: "Every administrator should use two-factor login.",
+        "Her yönetici iki adımlı doğrulama kullanmalı.";
+    health_db_manager: "The database manager is on while the panel has no domain with HTTPS.",
+        "Panelin HTTPS'li bir alan adı yokken veritabanı yöneticisi açık.";
+    health_malware: "Turn on the nightly malware scan.",
+        "Gece zararlı yazılım taramasını açın.";
+    health_hostname: "Give the server a real hostname, such as server.example.com.",
+        "Sunucuya server.example.com gibi gerçek bir sunucu adı verin.";
+    health_disk_full: "The disk is almost full; clean up or add space.",
+        "Disk neredeyse dolu; temizlik yapın veya yer ekleyin.";
+    health_swap: "The server has no swap; a memory spike can kill services.",
+        "Sunucuda takas alanı (swap) yok; bellek ani yükselirse servisler kapanabilir.";
+    health_root_login: "Do not let the server's root login sign in to the panel.",
+        "Sunucunun root girişinin panele girmesine izin vermeyin.";
+    health_ftp_plain: "FTP accepts unencrypted connections; require TLS.",
+        "FTP şifresiz bağlantı kabul ediyor; TLS'yi zorunlu yapın.";
+    health_acme_staging: "Let's Encrypt is in test mode; browsers do not trust those certificates.",
+        "Let's Encrypt test modunda; tarayıcılar bu sertifikalara güvenmez.";
+    health_panel_update: "A newer version of the panel is available.",
+        "Panelin daha yeni bir sürümü var.";
+    health_no_https: "Some sites have no HTTPS certificate.",
+        "Bazı sitelerin HTTPS sertifikası yok.";
+    health_old_php: "Some sites run a PHP version that no longer gets security fixes.",
+        "Bazı siteler artık güvenlik yaması almayan bir PHP sürümünde çalışıyor.";
+    health_quotas: "The disk limits of the sites are not enforced: /home needs usrquota.",
+        "Sitelerin disk sınırları uygulanmıyor: /home için usrquota gerekli.";
+    tool_health_text: "Scan the server for wrong or missing settings, and see what to do about each one. The score on the dashboard comes from here.",
+        "Sunucuyu hatalı veya eksik ayarlar için tarayın ve her biri için ne yapılacağını görün. Dashboard'daki skor buradan gelir.";
+    wizard_title: "Welcome: set the server up", "Hoş geldiniz: sunucuyu hazırlayın";
+    wizard_intro: "These are the settings we recommend for a server that is safe to leave running. Open any of them to set it up.",
+        "Sorunsuz ve güvenli çalışması için önerdiğimiz ayarlar bunlar. Ayarlamak için birini açın.";
+    wizard_dismiss: "Do not show again", "Bir daha gösterme";
+    wizard_details: "All checks", "Tüm denetimler";
+    wizard_later: "Later", "Sonra";
     advice_two_factor: "Turn on two-factor login for your account.", "Hesabınızda iki adımlı doğrulamayı açın.";
     advice_panel_domain: "Give the panel a domain, so that it is reached over HTTPS.", "Panele bir alan adı verin; böylece HTTPS ile açılır.";
     advice_firewall: "Turn the firewall on.", "Güvenlik duvarını açın.";

@@ -1,3 +1,4 @@
+{% import "web/components/ui.html" as ui %}
 <div class="card" id="cache">
   {% call ui::card_header(t.cache_title) %}{% endcall %}
   <div class="card-body pb-0"><p class="text-secondary mb-0">{{ t.cache_text }}</p></div>
@@ -17,7 +18,7 @@
       </span>
       {% endif %}
     </div>
-    <p class="text-secondary">{{ t.redis_intro }}</p>
+    <span class="acp-cardhelp">{% call ui::help("help-cache-2", t.help_title, t.close) %}{{ t.redis_intro }}{% endcall %}</span>
     {% if !installed.redis && !site.redis_enabled %}
     <p class="mb-0">{{ t.error_not_installed }}</p>
     {% else %}
@@ -50,7 +51,7 @@
       </form>
       {% else %}{% call ui::badge("off", t.ftp_off) %}{% endcall %}{% endif %}
     </div>
-    <p class="text-secondary">{{ t.page_cache_intro }}</p>
+    <span class="acp-cardhelp">{% call ui::help("help-cache-3", t.help_title, t.close) %}{{ t.page_cache_intro }}{% endcall %}</span>
     <form method="post" action="/sites/{{ site.id }}/cache/pages" class="acp-actions">
       {% call ui::csrf_field(csrf) %}{% endcall %}
       {% if !page_cache %}<input type="hidden" name="enabled" value="yes">{% endif %}
@@ -72,7 +73,7 @@
       </span>
       {% endif %}
     </div>
-    <p class="text-secondary">{{ t.varnish_intro }}</p>
+    <span class="acp-cardhelp">{% call ui::help("help-cache-4", t.help_title, t.close) %}{{ t.varnish_intro }}{% endcall %}</span>
     {% if !installed.varnish && !site.varnish_enabled %}
     <p class="mb-0">{{ t.error_not_installed }}</p>
     {% else %}
@@ -104,11 +105,11 @@
         <button type="button" class="btn-close" data-ui-dismiss="modal" aria-label="{{ t.close }}"></button>
       </div>
       <div class="modal-body">
-        <p class="text-secondary">{{ t.redis_connect_hint }}</p>
+        <span class="acp-cardhelp">{% call ui::help("help-cache-5", t.help_title, t.close) %}{{ t.redis_connect_hint }}{% endcall %}</span>
         <dl class="acp-infobox-grid">
           <dt>{{ t.redis_type }}</dt><dd>{{ t.redis_type_value }}</dd>
           <dt>{{ t.redis_host }}</dt><dd>{% call ui::copy(redis_socket, t.copied) %}{% endcall %}</dd>
-          <dt>{{ t.redis_sessions }}</dt><dd>{% call ui::copy(sessions_socket, t.copied) %}{% endcall %}<small class="form-hint">{{ t.redis_sessions_hint }}</small></dd>
+          <dt>{{ t.redis_sessions }}</dt><dd>{% call ui::copy(sessions_socket, t.copied) %}{% endcall %}{% call ui::help("help-cache-1", t.help_title, t.close) %}{{ t.redis_sessions_hint }}{% endcall %}</dd>
           <dt>{{ t.port }}</dt><dd><code>0</code> <span class="text-secondary">({{ t.redis_no_port }})</span></dd>
           <dt>{{ t.password }}</dt><dd class="text-secondary">{{ t.redis_no_password }}</dd>
           <dt>URL</dt><dd>{% call ui::copy(redis_url, t.copied) %}{% endcall %}</dd>

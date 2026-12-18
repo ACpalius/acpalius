@@ -24,6 +24,7 @@ mod cleanup;
 mod databases;
 mod events;
 mod guard;
+mod health;
 mod instance;
 mod mariadb;
 mod migrate;
@@ -58,6 +59,8 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/admin/instance/signal", post(instance::signal))
         .route("/admin/tools", get(tools::page))
         .route("/admin/cleanup", get(cleanup::page).post(cleanup::run))
+        .route("/admin/health", get(health::page))
+        .route("/admin/health/dismiss", post(health::dismiss))
         .route("/admin/settings/dns", post(settings::dns))
         .route(updates::PAGE, get(updates::page))
         .route("/admin/updates/panel", post(updates::panel))

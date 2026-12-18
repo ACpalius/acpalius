@@ -1,3 +1,4 @@
+{% import "web/components/ui.html" as ui %}
 <div class="card">
   {% call ui::card_header(t.site_user_settings) %}{% endcall %}
   <div class="table-responsive">
@@ -31,7 +32,7 @@
   </div>
 
   <div class="card-body border-top">
-    <p class="text-secondary">{{ t.sftp_hint }}</p>
+    <span class="acp-cardhelp">{% call ui::help("help-sftp-1", t.help_title, t.close) %}{{ t.sftp_hint }}{% endcall %}</span>
     <form method="post" action="/sites/{{ site.id }}/ssh-keys" class="row g-3">
       {% call ui::csrf_field(csrf) %}{% endcall %}
       <input type="hidden" name="back" value="{{ tab }}">

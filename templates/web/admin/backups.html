@@ -10,7 +10,7 @@
       <div class="acp-card-meta">{{ t.bk_total }}: {{ kept }}</div>
     {% endcall %}
     <div class="card-body">
-      <p class="text-secondary">{{ t.bk_server_intro }}</p>
+      <span class="acp-cardhelp">{% call ui::help("help-backups-1", t.help_title, t.close) %}{{ t.bk_server_intro }}{% endcall %}</span>
       <div class="row g-3">
         <div class="col-md-3">
           {% call ui::field(t.bk_from, "bk_from", "") %}
@@ -28,7 +28,7 @@
           {% endcall %}
         </div>
       </div>
-      <p class="text-secondary mt-3 mb-0">{{ t.bk_window_hint }}</p>
+      <span class="acp-cardhelp">{% call ui::help("help-backups-2", t.help_title, t.close) %}{{ t.bk_window_hint }}{% endcall %}</span>
     </div>
   </div>
 
@@ -123,14 +123,14 @@
   </div>
 
   <div class="alert alert-warning" role="note">{{ t.bk_key_note }}</div>
-  <p class="text-secondary">{{ t.bk_remote_note }}</p>
+  <span class="acp-cardhelp">{% call ui::help("help-backups-3", t.help_title, t.close) %}{{ t.bk_remote_note }}{% endcall %}</span>
   <div class="acp-actions"><button class="btn btn-lg btn-primary">{{ t.bk_save }}</button></div>
 </form>
 
 <div class="card">
   {% call ui::card_header(t.bk_schedule) %}{% endcall %}
   <div class="card-body">
-    <p class="text-secondary">{{ t.bk_schedule_intro }}</p>
+    <span class="acp-cardhelp">{% call ui::help("help-backups-4", t.help_title, t.close) %}{{ t.bk_schedule_intro }}{% endcall %}</span>
     {% if places.is_empty() %}<div class="alert alert-warning" role="status">{{ t.bk_no_place }}</div>{% endif %}
     {% for site in sites %}
     <details class="mb-2">

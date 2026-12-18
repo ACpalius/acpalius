@@ -1,3 +1,4 @@
+{% import "web/components/ui.html" as ui %}
 {% if let Some(secret) = token %}
 <div class="alert alert-success d-block" role="status">
   <p class="mb-2">{{ t.token_once }}</p>
@@ -48,9 +49,9 @@
         </select>
       </div>
       <div class="col-md-4">
-        <label class="form-label" for="allowed_ips">{{ t.allowed_ips }}</label>
+        <span class="acp-labelrow"><label class="form-label" for="allowed_ips">{{ t.allowed_ips }}</label>{% call ui::help("help-api-keys-card-1", t.help_title, t.close) %}{{ t.allowed_ips_hint }}{% endcall %}</span>
         <input class="form-control" id="allowed_ips" name="allowed_ips" spellcheck="false">
-        <small class="form-hint">{{ t.allowed_ips_hint }}</small>
+        
       </div>
       <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.create_key }}</button></div>
     </form>

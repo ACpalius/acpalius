@@ -2,6 +2,22 @@
 
 All notable changes. English first, Türkçe below each entry.
 
+## [1.4.3] - 2026-12-18
+
+### Added · Eklenenler
+
+- **Server health** (*Tools → Server health*): the server is scanned for settings that are wrong or missing (two-factor login of every administrator, panel domain, firewall, malware scan, database manager, root sign-in, plain FTP, Let's Encrypt test mode, notification channel, panel updates, backups and an off-site copy, HTTPS and PHP versions of the sites, disk limits, hostname, full disk, swap), each with a link to where it is fixed. The score shows on the dashboard and reads 100% when everything is done.
+  **Sunucu sağlığı** (*Araçlar → Sunucu sağlığı*): sunucu hatalı veya eksik ayarlar için taranır (her yöneticinin iki adımlı girişi, panel alan adı, güvenlik duvarı, zararlı yazılım taraması, veritabanı yöneticisi, root girişi, şifresiz FTP, Let's Encrypt test modu, bildirim kanalı, panel güncellemesi, yedekler ve sunucu dışı kopya, sitelerin HTTPS ve PHP sürümleri, disk sınırları, sunucu adı, dolu disk, swap); her biri düzeltileceği sayfaya bağlanır. Skor dashboard'da görünür, her şey tamamlanınca %100 olur.
+- **First-run dialog**: the dashboard opens a window with the server health and the recommended settings. "Do not show again" closes it for good.
+  **İlk kurulum penceresi**: dashboard, sunucu sağlığını ve önerilen ayarları gösteren bir pencere açar. "Bir daha gösterme" kalıcı olarak kapatır.
+
+### Changed · Değişenler
+
+- The "Do these next" card of the dashboard is replaced by the health score and the dialog.
+  Dashboard'daki "Sırada bunlar var" kartı yerini sağlık skoruna ve pencereye bıraktı.
+- Explanations no longer fill the pages: a "?" beside a setting opens them in a window. Forms keep their buttons on the same row as the fields, and the checkboxes keep their "?" next to them.
+  Açıklamalar artık sayfaları doldurmaz: ayarın yanındaki "?" onları bir pencerede açar. Formlarda düğmeler alanlarla aynı satırda durur, onay kutularının "?" simgesi yanlarında yer alır.
+
 ## [1.4.2] - 2026-12-18
 
 ### Added · Eklenenler

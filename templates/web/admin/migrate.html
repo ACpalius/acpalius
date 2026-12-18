@@ -5,7 +5,7 @@
 <div class="card">
   {% call ui::card_header(t.migrate_title) %}{% endcall %}
   <div class="card-body">
-    <p class="text-secondary">{{ t.migrate_hint }}</p>
+    <span class="acp-cardhelp">{% call ui::help("help-migrate-1", t.help_title, t.close) %}{{ t.migrate_hint }}{% endcall %}</span>
     <form id="move" method="post" action="/admin/migrate/fingerprint" hx-post="/admin/migrate/fingerprint" hx-target="#step">
       {% call ui::csrf_field(csrf) %}{% endcall %}
       <div class="row">

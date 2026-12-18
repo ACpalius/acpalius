@@ -7,7 +7,7 @@
 <div class="card">
   {% call ui::card_header(t.redis_settings) %}{% endcall %}
   <div class="card-body">
-    <p class="text-secondary">{{ t.redis_scope_note }}</p>
+    <span class="acp-cardhelp">{% call ui::help("help-redis-1", t.help_title, t.close) %}{{ t.redis_scope_note }}{% endcall %}</span>
     <form method="post" action="/admin/instance/settings/redis/save">
       {% call ui::csrf_field(csrf) %}{% endcall %}
       <div class="row g-3">
@@ -31,7 +31,7 @@
           <span class="form-hint">{{ acpalius_core::service_settings::RedisSettings::MAX_CLIENTS.0 }}–{{ acpalius_core::service_settings::RedisSettings::MAX_CLIENTS.1 }}</span>
         </div>
       </div>
-      <p class="text-secondary mt-3">{{ t.redis_restart_note }}</p>
+      <span class="acp-cardhelp">{% call ui::help("help-redis-2", t.help_title, t.close) %}{{ t.redis_restart_note }}{% endcall %}</span>
       <div class="acp-actions">
         <button class="btn btn-primary">{{ t.settings_save }}</button>
       </div>

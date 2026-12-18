@@ -7,11 +7,11 @@
                      spellcheck="false" required>
             </div>
             <div class="col-sm-6">
-              <label class="form-label" for="nu-email">{{ t.email }}</label>
+              <span class="acp-labelrow"><label class="form-label" for="nu-email">{{ t.email }}</label>{% call ui::help("help-new-user-fields-1", t.help_title, t.close) %}{{ t.email_user_hint }}{% endcall %}</span>
               <input class="form-control" type="email" id="nu-email" name="email"
                      maxlength="120" autocomplete="off" autocapitalize="none"
                      spellcheck="false" required>
-              <small class="form-hint">{{ t.email_user_hint }}</small>
+              
             </div>
             <div class="col-sm-6">
               <label class="form-label" for="nu-password">{{ t.password }}</label>
@@ -21,18 +21,18 @@
               {% call ui::generate("nu-password", "", t.generate_password) %}{% endcall %}
             </div>
             <div class="col-sm-6">
-              <label class="form-label" for="nu-role">{{ t.role }}</label>
+              <span class="acp-labelrow"><label class="form-label" for="nu-role">{{ t.role }}</label>{% call ui::help("help-new-user-fields-2", t.help_title, t.close) %}{{ t.role_hint }}{% endcall %}</span>
               <select class="form-select" id="nu-role" name="role">
                 <option value="site_manager">{{ t.role_manager }}</option>
                 <option value="admin">{{ t.role_admin }}</option>
               </select>
-              <small class="form-hint">{{ t.role_hint }}</small>
+              
             </div>
             <div class="col-sm-6">
-              <label class="form-label" for="nu-max-sites">{{ t.max_sites }}</label>
+              <span class="acp-labelrow"><label class="form-label" for="nu-max-sites">{{ t.max_sites }}</label>{% call ui::help("help-new-user-fields-3", t.help_title, t.close) %}{{ t.max_sites_hint }}{% endcall %}</span>
               <input class="form-control" type="number" id="nu-max-sites"
                      name="max_sites" value="10" min="1" max="4294967295" required>
-              <small class="form-hint">{{ t.max_sites_hint }}</small>
+              
             </div>
             {% let picker_id = "nu-sites" %}
             {% include "web/parts/site_picker.html" %}
@@ -43,9 +43,9 @@
                      name="password" autocomplete="current-password" required>
             </div>
             <div class="col-sm-6">
-              <label class="form-label" for="nu-proof-code">{{ t.code }}</label>
+              <span class="acp-labelrow"><label class="form-label" for="nu-proof-code">{{ t.code }}</label>{% call ui::help("help-new-user-fields-4", t.help_title, t.close) %}{{ t.code_if_on }}{% endcall %}</span>
               <input class="form-control" id="nu-proof-code" name="code"
                      inputmode="numeric" autocomplete="one-time-code">
-              <small class="form-hint">{{ t.code_if_on }}</small>
+              
             </div>
           </div>
