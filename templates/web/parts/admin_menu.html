@@ -4,6 +4,7 @@
 <a{% if section == "migrate" %} class="active" aria-current="page"{% endif %} href="/admin/migrate">{% include "web/icons/archive.svg" %}<span>{{ t.migrate_title }}</span></a>
 <a{% if section == "users" %} class="active" aria-current="page"{% endif %} href="/admin/users">{% include "web/icons/users.svg" %}<span>{{ t.users }}</span></a>
 <a{% if section == "roles" %} class="active" aria-current="page"{% endif %} href="/admin/roles">{% include "web/icons/key.svg" %}<span>{{ t.roles_title }}</span></a>
+<a{% if section == "packages" %} class="active" aria-current="page"{% endif %} href="/admin/packages">{% include "web/icons/plug.svg" %}<span>{{ t.packages_title }}</span></a>
 <a{% if section == "events" %} class="active" aria-current="page"{% endif %} href="/admin/events">{% include "web/icons/bell.svg" %}<span>{{ t.events }}</span></a>
 <a{% if section == "backups" %} class="active" aria-current="page"{% endif %} href="/admin/backups">{% include "web/icons/archive.svg" %}<span>{{ t.backups }}</span></a>
 <a{% if section == "security" %} class="active" aria-current="page"{% endif %} href="/admin/security">{% include "web/icons/shield-lock.svg" %}<span>{{ t.security }}</span></a>

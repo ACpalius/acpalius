@@ -145,6 +145,15 @@ texts! {
         "İsteklerin gideceği yer, örneğin http://203.0.113.10:3000. Yalnızca genel bir adres kabul edilir, bu sunucunun kendisi olmaz.";
     runtime_static: "Static files, no PHP", "Statik dosyalar, PHP yok";
     runtime_proxy: "Reverse proxy to", "Ters vekil, hedef:";
+    packages_title: "System updates", "Güncelleme sistemi";
+    packages_hint: "PHP, the web server, the databases and the other packages the panel relies on. Each can be updated on its own as soon as its repository publishes a new version. Settings you changed are kept and nothing is removed.",
+        "PHP, web sunucusu, veritabanları ve panelin dayandığı diğer paketler. Deposu yeni sürüm yayınlar yayınlamaz her biri ayrı ayrı güncellenebilir. Değiştirdiğin ayarlar korunur, hiçbir paket kaldırılmaz.";
+    packages_upgrade: "Update", "Güncelle";
+    packages_security: "security", "güvenlik";
+    packages_confirm: "The service restarts after the update, so sites stop answering for a moment. Continue?",
+        "Güncellemeden sonra servis yeniden başlar; siteler kısa süre yanıt vermez. Devam edilsin mi?";
+    packages_reboot: "The server needs a restart for an update to take effect (usually a new kernel).",
+        "Bir güncellemenin etkili olması için sunucunun yeniden başlatılması gerekiyor (genellikle yeni çekirdek).";
     app_card: "Applications", "Uygulamalar";
     app_card_hint: "Puts a ready-to-use application on this empty site: files, database and administrator, with no setup wizard left open. Laravel and Symfony come as an empty project without accounts.",
         "Bu boş siteye kullanıma hazır bir uygulama kurar: dosyalar, veritabanı ve yönetici; açık kurulum sihirbazı kalmaz. Laravel ve Symfony hesapsız, boş proje olarak gelir.";

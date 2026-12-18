@@ -5,7 +5,7 @@ Gösterge panelindeki **"Sırada bunlar var"** kartı eksikleri size söyler. Ö
 ## 1. Panele alan adı ve HTTPS verin
 **Yönetim Alanı → Ayarlar → Panel erişimi ve alan adı SSL**. Alan adınızın A kaydı sunucuyu gösterirken **"SSL al ve bu ada geç"** düğmesine basın. Panel HTTPS'e geçer ve 8870 portu kapanır. Elle ayar seçeneğinde port ve kendi sertifikanızı da verebilirsiniz.
 
-> Alan adı verilene kadar panel düz HTTP konuşur; bunu geciktirmeyin.
+> Alan adı verilene kadar panel kendi sertifikasını kullanır ve tarayıcı uyarır; bunu geciktirmeyin.
 
 ## 2. İki adımlı girişi açın
 Kullanıcı menüsü → **İki adımlı giriş**. Parolanızı girin, QR kodu doğrulama uygulamanıza okutun, kodu yazın. **Kurtarma kodlarını** saklayın: telefonu kaybederseniz her biri bir kez giriş sağlar.

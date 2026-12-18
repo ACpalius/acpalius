@@ -4,7 +4,7 @@
 
 # ACpalius
 
-**Rust ile yazılmış, açık kaynaklı, kendi sunucunuzda çalışan web barındırma kontrol paneli.**
+**Güvenlik ve maksimum performans için Rust ile yazılmış, açık kaynaklı web barındırma kontrol paneli.**
 Her site kendi kafesinde. OpenResty, PHP 8.3/8.4, WordPress, Let's Encrypt, Cloudflare, veritabanları, FTP ve SFTP tek küçük panelden yönetilir. Sunucuda Docker yok, Node.js yok, CDN yok.
 
 [![CI](https://github.com/ACpalius/acpalius/actions/workflows/ci.yml/badge.svg)](https://github.com/ACpalius/acpalius/actions/workflows/ci.yml)
@@ -63,7 +63,7 @@ Bir sunucu paneli en çok bir şeyler bozulduğu gün önemlidir.
 
 - **Bekçi.** Düşen servisler yeniden başlatılır; disk dolmadan izlenir ve temizlenir; panel ve daemon bellek bitince öldürülecekler arasında en sondadır.
 - **Her şey yeniden üretilebilir.** `acpalius-cli doctor`, `repair` ve `rebuild-all` üretilen her dosyayı tek veritabanından yeniden yazar.
-- **Kendini geri alan güncellemeler.** İmzalı sürümler; yeni sürüm açılmazsa eskisi ve veritabanı geri gelir.
+- **Kendini geri alan güncellemeler.** Sağlama toplamlı sürümler; yeni sürüm açılmazsa eskisi ve veritabanı geri gelir.
 - **Sizi dışarıda bırakmayan değişiklikler.** Güvenlik duvarı değişikliği onaylanmazsa kendiliğinden geri döner; yöneticinin adresi asla engellenmez.
 
 ## Ayarlamak zorunda olmadığınız güvenlik
@@ -106,7 +106,7 @@ Passkey, TOTP ve kurtarma kodları · Argon2id · tehlikeli değişikliklerden �
 
 Dört crate: `acpalius-core` (modeller, doğrulayıcılar, IPC tipleri, SQLite katmanı), `acpalius-web`, `acpalius-daemon` ve `acpalius-cli`.
 
-Alan adı verene kadar panel 8870 portunu dinler; böylece yeni bir sunucuya hemen girilebilir (düz HTTP: alan adı ve HTTPS'i bir an önce verin). Alan adı verilince OpenResty ve TLS'in arkasına geçer, yalnızca loopback'i dinler ve 8870 kapanır. Veritabanı yöneticisi (Adminer veya phpMyAdmin) bir yönetici açana kadar kapalıdır, kendi yalıtılmış PHP-FPM havuzunda çalışır ve tek kullanımlık giriş bağlantılarıyla açılır.
+Alan adı verene kadar panel 8870 portunu dinler; böylece yeni bir sunucuya hemen girilebilir (kendi sertifikasıyla HTTPS, tarayıcı bir kez uyarır; alan adını bir an önce verin). Alan adı verilince OpenResty ve TLS'in arkasına geçer, yalnızca loopback'i dinler ve 8870 kapanır. Veritabanı yöneticisi (Adminer veya phpMyAdmin) bir yönetici açana kadar kapalıdır, kendi yalıtılmış PHP-FPM havuzunda çalışır ve tek kullanımlık giriş bağlantılarıyla açılır.
 
 ## Gereksinimler
 

@@ -5,6 +5,7 @@ mod daemon;
 mod doctor;
 mod health;
 mod import;
+mod packages;
 mod secret;
 mod server_import;
 mod update;
@@ -133,6 +134,13 @@ enum Command {
         #[arg(long)]
         branch: Option<String>,
     },
+    /// Upgrade the system packages of one component and restart its services
+    UpgradePackages {
+        /// php, openresty, mariadb, postgresql, redis, varnish, crowdsec, ftp, ssh or openssl
+        component: String,
+    },
+    /// Restart sites' PHP that still runs a program an upgrade replaced
+    RestartStale,
 }
 
 #[derive(Subcommand)]
@@ -173,6 +181,8 @@ enum CliError {
     Update(#[from] update::UpdateError),
     #[error(transparent)]
     Import(#[from] import::ImportError),
+    #[error(transparent)]
+    Packages(#[from] packages::PackagesError),
     #[error("the daemon answered something else than a rebuild report")]
     NotAReport,
     #[error("{0} of the things to rebuild failed")]
@@ -544,6 +554,8 @@ async fn run(cli: Cli) -> Result<(), CliError> {
             force,
             branch,
         } => Ok(update::run(check, force, branch)?),
+        Command::UpgradePackages { component } => Ok(packages::upgrade(&component)?),
+        Command::RestartStale => Ok(packages::restart_stale()?),
         Command::Doctor => {
             let checks = doctor_report(&cli.db, &cli.socket).await;
             print!("{}", health::render(&checks));

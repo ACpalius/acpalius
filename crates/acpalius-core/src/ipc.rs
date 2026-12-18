@@ -298,6 +298,11 @@ pub enum DaemonRequest {
     Update {
         action: crate::admin::UpdateAction,
     },
+    /// The system packages the panel relies on: what is new, and upgrading
+    /// one component.
+    Packages {
+        action: crate::packages::PackageAction,
+    },
     /// Looking at an old server's sites and moving them in.
     ServerImport {
         action: crate::migrate::ImportAction,
@@ -430,6 +435,9 @@ pub enum DaemonResponse {
     },
     Update {
         info: crate::admin::UpdateInfo,
+    },
+    Packages {
+        report: crate::packages::PackageReport,
     },
     Dns {
         view: crate::dns::DnsView,

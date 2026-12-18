@@ -10,6 +10,7 @@ What has been seen or not yet tried, so nobody is surprised.
 - Installing extra PHP versions and the ionCube Loader
 - FTP with desktop clients
 - arm64 servers
+- System updates from the panel, and the automatic PHP security updates
 - The application store (Joomla, Drupal, Laravel, Symfony)
 - The panel's own HTTPS before it has a domain, and "Get certificate" for its name
 - The sandboxed malware scan: Linux Malware Detect may need to write somewhere the sandbox does not allow
@@ -18,8 +19,7 @@ Please try these on a test server first and [report](https://github.com/ACpalius
 
 ## Not built
 
-- Importers for cPanel, Plesk and DirectAdmin. Only CloudPanel has one, and it
-  has not been tried against a real CloudPanel yet. See [MIGRATE.md](MIGRATE.md).
+- Importers for cPanel, Plesk and DirectAdmin. Only CloudPanel has one. See [MIGRATE.md](MIGRATE.md).
 - A hosted demo. `cargo build --features demo` gives a read-only panel to host.
 
 ## Limits
@@ -27,8 +27,14 @@ Please try these on a test server first and [report](https://github.com/ACpalius
 - The application store has no SMF, MyBB or ProcessWire: they only offer a web
   wizard. Drupal, Laravel and Symfony come from Packagist, held to one major
   version but not to an exact one.
-- On an installed Joomla or Drupal site, PHP files in upload folders are not
-  blocked by the web server.
+- On PHP sites the web server does not run PHP from `images/` and
+  `sites/*/files/`. Other upload folders of an application are not covered.
+- Releases are not signed yet: the signing key is not set up, so servers build
+  from source over HTTPS.
+- The ionCube Loader is downloaded from ionCube over HTTPS without a checksum of
+  its own. It stays off until an administrator turns it on.
+- The ACME code depends on a version of `crypto-bigint` with a published timing
+  advisory (RUSTSEC-2026-0387); the fix needs a newer `p256`.
 
 - Disk limits of sites are enforced only when `/home` is mounted with quotas
   (`usrquota` on ext4, `uquota` on XFS).
