@@ -15,9 +15,8 @@ ProtectSystem=strict
 PrivateTmp=true
 NoNewPrivileges=true
 # A read-only, empty /home hides all other sites and cannot be written to; only this
-# site's directory is bound into it. /root and /run/user are out of sight.
+# site's directory is bound into it.
 TemporaryFileSystem=/home:ro,nosuid,nodev,noexec,mode=0555
-InaccessiblePaths=-/root -/run/user
 BindPaths={{ site_dir }}
 PrivateDevices=true
 ReadWritePaths={{ site_dir }}/htdocs {{ site_dir }}/tmp {{ site_dir }}/logs
@@ -37,7 +36,7 @@ LockPersonality=true
 SystemCallArchitectures=native
 CapabilityBoundingSet=
 AmbientCapabilities=
-InaccessiblePaths=-/etc/acpalius/ssl -/etc/acpalius/ssh -/etc/acpalius/quotas -/var/lib/acpalius -/var/lib/acpalius-backup -/var/lib/acpalius-backup-work -/var/lib/acpalius-acme
+InaccessiblePaths=-/etc/acpalius/ssl -/root -/run/user -/etc/acpalius/ssh -/etc/acpalius/quotas -/var/lib/acpalius -/var/lib/acpalius-backup -/var/lib/acpalius-backup-work -/var/lib/acpalius-acme
 Slice={{ slice }}
 
 MemoryHigh={{ memory_high_mb }}M
