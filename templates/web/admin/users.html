@@ -2,6 +2,7 @@
 {% import "web/components/ui.html" as ui %}
 
 {% block section %}
+{% let users_tab = "users" %}{% include "web/admin/users_tabs.html" %}
 {# ── Kullanıcı Listesi ─────────────────────────────────────────── #}
 <div class="card">
   {% call ui::card_header(t.users) %}
@@ -79,8 +80,10 @@
           </td>
           <td class="text-end text-secondary">{{ user.created_at }}</td>
           <td class="text-end">
-            {% if user.username.as_str() != account.as_str() %}
-            <button class="btn btn-sm btn-ghost-secondary"
+            {% if user.username.as_str() == account.as_str() %}
+            <a class="btn btn-sm btn-white" href="#password">{{ t.edit }}</a>
+            {% else %}
+            <button class="btn btn-sm btn-white"
                     data-ui-toggle="modal"
                     data-ui-target="#modal-edit-user"
                     data-user-id="{{ user.id }}"
@@ -88,7 +91,7 @@
                     data-role="{{ user.role.as_str() }}"
                     data-max-sites="{{ user.max_sites.get() }}"
                     data-sites="{% for s in user.sites %}{{ s.get() }}:{% if let Some(name) = site_names.get(s) %}{{ name }}{% endif %},{% endfor %}">
-              {{ t.edit_access }}
+              {{ t.edit }}
             </button>
             {% endif %}
             {% if user.role.as_str() == "site_manager" %}

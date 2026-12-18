@@ -183,57 +183,32 @@ async fn a_site_without_php_has_no_php_tabs_cards_or_actions() {
 }
 
 #[tokio::test]
-async fn the_wordpress_card_is_on_the_dashboard_of_a_wordpress_site_only() {
+async fn nothing_is_installed_from_the_dashboard() {
     let app = App::with_installed(SERVER).await;
     let admin = app.login().await;
     add(&app, &admin, "wp.example.com", "wordpress", "").await;
     add(&app, &admin, "php.example.com", "php", "").await;
 
-    let wp = app.get("/sites/1", Some(&admin)).await;
-    assert!(wp.body.contains("/sites/1/wordpress"), "{}", wp.body);
-    let php = app.get("/sites/2", Some(&admin)).await;
-    assert!(!php.body.contains("/sites/2/wordpress"));
+    for id in [1, 2] {
+        let page = app.get(&format!("/sites/{id}"), Some(&admin)).await;
+        assert!(!page.body.contains(&format!("/sites/{id}/wordpress")));
+        assert!(!page.body.contains(&format!("/sites/{id}/apps")));
+    }
 }
 
 #[tokio::test]
-async fn wordpress_is_refused_on_other_kinds_for_other_sites_and_bad_values() {
+async fn a_new_site_with_an_application_needs_an_administrator() {
     let app = App::with_installed(SERVER).await;
     let admin = app.login().await;
-    add(&app, &admin, "mine.example.com", "wordpress", "").await;
-    add(&app, &admin, "other.example.com", "wordpress", "").await;
-    add(&app, &admin, "plain.example.com", "php", "").await;
-    let manager = manager_of_site_one(&app).await;
-    let good = [
-        ("title", "Blog"),
+    let short = [
+        ("domain", "shop.example.com"),
+        ("kind", "joomla"),
+        ("php_version", "8.3"),
         ("admin_user", "editor"),
-        ("admin_email", "me@example.com"),
-        ("password", "x"),
+        ("app_password", "x"),
     ];
-
-    // Another site's, for a manager.
-    let reply = app.submit("/sites/2/wordpress", &manager, &good).await;
-    assert_eq!(reply.status, StatusCode::FORBIDDEN);
-    // Not a WordPress site.
-    let reply = app.submit("/sites/3/wordpress", &admin, &good).await;
-    assert_eq!(reply.header("location"), "/sites/3?error=invalid");
-    // A user name and an address that are not allowed.
-    for (field, value) in [
-        ("admin_user", "a b"),
-        ("admin_email", "nope"),
-        ("title", ""),
-    ] {
-        let mut fields: Vec<(&str, &str)> = good.to_vec();
-        fields.retain(|(name, _)| *name != field);
-        fields.push((field, value));
-        let reply = app.submit("/sites/1/wordpress", &admin, &fields).await;
-        assert_eq!(
-            reply.header("location"),
-            "/sites/1?error=invalid",
-            "{field}"
-        );
-    }
-    // Good values, no daemon: the person is told, and nothing is marked done.
-    let reply = app.submit("/sites/1/wordpress", &manager, &good).await;
-    assert_eq!(reply.header("location"), "/sites/1?error=wordpress");
-    assert!(!db::wordpress::installed(&app.pool, site(1)).await.unwrap());
+    let reply = app.submit("/sites", &admin, &short).await;
+    assert_eq!(reply.header("location"), "/sites?error=invalid");
+    let sites = app.get("/sites", Some(&admin)).await;
+    assert!(!sites.body.contains("shop.example.com"));
 }

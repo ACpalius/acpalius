@@ -28,7 +28,9 @@ set -euo pipefail
 
 # Releases are signed with this ed25519 key. Root can trust another one (a fork,
 # an own build) by putting its public key in /etc/acpalius/release.pub.
-RELEASE_KEY=''
+RELEASE_KEY='-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEA+pGpCd3hUtRC8aLdxQUvyQWmIhLiofwBGb3GkhQGJZw=
+-----END PUBLIC KEY-----'
 
 # Everything is in one function, so that bash has read the whole script before
 # it runs anything: `curl | bash` must not have a command eat the rest of it.

@@ -11,9 +11,9 @@ Her site kendi kafesinde. OpenResty, PHP 8.3/8.4, WordPress, Let's Encrypt, Clou
 [![License: MIT](https://img.shields.io/badge/license-MIT-C70E2D.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/ACpalius/acpalius?color=C70E2D)](https://github.com/ACpalius/acpalius/releases)
 [![Rust](https://img.shields.io/badge/rust-2024-orange.svg)](Cargo.toml)
-[![Ubuntu 24.04](https://img.shields.io/badge/Ubuntu-24.04%20LTS-E95420.svg)](KURULUM.md)
+[![Ubuntu 24.04](https://img.shields.io/badge/Ubuntu-24.04%20LTS-E95420.svg)](#seçenekler-ve-güncelleme)
 
-[English](README.md) · **Türkçe** · [Kurulum](KURULUM.md) · [Forum](https://www.cpalius.com/tr/forums/forum/acpalius) · [Değişiklik günlüğü](CHANGELOG.md)
+[English](README.md) · **Türkçe** · [Kurulum](#seçenekler-ve-güncelleme) · [Forum](https://www.cpalius.com/tr/forums/forum/acpalius) · [Değişiklik günlüğü](CHANGELOG.md)
 
 </div>
 
@@ -33,7 +33,22 @@ Bitince (5 ile 15 dakika, yavaş olan ilk derlemedir) kurulum betiği aynı SSH 
 https://SUNUCU-IP:8870
 ```
 
-Adresi tarayıcıya yapıştırın. Panele alan adı verilene kadar kendi sertifikasını kullanır, tarayıcı bir kez uyarır. İlk sayfada **yöneticinin kullanıcı adını ve parolasını kendiniz seçersiniz**; hesap oluşunca bu sayfa kalıcı olarak kapanır. Yazılan adres tek kullanımlık bir token taşır, sayfayı sizden önce başkası alamaz. Tünel yok, kopyalanacak üretilmiş parola yok. Sonra panele HTTPS'li bir alan adı verin (*Admin Area → Settings → Panel Access*, tek düğme, Let's Encrypt dahil). Ayrıntılar, seçenekler ve güncelleme: [KURULUM.md](KURULUM.md).
+Adresi tarayıcıya yapıştırın. Panele alan adı verilene kadar kendi sertifikasını kullanır, tarayıcı bir kez uyarır. İlk sayfada **yöneticinin kullanıcı adını ve parolasını kendiniz seçersiniz**; hesap oluşunca bu sayfa kalıcı olarak kapanır. Yazılan adres tek kullanımlık bir token taşır, sayfayı sizden önce başkası alamaz. Tünel yok, kopyalanacak üretilmiş parola yok. Sonra panele HTTPS'li bir alan adı verin (*Admin Area → Settings → Panel Access*, tek düğme, Let's Encrypt dahil). Seçenekler ve güncelleme aşağıda.
+
+## Seçenekler ve güncelleme
+
+```bash
+sudo ./install-server.sh --minimal        # yalnızca MariaDB ve Redis
+sudo ./install-server.sh --php 8.4        # yeni sitelerin varsayılan PHP sürümü
+sudo ./install-server.sh --admin alice    # bu yöneticiyi oluşturur, üretilen parolayı yazar
+sudo ./install-server.sh --without-postgresql --without-varnish
+sudo ./install-server.sh --help
+```
+
+Tek satırlık komutta seçenekleri `| sudo bash -s --` sonrasına ekleyin. Güncellemek için `sudo acpalius-cli update` çalıştırın veya panelde *Araçlar → Güncelleme* sayfasını kullanın; siteler ve veriler korunur.
+
+Bir şey ters giderse: `acpalius-cli health`, `acpalius-cli doctor`, `acpalius-cli reset-password KULLANICI`, `acpalius-cli setup-token` (ilk kurulum adresi kaybolduysa) ve `journalctl -u acpalius-daemon -u acpalius-web -e`. Kurulum günlüğü `/var/log/acpalius-install.log` dosyasındadır. Site başına disk sınırı için `/home` `usrquota` ile bağlanmalıdır.
+
 
 ## Ekran görüntüleri
 
@@ -63,7 +78,7 @@ Bir sunucu paneli en çok bir şeyler bozulduğu gün önemlidir.
 
 - **Bekçi.** Düşen servisler yeniden başlatılır; disk dolmadan izlenir ve temizlenir; panel ve daemon bellek bitince öldürülecekler arasında en sondadır.
 - **Her şey yeniden üretilebilir.** `acpalius-cli doctor`, `repair` ve `rebuild-all` üretilen her dosyayı tek veritabanından yeniden yazar.
-- **Kendini geri alan güncellemeler.** Sağlama toplamlı sürümler; yeni sürüm açılmazsa eskisi ve veritabanı geri gelir.
+- **Kendini geri alan güncellemeler.** İmzalı ve sağlama toplamlı sürümler; yeni sürüm açılmazsa eskisi ve veritabanı geri gelir.
 - **Sizi dışarıda bırakmayan değişiklikler.** Güvenlik duvarı değişikliği onaylanmazsa kendiliğinden geri döner; yöneticinin adresi asla engellenmez.
 
 ## Ayarlamak zorunda olmadığınız güvenlik
@@ -123,17 +138,14 @@ Bilerek kapsam dışı: Node.js ve Python siteleri, Docker, e-posta sunucusu, DN
 
 ## Belgeler
 
-- [KURULUM.md](KURULUM.md) / [INSTALL.md](INSTALL.md): kurulum, seçenekler, güncelleme, sorun giderme
 - [Kullanım kılavuzu](https://github.com/ACpalius/acpalius/wiki/Ana-Sayfa) ([docs/wiki](docs/wiki) içinde de): her sayfa ve ayar
 - [docs/MIGRATE.md](docs/MIGRATE.md): başka bir panelden site taşıma
 - [docs/RUNBOOK.md](docs/RUNBOOK.md): bir şeyler ters gittiğinde ne yapılır
 - [docs/DECISIONS.md](docs/DECISIONS.md) ve [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md): neden böyle ve neler yok
-- [ROADMAP.md](ROADMAP.md): sırada ne var
 - [templates/openresty/README.md](templates/openresty/README.md): site şablonları ve CMS eklemek
 - [CONTRIBUTING.md](CONTRIBUTING.md): derleme, test ve katkı
 - [SECURITY.md](SECURITY.md): güvenlik açığı bildirimi
 - [CHANGELOG.md](CHANGELOG.md): her sürümde ne değişti
-- [bilgiler.md](bilgiler.md): mimari, kurallar ve kararlar (Türkçe geliştirici notları)
 - [Forum](https://www.cpalius.com/tr/forums/forum/acpalius): sorular ve tartışma
 
 ## Katkı

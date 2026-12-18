@@ -1,0 +1,4 @@
+<nav class="acp-tabs" aria-label="{{ t.users }}">
+  <a href="/admin/users"{% if users_tab == "users" %} class="active" aria-current="page"{% endif %}>{{ t.users }}</a>
+  <a href="/admin/roles"{% if users_tab == "roles" %} class="active" aria-current="page"{% endif %}>{{ t.roles_title }}</a>
+</nav>

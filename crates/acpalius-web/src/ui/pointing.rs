@@ -27,6 +27,8 @@ struct PointingTemplate {
     help: &'static str,
     addresses: Vec<(IpAddr, bool)>,
     ours: String,
+    /// Only the verdict, for the overview of a site.
+    compact: bool,
 }
 
 async fn ours(state: &AppState) -> Result<Vec<IpAddr>, AppError> {
@@ -39,7 +41,12 @@ pub(super) async fn look(state: &AppState, domain: &str) -> Result<Checked, AppE
     Ok(dnscheck::check(domain, &ours(state).await?).await)
 }
 
-async fn fragment(state: &AppState, headers: &HeaderMap, domain: &DomainName) -> Page {
+async fn fragment(
+    state: &AppState,
+    headers: &HeaderMap,
+    domain: &DomainName,
+    compact: bool,
+) -> Page {
     let t = i18n::from_request(headers);
     let ours = ours(state).await?;
     let checked = dnscheck::check(domain.as_str(), &ours).await;
@@ -53,6 +60,7 @@ async fn fragment(state: &AppState, headers: &HeaderMap, domain: &DomainName) ->
     };
     render(&PointingTemplate {
         t,
+        compact,
         domain: domain.to_string(),
         tone,
         label,
@@ -75,7 +83,7 @@ pub(super) async fn site(
     let Some(site) = find_site(&state, &id).await? else {
         return not_found();
     };
-    fragment(&state, &headers, &site.domain).await
+    fragment(&state, &headers, &site.domain, true).await
 }
 
 #[derive(Deserialize)]
@@ -94,5 +102,5 @@ pub(super) async fn typed(
     let Ok(domain) = DomainName::parse(&name.check.trim().to_ascii_lowercase()) else {
         return Ok(axum::response::IntoResponse::into_response(""));
     };
-    fragment(&state, &headers, &domain).await
+    fragment(&state, &headers, &domain, false).await
 }

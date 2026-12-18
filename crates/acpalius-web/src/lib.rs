@@ -20,6 +20,7 @@ mod services;
 pub mod state;
 pub mod tls;
 pub mod ui;
+pub use ui::watch_releases;
 
 use axum::Router;
 use axum::extract::DefaultBodyLimit;

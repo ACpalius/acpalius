@@ -1,11 +1,13 @@
 //! Shared by every request.
 
+use std::collections::HashMap;
 use std::net::{IpAddr, UdpSocket};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use acpalius_core::auth::{AuthError, hash_password, random_token};
+use acpalius_core::validation::SiteId;
 use sqlx::sqlite::SqlitePool;
 use tokio::sync::Semaphore;
 
@@ -28,6 +30,9 @@ pub struct AppState {
     /// Where the daemon leaves the backups a person asked to download.
     pub backup_downloads: PathBuf,
     pub(crate) auth: Arc<Guards>,
+    /// Sites an application is being installed on, with its name. A restart
+    /// of the web process forgets them, along with the installations.
+    installing: Arc<Mutex<HashMap<SiteId, &'static str>>>,
 }
 
 pub(crate) struct Guards {
@@ -54,6 +59,7 @@ impl AppState {
             detected_ips: detect_ips(),
             vhost_dir: "/etc/acpalius/openresty/base".into(),
             backup_downloads: acpalius_core::backup::DOWNLOADS_DIR.into(),
+            installing: Arc::default(),
             auth: Arc::new(Guards {
                 logins: RateLimiter::new(5, Duration::from_secs(15 * 60)),
                 challenges: Challenges::default(),
@@ -63,6 +69,21 @@ impl AppState {
                 hashing: Semaphore::new(2),
             }),
         })
+    }
+
+    pub(crate) fn installing(&self, site: SiteId) -> Option<&'static str> {
+        let installing = self.installing.lock();
+        installing.ok().and_then(|map| map.get(&site).copied())
+    }
+
+    pub(crate) fn set_installing(&self, site: SiteId, app: Option<&'static str>) {
+        let Ok(mut map) = self.installing.lock() else {
+            return;
+        };
+        match app {
+            Some(app) => map.insert(site, app),
+            None => map.remove(&site),
+        };
     }
 
     pub fn with_vhost_dir(mut self, vhost_dir: PathBuf) -> Self {

@@ -28,9 +28,45 @@ use crate::error::AppError;
 use crate::forms;
 use crate::i18n::{self, Texts};
 use crate::state::AppState;
+use acpalius_core::apps::App;
 
 /// Shown in the footer of every page.
 pub(crate) const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+static NEWER_RELEASE: std::sync::RwLock<Option<String>> = std::sync::RwLock::new(None);
+
+/// The release the panel could move to, as last asked.
+pub(crate) fn newer_release() -> Option<String> {
+    NEWER_RELEASE.read().ok().and_then(|newer| newer.clone())
+}
+
+pub(crate) fn set_newer_release(latest: Option<String>) {
+    if let Ok(mut newer) = NEWER_RELEASE.write() {
+        *newer = latest;
+    }
+}
+
+/// Asks now and then, so the sidebar can say that an update is waiting.
+pub async fn watch_releases(state: AppState) {
+    use acpalius_core::admin::UpdateAction;
+    use acpalius_core::ipc::{DaemonRequest, DaemonResponse};
+
+    loop {
+        let request = DaemonRequest::Update {
+            action: UpdateAction::Check,
+        };
+        let wait = std::time::Duration::from_secs(45);
+        let reply = crate::ipc_client::request(&state.daemon_socket, request, wait).await;
+        let asked = matches!(&reply, Some(DaemonResponse::Update { info }) if info.checked);
+        if let Some(DaemonResponse::Update { info }) = reply
+            && info.checked
+        {
+            set_newer_release(info.latest);
+        }
+        let hours = if asked { 6 } else { 1 };
+        tokio::time::sleep(std::time::Duration::from_secs(hours * 3600)).await;
+    }
+}
 
 mod admin;
 mod advice;
@@ -84,7 +120,6 @@ pub(crate) fn routes() -> Router<AppState> {
         .merge(search::routes())
         .merge(ftp::routes())
         .merge(wordpress::routes())
-        .merge(apps::routes())
         .merge(logs::routes())
         .merge(admin::routes())
         .merge(styleguide::routes())
@@ -487,6 +522,17 @@ struct SiteForm {
     monthly_transfer_gb: String,
     #[serde(default)]
     owner_user_id: String,
+    /// The application's administrator, for the kinds that install one.
+    #[serde(default)]
+    app_title: String,
+    #[serde(default)]
+    admin_user: String,
+    #[serde(default)]
+    admin_email: String,
+    #[serde(default)]
+    app_password: String,
+    #[serde(default)]
+    multisite: String,
 }
 
 fn default_kind() -> String {
@@ -548,8 +594,37 @@ async fn create_site(State(state): State<AppState>, request: Protected<SiteForm>
     if form.kind == "proxy" && !user.is_admin() {
         return redirect("/sites?error=invalid");
     }
-    let Ok(kind) = SiteKind::parse(&form.kind, Some(&form.upstream)) else {
+    // An application of the store runs on an ordinary PHP site.
+    let store_app = App::parse(&form.kind);
+    let kind_name = if store_app.is_some() {
+        "php"
+    } else {
+        form.kind.as_str()
+    };
+    let Ok(kind) = SiteKind::parse(kind_name, Some(&form.upstream)) else {
         return redirect("/sites?error=invalid");
+    };
+    if store_app.is_some() && !App::runs_on(site.php_version) {
+        return redirect("/sites?error=app_php");
+    }
+    let order = if store_app.is_some() || kind == SiteKind::Wordpress {
+        let given = apps::Given {
+            title: &form.app_title,
+            admin_user: &form.admin_user,
+            admin_email: &form.admin_email,
+            password: &form.app_password,
+            multisite: !form.multisite.is_empty(),
+        };
+        // A WordPress site may also be added empty, to import into it.
+        let empty =
+            store_app.is_none() && given.password.is_empty() && given.admin_user.trim().is_empty();
+        match apps::Order::parse(&form.kind, &given, site.domain.as_str()) {
+            Some(order) => Some(order),
+            None if empty => None,
+            None => return redirect("/sites?error=invalid"),
+        }
+    } else {
+        None
     };
     // Only PHP sites have a framework.
     if kind != SiteKind::Php {
@@ -594,6 +669,15 @@ async fn create_site(State(state): State<AppState>, request: Protected<SiteForm>
             let actor = user.username.as_str();
             let domain = site.domain.as_str();
             audit::record(&state, actor, "site.create", domain, true).await;
+            if let Some(order) = order {
+                apps::queue(
+                    state.clone(),
+                    actor.to_owned(),
+                    id,
+                    domain.to_owned(),
+                    order,
+                );
+            }
             redirect(&format!("/sites/{id}"))
         }
         Err(DbError::Conflict) => redirect("/sites?error=exists"),

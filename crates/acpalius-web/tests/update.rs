@@ -60,15 +60,13 @@ async fn panel() -> (App, Login, Arc<Daemon>) {
 #[tokio::test]
 async fn the_page_shows_the_version_and_asks_only_when_told_to() {
     let (app, login, daemon) = panel().await;
-    let page = app.get("/admin/instance/update", Some(&login)).await;
+    let page = app.get("/admin/updates", Some(&login)).await;
     assert_eq!(page.status, StatusCode::OK);
     assert!(page.body.contains("1.1.0"));
     assert!(!page.body.contains("v9.9.9"));
     // The log is text, never markup.
     assert!(!page.body.contains("<b>built</b>"));
-    let page = app
-        .get("/admin/instance/update?check=1", Some(&login))
-        .await;
+    let page = app.get("/admin/updates?check=1", Some(&login)).await;
     assert!(page.body.contains("v9.9.9"));
     assert_eq!(
         *daemon.0.lock().unwrap(),
@@ -80,11 +78,11 @@ async fn the_page_shows_the_version_and_asks_only_when_told_to() {
 async fn starting_needs_the_form_token() {
     let (app, login, daemon) = panel().await;
     let forged = app
-        .post("/admin/instance/update", Some(&login), &[("_csrf", "no")])
+        .post("/admin/updates/panel", Some(&login), &[("_csrf", "no")])
         .await;
     assert_ne!(forged.status, StatusCode::SEE_OTHER);
     assert!(daemon.0.lock().unwrap().is_empty());
-    let reply = app.submit("/admin/instance/update", &login, &[]).await;
+    let reply = app.submit("/admin/updates/panel", &login, &[]).await;
     assert_eq!(reply.status, StatusCode::SEE_OTHER, "{}", reply.body);
     assert_eq!(*daemon.0.lock().unwrap(), [UpdateAction::Start]);
 }
@@ -92,7 +90,7 @@ async fn starting_needs_the_form_token() {
 #[tokio::test]
 async fn nobody_signed_out_reaches_it() {
     let (app, _login, daemon) = panel().await;
-    let page = app.get("/admin/instance/update", None).await;
+    let page = app.get("/admin/updates", None).await;
     assert_ne!(page.status, StatusCode::OK);
     assert!(daemon.0.lock().unwrap().is_empty());
 }

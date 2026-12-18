@@ -39,7 +39,7 @@ pub(super) async fn page(
         .filter(|account| account.role == Role::SiteManager)
         .collect();
     let frame = Frame::new(&state, &headers, user, &outcome).await;
-    render(&RolesTemplate::of(frame, "roles", roles, managers))
+    render(&RolesTemplate::of(frame, "users", roles, managers))
 }
 
 #[derive(Deserialize)]

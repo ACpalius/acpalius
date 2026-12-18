@@ -26,7 +26,8 @@ impl<R: CommandRunner> Dispatcher<R> {
         Ok(redis
             && self.certificate_is_current(id).await?
             && self.cron_is_current(id).await?
-            && self.cages.is_current(&site, &config.php)?
+            // A static site and a proxy have no pool to compare.
+            && (!site.kind.runs_php() || self.cages.is_current(&site, &config.php)?)
             && self.vhosts.is_current(&site, &config)?)
     }
 
@@ -39,6 +40,30 @@ impl<R: CommandRunner> Dispatcher<R> {
         self.apply_site(id).await?;
         self.sync_redis(id).await?;
         Ok(true)
+    }
+
+    /// The panel said it would tell when its update is done: a start with
+    /// another version than the last one is that moment.
+    pub async fn announce_version(&self, version: &str) {
+        const SEEN: &str = "daemon_version";
+        let before = config::setting(&self.pool, SEEN).await.ok().flatten();
+        if before.as_deref() == Some(version) {
+            return;
+        }
+        if let Err(error) = config::set_setting(&self.pool, SEEN, version).await {
+            tracing::warn!(%error, "cannot remember the version");
+            return;
+        }
+        // A first start is an installation, not an update.
+        if before.is_some() {
+            let alert = Alert {
+                severity: Severity::Info,
+                source: "updates".into(),
+                message: format!("the panel was updated to {version}"),
+                announce: true,
+            };
+            self.notifier().deliver(&alert).await;
+        }
     }
 
     /// Returns how many sites were rebuilt.

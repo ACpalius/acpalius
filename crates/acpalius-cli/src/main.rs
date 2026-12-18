@@ -16,6 +16,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use acpalius_core::auth::{AuthError, hash_password, random_token, token_digest};
+use acpalius_core::db::events::{self, Severity};
 use acpalius_core::db::{self, DbError, SqlitePool, accounts};
 use acpalius_core::integrity;
 use acpalius_core::ipc::{DaemonRequest, DaemonResponse, RebuildReport};
@@ -436,6 +437,16 @@ fn repair_safely(database: &Path) -> Result<(), CliError> {
     Ok(())
 }
 
+/// Puts an event in the panel's bell; without a database there is no panel.
+async fn tell(database: &Path, severity: Severity, message: &str) {
+    let Ok(pool) = db::open_existing(database).await else {
+        return;
+    };
+    if let Err(error) = events::record(&pool, severity, "updates", message, true).await {
+        eprintln!("the panel was not told: {error}");
+    }
+}
+
 #[tokio::main(flavor = "current_thread")]
 async fn run(cli: Cli) -> Result<(), CliError> {
     match cli.command {
@@ -553,8 +564,26 @@ async fn run(cli: Cli) -> Result<(), CliError> {
             check,
             force,
             branch,
-        } => Ok(update::run(check, force, branch)?),
-        Command::UpgradePackages { component } => Ok(packages::upgrade(&component)?),
+        } => {
+            let done = update::run(check, force, branch);
+            if done.is_err() && !check {
+                let message = "the panel update failed; see Tools → Updates";
+                tell(&cli.db, Severity::Warning, message).await;
+            }
+            Ok(done?)
+        }
+        Command::UpgradePackages { component } => {
+            let done = packages::upgrade(&component);
+            let (severity, message) = match done {
+                Ok(()) => (Severity::Info, format!("packages updated: {component}")),
+                Err(_) => (
+                    Severity::Warning,
+                    format!("updating {component} failed; see Tools → Updates"),
+                ),
+            };
+            tell(&cli.db, severity, &message).await;
+            Ok(done?)
+        }
         Command::RestartStale => Ok(packages::restart_stale()?),
         Command::Doctor => {
             let checks = doctor_report(&cli.db, &cli.socket).await;

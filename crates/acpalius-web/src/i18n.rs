@@ -145,6 +145,20 @@ texts! {
         "İsteklerin gideceği yer, örneğin http://203.0.113.10:3000. Yalnızca genel bir adres kabul edilir, bu sunucunun kendisi olmaz.";
     runtime_static: "Static files, no PHP", "Statik dosyalar, PHP yok";
     runtime_proxy: "Reverse proxy to", "Ters vekil, hedef:";
+    tools_title: "Tools", "Araçlar";
+    app_label: "Application", "Uygulama";
+    app_installing: "installing…", "kuruluyor…";
+    app_new_site_hint: "At least 12 characters. It is not stored: note it before you add the site. The installation takes a few minutes and you are notified when it is done.",
+        "En az 12 karakter. Saklanmaz: siteyi eklemeden önce not edin. Kurulum birkaç dakika sürer, bittiğinde bildirim alırsınız.";
+    error_app_php: "The application needs a newer PHP version.",
+        "Bu uygulama daha yeni bir PHP sürümü istiyor.";
+    updates_title: "Updates", "Güncelleme";
+    updates_packages: "Services and packages", "Servis ve paketler";
+    updates_os: "Operating system", "İşletim sistemi";
+    updates_os_hint: "The other packages of Ubuntu. A new Ubuntu release is never installed from here.",
+        "Ubuntu'nun diğer paketleri. Buradan yeni bir Ubuntu sürümüne geçilmez.";
+    update_started: "The update has started. You can leave this page; the panel notifies you when it is done.",
+        "Güncelleme başlatıldı. Bu sayfadan ayrılabilirsiniz; bittiğinde bildirim göndereceğiz.";
     packages_title: "System updates", "Güncelleme sistemi";
     packages_hint: "PHP, the web server, the databases and the other packages the panel relies on. Each can be updated on its own as soon as its repository publishes a new version. Settings you changed are kept and nothing is removed.",
         "PHP, web sunucusu, veritabanları ve panelin dayandığı diğer paketler. Deposu yeni sürüm yayınlar yayınlamaz her biri ayrı ayrı güncellenebilir. Değiştirdiğin ayarlar korunur, hiçbir paket kaldırılmaz.";
@@ -158,10 +172,10 @@ texts! {
     app_card_hint: "Puts a ready-to-use application on this empty site: files, database and administrator, with no setup wizard left open. Laravel and Symfony come as an empty project without accounts.",
         "Bu boş siteye kullanıma hazır bir uygulama kurar: dosyalar, veritabanı ve yönetici; açık kurulum sihirbazı kalmaz. Laravel ve Symfony hesapsız, boş proje olarak gelir.";
     app_choose: "Application", "Uygulama";
-    app_title: "Site name (Joomla, Drupal)", "Site adı (Joomla, Drupal)";
+    app_title: "Site name", "Site adı";
     app_admin_user: "Administrator (Joomla, Drupal)", "Yönetici (Joomla, Drupal)";
     app_admin_email: "Administrator e-mail (Joomla, Drupal)", "Yönetici e-postası (Joomla, Drupal)";
-    app_admin_password: "Administrator password (Joomla, Drupal)", "Yönetici parolası (Joomla, Drupal)";
+    app_admin_password: "Administrator password", "Yönetici parolası";
     app_password_hint: "At least 12 characters. Leave empty to get a generated one, shown once.",
         "En az 12 karakter. Boş bırakırsan üretilir ve bir kez gösterilir.";
     app_password_once: "Administrator password, shown once", "Yönetici parolası, bir kez gösterilir";
@@ -1401,7 +1415,7 @@ impl Texts {
             "invalid" => Some(self.error_invalid),
             "invalid_key" => Some(self.error_invalid_key),
             "wordpress" => Some(self.error_wordpress),
-            "app" => Some(self.error_app),
+            "app_php" => Some(self.error_app_php),
             "manager_off" => Some(self.error_manager_off),
             "manager_tool" => Some(self.error_manager_tool),
             "manager_failed" => Some(self.error_manager_failed),

@@ -99,7 +99,9 @@ async fn run() -> Result<(), WebError> {
     let pool = db::open_existing(&database).await?;
     let installed = Installed::detect(Path::new("/"));
     tracing::info!(?installed, "optional services");
-    let router = acpalius_web::router(AppState::new(pool, socket)?.with_installed(installed));
+    let state = AppState::new(pool, socket)?.with_installed(installed);
+    tokio::spawn(acpalius_web::watch_releases(state.clone()));
+    let router = acpalius_web::router(state);
     let listener = tokio::net::TcpListener::bind(listen).await?;
     // Port 0 would leave the table lookup with the wrong port.
     let router = restrict(router, listener.local_addr()?);

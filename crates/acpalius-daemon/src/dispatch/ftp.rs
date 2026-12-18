@@ -156,7 +156,17 @@ impl<R: CommandRunner> Dispatcher<R> {
 
     /// Settings, accounts and service again from `state.db`, if FTP is on.
     pub(super) async fn restore_ftp(&self) {
-        if !self.ftp_on().await || !self.ftp_installed() {
+        if !self.ftp_installed() {
+            return;
+        }
+        if !self.ftp_on().await {
+            // apt enables the unit on installation; off, it only fails.
+            for args in [["disable", "--now"], ["reset-failed", "--quiet"]] {
+                let args = [args[0], args[1], SERVICE];
+                if let Err(error) = self.runner.run("systemctl", &args).await {
+                    tracing::warn!(%error, "the unused FTP server could not be stopped");
+                }
+            }
             return;
         }
         let tls = self.ftp_tls_required().await;

@@ -17,10 +17,12 @@ pub enum Component {
     Ftp,
     Ssh,
     Openssl,
+    /// Every other package of the operating system.
+    System,
 }
 
 impl Component {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Php,
         Self::Openresty,
         Self::Mariadb,
@@ -31,6 +33,7 @@ impl Component {
         Self::Ftp,
         Self::Ssh,
         Self::Openssl,
+        Self::System,
     ];
 
     pub fn name(self) -> &'static str {
@@ -45,6 +48,7 @@ impl Component {
             Self::Ftp => "ftp",
             Self::Ssh => "ssh",
             Self::Openssl => "openssl",
+            Self::System => "system",
         }
     }
 
@@ -60,7 +64,13 @@ impl Component {
             Self::Ftp => "Pure-FTPd",
             Self::Ssh => "OpenSSH",
             Self::Openssl => "OpenSSL",
+            Self::System => "Ubuntu",
         }
+    }
+
+    /// Whether it is the rest of the operating system, shown apart.
+    pub fn is_os(self) -> bool {
+        self == Self::System
     }
 
     pub fn parse(name: &str) -> Option<Self> {
@@ -91,7 +101,7 @@ impl Component {
             _ if starts("pure-ftpd") => Self::Ftp,
             _ if starts("openssh-") => Self::Ssh,
             "openssl" | "libssl3" | "libssl3t64" => Self::Openssl,
-            _ => return None,
+            _ => Self::System,
         })
     }
 
@@ -114,6 +124,8 @@ impl Component {
             Self::Ftp => &["pure-ftpd.service"],
             Self::Ssh => &["ssh.service"],
             Self::Openssl => &["openresty.service", "ssh.service", "pure-ftpd.service", PHP],
+            // A replaced library or kernel asks for a restart of the server.
+            Self::System => &[],
         }
     }
 }
@@ -143,6 +155,12 @@ pub struct PackageReport {
     pub running: bool,
     pub log: String,
     pub reboot_required: bool,
+}
+
+impl PackageReport {
+    pub fn has_os(&self) -> bool {
+        self.components.iter().any(|state| state.component.is_os())
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -243,7 +261,8 @@ mod tests {
     #[test]
     fn only_packages_of_the_components_are_offered() {
         let found = upgrades(LIST);
-        assert_eq!(found.len(), 2);
+        assert_eq!(found.len(), 3);
+        assert_eq!(found[2].0, Component::System);
         assert_eq!(found[0].0, Component::Php);
         assert_eq!(found[0].1.from, "8.4.28-1");
         assert!(!found[0].1.security);

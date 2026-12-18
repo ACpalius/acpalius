@@ -29,8 +29,8 @@ Please try these on a test server first and [report](https://github.com/ACpalius
   version but not to an exact one.
 - On PHP sites the web server does not run PHP from `images/` and
   `sites/*/files/`. Other upload folders of an application are not covered.
-- Releases are not signed yet: the signing key is not set up, so servers build
-  from source over HTTPS.
+- Prebuilt releases are signed from 1.4.1 on. An installer older than that, and
+  `--from-source`, still build from source over HTTPS.
 - The ionCube Loader is downloaded from ionCube over HTTPS without a checksum of
   its own. It stays off until an administrator turns it on.
 - The ACME code depends on a version of `crypto-bigint` with a published timing

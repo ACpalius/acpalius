@@ -74,7 +74,7 @@ async fn the_top_menu_reaches_every_area() {
         "/admin/users",
         "/admin/security",
         "/admin/events",
-        "/admin/backups",
+        "/admin/tools",
         "/admin/settings",
     ] {
         assert!(page.contains(&format!("href=\"{link}\"")), "{link}");

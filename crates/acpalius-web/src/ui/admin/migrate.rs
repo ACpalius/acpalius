@@ -60,7 +60,7 @@ pub(super) async fn page(
     let frame = Frame::new(&state, &headers, user, &outcome).await;
     render(&MigrateTemplate::of(
         frame,
-        "migrate",
+        "tools",
         SourcePanel::ALL,
         info,
         false,
@@ -140,7 +140,7 @@ async fn step(
     let found = found.unwrap_or_default();
     render(&StepTemplate::of(
         frame,
-        "migrate",
+        "tools",
         found.fingerprint,
         found.sites,
         failed,
@@ -177,7 +177,7 @@ pub(super) async fn scan(
 async fn show(state: &AppState, user: CurrentUser, headers: &HeaderMap, refused: bool) -> Page {
     let info = ask(state, ImportAction::Status, ASK_WAIT).await;
     let frame = Frame::new(state, headers, user, &Outcome::default()).await;
-    render(&ProgressTemplate::of(frame, "migrate", info, refused))
+    render(&ProgressTemplate::of(frame, "tools", info, refused))
 }
 
 pub(super) async fn progress(

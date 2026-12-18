@@ -84,7 +84,7 @@ impl CurrentUser {
 
 /// Parts of a site a site manager may use. Anything not named is refused, so
 /// a new page is closed to them until it is added here.
-const MANAGER_AREAS: [&str; 25] = [
+const MANAGER_AREAS: [&str; 24] = [
     "",
     "pointing",
     "settings",
@@ -109,7 +109,6 @@ const MANAGER_AREAS: [&str; 25] = [
     "backups",
     "logs",
     "wordpress",
-    "apps",
 ];
 
 /// The parts of a site that may be read without being allowed to change the

@@ -2,6 +2,7 @@
 {% import "web/components/ui.html" as ui %}
 
 {% block section %}
+{% let users_tab = "roles" %}{% include "web/admin/users_tabs.html" %}
 <div class="card">
   {% call ui::card_header(t.roles_title) %}{% endcall %}
   <div class="card-body">
