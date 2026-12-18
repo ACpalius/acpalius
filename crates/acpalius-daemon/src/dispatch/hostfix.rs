@@ -26,7 +26,15 @@ fn fail(error: &dyn std::fmt::Display) -> (ErrorCode, String) {
 }
 
 fn refused(message: &str) -> (ErrorCode, String) {
+    tracing::warn!(message, "host fix refused");
     (ErrorCode::Conflict, message.to_owned())
+}
+
+/// The disk of the sites cannot be found or edited: its own answer, so the
+/// page can say what to look at.
+fn no_such_disk(message: &str) -> (ErrorCode, String) {
+    tracing::warn!(message, "host fix refused");
+    (ErrorCode::NotFound, message.to_owned())
 }
 
 /// `opts` with `usrquota` among them.
@@ -68,7 +76,7 @@ fn fstab_with_quota(fstab: &str, point: &str) -> Result<String, (ErrorCode, Stri
         }
     }
     if !found {
-        return Err(refused("the disk of the sites is not in /etc/fstab"));
+        return Err(no_such_disk("the disk of the sites is not in /etc/fstab"));
     }
     Ok(lines.join("\n") + "\n")
 }
@@ -175,7 +183,11 @@ impl<R: CommandRunner> Dispatcher<R> {
 
     async fn turn_on_quotas(&self) -> Outcome {
         if crate::cage::quotas_active(&self.layout) {
-            return Err(refused("disk quotas are on already"));
+            // Somebody turned them on already: the warning is out of date.
+            if let Err(error) = config::set_setting(&self.pool, QUOTA_TOLD, "").await {
+                tracing::warn!(%error, "cannot clear the quota notice");
+            }
+            return Ok(DaemonResponse::Done);
         }
         let root = &self.layout.root;
         let mounts = std::fs::read_to_string(root.join("proc/mounts")).unwrap_or_default();
@@ -186,7 +198,7 @@ impl<R: CommandRunner> Dispatcher<R> {
             .filter(|point| sites.starts_with(point))
             .max_by_key(|point| point.len())
             .map(str::to_owned)
-            .ok_or_else(|| refused("cannot tell which disk holds the sites"))?;
+            .ok_or_else(|| no_such_disk("cannot tell which disk holds the sites"))?;
         let fstab_path = root.join("etc/fstab");
         let old = std::fs::read_to_string(&fstab_path).map_err(|e| fail(&e))?;
         let new = fstab_with_quota(&old, &point)?;
@@ -372,6 +384,77 @@ mod dispatch_tests {
                 ..
             }
         ));
+    }
+
+    async fn quotas(
+        runner: MockRunner,
+        mounts: &str,
+    ) -> (
+        DaemonResponse,
+        Vec<String>,
+        std::path::PathBuf,
+        tempfile::TempDir,
+    ) {
+        let (dir, dispatcher, _) = dispatcher_for_tests(runner, RuntimeMode::Fpm).await;
+        let root = dispatcher.layout.root.clone();
+        put(&root, "proc/mounts", mounts);
+        put(&root, "etc/fstab", "UUID=1 / ext4 defaults 0 1\n");
+        let reply = dispatcher
+            .handle(DaemonRequest::Fix {
+                fix: HostFix::DiskQuota,
+            })
+            .await;
+        let calls = dispatcher.runner.calls();
+        (reply, calls, root, dir)
+    }
+
+    #[tokio::test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "the sites path of a Windows machine is not under /"
+    )]
+    async fn quotas_that_are_on_already_are_left_alone() {
+        let runner =
+            MockRunner::answering(&[("quotaon -p", "user quota on / (/dev/sda1) is on\n")]);
+        let (reply, calls, _, _dir) = quotas(runner, "/dev/sda1 / ext4 rw,usrquota 0 0\n").await;
+        assert_eq!(reply, DaemonResponse::Done, "{calls:?}");
+        assert!(
+            !calls
+                .iter()
+                .any(|c| c.starts_with("apt-get") || c.starts_with("mount"))
+        );
+    }
+
+    #[tokio::test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "the sites path of a Windows machine is not under /"
+    )]
+    async fn a_disk_with_the_option_but_quotas_off_gets_the_rest_done() {
+        let runner =
+            MockRunner::answering(&[("quotaon -p", "user quota on / (/dev/sda1) is off\n")]);
+        let (reply, calls, root, _dir) = quotas(runner, "/dev/sda1 / ext4 rw,usrquota 0 0\n").await;
+        assert_eq!(reply, DaemonResponse::Done, "{calls:?}");
+        let at = |name: &str| calls.iter().position(|c| c.starts_with(name)).unwrap();
+        assert!(at("modprobe") < at("quotacheck"), "{calls:?}");
+        assert!(at("quotacheck") < at("quotaon /"), "{calls:?}");
+        // It was mounted with the option: no remount, no fstab edit.
+        assert!(!calls.iter().any(|c| c.starts_with("mount")));
+        let loaded = std::fs::read_to_string(root.join("etc/modules-load.d/acpalius-quota.conf"));
+        assert!(loaded.unwrap().contains("quota_v2"));
+    }
+
+    #[tokio::test]
+    #[cfg_attr(
+        not(unix),
+        ignore = "the sites path of a Windows machine is not under /"
+    )]
+    async fn a_failed_remount_puts_the_fstab_back() {
+        let runner = MockRunner::failing("remount");
+        let (reply, _, root, _dir) = quotas(runner, "/dev/sda1 / ext4 rw 0 0\n").await;
+        assert!(matches!(reply, DaemonResponse::Error { .. }));
+        let fstab = std::fs::read_to_string(root.join("etc/fstab")).unwrap();
+        assert!(!fstab.contains("usrquota"), "{fstab}");
     }
 
     #[tokio::test]

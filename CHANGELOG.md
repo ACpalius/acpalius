@@ -2,6 +2,15 @@
 
 All notable changes. English first, Türkçe below each entry.
 
+## [1.4.5] - 2026-12-18
+
+### Fixed · Düzeltilenler
+
+- **Turn on disk quotas** (*Server health*) now finishes the job on servers whose kernel lacks the quota file format (`Quota format not supported in kernel`, common on virtual servers): it loads `quota_v2`, installs `linux-modules-extra` for the running kernel when needed, keeps the module loaded after restarts, and can be pressed again after an earlier attempt stopped half way. The refusal messages say what is wrong (the disk is not in `/etc/fstab`, or something already exists) instead of one text for all.
+  **Disk kotalarını aç** (*Sunucu sağlığı*) artık çekirdeğinde kota dosya biçimi bulunmayan sunucularda (`Quota format not supported in kernel`, sanal sunucularda yaygın) işi sonuna kadar götürür: `quota_v2` modülünü yükler, gerekirse çalışan çekirdek için `linux-modules-extra` kurar, modülü yeniden başlatmalarda yüklü tutar ve önceki deneme yarıda kalmışsa tekrar basılabilir. Reddedilme mesajları artık tek bir metin yerine neyin yanlış olduğunu söyler (disk `/etc/fstab` içinde yok ya da zaten var).
+- A disk mounted with `usrquota` while the kernel had the quotas switched off made applying a site fail; it is now treated like having no quotas (the disk limit is not enforced) until they are switched on.
+  Disk `usrquota` ile bağlanmış ama çekirdekte kotalar kapalıyken bir sitenin uygulanması hata veriyordu; artık kotalar açılana kadar kota yokmuş gibi (disk sınırı uygulanmaz) ele alınır.
+
 ## [1.4.4] - 2026-12-18
 
 ### Added · Eklenenler

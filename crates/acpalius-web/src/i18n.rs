@@ -608,6 +608,7 @@ texts! {
     health_fix_swap_confirm: "Create a swap file of the chosen size on the disk? It is kept after restarts.", "Seçilen boyutta bir takas dosyası diskte oluşturulsun mu? Yeniden başlatmalarda korunur.";
     health_fix_quota_confirm: "Add usrquota to the disk of the sites in /etc/fstab, install the quota tools and remount it? The sites keep running.", "Sitelerin diski için /etc/fstab dosyasına usrquota eklenip kota araçları kurulsun ve disk yeniden bağlansın mı? Siteler çalışmaya devam eder.";
     error_fix_exists: "Nothing was changed: that is set up already, or there is no room for it.", "Hiçbir şey değişmedi: bu zaten kurulu ya da bunun için yer yok.";
+    error_fix_fstab: "Nothing was changed: the disk that holds the sites is not listed in /etc/fstab (or could not be found), so the option cannot be kept after a restart. Add its line to /etc/fstab first.", "Hiçbir şey değişmedi: sitelerin bulunduğu disk /etc/fstab içinde yok (veya bulunamadı); seçenek yeniden başlatmadan sonra korunamaz. Önce satırını /etc/fstab'a ekleyin.";
     error_fix_unsupported: "Nothing was changed: this disk needs the option set when it is mounted at boot. Add usrquota to its line in /etc/fstab and restart the server.", "Hiçbir şey değişmedi: bu diskte seçenek açılışta bağlanırken verilmelidir. /etc/fstab içindeki satırına usrquota ekleyip sunucuyu yeniden başlatın.";
     health_done: "Done", "Tamam";
     health_todo: "To do", "Yapılacak";
@@ -1573,6 +1574,7 @@ impl Texts {
     pub fn error(&self, code: &str) -> Option<&'static str> {
         match code {
             "fix_exists" => Some(self.error_fix_exists),
+            "fix_fstab" => Some(self.error_fix_fstab),
             "fix_unsupported" => Some(self.error_fix_unsupported),
             "exists" => Some(self.error_exists),
             "invalid" => Some(self.error_invalid),
