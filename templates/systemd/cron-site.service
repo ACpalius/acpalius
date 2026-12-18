@@ -14,8 +14,10 @@ TimeoutStartSec=300
 ProtectSystem=strict
 PrivateTmp=true
 NoNewPrivileges=true
-# tmpfs over /home hides all other sites; only this site's directory is visible.
-ProtectHome=tmpfs
+# A read-only, empty /home hides all other sites and cannot be written to; only this
+# site's directory is bound into it. /root and /run/user are out of sight.
+TemporaryFileSystem=/home:ro,nosuid,nodev,noexec,mode=0555
+InaccessiblePaths=-/root -/run/user
 BindPaths={{ site_dir }}
 PrivateDevices=true
 ReadWritePaths={{ site_dir }}/htdocs {{ site_dir }}/tmp {{ site_dir }}/logs

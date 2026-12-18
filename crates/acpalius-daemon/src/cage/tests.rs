@@ -58,7 +58,7 @@ fn unit_contains_every_mandatory_cage_directive() {
         "ProtectSystem=strict",
         "PrivateTmp=true",
         "NoNewPrivileges=true",
-        "ProtectHome=tmpfs",
+        "TemporaryFileSystem=/home:ro,nosuid,nodev,noexec,mode=0555",
         "BindPaths=/home/site_1",
         "PrivateDevices=true",
         "ReadWritePaths=/home/site_1/htdocs /home/site_1/tmp /home/site_1/logs",

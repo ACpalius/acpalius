@@ -63,7 +63,7 @@ fn the_service_carries_the_same_cage_as_the_site() {
         "ProtectSystem=strict",
         "PrivateTmp=true",
         "NoNewPrivileges=true",
-        "ProtectHome=tmpfs",
+        "TemporaryFileSystem=/home:ro,nosuid,nodev,noexec,mode=0555",
         "BindPaths=/home/site_1",
         "PrivateDevices=true",
         "ReadWritePaths=/home/site_1/htdocs /home/site_1/tmp /home/site_1/logs",
