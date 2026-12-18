@@ -1,3 +1,4 @@
+{% import "web/components/ui.html" as ui %}
 <div class="card">
   {% call ui::card_header(t.domain_settings) %}{% endcall %}
   <div class="card-body">
@@ -11,12 +12,12 @@
       </div>
       <div class="col-md-6">
         <div class="acp-field">
-          <label class="form-label" for="web_root">{{ t.root_directory }}</label>
+          <span class="acp-labelrow"><label class="form-label" for="web_root">{{ t.root_directory }}</label>{% call ui::help("help-settings-1", t.help_title, t.close) %}{{ t.root_directory_hint }}{% if vhost.custom %} {{ t.vhost_custom_notice }}{% endif %}{% endcall %}</span>
           <div class="input-group">
             <span class="input-group-text">/home/{{ site.site_user }}/htdocs/{{ site.domain }}/</span>
             <input class="form-control" id="web_root" name="web_root" value="{{ web_root }}" maxlength="255" autocapitalize="none" spellcheck="false" placeholder="public">
           </div>
-          <small class="form-hint">{{ t.root_directory_hint }}{% if vhost.custom %} {{ t.vhost_custom_notice }}{% endif %}</small>
+          
         </div>
       </div>
       <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.save }}</button></div>
@@ -40,9 +41,9 @@
         </select>
       </div>
       <div class="col-md-6">
-        <label class="form-label" for="redirects">{{ t.redirect_domains }}</label>
+        <span class="acp-labelrow"><label class="form-label" for="redirects">{{ t.redirect_domains }}</label>{% call ui::help("help-settings-2", t.help_title, t.close) %}{{ t.redirect_domains_hint }}{% endcall %}</span>
         <textarea class="form-control font-monospace" id="redirects" name="redirects" rows="3" spellcheck="false" placeholder="example.net">{{ redirect_domains }}</textarea>
-        <small class="form-hint">{{ t.redirect_domains_hint }}</small>
+        
       </div>
       <div class="col-12">
         <label class="form-check">
@@ -62,9 +63,9 @@
     <form method="post" action="/sites/{{ site.id }}/copy" class="row g-3">
       {% call ui::csrf_field(csrf) %}{% endcall %}
       <div class="col-md-6">
-        <label class="form-label" for="copy-domain">{{ t.copy_site_domain }}</label>
+        <span class="acp-labelrow"><label class="form-label" for="copy-domain">{{ t.copy_site_domain }}</label>{% call ui::help("help-settings-3", t.help_title, t.close) %}{{ t.copy_site_hint }}{% endcall %}</span>
         <input class="form-control" id="copy-domain" name="domain" required placeholder="staging.{{ site.domain }}">
-        <small class="form-hint">{{ t.copy_site_hint }}</small>
+        
       </div>
       <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.copy_site }}</button></div>
     </form>
@@ -84,7 +85,7 @@
           <option value="watch"{% if egress == "watch" %} selected{% endif %}>{{ t.egress_watch }}</option>
           <option value="block"{% if egress == "block" %} selected{% endif %}>{{ t.egress_block }}</option>
         </select>
-        <small class="form-hint">{{ t.egress_hint }}</small>
+        {% call ui::help("help-settings-4", t.help_title, t.close) %}{{ t.egress_hint }}{% endcall %}
       </div>
       <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.save }}</button></div>
     </form>
@@ -100,13 +101,13 @@
       {% call ui::csrf_field(csrf) %}{% endcall %}
       <div class="col-sm-6 col-lg-3">
         <div class="acp-field">
-          <label class="form-label" for="php_version">{{ t.php_version }}</label>
+          <span class="acp-labelrow"><label class="form-label" for="php_version">{{ t.php_version }}</label>{% call ui::help("help-settings-5", t.help_title, t.close) %}{{ t.php_eol_hint }}{% endcall %}</span>
           <select class="form-select" id="php_version" name="php_version">
             {% for version in versions %}
             <option value="{{ version.as_str() }}"{% if version.as_str() == php.version %} selected{% endif %}>PHP {{ version.as_str() }}{% if !version.supported() %} ({{ t.php_eol }}){% endif %}</option>
             {% endfor %}
           </select>
-          {% if !site.php_version.supported() %}<small class="form-hint text-danger d-block">{{ t.php_eol_hint }}</small>{% endif %}
+          {% if !site.php_version.supported() %}{% endif %}
         </div>
       </div>
       <div class="col-sm-6 col-lg-3">
@@ -147,9 +148,9 @@
       </div>
       <div class="col-12">
         <div class="acp-field">
-          <label class="form-label" for="directives">{{ t.directives }}</label>
+          <span class="acp-labelrow"><label class="form-label" for="directives">{{ t.directives }}</label>{% call ui::help("help-settings-6", t.help_title, t.close) %}{{ t.directives_hint }}{% endcall %}</span>
           <textarea class="form-control font-monospace" id="directives" name="directives" rows="5" spellcheck="false" placeholder="date.timezone = Europe/Istanbul">{{ php.directives }}</textarea>
-          <small class="form-hint">{{ t.directives_hint }}</small>
+          
         </div>
       </div>
       <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.save }}</button></div>
@@ -184,9 +185,9 @@
       </div>
       <div class="col-sm-6 col-lg-3">
         <div class="acp-field">
-          <label class="form-label" for="resource_monthly_transfer_gb">{{ t.monthly_transfer }} {% call ui::help("help-transfer", t.monthly_transfer, t.close) %}{{ t.monthly_transfer_hint }}{% endcall %}</label>
+          <span class="acp-labelrow"><label class="form-label" for="resource_monthly_transfer_gb">{{ t.monthly_transfer }} {% call ui::help("help-transfer", t.monthly_transfer, t.close) %}{{ t.monthly_transfer_hint }}{% endcall %}</label>{% call ui::help("help-settings-7", t.help_title, t.close) %}{{ t.monthly_transfer_usage }} {{ transfer_used_mb }} MiB / {{ site.limits.monthly_transfer_gb() }} GiB{% endcall %}</span>
           <input class="form-control" type="number" id="resource_monthly_transfer_gb" name="monthly_transfer_gb" value="{{ site.limits.monthly_transfer_gb() }}" min="1" max="1048576" required>
-          <small class="form-hint">{{ t.monthly_transfer_usage }} {{ transfer_used_mb }} MiB / {{ site.limits.monthly_transfer_gb() }} GiB</small>
+          
         </div>
       </div>
       <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.save }}</button></div>
@@ -200,7 +201,7 @@
 <div class="card">
   {% call ui::card_header(t.permissions_reset) %}{% endcall %}
   <div class="card-body">
-    <p class="text-secondary">{{ t.permissions_reset_hint }}</p>
+    <span class="acp-cardhelp">{% call ui::help("help-settings-8", t.help_title, t.close) %}{{ t.permissions_reset_hint }}{% endcall %}</span>
     <form method="post" action="/sites/{{ site.id }}/permissions" class="acp-actions" data-confirm="{{ t.permissions_reset_hint }}">
       {% call ui::csrf_field(csrf) %}{% endcall %}
       <button class="btn btn-lg btn-white">{{ t.permissions_reset }}</button>
@@ -212,7 +213,7 @@
 <div class="card">
   {% call ui::card_header(t.suspension) %}{% endcall %}
   <div class="card-body">
-    <p class="text-secondary">{{ t.suspension_hint }}</p>
+    <span class="acp-cardhelp">{% call ui::help("help-settings-9", t.help_title, t.close) %}{{ t.suspension_hint }}{% endcall %}</span>
     {% if site.status.as_str() == "active" %}
     <form method="post" action="/sites/{{ site.id }}/suspend" class="acp-actions" data-confirm="{{ t.suspension_hint }}">
       {% call ui::csrf_field(csrf) %}{% endcall %}

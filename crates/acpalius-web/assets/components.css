@@ -791,3 +791,28 @@ select.form-select-sm { background-position: calc(100% - 16px) 12px, calc(100% -
 .acp-tools-wide .acp-tool .icon { width: 2.5rem; height: 2.5rem; padding: .5rem; box-sizing: content-box; background: var(--cp-border-light); border-radius: var(--radius-lg); }
 .acp-tool-name { font-size: 1.1rem; }
 .acp-tool-text { color: var(--cp-steel); line-height: 1.5; }
+
+/* The health score of the dashboard and the checklists. */
+.acp-health-score { display: inline-flex; align-items: center; gap: .5rem; padding: .45rem .8rem; border: 1px solid var(--cp-border-light); border-radius: var(--radius-lg); background: var(--cp-white); color: var(--cp-dark); }
+.acp-health-score:hover { text-decoration: none; border-color: var(--ac-brand); }
+.acp-health-score .icon { width: 1.2rem; height: 1.2rem; }
+.acp-health-score strong { font-variant-numeric: tabular-nums; }
+.acp-health-ok { color: var(--ac-success-ink); }
+.acp-health-warn { color: var(--cp-warning-ink, var(--cp-dark)); }
+.acp-health-danger { color: var(--ac-brand); }
+.acp-health-mark { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 1.4rem; height: 1.4rem; border-radius: 50%; font-weight: 700; font-size: .85rem; }
+.acp-health-mark.acp-health-ok { background: var(--ac-success-soft); }
+.acp-health-mark.acp-health-todo { background: var(--cp-border-light); color: var(--ac-brand); }
+
+
+/* A label with its ? beside it; the explanation of a card sits at its top right. */
+.acp-labelrow { display: flex; align-items: center; margin-bottom: .4rem; }
+.acp-labelrow .form-label { margin-bottom: 0; }
+.acp-cardhelp { position: absolute; top: 14px; right: 18px; z-index: 1; line-height: 1; }
+.acp-cardhelp .acp-help { margin: 0; }
+.card:has(.acp-cardhelp) > .card-header { padding-right: 3rem; }
+/* A switch or box with its "?" beside it, not under it. */
+.form-check:has(+ .acp-help) { display: inline-flex; }
+.form-check + .acp-help { vertical-align: middle; margin-left: 6px; }
+.acp-tool { position: relative; }
+.acp-tool > .acp-cardhelp { top: 12px; right: 12px; }

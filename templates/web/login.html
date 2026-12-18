@@ -1,4 +1,5 @@
 {% extends "web/layout_main.html" %}
+{% import "web/components/ui.html" as ui %}
 
 {% block content %}
 <div class="acp-auth">
@@ -20,9 +21,9 @@
           <input class="form-control" type="password" id="password" name="password" autocomplete="current-password" required>
         </div>
         <div class="mb-3">
-          <label class="form-label" for="code">{{ t.code }}</label>
+          <span class="acp-labelrow"><label class="form-label" for="code">{{ t.code }}</label>{% call ui::help("help-login-1", t.help_title, t.close) %}{{ t.code_if_on }}{% endcall %}</span>
           <input class="form-control" id="code" name="code" autocapitalize="off" autocomplete="one-time-code">
-          <small class="form-hint">{{ t.code_if_on }}</small>
+          
         </div>
         <div class="form-footer">
           <button class="btn btn-cta w-100">{{ t.log_in }}</button>

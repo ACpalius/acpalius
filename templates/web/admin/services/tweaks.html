@@ -3,7 +3,7 @@
 {% macro tweak_cards(cards, action, reset_action, csrf, t) %}
 <form method="post" action="{{ action }}">
   {% call ui::csrf_field(csrf) %}{% endcall %}
-  <p class="text-secondary">{{ t.tweak_hint }}</p>
+  <span class="acp-cardhelp">{% call ui::help("help-tweaks-2", t.help_title, t.close) %}{{ t.tweak_hint }}{% endcall %}</span>
   {% for card in cards %}
   <div class="card mb-3">
     {% call ui::card_header(card.title) %}{% endcall %}
@@ -11,7 +11,7 @@
       <div class="row g-3">
         {% for row in card.rows %}
         <div class="col-md-6 col-xl-4 acp-field">
-          <label class="form-label" for="{{ row.name }}"><code>{{ row.key }}</code></label>
+          <span class="acp-labelrow"><label class="form-label" for="{{ row.name }}"><code>{{ row.key }}</code></label>{% call ui::help("help-tweaks-1", t.help_title, t.close) %}{{ row.help }}{% endcall %}</span>
           {% if row.kind == "number" %}
           <div class="input-group">
             <input class="form-control" id="{{ row.name }}" name="{{ row.name }}" inputmode="numeric" pattern="[0-9]*" placeholder="{{ row.default }}" value="{{ row.value }}">
@@ -30,7 +30,7 @@
             {% for word in row.words %}<option value="{{ word }}"{% if row.value == **word %} selected{% endif %}>{{ word }}</option>{% endfor %}
           </select>
           {% endif %}
-          <small class="form-hint">{{ row.help }}</small>
+          
         </div>
         {% endfor %}
       </div>

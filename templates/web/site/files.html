@@ -1,3 +1,4 @@
+{% import "web/components/ui.html" as ui %}
 {% if let Some(token) = csrf %}
 <div class="card" id="files" data-base="/sites/{{ site.id }}/fs" data-csrf="{{ token }}" data-home="/home/{{ site_user }}">
   <div id="fm-text" hidden>
@@ -176,7 +177,7 @@
         </table>
       </div>
       <p class="text-secondary text-center my-4" id="fm-empty" hidden>{{ t.fm_empty }}</p>
-      <p class="text-secondary small text-center py-2 mb-0">{{ t.fm_drop_hint }}</p>
+      <span class="acp-cardhelp">{% call ui::help("help-files-1", t.help_title, t.close) %}{{ t.fm_drop_hint }}{% endcall %}</span>
     </div>
   </div>
 
@@ -246,7 +247,7 @@
       </table>
       <label class="form-label mt-3" for="fm-chmod-octal">{{ t.fm_perm_octal }}</label>
       <input class="form-control font-monospace mb-1" id="fm-chmod-octal" inputmode="numeric" pattern="[0-7]{3}" maxlength="3" required autocomplete="off">
-      <p class="text-secondary small">{{ t.fm_mode_hint }}</p>
+      <span class="acp-cardhelp">{% call ui::help("help-files-2", t.help_title, t.close) %}{{ t.fm_mode_hint }}{% endcall %}</span>
       <div id="fm-chmod-tree" hidden>
         <label class="form-check"><input class="form-check-input" type="checkbox" id="fm-chmod-recursive"><span class="form-check-label">{{ t.fm_recursive }}</span></label>
         <div class="d-flex flex-wrap gap-2 my-2">

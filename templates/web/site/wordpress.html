@@ -1,3 +1,4 @@
+{% import "web/components/ui.html" as ui %}
 <div class="card card-brand">
   {% call ui::card_header(t.wp_card) %}{% endcall %}
   <div class="card-body">
@@ -14,6 +15,6 @@
         <button class="btn btn-white" title="{{ t.wp_update_hint }}">{{ t.wp_update }}</button>
       </form>
     </div>
-    <small class="form-hint d-block mt-2">{{ t.wp_login_hint }}</small>
+    {% call ui::help("help-wordpress-1", t.help_title, t.close) %}{{ t.wp_login_hint }}{% endcall %}
   </div>
 </div>

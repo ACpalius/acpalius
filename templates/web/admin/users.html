@@ -168,10 +168,10 @@
               </select>
             </div>
             <div class="col-sm-6">
-              <label class="form-label" for="eu-max-sites">{{ t.max_sites }}</label>
+              <span class="acp-labelrow"><label class="form-label" for="eu-max-sites">{{ t.max_sites }}</label>{% call ui::help("help-users-1", t.help_title, t.close) %}{{ t.max_sites_hint }}{% endcall %}</span>
               <input class="form-control" type="number" id="eu-max-sites"
                      name="max_sites" min="1" max="4294967295" required>
-              <small class="form-hint">{{ t.max_sites_hint }}</small>
+              
             </div>
             {% let picker_id = "eu-sites" %}
             {% include "web/parts/site_picker.html" %}
@@ -189,10 +189,10 @@
                      name="password" autocomplete="current-password" required>
             </div>
             <div class="col-sm-6">
-              <label class="form-label" for="eu-proof-code">{{ t.code }}</label>
+              <span class="acp-labelrow"><label class="form-label" for="eu-proof-code">{{ t.code }}</label>{% call ui::help("help-users-2", t.help_title, t.close) %}{{ t.code_if_on }}{% endcall %}</span>
               <input class="form-control" id="eu-proof-code" name="code"
                      inputmode="numeric" autocomplete="one-time-code">
-              <small class="form-hint">{{ t.code_if_on }}</small>
+              
             </div>
           </div>
         </div>
@@ -219,7 +219,7 @@
           <button type="button" class="btn-close" data-ui-dismiss="modal" aria-label="{{ t.close }}"></button>
         </div>
         <div class="modal-body">
-          <p class="text-secondary mb-3">{{ t.delete_user_warning }}</p>
+          <span class="acp-cardhelp">{% call ui::help("help-users-3", t.help_title, t.close) %}{{ t.delete_user_warning }}{% endcall %}</span>
           <div class="mb-2">
             <input class="form-control" type="password" name="password"
                    autocomplete="current-password"

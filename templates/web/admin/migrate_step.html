@@ -1,9 +1,10 @@
+{% import "web/components/ui.html" as ui %}
 {% if failed %}
 <div class="alert alert-danger">{{ t.migrate_failed }}</div>
 {% elif let Some(fingerprint) = fingerprint %}
 <input type="hidden" name="fingerprint" value="{{ fingerprint }}">
 <p>{{ t.migrate_key }} <code>{{ fingerprint }}</code></p>
-<p class="text-secondary">{{ t.migrate_key_hint }}</p>
+<span class="acp-cardhelp">{% call ui::help("help-migrate-step-1", t.help_title, t.close) %}{{ t.migrate_key_hint }}{% endcall %}</span>
 <button type="button" class="btn btn-primary" hx-post="/admin/migrate/scan" hx-target="#found">{{ t.migrate_list }}</button>
 <div id="found" class="mt-3"></div>
 {% elif sites.is_empty() %}

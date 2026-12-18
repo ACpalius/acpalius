@@ -7,7 +7,7 @@
 <div class="card">
   {% call ui::card_header(t.passkeys) %}{% endcall %}
   <div class="card-body">
-    <p class="text-secondary">{{ t.passkeys_hint }}</p>
+    <span class="acp-cardhelp">{% call ui::help("help-passkeys-1", t.help_title, t.close) %}{{ t.passkeys_hint }}{% endcall %}</span>
     <ul class="list-unstyled">
       {% for key in passkeys %}
       <li class="d-flex justify-content-between align-items-center mb-2">

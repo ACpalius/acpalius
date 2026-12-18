@@ -69,7 +69,6 @@ pub async fn watch_releases(state: AppState) {
 }
 
 mod admin;
-mod advice;
 mod apps;
 mod backups;
 mod cron;
@@ -77,6 +76,7 @@ mod dashboard;
 mod dns;
 mod files;
 mod ftp;
+pub(crate) mod health;
 mod logs;
 mod malware;
 mod passkeys;

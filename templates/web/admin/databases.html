@@ -57,7 +57,7 @@
   {% endcall %}
   <div class="card-body">
     <p class="mb-2">{{ t.db_manager_text }}</p>
-    <p class="text-secondary">{{ t.db_manager_warning }}</p>
+    <span class="acp-cardhelp">{% call ui::help("help-databases-1", t.help_title, t.close) %}{{ t.db_manager_warning }}{% endcall %}</span>
     <form method="post" action="/admin/databases/manager" class="row g-3 align-items-end">
       {% call ui::csrf_field(csrf) %}{% endcall %}
       <div class="col-md-6">
@@ -80,7 +80,7 @@
   </div>
   <div class="card-body border-top">
     <h4 class="card-title">{{ t.db_admin_title }}</h4>
-    <p class="text-secondary">{{ t.db_admin_text }}</p>
+    <span class="acp-cardhelp">{% call ui::help("help-databases-2", t.help_title, t.close) %}{{ t.db_admin_text }}{% endcall %}</span>
     {% for engine in installed.engines() %}
     <form method="post" action="/admin/databases/admin-login" class="row g-2 align-items-end mb-2">
       {% call ui::csrf_field(csrf) %}{% endcall %}
@@ -97,7 +97,7 @@
   {% call ui::card_header(t.performance_profile) %}{% endcall %}
   <div class="card-body">
     {% if profiles.is_empty() %}
-    <p class="text-secondary mb-0">{{ t.daemon_silent }}</p>
+    <span class="acp-cardhelp">{% call ui::help("help-databases-3", t.help_title, t.close) %}{{ t.daemon_silent }}{% endcall %}</span>
     {% else %}
     <p class="text-secondary">{{ t.profile_hint }} ({{ ram_mb }} MB RAM, {{ cores }} {{ t.cores }})</p>
     <div class="row g-3">

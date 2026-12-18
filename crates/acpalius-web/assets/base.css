@@ -75,6 +75,7 @@ dl, dd { margin: 0; }
   .col-md-2 { width: 16.6667%; } .col-md-3 { width: 25%; } .col-md-4 { width: 33.3333%; }
   .col-md-5 { width: 41.6667%; } .col-md-6 { width: 50%; } .col-md-8 { width: 66.6667%; }
   .col-md-9 { width: 75%; }
+  .col-md-7 { width: 58.3333%; } .col-md-auto { width: auto; }
   .d-md-block { display: block !important; }
   .ms-md-auto { margin-left: auto !important; }
 }

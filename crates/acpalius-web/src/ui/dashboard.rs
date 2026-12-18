@@ -17,7 +17,7 @@ use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::json;
 
-use super::advice::{Advice, advice};
+use super::health::{Health, WIZARD_SETTING, check};
 use super::{Page, Totals, redirect, render};
 use crate::auth::session::CurrentUser;
 use crate::i18n::{self, Texts};
@@ -70,7 +70,9 @@ struct DashboardTemplate {
     admin: bool,
     system: Option<System>,
     totals: Option<Totals>,
-    advice: Vec<Advice>,
+    health: Health,
+    /// The first-run dialog, until it is closed for good.
+    wizard: bool,
     ranges: &'static [MetricRange],
     /// For the "Add new" dialog, which creates a site or a user.
     managers: Vec<Account>,
@@ -98,7 +100,14 @@ async fn dashboard(user: CurrentUser, State(state): State<AppState>, headers: He
     let accounts = accounts::list_users(&state.pool).await?;
     let sites = panel::list_sites(&state.pool).await?;
     let totals = Some(Totals::of(&sites, Some(accounts.len())));
-    let advice = advice(&state.pool, t, user.username.as_str(), &accounts, &sites).await?;
+    let me = user.username.as_str();
+    let newer = super::newer_release().is_some();
+    let machine = system.as_ref().map(|system| &system.info);
+    let health = check(&state.pool, t, me, &accounts, &sites, newer, machine).await?;
+    let dismissed = acpalius_core::db::config::setting(&state.pool, WIZARD_SETTING)
+        .await?
+        .is_some();
+    let wizard = !dismissed && health.open().next().is_some();
     let managers = accounts
         .into_iter()
         .filter(|account| account.role == Role::SiteManager)
@@ -110,7 +119,8 @@ async fn dashboard(user: CurrentUser, State(state): State<AppState>, headers: He
         csrf: Some(user.csrf),
         system,
         totals,
-        advice,
+        health,
+        wizard,
         ranges: &MetricRange::ALL,
         managers,
         frameworks: Framework::ALL,

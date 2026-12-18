@@ -38,7 +38,7 @@
     {% include "web/icons/shield-lock.svg" %}
     <span class="acp-tool-name">{{ t.auto_updates }}</span>
     {% if auto_updates %}{% call ui::badge("ok", t.on) %}{% endcall %}{% else %}{% call ui::badge("off", t.off) %}{% endcall %}{% endif %}
-    <span class="text-secondary">{{ t.auto_updates_hint }} <code>/etc/apt/apt.conf.d/20auto-upgrades</code></span>
+    <span class="acp-cardhelp">{% call ui::help("help-security-auto", t.help_title, t.close) %}{{ t.auto_updates_hint }} <code>/etc/apt/apt.conf.d/20auto-upgrades</code>{% endcall %}</span>
   </div>
 </div>
 {% else %}
@@ -140,7 +140,7 @@
     {% if let Some(current) = policy.current_preset() %}{% call ui::badge("brand", t.fw_preset_current) %}{% endcall %}{% else %}{% call ui::badge("info", t.fw_preset_custom) %}{% endcall %}{% endif %}
   {% endcall %}
   <div class="card-body">
-    <p class="text-secondary">{{ t.fw_policy_hint }}</p>
+    <span class="acp-cardhelp">{% call ui::help("help-security-1", t.help_title, t.close) %}{{ t.fw_policy_hint }}{% endcall %}</span>
     <div class="row g-3">
       {% for preset in acpalius_core::firewall_policy::Preset::ALL %}
       <div class="col-md-4">
@@ -323,7 +323,7 @@
   </div>
   <div class="card-body border-top">
     <h3 class="h4">{{ t.cs_settings_title }}</h3>
-    <p class="text-secondary">{{ t.cs_settings_hint }}</p>
+    <span class="acp-cardhelp">{% call ui::help("help-security-2", t.help_title, t.close) %}{{ t.cs_settings_hint }}{% endcall %}</span>
     <form method="post" action="/admin/security/crowdsec/settings">
       {% call ui::csrf_field(csrf) %}{% endcall %}
       <div class="row g-3">
@@ -399,7 +399,7 @@
 <div class="card" id="malware">
   {% call ui::card_header(t.scan_title) %}{% endcall %}
   <div class="card-body">
-    <p class="text-secondary">{{ t.scan_intro }}</p>
+    <span class="acp-cardhelp">{% call ui::help("help-security-3", t.help_title, t.close) %}{{ t.scan_intro }}{% endcall %}</span>
     <form method="post" action="/admin/security/malware/scan" class="row g-3">
       {% call ui::csrf_field(csrf) %}{% endcall %}
       <div class="col-md-3">
@@ -462,7 +462,7 @@
       </div>
       <div class="col-12 acp-actions"><button class="btn btn-primary">{{ t.scan_schedule_save }}</button></div>
     </form>
-    <p class="text-secondary mt-3 mb-0">{{ t.scan_note }}</p>
+    <span class="acp-cardhelp">{% call ui::help("help-security-4", t.help_title, t.close) %}{{ t.scan_note }}{% endcall %}</span>
   </div>
 
   <div id="scan-live"{% if scans.open %} hx-get="/admin/security/malware" hx-trigger="every 3s" hx-select="#scan-live" hx-target="#scan-live" hx-swap="outerHTML"{% endif %} class="border-top">

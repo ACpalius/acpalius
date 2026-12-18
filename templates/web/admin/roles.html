@@ -7,7 +7,7 @@
   {% call ui::card_header(t.roles_title) %}{% endcall %}
   <div class="card-body">
     <p class="mb-2">{{ t.roles_intro }}</p>
-    <p class="text-secondary mb-0">{{ t.roles_limits }}</p>
+    <span class="acp-cardhelp">{% call ui::help("help-roles-1", t.help_title, t.close) %}{{ t.roles_limits }}{% endcall %}</span>
   </div>
 </div>
 

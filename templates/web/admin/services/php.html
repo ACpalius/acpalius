@@ -5,7 +5,7 @@
 <div class="card mb-3" id="php-versions"{% if manage.open %} hx-get="/admin/instance/settings/php?version={{ selected_version.as_str() }}" hx-trigger="every 3s" hx-select="#php-versions" hx-target="#php-versions" hx-swap="outerHTML"{% endif %}>
   {% call ui::card_header(t.php_versions_title) %}{% endcall %}
   <div class="card-body">
-    <p class="text-secondary">{{ t.php_versions_hint }}</p>
+    <span class="acp-cardhelp">{% call ui::help("help-php-1", t.help_title, t.close) %}{{ t.php_versions_hint }}{% endcall %}</span>
     <div class="table-responsive">
       <table class="table table-vcenter card-table">
         <thead>
@@ -72,7 +72,7 @@
 <div class="card">
   {% call ui::card_header(t.php_server_settings) %}{% endcall %}
   <div class="card-body">
-    <p class="text-secondary">{{ t.php_ini_untouched }}</p>
+    <span class="acp-cardhelp">{% call ui::help("help-php-2", t.help_title, t.close) %}{{ t.php_ini_untouched }}{% endcall %}</span>
     <form method="get" action="/admin/instance/settings/php" class="row g-3 align-items-end">
       <div class="col-sm-6 col-lg-4 acp-field">
         <label class="form-label" for="php-version">{{ t.php_version }}</label>
@@ -95,7 +95,7 @@
     <div class="card mb-3">
       {% call ui::card_header(t.php_presets) %}{% endcall %}
       <div class="card-body">
-        <p class="text-secondary">{{ t.php_presets_hint }}</p>
+        <span class="acp-cardhelp">{% call ui::help("help-php-3", t.help_title, t.close) %}{{ t.php_presets_hint }}{% endcall %}</span>
         <form method="post" action="/admin/instance/settings/php/preset" class="row g-3">
           {% call ui::csrf_field(csrf) %}{% endcall %}
           <input type="hidden" name="version" value="{{ selected_version.as_str() }}">
@@ -108,7 +108,7 @@
     <div class="card">
       <details class="card-body">
         <summary><strong>{{ t.php_modules_of }}</strong> · PHP {{ selected_version.as_str() }} ({{ configuration.extensions.len() }})</summary>
-        <p class="text-secondary">{{ t.php_extensions_hint }}</p>
+        <span class="acp-cardhelp">{% call ui::help("help-php-4", t.help_title, t.close) %}{{ t.php_extensions_hint }}{% endcall %}</span>
         <div class="table-responsive">
           <table class="table table-vcenter card-table">
             <thead>
@@ -180,7 +180,7 @@
 <form method="post" action="/admin/instance/settings/php/fields">
   {% call ui::csrf_field(csrf) %}{% endcall %}
   <input type="hidden" name="version" value="{{ selected_version.as_str() }}">
-  <p class="text-secondary">{{ t.php_fields_hint }}</p>
+  <span class="acp-cardhelp">{% call ui::help("help-php-5", t.help_title, t.close) %}{{ t.php_fields_hint }}{% endcall %}</span>
   {% for card in cards %}
   <div class="card mb-3">
     {% call ui::card_header(card.title) %}{% endcall %}

@@ -1,4 +1,5 @@
 {% extends "web/layout_main.html" %}
+{% import "web/components/ui.html" as ui %}
 
 {% block content %}
 <div class="container-tight py-4">
@@ -13,19 +14,19 @@
       <div class="alert alert-warning" role="alert">{{ t.setup_closed }}</div>
       <p class="text-center mb-0"><code>sudo acpalius-cli setup-token</code></p>
       {% else %}
-      <p class="text-secondary text-center mb-4">{{ t.setup_intro }}</p>
+      <span class="acp-cardhelp">{% call ui::help("help-setup-3", t.help_title, t.close) %}{{ t.setup_intro }}{% endcall %}</span>
       {% if let Some(message) = error %}<div class="alert alert-danger" role="alert">{{ message }}</div>{% endif %}
       <form method="post" action="/setup">
         <input type="hidden" name="token" value="{{ token }}">
         <div class="mb-3">
-          <label class="form-label" for="username">{{ t.username }}</label>
+          <span class="acp-labelrow"><label class="form-label" for="username">{{ t.username }}</label>{% call ui::help("help-setup-1", t.help_title, t.close) %}{{ t.setup_username_hint }}{% endcall %}</span>
           <input class="form-control" id="username" name="username" value="{{ username }}" autocomplete="username" pattern="[a-z][a-z0-9._-]{2,31}" required autofocus>
-          <small class="form-hint">{{ t.setup_username_hint }}</small>
+          
         </div>
         <div class="mb-3">
-          <label class="form-label" for="password">{{ t.password }}</label>
+          <span class="acp-labelrow"><label class="form-label" for="password">{{ t.password }}</label>{% call ui::help("help-setup-2", t.help_title, t.close) %}{{ t.setup_password_hint }}{% endcall %}</span>
           <input class="form-control" type="password" id="password" name="password" autocomplete="new-password" minlength="12" maxlength="256" required>
-          <small class="form-hint">{{ t.setup_password_hint }}</small>
+          
         </div>
         <div class="mb-3">
           <label class="form-label" for="again">{{ t.setup_again }}</label>

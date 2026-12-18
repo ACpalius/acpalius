@@ -1,3 +1,4 @@
+{% import "web/components/ui.html" as ui %}
 {% if let Some(cron) = cron %}
 {% if let Some(output) = cron.output %}
 <div class="card">
@@ -66,7 +67,7 @@
 <div class="card">
   {% call ui::card_header(t.cron_new) %}{% endcall %}
   <div class="card-body">
-    <p class="text-secondary">{{ t.cron_intro }}</p>
+    <span class="acp-cardhelp">{% call ui::help("help-cron-1", t.help_title, t.close) %}{{ t.cron_intro }}{% endcall %}</span>
     <form method="post" action="/sites/{{ site.id }}/cron" class="row g-3" autocomplete="off">
       {% call ui::csrf_field(csrf) %}{% endcall %}
       <div class="col-md-4">

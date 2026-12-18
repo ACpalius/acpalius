@@ -1,0 +1,16 @@
+{% extends "web/layout_admin.html" %}
+{% import "web/components/ui.html" as ui %}
+
+{% block section %}
+<div class="card">
+  {% call ui::card_header(t.health_title) %}{% call ui::badge(health.tone(), score_text) %}{% endcall %}{% endcall %}
+  <div class="card-body">
+    <span class="acp-cardhelp">{% call ui::help("help-health-1", t.help_title, t.close) %}{{ t.health_intro }}{% endcall %}</span>
+    <div class="acp-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ health.score() }}"><span style="width: {{ health.score() }}%" data-level="{% if health.score() >= 100 %}ok{% elif health.score() >= 70 %}warn{% else %}danger{% endif %}"></span></div>
+  </div>
+  {% include "web/parts/health_list.html" %}
+  <div class="card-body">
+    <a class="btn btn-white" href="/admin/health">{{ t.health_scan }}</a>
+  </div>
+</div>
+{% endblock %}

@@ -1,3 +1,4 @@
+{% import "web/components/ui.html" as ui %}
 <div class="card" id="ftp">
   {% call ui::card_header(t.ftp_site_title) %}
     {% if let Some(ftp) = ftp %}{% if ftp.server_on %}{% call ui::badge("ok", t.ftp_on) %}{% endcall %}{% else %}{% call ui::badge("off", t.ftp_off) %}{% endcall %}{% endif %}{% endif %}
@@ -18,7 +19,7 @@
   </div>
   {% endif %}
   <div class="card-body">
-    <p class="text-secondary mb-2">{{ t.ftp_hint }}</p>
+    <span class="acp-cardhelp">{% call ui::help("help-ftp-2", t.help_title, t.close) %}{{ t.ftp_hint }}{% endcall %}</span>
     <dl class="row mb-0">
       <dt class="col-sm-3">{{ t.host }}</dt><dd class="col-sm-9">{% for address in ips %}{% call ui::copy(address, t.copied) %}{% endcall %} {% endfor %}</dd>
       <dt class="col-sm-3">{{ t.port }}</dt><dd class="col-sm-9"><code>{{ ftp.port }}</code></dd>
@@ -81,14 +82,14 @@
       <div class="col-12">
         <label class="form-label">{{ t.ftp_access }}</label>
         <label class="form-check"><input class="form-check-input" type="radio" name="scope" value="root"><span class="form-check-label">{{ t.ftp_scope_root }} <code>/{{ site.domain }}</code></span></label>
-        <label class="form-check"><input class="form-check-input" type="radio" name="scope" value="folder" checked><span class="form-check-label">{{ t.ftp_scope_folder }}</span></label>
+        <label class="form-check"><input class="form-check-input" type="radio" name="scope" value="folder" checked><span class="form-check-label">{{ t.ftp_scope_folder }}</span></label> {% call ui::help("help-ftp-1", t.help_title, t.close) %}{{ t.ftp_folder_hint }}{% endcall %}
       </div>
       <div class="col-12">
         <div class="input-group">
           <span class="input-group-text">/{{ site.domain }}/</span>
           <input class="form-control" name="folder" value="{{ ftp.folder }}" maxlength="200" placeholder="public/uploads" spellcheck="false">
         </div>
-        <small class="form-hint">{{ t.ftp_folder_hint }}</small>
+        
       </div>
       <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.ftp_create }}</button></div>
     </form>

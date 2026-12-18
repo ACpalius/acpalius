@@ -7,7 +7,7 @@
 <div class="card">
   {% call ui::card_header(t.mariadb_settings) %}{% endcall %}
   <div class="card-body">
-    <p class="text-secondary">{{ t.settings_profile_hint }}</p>
+    <span class="acp-cardhelp">{% call ui::help("help-mariadb-1", t.help_title, t.close) %}{{ t.settings_profile_hint }}{% endcall %}</span>
     <form method="post" action="/admin/instance/settings/mariadb/save">
       {% call ui::csrf_field(csrf) %}{% endcall %}
       <div class="row g-3">
@@ -38,7 +38,7 @@
           </label>
         </div>
       </div>
-      <p class="text-secondary mt-3">{{ t.mariadb_restart_note }}</p>
+      <span class="acp-cardhelp">{% call ui::help("help-mariadb-2", t.help_title, t.close) %}{{ t.mariadb_restart_note }}{% endcall %}</span>
       <div class="acp-actions">
         <button class="btn btn-primary">{{ t.settings_save }}</button>
       </div>

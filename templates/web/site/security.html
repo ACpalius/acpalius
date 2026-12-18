@@ -1,30 +1,31 @@
+{% import "web/components/ui.html" as ui %}
 <div class="card mb-3">
   {% call ui::card_header(t.hardening) %}{% endcall %}
   <div class="card-body">
-    <p class="text-secondary">{{ t.hardening_intro }}</p>
+    <span class="acp-cardhelp">{% call ui::help("help-security-5", t.help_title, t.close) %}{{ t.hardening_intro }}{% endcall %}</span>
     <form method="post" action="/sites/{{ site.id }}/security/hardening" class="row g-3">
       {% call ui::csrf_field(csrf) %}{% endcall %}
       <div class="col-12">
         <label class="form-check form-switch mb-0">
           <input class="form-check-input" type="checkbox" name="security_headers" value="yes"{% if access.hardening.security_headers %} checked{% endif %}>
           <span class="form-check-label">{{ t.security_headers }}</span>
-        </label>
-        <small class="form-hint">{{ t.security_headers_hint }}</small>
+        </label> {% call ui::help("help-security-1", t.help_title, t.close) %}{{ t.security_headers_hint }}{% endcall %}
+        
       </div>
       <div class="col-12">
         <label class="form-check form-switch mb-0">
           <input class="form-check-input" type="checkbox" name="hsts" value="yes"{% if access.hardening.hsts %} checked{% endif %}>
           <span class="form-check-label">{{ t.hsts }}</span>
-        </label>
-        <small class="form-hint">{{ t.hsts_hint }}</small>
+        </label> {% call ui::help("help-security-2", t.help_title, t.close) %}{{ t.hsts_hint }}{% endcall %}
+        
       </div>
       {% if site.kind.name() == "wordpress" %}
       <div class="col-12">
         <label class="form-check form-switch mb-0">
           <input class="form-check-input" type="checkbox" name="block_xmlrpc" value="yes"{% if access.hardening.block_xmlrpc %} checked{% endif %}>
           <span class="form-check-label">{{ t.block_xmlrpc }}</span>
-        </label>
-        <small class="form-hint">{{ t.block_xmlrpc_hint }}</small>
+        </label> {% call ui::help("help-security-3", t.help_title, t.close) %}{{ t.block_xmlrpc_hint }}{% endcall %}
+        
       </div>
       {% endif %}
       <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.save }}</button></div>
@@ -35,7 +36,7 @@
 <div class="card mb-3">
   {% call ui::card_header(t.cloudflare_only) %}{% endcall %}
   <div class="card-body">
-    <p class="text-secondary">{{ t.cloudflare_only_intro }}</p>
+    <span class="acp-cardhelp">{% call ui::help("help-security-6", t.help_title, t.close) %}{{ t.cloudflare_only_intro }}{% endcall %}</span>
     <form method="post" action="/sites/{{ site.id }}/security/cloudflare" class="row g-3">
       {% call ui::csrf_field(csrf) %}{% endcall %}
       <div class="col-12">
@@ -52,15 +53,15 @@
 <div class="card">
   {% call ui::card_header(t.basic_auth) %}{% endcall %}
   <div class="card-body">
-    <p class="text-secondary">{{ t.basic_auth_intro }}</p>
+    <span class="acp-cardhelp">{% call ui::help("help-security-7", t.help_title, t.close) %}{{ t.basic_auth_intro }}{% endcall %}</span>
     <form method="post" action="/sites/{{ site.id }}/security/auth" class="row g-3">
       {% call ui::csrf_field(csrf) %}{% endcall %}
       <div class="col-12">
         <label class="form-check form-switch mb-0">
           <input class="form-check-input" type="checkbox" name="enabled" value="yes"{% if access.auth_enabled %} checked{% endif %}{% if access.users.is_empty() %} disabled{% endif %}>
           <span class="form-check-label">{{ t.basic_auth_enable }}</span>
-        </label>
-        {% if access.users.is_empty() %}<small class="form-hint">{{ t.auth_needs_user }}</small>{% endif %}
+        </label> {% call ui::help("help-security-4", t.help_title, t.close) %}{{ t.auth_needs_user }}{% endcall %}
+        {% if access.users.is_empty() %}{% endif %}
       </div>
       {% if !access.users.is_empty() %}<div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.save }}</button></div>{% endif %}
     </form>
@@ -107,7 +108,7 @@
 <div class="card">
   {% call ui::card_header(t.ip_rules) %}{% endcall %}
   <div class="card-body">
-    <p class="text-secondary mb-0">{{ t.ip_rules_intro }}</p>
+    <span class="acp-cardhelp">{% call ui::help("help-security-8", t.help_title, t.close) %}{{ t.ip_rules_intro }}{% endcall %}</span>
   </div>
   {% if access.rules.is_empty() %}
   <div class="card-body border-top text-secondary">{{ t.no_rules }}</div>

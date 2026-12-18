@@ -1,3 +1,4 @@
+{% import "web/components/ui.html" as ui %}
 <div class="card">
   {% call ui::card_header(t.ssl_title) %}
     {% if let Some(cert) = cert %}
@@ -20,8 +21,8 @@
       <label class="form-check form-switch mb-1">
         <input class="form-check-input" type="checkbox" name="enabled" value="yes"{% if cert.force_https %} checked{% endif %} onchange="this.form.submit()">
         <span class="form-check-label">{{ t.ssl_force }}</span>
-      </label>
-      <small class="form-hint">{{ t.ssl_force_hint }}</small>
+      </label> {% call ui::help("help-ssl-1", t.help_title, t.close) %}{{ t.ssl_force_hint }}{% endcall %}
+      
       <noscript><button class="btn btn-sm btn-primary mt-2">{{ t.save }}</button></noscript>
     </form>
     <form method="post" action="/sites/{{ site.id }}/ssl/remove" class="mt-3" onsubmit="return confirm('{{ t.ssl_remove_confirm }}')">
@@ -52,7 +53,7 @@
     {% if !le.has_email %}
     <p class="mb-0">{{ t.le_no_email }} <a href="/account#email">{{ t.account }}</a></p>
     {% else %}
-    <p class="text-secondary">{{ t.le_intro }}</p>
+    <span class="acp-cardhelp">{% call ui::help("help-ssl-2", t.help_title, t.close) %}{{ t.le_intro }}{% endcall %}</span>
     {% if let Some(renewal) = le.renewal %}
     <dl class="row">
       <dt class="col-sm-3">{{ t.le_names }}</dt><dd class="col-sm-9">{% for name in renewal.names %}<code>{{ name }}</code> {% endfor %}</dd>
@@ -96,7 +97,7 @@
     {% elif cf.state != "ok" %}
     <p class="mb-0 text-secondary">{{ t.dns_unavailable }}</p>
     {% else %}
-    <p class="text-secondary">{{ t.ssl_cf_intro }}</p>
+    <span class="acp-cardhelp">{% call ui::help("help-ssl-3", t.help_title, t.close) %}{{ t.ssl_cf_intro }}{% endcall %}</span>
     <form method="post" action="/sites/{{ site.id }}/ssl/cf-mode" class="row g-3 align-items-end">
       {% call ui::csrf_field(csrf) %}{% endcall %}
       <div class="col-md-6">
