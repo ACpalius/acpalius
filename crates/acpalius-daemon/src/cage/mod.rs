@@ -309,19 +309,15 @@ impl<R: CommandRunner> CageProvisioner<R> {
         let blocks = (u64::from(site.limits.disk_limit_gb()) * 1_048_576).to_string();
         let files = site.limits.isolation().inodes().to_string();
         if quotas_active(&self.layout) {
-            check(
-                self.runner.as_ref(),
-                "setquota",
-                &[
-                    "-u",
-                    user,
-                    &blocks,
-                    &blocks,
-                    &files,
-                    &files,
-                    &self.layout.sites_root,
-                ],
-            )
+            self.set_quota(&[
+                "-u",
+                user,
+                &blocks,
+                &blocks,
+                &files,
+                &files,
+                &self.layout.sites_root,
+            ])
             .await?;
         } else {
             // The watchdog tells the administrator.
@@ -412,6 +408,25 @@ impl<R: CommandRunner> CageProvisioner<R> {
         Ok((staged_pool, staged_unit, staged_slice))
     }
 
+    /// `setquota`. The disk can be mounted with `usrquota` while the kernel has
+    /// the quotas switched off (their file format missing from the kernel, say):
+    /// that is the same as having no quotas, not a reason to fail the site.
+    async fn set_quota(&self, args: &[&str]) -> Result<(), ApplyError> {
+        let output = self.runner.run("setquota", args).await?;
+        if output.success {
+            return Ok(());
+        }
+        let text = output.stderr.to_lowercase();
+        if text.contains("no quota enabled") || text.contains("quota not enabled") {
+            tracing::warn!("user quotas are not switched on; the disk limit is not enforced");
+            return Ok(());
+        }
+        Err(ApplyError::Rejected {
+            tool: "setquota".to_owned(),
+            output: output.stderr.chars().take(2_000).collect(),
+        })
+    }
+
     /// Stops the service and removes the unit, pool, directories and account.
     /// Safe to repeat after a failure.
     pub async fn remove(&self, id: SiteId, site_user: &SiteUser) -> Result<(), ApplyError> {
@@ -421,12 +436,8 @@ impl<R: CommandRunner> CageProvisioner<R> {
         let marker = quota_marker(&self.layout, site_user);
         if marker.try_exists()? {
             if quotas_active(&self.layout) {
-                check(
-                    self.runner.as_ref(),
-                    "setquota",
-                    &["-u", user, "0", "0", "0", "0", &self.layout.sites_root],
-                )
-                .await?;
+                self.set_quota(&["-u", user, "0", "0", "0", "0", &self.layout.sites_root])
+                    .await?;
             }
             crate::atomic::remove_if_exists(&marker)?;
         }

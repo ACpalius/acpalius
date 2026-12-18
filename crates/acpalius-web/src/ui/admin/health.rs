@@ -101,6 +101,7 @@ pub(super) async fn fix(State(state): State<AppState>, request: Protected<FixFor
             false,
             match code {
                 ErrorCode::Conflict => "fix_exists",
+                ErrorCode::NotFound => "fix_fstab",
                 ErrorCode::Unsupported => "fix_unsupported",
                 _ => "daemon",
             },

@@ -26,7 +26,15 @@ fn fail(error: &dyn std::fmt::Display) -> (ErrorCode, String) {
 }
 
 fn refused(message: &str) -> (ErrorCode, String) {
+    tracing::warn!(message, "host fix refused");
     (ErrorCode::Conflict, message.to_owned())
+}
+
+/// The disk of the sites cannot be found or edited: its own answer, so the
+/// page can say what to look at.
+fn no_such_disk(message: &str) -> (ErrorCode, String) {
+    tracing::warn!(message, "host fix refused");
+    (ErrorCode::NotFound, message.to_owned())
 }
 
 /// `opts` with `usrquota` among them.
@@ -68,7 +76,7 @@ fn fstab_with_quota(fstab: &str, point: &str) -> Result<String, (ErrorCode, Stri
         }
     }
     if !found {
-        return Err(refused("the disk of the sites is not in /etc/fstab"));
+        return Err(no_such_disk("the disk of the sites is not in /etc/fstab"));
     }
     Ok(lines.join("\n") + "\n")
 }
@@ -174,9 +182,6 @@ impl<R: CommandRunner> Dispatcher<R> {
     }
 
     async fn turn_on_quotas(&self) -> Outcome {
-        if crate::cage::quotas_active(&self.layout) {
-            return Err(refused("disk quotas are on already"));
-        }
         let root = &self.layout.root;
         let mounts = std::fs::read_to_string(root.join("proc/mounts")).unwrap_or_default();
         let sites = Path::new(&self.layout.sites_root);
@@ -186,10 +191,16 @@ impl<R: CommandRunner> Dispatcher<R> {
             .filter(|point| sites.starts_with(point))
             .max_by_key(|point| point.len())
             .map(str::to_owned)
-            .ok_or_else(|| refused("cannot tell which disk holds the sites"))?;
-        let fstab_path = root.join("etc/fstab");
-        let old = std::fs::read_to_string(&fstab_path).map_err(|e| fail(&e))?;
-        let new = fstab_with_quota(&old, &point)?;
+            .ok_or_else(|| no_such_disk("cannot tell which disk holds the sites"))?;
+        let mounted_with_quota = crate::cage::quotas_active(&self.layout);
+        // The disk can carry the option while the kernel has the quotas off:
+        // that is what an earlier, half-finished attempt leaves behind.
+        if mounted_with_quota && self.quotas_are_on(&point).await {
+            if let Err(error) = config::set_setting(&self.pool, QUOTA_TOLD, "").await {
+                tracing::warn!(%error, "cannot clear the quota notice");
+            }
+            return Ok(DaemonResponse::Done);
+        }
         if let Err(error) = self
             .step(
                 "apt-get",
@@ -200,37 +211,103 @@ impl<R: CommandRunner> Dispatcher<R> {
         {
             return Err(fail(&error));
         }
-        let staged = root.join("etc/fstab.acpalius-new");
-        let committed = StagedFile::write(fstab_path, staged, &new)
-            .and_then(StagedFile::commit)
-            .map_err(|e| fail(&e))?;
-        let options = "remount,usrquota";
+        let mut committed = None;
+        if !mounted_with_quota {
+            let fstab_path = root.join("etc/fstab");
+            let old = std::fs::read_to_string(&fstab_path).map_err(|e| fail(&e))?;
+            let new = fstab_with_quota(&old, &point)?;
+            let staged = root.join("etc/fstab.acpalius-new");
+            let written = StagedFile::write(fstab_path, staged, &new)
+                .and_then(StagedFile::commit)
+                .map_err(|e| fail(&e))?;
+            if let Err(error) = self
+                .step("mount", &["-o", "remount,usrquota", &point], STEP)
+                .await
+            {
+                // Nothing was mounted differently: the old fstab back.
+                if let Err(rollback) = written.rollback() {
+                    tracing::error!(%rollback, "cannot restore /etc/fstab");
+                }
+                return Err(fail(&error));
+            }
+            committed = Some(written);
+        }
+        // From here the disk carries the option, and the option cannot be taken
+        // back by a remount, so the fstab keeps it whatever happens next.
         let result = async {
-            self.step("mount", &["-o", options, &point], STEP).await?;
+            self.ensure_quota_format().await?;
             // `-m`: the disk stays writable while it is counted.
             self.step("quotacheck", &["-cum", &point], INSTALL).await?;
             self.step("quotaon", &[&point], STEP).await
         }
         .await;
+        if let Some(committed) = committed {
+            let _ = committed.discard();
+        }
         match result {
             Ok(()) => {
-                // The warning the watchdog told is no longer true.
                 if let Err(error) = config::set_setting(&self.pool, QUOTA_TOLD, "").await {
                     tracing::warn!(%error, "cannot clear the quota notice");
                 }
-                let _ = committed.discard();
                 tracing::info!(%point, "user quotas turned on");
                 Ok(DaemonResponse::Done)
             }
-            Err(error) => {
-                // The old fstab back, and the disk as it was mounted.
-                if let Err(rollback) = committed.rollback() {
-                    tracing::error!(%rollback, "cannot restore /etc/fstab");
-                }
-                let _ = self.step("mount", &["-o", "remount", &point], STEP).await;
-                Err(fail(&error))
-            }
+            Err(error) => Err(fail(&error)),
         }
+    }
+
+    /// Whether the kernel has the user quotas of `point` switched on.
+    async fn quotas_are_on(&self, point: &str) -> bool {
+        match self.runner.run("quotaon", &["-p", "-u", point]).await {
+            Ok(done) => {
+                let text = format!("{}{}", done.stdout, done.stderr);
+                text.lines()
+                    .any(|line| line.contains("quota on") && line.contains("is on"))
+            }
+            Err(_) => false,
+        }
+    }
+
+    /// The kernel must know the format of the quota files. Some kernels, the
+    /// ones of virtual servers above all, keep it in a package of extra modules.
+    async fn ensure_quota_format(&self) -> Result<(), String> {
+        if self.step("modprobe", &["quota_v2"], STEP).await.is_err() {
+            let release = self
+                .runner
+                .run("uname", &["-r"])
+                .await
+                .map_err(|error| format!("uname: {error}"))?
+                .stdout
+                .trim()
+                .to_owned();
+            let sane = !release.is_empty()
+                && release.len() <= 64
+                && release
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '+'));
+            if !sane {
+                return Err("the kernel release is not text a package name can hold".to_owned());
+            }
+            let package = format!("linux-modules-extra-{release}");
+            self.step(
+                "apt-get",
+                &["install", "-y", "--no-install-recommends", &package],
+                INSTALL,
+            )
+            .await?;
+            self.step("modprobe", &["quota_v2"], STEP).await?;
+        }
+        // Loaded again after every restart.
+        let dir = self.layout.root.join("etc/modules-load.d");
+        std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
+        StagedFile::write(
+            dir.join("acpalius-quota.conf"),
+            dir.join("acpalius-quota.conf.new"),
+            "quota_v2\n",
+        )
+        .and_then(StagedFile::commit)
+        .and_then(crate::atomic::Committed::discard)
+        .map_err(|error| error.to_string())
     }
 }
 
@@ -372,6 +449,88 @@ mod dispatch_tests {
                 ..
             }
         ));
+    }
+
+    async fn quotas(
+        runner: MockRunner,
+        mounts: &str,
+    ) -> (
+        DaemonResponse,
+        Vec<String>,
+        std::path::PathBuf,
+        tempfile::TempDir,
+    ) {
+        let (dir, dispatcher, _) = dispatcher_for_tests(runner, RuntimeMode::Fpm).await;
+        let root = dispatcher.layout.root.clone();
+        // The disk of the sites is the one that holds the test folder.
+        let point = Path::new(&dispatcher.layout.sites_root)
+            .parent()
+            .unwrap()
+            .display()
+            .to_string();
+        put(
+            &root,
+            "proc/mounts",
+            &mounts.replace(" / ", &format!(" {point} ")),
+        );
+        put(
+            &root,
+            "etc/fstab",
+            &format!("UUID=1 {point} ext4 defaults 0 1\n"),
+        );
+        let reply = dispatcher
+            .handle(DaemonRequest::Fix {
+                fix: HostFix::DiskQuota,
+            })
+            .await;
+        let calls = dispatcher.runner.calls();
+        (reply, calls, root, dir)
+    }
+
+    #[tokio::test]
+    async fn quotas_that_are_on_already_are_left_alone() {
+        let runner =
+            MockRunner::answering(&[("quotaon -p", "user quota on / (/dev/sda1) is on\n")]);
+        let (reply, calls, _, _dir) = quotas(runner, "/dev/sda1 / ext4 rw,usrquota 0 0\n").await;
+        assert_eq!(reply, DaemonResponse::Done, "{calls:?}");
+        assert!(
+            !calls
+                .iter()
+                .any(|c| c.starts_with("apt-get") || c.starts_with("mount"))
+        );
+    }
+
+    #[tokio::test]
+    async fn a_disk_with_the_option_but_quotas_off_gets_the_rest_done() {
+        let runner =
+            MockRunner::answering(&[("quotaon -p", "user quota on / (/dev/sda1) is off\n")]);
+        let (reply, calls, root, _dir) = quotas(runner, "/dev/sda1 / ext4 rw,usrquota 0 0\n").await;
+        assert_eq!(reply, DaemonResponse::Done, "{calls:?}");
+        let at = |name: &str| {
+            calls
+                .iter()
+                .position(|c| c.starts_with(name))
+                .unwrap_or_else(|| panic!("no {name} in {calls:?}"))
+        };
+        assert!(at("modprobe") < at("quotacheck"), "{calls:?}");
+        let on = calls
+            .iter()
+            .position(|c| c.starts_with("quotaon ") && !c.starts_with("quotaon -p"))
+            .unwrap();
+        assert!(at("quotacheck") < on, "{calls:?}");
+        // It was mounted with the option: no remount, no fstab edit.
+        assert!(!calls.iter().any(|c| c.starts_with("mount")));
+        let loaded = std::fs::read_to_string(root.join("etc/modules-load.d/acpalius-quota.conf"));
+        assert!(loaded.unwrap().contains("quota_v2"));
+    }
+
+    #[tokio::test]
+    async fn a_failed_remount_puts_the_fstab_back() {
+        let runner = MockRunner::failing("remount");
+        let (reply, _, root, _dir) = quotas(runner, "/dev/sda1 / ext4 rw 0 0\n").await;
+        assert!(matches!(reply, DaemonResponse::Error { .. }));
+        let fstab = std::fs::read_to_string(root.join("etc/fstab")).unwrap();
+        assert!(!fstab.contains("usrquota"), "{fstab}");
     }
 
     #[tokio::test]
