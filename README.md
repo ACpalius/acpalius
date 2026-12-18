@@ -4,7 +4,7 @@
 
 # ACpalius
 
-**An open-source, self-hosted web hosting control panel written in Rust.**
+**An open-source, self-hosted web hosting control panel in Rust, built for security and maximum performance.**
 Every site in its own sandbox. OpenResty, PHP 8.3/8.4, WordPress, Let's Encrypt, Cloudflare, databases, FTP and SFTP, managed from one small panel. No Docker, no Node.js on the server, no CDN.
 
 [![CI](https://github.com/ACpalius/acpalius/actions/workflows/ci.yml/badge.svg)](https://github.com/ACpalius/acpalius/actions/workflows/ci.yml)
@@ -63,7 +63,7 @@ A server panel matters most on the day something breaks.
 
 - **Watchdog.** Services that fall are restarted; the disk is watched and cleaned before it fills; the panel and daemon are protected from the out-of-memory killer.
 - **Everything can be rebuilt.** `acpalius-cli doctor`, `repair` and `rebuild-all` write every generated file again from one database.
-- **Updates that undo themselves.** Signed releases; if the new version does not start, the previous one and its database come back.
+- **Updates that undo themselves.** Checksummed releases; if the new version does not start, the previous one and its database come back.
 - **Changes that cannot lock you out.** A firewall change returns by itself unless confirmed, and the administrator's own address is never banned.
 
 ## Security you do not have to configure
@@ -106,7 +106,7 @@ Passkeys, TOTP and recovery codes · Argon2id · the password again before dange
 
 Four crates: `acpalius-core` (models, validators, IPC types, SQLite layer), `acpalius-web`, `acpalius-daemon` and `acpalius-cli`.
 
-Until you give it a domain, the panel listens on port 8870 so a new server can be signed in to at once (plain HTTP: set a domain and HTTPS soon). With a domain it moves behind OpenResty and TLS, listens on loopback only and closes port 8870. The database manager (Adminer or phpMyAdmin) is off until an administrator turns it on, runs in its own isolated PHP-FPM pool, and is reached through one-time sign-in links.
+Until you give it a domain, the panel listens on port 8870 so a new server can be signed in to at once (HTTPS with its own certificate, so the browser warns once; give it a domain soon). With a domain it moves behind OpenResty and TLS, listens on loopback only and closes port 8870. The database manager (Adminer or phpMyAdmin) is off until an administrator turns it on, runs in its own isolated PHP-FPM pool, and is reached through one-time sign-in links.
 
 ## Requirements
 

@@ -27,6 +27,7 @@ mod instance;
 mod mariadb;
 mod migrate;
 mod openresty;
+mod packages;
 mod php;
 mod php_versions;
 mod postgresql;
@@ -55,6 +56,8 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/admin/instance/service", post(instance::control))
         .route("/admin/instance/signal", post(instance::signal))
         .route(update::PAGE, get(update::page).post(update::start))
+        .route(packages::PAGE, get(packages::page).post(packages::upgrade))
+        .route("/admin/packages/refresh", post(packages::refresh))
         .route(migrate::PAGE, get(migrate::page).post(migrate::start))
         .route("/admin/migrate/fingerprint", post(migrate::fingerprint))
         .route("/admin/migrate/scan", post(migrate::scan))
@@ -399,11 +402,24 @@ async fn order(
     detail: &str,
     request: DaemonRequest,
 ) -> Page {
-    let reply = ipc_client::request(&state.daemon_socket, request, CHANGE_WAIT).await;
+    order_within(state, user, page, action, detail, request, CHANGE_WAIT).await
+}
+
+/// `order` for a change that is slower than most.
+async fn order_within(
+    state: &AppState,
+    user: &CurrentUser,
+    page: &str,
+    action: &str,
+    detail: &str,
+    request: DaemonRequest,
+    wait: std::time::Duration,
+) -> Page {
+    let reply = ipc_client::request(&state.daemon_socket, request, wait).await;
     // Why it was refused is written down with it, or nobody can tell.
     let mut said = detail.to_owned();
     let failure = match reply {
-        Some(DaemonResponse::Done) => None,
+        Some(DaemonResponse::Done | DaemonResponse::Packages { .. }) => None,
         Some(DaemonResponse::Error { code, message }) => {
             said = format!(
                 "{detail}: {}",

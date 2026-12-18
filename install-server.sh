@@ -250,6 +250,23 @@ else
   rm -rf "$tmp"
 fi
 
+step "Security updates for PHP"
+# Ubuntu's automatic updates leave out added repositories, and the sites' PHP
+# comes from one. This only adds it to what is allowed; whether updates run at
+# all stays the owner's choice.
+cat >/etc/apt/apt.conf.d/52acpalius-php <<'CONF'
+// Written by ACpalius.
+Unattended-Upgrade::Allowed-Origins {
+    "LP-PPA-ondrej-php:${distro_codename}";
+};
+CONF
+# A replaced PHP keeps running until its service restarts.
+cat >/etc/apt/apt.conf.d/53acpalius-restart <<'CONF'
+// Written by ACpalius.
+DPkg::Post-Invoke { "[ ! -x /usr/local/sbin/acpalius-cli ] || /usr/local/sbin/acpalius-cli restart-stale || true"; };
+CONF
+chmod 0644 /etc/apt/apt.conf.d/52acpalius-php /etc/apt/apt.conf.d/53acpalius-restart
+
 step "Composer (the application store installs Drupal, Laravel and Symfony with it)"
 # Pinned like WP-CLI. Joomla needs no Composer.
 COMPOSER_VERSION=2.11.4

@@ -8,8 +8,8 @@ sites, tick them and move. Every database CloudPanel records for a site goes wit
 it; the new settings are written to the site's `tmp/new-database.txt` (WordPress
 and `.env` projects are pointed at them). A progress bar shows each step; a site
 can be skipped or retried, and the move cancelled. The old server is only read, apart from a database
-dump that is removed once sent. Check each site before pointing DNS here: this
-has not been tried against a real CloudPanel yet.
+dump that is removed once sent. The maintainer has tried it against a real CloudPanel. Check each site before
+pointing DNS here.
 
 *Yönetim → Sunucu taşı*: eski sunucunun adresini, SSH portunu, kullanıcısını
 (`root`) ve parolasını yazın, gösterilen anahtarı karşılaştırın, siteleri
@@ -17,8 +17,8 @@ listeleyip seçin ve taşıyın. CloudPanel'in site için kayıtlı tuttuğu her
 veritabanı taşınır; yeni bilgiler sitenin `tmp/new-database.txt` dosyasına
 yazılır (WordPress ve `.env` kullanan projeler kendiliğinden güncellenir).
 İlerleme çubuğu her adımı gösterir; site atlanabilir, yeniden denenebilir, taşıma
-iptal edilebilir. DNS'i çevirmeden her siteyi kontrol edin: gerçek
-bir CloudPanel'de henüz denenmedi.
+iptal edilebilir. DNS'i çevirmeden her siteyi kontrol edin.
+Geliştirici gerçek bir CloudPanel ile denedi.
 
 ## By hand (any panel)
 

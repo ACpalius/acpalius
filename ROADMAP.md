@@ -9,7 +9,7 @@ ACpalius has two goals: **the safest defaults** and **the least overhead**, behi
 ### Done
 
 - Every site in its own systemd sandbox with cgroup limits; an unprivileged web panel in front of a typed root daemon
-- Signed releases for amd64 and arm64, update from the panel, automatic rollback
+- Releases for amd64 and arm64 (signing is ready, not switched on yet), update from the panel, automatic rollback
 - `acpalius-cli doctor` and `repair`
 - Per-site hardening, admin-only backup schedule, firewall changes that undo themselves unless confirmed
 
@@ -44,7 +44,7 @@ ACpalius'un iki hedefi var: **en güvenli varsayılanlar** ve **en az yük**; bu
 ### Yapıldı
 
 - Her site kendi systemd kafesinde ve cgroup sınırlarıyla; tipli istekler alan root daemon'un önünde yetkisiz web paneli
-- amd64 ve arm64 için imzalı sürümler, panelden güncelleme, otomatik geri alma
+- amd64 ve arm64 için sürümler (imzalama hazır, henüz açılmadı), panelden güncelleme, otomatik geri alma
 - `acpalius-cli doctor` ve `repair`
 - Site başına sıkılaştırma, yalnızca yöneticinin ayarladığı otomatik yedek, onaylanmazsa geri dönen güvenlik duvarı değişiklikleri
 

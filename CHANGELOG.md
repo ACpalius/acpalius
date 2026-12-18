@@ -2,6 +2,22 @@
 
 All notable changes. English first, Türkçe below each entry.
 
+## [1.4.0] - 2026-12-18
+
+### Added · Eklenenler
+
+- **System updates** (*Admin Area → System updates*): see what is new for PHP, OpenResty, MariaDB, PostgreSQL, Redis, Varnish, CrowdSec, Pure-FTPd, OpenSSH and OpenSSL and update each one on its own. Changed settings are kept, nothing is removed. A patch can be installed only after its repository has published it.
+  **Güncelleme sistemi** (*Yönetim → Güncelleme sistemi*): PHP, OpenResty, MariaDB, PostgreSQL, Redis, Varnish, CrowdSec, Pure-FTPd, OpenSSH ve OpenSSL için yenilikleri görün ve her birini ayrı güncelleyin. Değiştirilmiş ayarlar korunur, paket kaldırılmaz. Yama ancak deposu yayınladıktan sonra kurulabilir.
+
+### Security · Güvenlik
+
+- **PHP security updates now install on their own** where automatic updates are on: the sites' PHP repository was not covered before. A replaced PHP is restarted.
+  **PHP güvenlik güncellemeleri artık kendiliğinden kuruluyor** (otomatik güncelleme açıksa): sitelerin PHP deposu önceden kapsam dışıydı. Değişen PHP yeniden başlatılıyor.
+- PHP files uploaded to `images/` or `sites/*/files/` are not run.
+  `images/` ya da `sites/*/files/` klasörlerine yüklenen PHP dosyaları çalıştırılmıyor.
+- The documentation no longer says releases are signed: the signing key is not set up yet.
+  Belgeler artık yayınların imzalı olduğunu söylemiyor: imza anahtarı henüz tanımlı değil.
+
 ## [1.3.0] - 2026-12-18
 
 ### Added · Eklenenler

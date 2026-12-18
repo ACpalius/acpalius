@@ -23,6 +23,7 @@ pub mod malware;
 pub mod metrics;
 pub mod migrate;
 pub mod models;
+pub mod packages;
 pub mod php;
 pub mod php_versions;
 pub mod pointing;
