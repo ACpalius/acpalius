@@ -9,6 +9,7 @@
   {% if installed.mariadb %}<a class="nav-link{% if service == "mariadb" %} active{% endif %}"{% if service == "mariadb" %} aria-current="page"{% endif %} href="/admin/instance/settings/mariadb">MariaDB</a>{% endif %}
   {% if installed.postgresql %}<a class="nav-link{% if service == "postgresql" %} active{% endif %}"{% if service == "postgresql" %} aria-current="page"{% endif %} href="/admin/instance/settings/postgresql">PostgreSQL</a>{% endif %}
   {% if installed.redis %}<a class="nav-link{% if service == "redis" %} active{% endif %}"{% if service == "redis" %} aria-current="page"{% endif %} href="/admin/instance/settings/redis">Redis</a>{% endif %}
+  <a class="nav-link{% if service == "ftp" %} active{% endif %}"{% if service == "ftp" %} aria-current="page"{% endif %} href="/admin/instance/settings/ftp">FTP</a>
   <a class="nav-link{% if service == "openresty" %} active{% endif %}"{% if service == "openresty" %} aria-current="page"{% endif %} href="/admin/instance/settings/openresty">OpenResty</a>
 </nav>
 {% block service %}{% endblock %}

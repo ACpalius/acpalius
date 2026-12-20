@@ -59,6 +59,10 @@ fn explain(said: &str) -> Option<&'static str> {
         "the old server closed the connection: it may block this server's address or limit sign-ins (fail2ban, MaxStartups)"
     } else if has(&["mysqldump: command not found", "mysqldump: not found"]) {
         "mysqldump is not available to this user on the old server"
+    } else if has(&["login failed", "login incorrect", "530 "]) {
+        "the FTP server refused the user name or password"
+    } else if has(&["access failed", "550 "]) {
+        "the folder was not found or is not readable on the FTP server"
     } else if has(&["access denied"]) {
         "the database refused the login found in the site's settings"
     } else if has(&["no such file or directory"]) {
@@ -79,10 +83,50 @@ fn failed(what: &str, said: &[u8]) -> ImportError {
     ImportError::Tool(what.to_owned(), text)
 }
 
+/// A program the move needs, installed when this server does not have it yet.
+async fn ensure_tool(tool: &str, package: &str) -> Result<(), ImportError> {
+    let present = Command::new("sh")
+        .args(["-c", &format!("command -v {tool}")])
+        .output()
+        .await
+        .is_ok_and(|done| done.status.success());
+    if present {
+        return Ok(());
+    }
+    println!("Installing {package} ...");
+    let done = Command::new("apt-get")
+        .args([
+            "install",
+            "-y",
+            "-qq",
+            "-o",
+            "DPkg::Lock::Timeout=300",
+            package,
+        ])
+        .env("DEBIAN_FRONTEND", "noninteractive")
+        .output()
+        .await?;
+    if done.status.success() {
+        Ok(())
+    } else {
+        Err(failed(&format!("installing {package}"), &done.stderr))
+    }
+}
+
 /// The host's keys, and the fingerprint of each as `ssh-keygen` prints it.
 async fn host_keys(host: &str, port: u16) -> Result<Vec<(String, String)>, ImportError> {
     let scan = Command::new("ssh-keyscan")
-        .args(["-T", "15", "-p", &port.to_string(), "--", host])
+        .args([
+            "-v",
+            "-T",
+            "15",
+            "-t",
+            "ed25519,ecdsa,rsa",
+            "-p",
+            &port.to_string(),
+            "--",
+            host,
+        ])
         .output()
         .await?;
     let mut keys = Vec::new();
@@ -234,6 +278,7 @@ impl Remote {
         self.check_login().await?;
         match self.job.login.panel {
             SourcePanel::CloudPanel => self.cloudpanel().await,
+            SourcePanel::Ftp => Ok(Vec::new()),
         }
     }
 
@@ -406,6 +451,18 @@ impl Remote {
     }
 }
 
+/// Only a site that is still there is filled again.
+async fn resume_at(pool: &SqlitePool, domain: &DomainName) -> Option<SiteId> {
+    let (_, id) = read_unfinished()
+        .into_iter()
+        .find(|(one, _)| one == domain)?;
+    let id = SiteId::new(id).ok()?;
+    acpalius_core::db::get_site(pool, id)
+        .await
+        .is_ok_and(|found| found.domain == *domain)
+        .then_some(id)
+}
+
 fn read_unfinished() -> Vec<(DomainName, i64)> {
     fs::read_to_string(Path::new(WORK).join(UNFINISHED))
         .ok()
@@ -565,4 +622,97 @@ pub async fn run(pool: &SqlitePool, job: &Path) -> Result<(), ImportError> {
     fs::remove_dir_all(&remote.folder)?;
     println!("Finished: {moved} moved, {lost} not moved.");
     Ok(())
+}
+
+/// A word for lftp's script.
+fn lftp_word(text: &str) -> String {
+    format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+/// Moves one site whose files are fetched over FTP or FTPS. No database comes
+/// with it: FTP cannot reach one.
+async fn run_ftp(pool: &SqlitePool, job: MigrateJob) -> Result<(), ImportError> {
+    let (Some(domain), Some(ftp)) = (job.domains.first().cloned(), job.ftp.clone()) else {
+        return Err(failed("reading the job", b"no site was named"));
+    };
+    let board = Board::new(&job.domains);
+    println!("[1/1] {domain}");
+    let folder = Path::new(WORK).join("incoming");
+    let result = fetch_ftp(pool, &job, &domain, &ftp, &folder, &board).await;
+    let _ = fs::remove_dir_all(&folder);
+    match result {
+        Ok(note) => {
+            board.end(&domain, SiteState::Done, note);
+            println!("Finished: 1 moved, 0 not moved.");
+        }
+        Err(error) => {
+            println!("FAILED {domain}: {error}");
+            board.end(&domain, SiteState::Failed, error.to_string());
+            println!("Finished: 0 moved, 1 not moved.");
+        }
+    }
+    Ok(())
+}
+
+async fn fetch_ftp(
+    pool: &SqlitePool,
+    job: &MigrateJob,
+    domain: &DomainName,
+    ftp: &acpalius_core::migrate::FtpSite,
+    folder: &Path,
+    board: &Board,
+) -> Result<String, ImportError> {
+    ensure_tool("lftp", "lftp").await?;
+    fs::create_dir_all(folder)?;
+    import::restrict(Path::new(WORK), 0o711)?;
+    import::restrict(folder, 0o700)?;
+    let local = folder.join(format!("{domain}.files"));
+    fs::create_dir_all(&local)?;
+    let login = &job.login;
+    // The password is in a file only root reads, not on a command line.
+    let script = folder.join("fetch.lftp");
+    let text = format!(
+        "set cmd:fail-exit yes\nset net:max-retries 2\nset net:timeout 20\n\
+         set ftp:ssl-allow yes\nset ftp:ssl-protect-data yes\nset ssl:verify-certificate no\n\
+         open -u {} -p {} {}\nmirror --parallel=3 --no-perms {} {}\n",
+        lftp_word(&format!("{},{}", login.user(), login.password())),
+        login.port(),
+        login.host(),
+        lftp_word(&ftp.folder),
+        lftp_word(&local.display().to_string()),
+    );
+    fs::write(&script, text)?;
+    import::restrict(&script, 0o600)?;
+    board.step(domain, 1);
+    println!("Fetching the files over FTP ...");
+    let fetched = Command::new("lftp")
+        .arg("-f")
+        .arg(&script)
+        .stdin(Stdio::null())
+        .kill_on_drop(true)
+        .output()
+        .await;
+    let _ = fs::remove_file(&script);
+    let fetched = fetched?;
+    if !fetched.status.success() {
+        return Err(failed("fetching over FTP", &fetched.stderr));
+    }
+    let what = Import {
+        domain: domain.to_string(),
+        files: Files::Folder(local),
+        wordpress: false,
+        kind: ftp.kind,
+        sql: Vec::new(),
+        php: DEFAULT_PHP.to_owned(),
+        memory: 512,
+        password_to_file: true,
+    };
+    let at = resume_at(pool, domain).await;
+    import::run(pool, what, at, &|step, id| {
+        board.step(domain, step);
+        keep_unfinished(domain, Some(id.get()));
+    })
+    .await?;
+    keep_unfinished(domain, None);
+    Ok("moved over FTP: the files only, the database was not moved".to_owned())
 }

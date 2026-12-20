@@ -20,7 +20,29 @@ struct Task {
     site: String,
 }
 
+/// Which list is open and which line of it is looked at.
+#[derive(serde::Deserialize, Default)]
+pub(super) struct Pick {
+    #[serde(default)]
+    tab: String,
+    #[serde(default)]
+    id: i64,
+}
+
+/// One line, in full: what it was, how it ended and why.
+struct Detail {
+    at: String,
+    who: String,
+    title: String,
+    badge: &'static str,
+    status: String,
+    body: String,
+}
+
 page!("web/admin/events.html" EventsTemplate {
+    tab: &'static str,
+    selected: i64,
+    detail: Option<Detail>,
     happened: Vec<events::Event>,
     entries: Vec<audit::Entry>,
     tasks: Vec<Task>
@@ -31,11 +53,12 @@ pub(super) async fn page(
     State(state): State<AppState>,
     headers: HeaderMap,
     Query(outcome): Query<Outcome>,
+    Query(pick): Query<Pick>,
 ) -> Page {
     let happened = events::latest(&state.pool, SHOWN).await?;
     let entries = audit::latest(&state.pool, SHOWN).await?;
     let sites = panel::list_sites(&state.pool).await?;
-    let tasks = db::latest_jobs(&state.pool, SHOWN)
+    let tasks: Vec<Task> = db::latest_jobs(&state.pool, SHOWN)
         .await?
         .into_iter()
         .map(|job| {
@@ -56,9 +79,54 @@ pub(super) async fn page(
             }
         })
         .collect();
+    let tab = match pick.tab.as_str() {
+        "audit" => "audit",
+        "jobs" => "jobs",
+        _ => "system",
+    };
+    let t = crate::i18n::from_request(&headers);
+    let detail = match tab {
+        "audit" => entries
+            .iter()
+            .find(|entry| entry.id == pick.id)
+            .map(|entry| Detail {
+                at: entry.at.clone(),
+                who: entry.actor.clone(),
+                title: entry.action.clone(),
+                badge: if entry.success { "ok" } else { "err" },
+                status: String::new(),
+                body: entry.detail.clone(),
+            }),
+        "jobs" => tasks
+            .iter()
+            .find(|task| task.job.id == pick.id)
+            .map(|task| Detail {
+                at: task.job.created_at.clone(),
+                who: task.site.clone(),
+                title: t.job_kind(&task.job.job_type).to_owned(),
+                badge: if task.failed { "err" } else { "off" },
+                status: t.job_status(&task.job.status).to_owned(),
+                body: task.job.log_output.clone(),
+            }),
+        _ => happened
+            .iter()
+            .find(|event| event.id == pick.id)
+            .map(|event| Detail {
+                at: event.at.clone(),
+                who: event.source.clone(),
+                title: event.message.lines().next().unwrap_or_default().to_owned(),
+                badge: match event.severity.as_str() {
+                    "critical" => "err",
+                    "warning" => "warn",
+                    _ => "info",
+                },
+                status: event.severity.clone(),
+                body: event.message.clone(),
+            }),
+    };
     let frame = Frame::new(&state, &headers, user, &outcome).await;
     render(&EventsTemplate::of(
-        frame, "events", happened, entries, tasks,
+        frame, "events", tab, pick.id, detail, happened, entries, tasks,
     ))
 }
 

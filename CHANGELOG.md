@@ -2,6 +2,24 @@
 
 All notable changes. English first, Türkçe below each entry.
 
+## [1.4.7] - 2026-12-21
+
+### Added · Eklenenler
+
+- **Events page in tabs**: system events, the audit log and background jobs are tabs of one page; click a line to see all of it below: when, who, how it ended and why. A failed unit now carries the last lines of its journal, and a failed FTP restore says what the server said.
+  **Sekmeli Olaylar sayfası**: sistem olayları, denetim kaydı ve arka plan işleri tek sayfada sekmeler; bir satıra tıklayınca altında tamamı görünür: ne zaman, kim, nasıl bitti ve neden. Başarısız bir birim artık günlüğünün son satırlarını taşır; başarısız FTP yeniden başlatması sunucunun ne dediğini yazar.
+- **FTP in Service Settings**: the FTP server, TLS and connection limits are set there too.
+  **Servis ayarlarında FTP**: FTP sunucusu, TLS ve bağlantı sınırları artık burada da ayarlanır.
+- **Moving a server over FTP/FTPS**: the files of one site can be fetched with FTP login details. The database is not moved, and the page says so. SSH moves also work with a CloudPanel site user. `sshpass` and `lftp` are installed when missing.
+  **FTP/FTPS ile sunucu taşıma**: tek bir sitenin dosyaları FTP bilgileriyle alınabilir. Veritabanı taşınmaz ve sayfa bunu söyler. SSH taşıma CloudPanel site kullanıcısıyla da çalışır. `sshpass` ve `lftp` eksikse kurulur.
+
+### Fixed · Düzeltilenler
+
+- Starting Pure-FTPd from Services while FTP is off left a failed unit; it now asks for FTP to be turned on first, and writes its settings before every start.
+  FTP kapalıyken Servisler'den Pure-FTPd başlatmak hatalı birim bırakıyordu; artık önce FTP'nin açılmasını ister ve her başlatmadan önce ayarlarını yazar.
+- The SSH key lookup of a server move now says why it got no answer.
+  Sunucu taşımada SSH anahtarı sorgusu yanıt alamazsa nedenini söyler.
+
 ## [1.4.6] - 2026-12-20
 
 ### Added · Eklenenler

@@ -9,7 +9,8 @@ use std::time::Duration;
 
 use acpalius_core::ipc::{DaemonResponse, ErrorCode};
 use acpalius_core::migrate::{
-    ImportAction, ImportState, MigrateJob, PROGRESS_FILE, Progress, SKIP_FILE, SiteState, is_host,
+    ImportAction, ImportState, MigrateJob, PROGRESS_FILE, Progress, SKIP_FILE, SiteState,
+    SourcePanel, is_host,
 };
 
 use super::Dispatcher;
@@ -113,9 +114,14 @@ impl<R: CommandRunner> Dispatcher<R> {
                 tracing::info!("server move cancelled");
                 return Ok(DaemonResponse::Done);
             }
-            ImportAction::Fingerprint { host, port } => {
+            ImportAction::Fingerprint { host, port, panel } => {
                 if !is_host(&host) || port == 0 {
                     return refuse(ErrorCode::Rejected, "not a server address");
+                }
+                // FTP has no key to confirm; the page only needs to know it is FTP.
+                if panel == SourcePanel::Ftp {
+                    state.fingerprint = Some("ftp".to_owned());
+                    return Ok(DaemonResponse::ServerImport { state });
                 }
                 let port = port.to_string();
                 let output = runner
@@ -204,7 +210,7 @@ impl<R: CommandRunner> Dispatcher<R> {
 #[cfg(test)]
 mod tests {
     use acpalius_core::ipc::DaemonRequest;
-    use acpalius_core::migrate::{RemoteLogin, SourcePanel};
+    use acpalius_core::migrate::RemoteLogin;
     use acpalius_core::validation::DomainName;
 
     use super::*;
@@ -231,6 +237,7 @@ mod tests {
             fingerprint: format!("SHA256:{}", "a".repeat(43)),
             domains: vec![DomainName::parse("example.com").expect("domain")],
             databases: Vec::new(),
+            ftp: None,
         };
         let reply = dispatcher
             .handle(DaemonRequest::ServerImport {

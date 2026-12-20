@@ -2,6 +2,13 @@
 {% import "web/components/ui.html" as ui %}
 
 {% block section %}
+<nav class="nav nav-pills mb-3" aria-label="{{ t.events }}">
+  <a class="nav-link{% if tab == "system" %} active{% endif %}" href="/admin/events?tab=system">{{ t.system_events }}</a>
+  <a class="nav-link{% if tab == "audit" %} active{% endif %}" href="/admin/events?tab=audit">{{ t.audit_log }}</a>
+  <a class="nav-link{% if tab == "jobs" %} active{% endif %}" href="/admin/events?tab=jobs">{{ t.job_history }}</a>
+</nav>
+
+{% if tab == "system" %}
 <div class="card" id="notifications">
   {% call ui::card_header(t.system_events) %}
   {% if unread > 0 %}
@@ -15,15 +22,15 @@
   <div class="card-body text-secondary">{{ t.no_events }}</div>
   {% else %}
   <div class="table-responsive acp-processes">
-    <table class="table table-sm table-vcenter card-table">
+    <table class="table table-sm table-vcenter table-hover card-table">
       <thead><tr><th>{{ t.when }}</th><th>{{ t.severity }}</th><th>{{ t.source }}</th><th>{{ t.detail }}</th></tr></thead>
       <tbody>
         {% for event in happened %}
-        <tr{% if event.unread %} class="acp-unread"{% endif %}>
-          <td class="text-nowrap">{{ event.at }}</td>
+        <tr{% if event.unread %} class="acp-unread"{% endif %}{% if event.id == selected %} aria-current="true"{% endif %}>
+          <td class="text-nowrap"><a href="/admin/events?tab=system&id={{ event.id }}#detail">{{ event.at }}</a></td>
           <td>{% if event.severity == "critical" %}{% call ui::badge("err", t.severity_critical) %}{% endcall %}{% elif event.severity == "warning" %}{% call ui::badge("warn", t.severity_warning) %}{% endcall %}{% else %}{% call ui::badge("info", t.severity_info) %}{% endcall %}{% endif %}</td>
           <td><code>{{ event.source }}</code></td>
-          <td class="text-break">{{ event.message }}</td>
+          <td class="text-break"><a class="text-reset" href="/admin/events?tab=system&id={{ event.id }}#detail">{{ event.message|truncate(160) }}</a></td>
         </tr>
         {% endfor %}
       </tbody>
@@ -31,7 +38,7 @@
   </div>
   {% endif %}
 </div>
-
+{% elif tab == "audit" %}
 <div class="card">
   {% call ui::card_header(t.audit_log) %}
   <a class="btn btn-sm btn-white ms-auto" href="/admin/events/audit.csv" download>{{ t.export_csv }}</a>
@@ -40,15 +47,15 @@
   <div class="card-body text-secondary">{{ t.no_events }}</div>
   {% else %}
   <div class="table-responsive acp-processes">
-    <table class="table table-sm table-vcenter card-table">
+    <table class="table table-sm table-vcenter table-hover card-table">
       <thead><tr><th>{{ t.when }}</th><th>{{ t.process_user }}</th><th>{{ t.event }}</th><th>{{ t.detail }}</th><th>{{ t.result }}</th></tr></thead>
       <tbody>
         {% for entry in entries %}
-        <tr>
-          <td class="text-nowrap">{{ entry.at }}</td>
+        <tr{% if entry.id == selected %} aria-current="true"{% endif %}>
+          <td class="text-nowrap"><a href="/admin/events?tab=audit&id={{ entry.id }}#detail">{{ entry.at }}</a></td>
           <td>{{ entry.actor }}</td>
           <td><code>{{ entry.action }}</code></td>
-          <td class="text-break">{{ entry.detail }}</td>
+          <td class="text-break">{{ entry.detail|truncate(120) }}</td>
           <td>{% if entry.success %}{% call ui::badge("ok", t.succeeded) %}{% endcall %}{% else %}{% call ui::badge("err", t.status_failed) %}{% endcall %}{% endif %}</td>
         </tr>
         {% endfor %}
@@ -57,24 +64,24 @@
   </div>
   {% endif %}
 </div>
-
+{% else %}
 <div class="card">
   {% call ui::card_header(t.job_history) %}{% endcall %}
   {% if tasks.is_empty() %}
   <div class="card-body text-secondary">{{ t.no_events }}</div>
   {% else %}
   <div class="table-responsive acp-processes">
-    <table class="table table-sm table-vcenter card-table">
+    <table class="table table-sm table-vcenter table-hover card-table">
       <thead><tr><th>#</th><th>{{ t.when }}</th><th>{{ t.event }}</th><th>{{ t.domain }}</th><th>{{ t.process_state }}</th><th>{{ t.detail }}</th></tr></thead>
       <tbody>
         {% for task in tasks %}
-        <tr>
-          <td>{{ task.job.id }}</td>
+        <tr{% if task.job.id == selected %} aria-current="true"{% endif %}>
+          <td><a href="/admin/events?tab=jobs&id={{ task.job.id }}#detail">{{ task.job.id }}</a></td>
           <td class="text-nowrap">{{ task.job.created_at }}</td>
           <td>{{ t.job_kind(&task.job.job_type) }}</td>
           <td>{{ task.site }}</td>
           <td>{% if task.failed %}{% call ui::badge("err", t.job_status(&task.job.status)) %}{% endcall %}{% else %}{% call ui::badge("off", t.job_status(&task.job.status)) %}{% endcall %}{% endif %}</td>
-          <td class="text-break">{{ task.job.log_output }}</td>
+          <td class="text-break">{{ task.job.log_output|truncate(120) }}</td>
         </tr>
         {% endfor %}
       </tbody>
@@ -82,4 +89,20 @@
   </div>
   {% endif %}
 </div>
+{% endif %}
+
+{% if let Some(item) = detail %}
+<div class="card mt-3" id="detail">
+  {% call ui::card_header(item.title) %}
+  {% call ui::badge(item.badge, item.status) %}{% endcall %}
+  {% endcall %}
+  <div class="card-body">
+    <dl class="row mb-3">
+      <dt class="col-sm-2">{{ t.when }}</dt><dd class="col-sm-10">{{ item.at }}</dd>
+      <dt class="col-sm-2">{{ t.source }}</dt><dd class="col-sm-10">{{ item.who }}</dd>
+    </dl>
+    <pre class="text-break mb-0" style="white-space: pre-wrap">{{ item.body }}</pre>
+  </div>
+</div>
+{% endif %}
 {% endblock %}

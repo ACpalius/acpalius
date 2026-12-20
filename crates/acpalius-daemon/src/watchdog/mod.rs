@@ -381,10 +381,24 @@ impl<R: CommandRunner> Watchdog<R> {
                 .map(String::as_str)
                 .collect();
             if !new.is_empty() {
+                let mut message = format!("{} failed unit(s): {}", failed.len(), new.join(", "));
+                // Why, from the journal: the Events page shows it under the line.
+                for unit in &new {
+                    let tail = self
+                        .runner
+                        .run(
+                            "journalctl",
+                            &["-u", unit, "-n", "15", "--no-pager", "-o", "cat"],
+                        )
+                        .await;
+                    if let Ok(done) = tail {
+                        message.push_str(&format!("\n\n{unit}:\n{}", done.stdout.trim()));
+                    }
+                }
                 alerts.push(Alert {
                     severity: Severity::Warning,
                     source: "systemd".into(),
-                    message: format!("{} failed unit(s): {}", failed.len(), new.join(", ")),
+                    message,
                     announce: true,
                 });
             }

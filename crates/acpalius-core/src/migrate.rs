@@ -19,24 +19,29 @@ fn refuse<T>(what: &'static str) -> Result<T, ValidationError> {
 }
 
 /// The panel the old server runs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SourcePanel {
+    #[default]
     CloudPanel,
+    /// No panel: the files of one site, fetched over FTP or FTPS.
+    Ftp,
 }
 
 impl SourcePanel {
-    pub const ALL: [Self; 1] = [Self::CloudPanel];
+    pub const ALL: [Self; 2] = [Self::CloudPanel, Self::Ftp];
 
     pub fn as_str(self) -> &'static str {
         match self {
             Self::CloudPanel => "cloud_panel",
+            Self::Ftp => "ftp",
         }
     }
 
     pub fn label(self) -> &'static str {
         match self {
             Self::CloudPanel => "CloudPanel",
+            Self::Ftp => "FTP / FTPS",
         }
     }
 
@@ -85,7 +90,19 @@ impl RemoteLogin {
         if self.port == 0 {
             return refuse("port");
         }
-        if !is_account(&self.user) {
+        let ftp_name = |name: &str| {
+            (1..=64).contains(&name.len())
+                && !name.starts_with('-')
+                && name
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-' | b'@'))
+        };
+        let user_ok = if self.panel == SourcePanel::Ftp {
+            ftp_name(&self.user)
+        } else {
+            is_account(&self.user)
+        };
+        if !user_ok {
             return refuse("user name");
         }
         if self.password.is_empty()
@@ -141,6 +158,8 @@ pub enum ImportAction {
     Fingerprint {
         host: String,
         port: u16,
+        #[serde(default)]
+        panel: SourcePanel,
     },
     Scan {
         job: MigrateJob,
@@ -269,6 +288,36 @@ pub struct MigrateJob {
     pub domains: Vec<DomainName>,
     /// Database names the person gave; they replace the ones found.
     pub databases: Vec<(DomainName, String)>,
+    /// Only for [`SourcePanel::Ftp`]: where the site is on the old server.
+    #[serde(default)]
+    pub ftp: Option<FtpSite>,
+}
+
+/// A site fetched over FTP: nothing tells what it is, so the person does.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FtpSite {
+    /// A plain folder path on the FTP server, `/` for its root.
+    pub folder: String,
+    pub kind: SourceKind,
+}
+
+impl FtpSite {
+    pub fn validate(&self) -> Result<(), ValidationError> {
+        let plain = self.folder.len() <= 200
+            && self.folder.starts_with('/')
+            && self.folder.split('/').all(|part| {
+                part != ".."
+                    && part != "."
+                    && part.bytes().all(|b| {
+                        b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-' | b' ')
+                    })
+            });
+        if plain {
+            Ok(())
+        } else {
+            refuse("folder on the FTP server")
+        }
+    }
 }
 
 impl MigrateJob {
@@ -280,6 +329,12 @@ impl MigrateJob {
             .all(|(_, name)| is_source_database(name))
         {
             return refuse("database name");
+        }
+        if self.login.panel == SourcePanel::Ftp {
+            return match &self.ftp {
+                Some(site) if self.domains.len() <= 1 => site.validate(),
+                _ => refuse("FTP site"),
+            };
         }
         if !is_fingerprint(&self.fingerprint) {
             return refuse("server fingerprint");
@@ -331,6 +386,19 @@ mod tests {
     fn the_password_is_not_shown() {
         let login = login("203.0.113.5", "root", "Very-Secret-1").expect("login");
         assert!(!format!("{login:?}").contains("Very-Secret-1"));
+    }
+
+    #[test]
+    fn an_ftp_folder_is_a_plain_path() {
+        let site = |folder: &str| FtpSite {
+            folder: folder.into(),
+            kind: SourceKind::Php,
+        };
+        assert!(site("/").validate().is_ok());
+        assert!(site("/htdocs/my site").validate().is_ok());
+        for bad in ["", "htdocs", "/a/../b", "/a;b", "/a\"b"] {
+            assert!(site(bad).validate().is_err(), "{bad}");
+        }
     }
 
     #[test]

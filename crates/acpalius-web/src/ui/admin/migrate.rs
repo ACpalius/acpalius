@@ -7,7 +7,8 @@ use std::time::Duration;
 
 use acpalius_core::ipc::{DaemonRequest, DaemonResponse};
 use acpalius_core::migrate::{
-    ImportAction, ImportState, MigrateJob, RemoteLogin, SourcePanel, SourceSite, is_source_database,
+    FtpSite, ImportAction, ImportState, MigrateJob, RemoteLogin, SourceKind, SourcePanel,
+    SourceSite, is_source_database,
 };
 use acpalius_core::validation::DomainName;
 use axum::extract::{Query, State};
@@ -26,7 +27,7 @@ const ASK_WAIT: Duration = Duration::from_secs(45);
 const SCAN_WAIT: Duration = Duration::from_secs(6 * 60);
 
 page!("web/admin/migrate.html" MigrateTemplate {
-    panels: [SourcePanel; 1],
+    panels: [SourcePanel; 2],
     info: Option<ImportState>,
     refused: bool
 });
@@ -88,6 +89,13 @@ pub(super) struct MoveForm {
     password: String,
     #[serde(default)]
     fingerprint: String,
+    // Only for FTP: the site is named here, not found on the old server.
+    #[serde(default)]
+    ftp_domain: String,
+    #[serde(default)]
+    ftp_folder: String,
+    #[serde(default)]
+    ftp_kind: String,
     /// The ticked sites, one `move:<domain>` field each.
     #[serde(flatten)]
     rest: HashMap<String, String>,
@@ -95,8 +103,9 @@ pub(super) struct MoveForm {
 
 impl MoveForm {
     fn job(&self) -> Option<MigrateJob> {
+        let panel = SourcePanel::parse(&self.panel).ok()?;
         let login = RemoteLogin::new(
-            SourcePanel::parse(&self.panel).ok()?,
+            panel,
             self.host.trim(),
             self.port.trim().parse().ok()?,
             self.username.trim(),
@@ -105,6 +114,10 @@ impl MoveForm {
         .ok()?;
         // "Retry" names one site; otherwise it is the ticked ones.
         let mut domains: Vec<DomainName> = match self.rest.get("only") {
+            _ if panel == SourcePanel::Ftp => DomainName::parse(self.ftp_domain.trim())
+                .ok()
+                .into_iter()
+                .collect(),
             Some(domain) => DomainName::parse(domain).ok().into_iter().collect(),
             None => self
                 .rest
@@ -128,11 +141,30 @@ impl MoveForm {
                     .map(move |name| (domain.clone(), name.to_owned()))
             })
             .collect();
+        let ftp = (panel == SourcePanel::Ftp).then(|| {
+            let folder = self.ftp_folder.trim();
+            let kind = match self.ftp_kind.as_str() {
+                "wordpress" => SourceKind::Wordpress,
+                "laravel" => SourceKind::Laravel,
+                "symfony" => SourceKind::Symfony,
+                "static" => SourceKind::Static,
+                _ => SourceKind::Php,
+            };
+            FtpSite {
+                folder: if folder.starts_with('/') {
+                    folder.to_owned()
+                } else {
+                    format!("/{folder}")
+                },
+                kind,
+            }
+        });
         let job = MigrateJob {
             login,
             fingerprint: self.fingerprint.clone(),
             domains,
             databases,
+            ftp,
         };
         job.validate().ok()?;
         Some(job)
@@ -167,7 +199,13 @@ pub(super) async fn fingerprint(
     let found = match request.form.port.trim().parse() {
         Ok(port) => {
             let host = request.form.host.trim().to_owned();
-            call(&state, ImportAction::Fingerprint { host, port }, ASK_WAIT).await
+            let panel = SourcePanel::parse(&request.form.panel).unwrap_or_default();
+            call(
+                &state,
+                ImportAction::Fingerprint { host, port, panel },
+                ASK_WAIT,
+            )
+            .await
         }
         Err(_) => Err("the port is not a number".to_owned()),
     };

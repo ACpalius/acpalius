@@ -6,7 +6,7 @@ use super::DbError;
 
 /// Older events are dropped, so a flapping service cannot fill the disk.
 const KEPT: i64 = 5_000;
-const MAX_TEXT: usize = 500;
+const MAX_TEXT: usize = 4000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Severity {
@@ -27,6 +27,7 @@ impl Severity {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Event {
+    pub id: i64,
     pub at: String,
     pub severity: String,
     pub source: String,
@@ -75,7 +76,7 @@ pub async fn record(
 pub async fn latest(pool: &SqlitePool, limit: i64) -> Result<Vec<Event>, DbError> {
     Ok(sqlx::query_as!(
         Event,
-        r#"SELECT e.at, e.severity, e.source, e.message,
+        r#"SELECT e.id, e.at, e.severity, e.source, e.message,
                   EXISTS(SELECT 1 FROM notifications n
                          WHERE n.event_id = e.id AND n.read_at IS NULL) AS "unread!: bool"
            FROM events e ORDER BY e.id DESC LIMIT ?"#,
@@ -120,7 +121,7 @@ mod tests {
             &pool,
             Severity::Critical,
             "openresty",
-            &"x".repeat(900),
+            &"x".repeat(MAX_TEXT + 100),
             true,
         )
         .await

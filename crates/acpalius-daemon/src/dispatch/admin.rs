@@ -207,6 +207,11 @@ impl<R: CommandRunner> Dispatcher<R> {
         let fail = internal("service control");
         let sites = panel::list_sites(&self.pool).await.map_err(|e| fail(&e))?;
         let named = self.panel_domain().await.map_err(|e| fail(&e))?.is_some();
+        if service == ServiceRef::PureFtpd
+            && matches!(action, ServiceAction::Start | ServiceAction::Restart)
+        {
+            self.prepare_ftp_start().await?;
+        }
         let (runner, layout) = (self.runner.as_ref(), self.server.layout());
         control::control(runner, layout, &sites, named, service, action)
             .await
