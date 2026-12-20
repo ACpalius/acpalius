@@ -15,7 +15,7 @@ const UNIT: &str = "acpalius-update";
 const LOG_LINES: &str = "400";
 
 /// The release `update --check` names, when it is newer than the installed one.
-fn newer(output: &str) -> Option<String> {
+pub(crate) fn newer(output: &str) -> Option<String> {
     output
         .contains("An update is available")
         .then(|| {

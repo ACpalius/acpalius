@@ -332,6 +332,11 @@ pub enum DaemonRequest {
     CrowdsecLookup {
         address: Banned,
     },
+    /// Restarts the server a few seconds from now. `hard` does not stop the
+    /// services first, as pressing the reset button would.
+    Reboot {
+        hard: bool,
+    },
     /// Starts CrowdSec and keeps it on at boot, or stops it and keeps it off.
     CrowdsecPower {
         enabled: bool,

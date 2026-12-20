@@ -781,6 +781,27 @@ impl<R: CommandRunner> Dispatcher<R> {
         Ok(DaemonResponse::Crowdsec { status })
     }
 
+    pub(super) async fn reboot(&self, hard: bool) -> Outcome {
+        // After the answer has gone out: the connection dies with the server.
+        let mut args = vec!["--quiet", "--on-active=3s", "systemctl", "reboot"];
+        if hard {
+            args.push("--force");
+        }
+        let started = self
+            .runner
+            .run("systemd-run", &args)
+            .await
+            .map_err(|e| internal("reboot")(&e))?;
+        if !started.success {
+            return Err((
+                ErrorCode::Internal,
+                "the restart could not be scheduled".into(),
+            ));
+        }
+        tracing::warn!(hard, "the server is restarting");
+        Ok(DaemonResponse::Done)
+    }
+
     pub(super) async fn crowdsec_power(&self, enabled: bool) -> Outcome {
         if !crowdsec::installed(self.server.layout()) {
             return Err((ErrorCode::Unsupported, "CrowdSec is not installed".into()));

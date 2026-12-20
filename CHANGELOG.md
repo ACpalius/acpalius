@@ -2,6 +2,29 @@
 
 All notable changes. English first, Türkçe below each entry.
 
+## [1.4.8] - 2026-12-21
+
+### Added · Eklenenler
+
+- **Daily update check**: once a day the server looks for news in the panel, PHP, OpenResty, Pure-FTPd, CrowdSec and the other packages, and rings the notification bell when the list changes. Nothing is installed unless you ask.
+  **Günlük güncelleme denetimi**: sunucu günde bir kez panelde, PHP'de, OpenResty'de, Pure-FTPd'de, CrowdSec'te ve diğer paketlerde yenilik arar; liste değişince bildirim zilini çalar. İstemedikçe hiçbir şey kurulmaz.
+- **Restart server** (top right of *Instance*): a graceful restart, or a hard reset that does not stop the services first.
+  **Sunucuyu yeniden başlat** (*Instance* sayfasının sağ üstü): düzgün yeniden başlatma veya servisleri durdurmadan sert sıfırlama.
+- **Release notes** page (*Updates → Release notes*) shows what each version brought, in your language.
+  **Sürüm notları** sayfası (*Güncelleme → Sürüm notları*) her sürümün neler getirdiğini kendi dilinizde gösterir.
+
+### Changed · Değişenler
+
+- **The Updates page** is redesigned: the panel on top with its version and status, then one table of components with their state, the new versions and a button each.
+  **Güncelleme sayfası** yeniden tasarlandı: üstte panel (sürüm ve durum), altında bileşenlerin durumunu, yeni sürümlerini ve birer düğmesini gösteren tek tablo.
+- **The watchdog now watches CrowdSec and Pure-FTPd** (while FTP is on) and restarts them when they fall, like the other services; it tells you if they stay down.
+  **Watchdog artık CrowdSec ve Pure-FTPd'yi de izler** (FTP açıkken); düşerlerse diğer servisler gibi yeniden başlatır, ayakta kalmazlarsa haber verir.
+
+### Fixed · Düzeltilenler
+
+- **Pure-FTPd did not start** (`Invalid configuration file /etc/pure-ftpd/conf/Umask: "022:022" not two octal numbers`): the file now holds `022 022`, which Debian's wrapper reads. Turn FTP off and on once, or restart it from Services.
+  **Pure-FTPd başlamıyordu** (`Umask: "022:022" not two octal numbers`): dosya artık Debian sarmalayıcısının okuduğu `022 022` değerini taşır. FTP'yi bir kez kapatıp açın veya Servisler'den yeniden başlatın.
+
 ## [1.4.7] - 2026-12-21
 
 ### Added · Eklenenler

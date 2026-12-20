@@ -2,90 +2,120 @@
 {% import "web/components/ui.html" as ui %}
 
 {% block section %}
+<nav class="nav nav-pills mb-3" aria-label="{{ t.updates_title }}">
+  <a class="nav-link{% if tab == "updates" %} active{% endif %}" href="/admin/updates">{{ t.updates_title }}</a>
+  <a class="nav-link{% if tab == "notes" %} active{% endif %}" href="/admin/updates?tab=notes">{{ t.release_notes }}</a>
+</nav>
+
+{% if tab == "notes" %}
+{% for note in notes %}
+<div class="card mb-3">
+  {% call ui::card_header(note.version) %}<span class="text-secondary ms-auto">{{ note.date }}</span>{% endcall %}
+  <div class="card-body">
+    {% for group in note.groups %}
+    <h3 class="h4">{{ group.title }}</h3>
+    <ul>{% for item in group.items %}<li>{{ item }}</li>{% endfor %}</ul>
+    {% endfor %}
+  </div>
+</div>
+{% endfor %}
+{% else %}
 <div id="updates-live"{% if live %} hx-get="/admin/updates" hx-trigger="every 3s" hx-select="#updates-live" hx-target="#updates-live" hx-swap="outerHTML"{% endif %}>
 {% if started %}<div class="alert alert-success" role="status">{{ t.update_started }}</div>{% endif %}
 
-<div class="card">
+<div class="card mb-3">
   {% call ui::card_header(t.panel_update) %}{% endcall %}
   <div class="card-body">
     {% if let Some(info) = info %}
-    <p>{{ t.installed_version }}: <strong>{{ info.version }}</strong></p>
-    {% if info.running %}
-    <p>{% call ui::badge("info", t.update_running) %}{% endcall %} <span class="text-secondary">{{ t.update_started }}</span></p>
-    {% else %}
-    {% if let Some(latest) = info.latest %}
-    <p>{{ t.update_available }}: <strong>{{ latest }}</strong></p>
-    {% elif info.checked %}
-    <p>{% call ui::badge("ok", t.up_to_date) %}{% endcall %}</p>
-    {% endif %}
-    <div class="d-flex gap-2">
-      <a class="btn btn-white" href="/admin/updates?check=1">{{ t.check_for_update }}</a>
-      {% if info.latest.is_some() %}
-      <form method="post" action="/admin/updates/panel" data-confirm="{{ t.update_confirm }}">
-        {% call ui::csrf_field(csrf) %}{% endcall %}
-        <button class="btn btn-primary">{{ t.update_now }}</button>
-      </form>
+    <div class="d-flex flex-wrap align-items-center gap-3">
+      <div>
+        <div class="text-secondary small">{{ t.installed_version }}</div>
+        <div class="h2 mb-0">{{ info.version }}</div>
+      </div>
+      <div>
+        {% if info.running %}{% call ui::badge("info", t.update_running) %}{% endcall %}
+        {% elif let Some(latest) = info.latest %}{% call ui::badge("warn", t.update_available) %}{% endcall %} <strong>{{ latest }}</strong>
+        {% elif info.checked %}{% call ui::badge("ok", t.up_to_date) %}{% endcall %}{% endif %}
+      </div>
+      {% if !info.running %}
+      <div class="ms-auto d-flex gap-2">
+        <a class="btn btn-white" href="/admin/updates?check=1">{{ t.check_for_update }}</a>
+        {% if info.latest.is_some() %}
+        <form method="post" action="/admin/updates/panel" data-confirm="{{ t.update_confirm }}">
+          {% call ui::csrf_field(csrf) %}{% endcall %}
+          <button class="btn btn-primary">{{ t.update_now }}</button>
+        </form>
+        {% endif %}
+      </div>
       {% endif %}
     </div>
-    {% endif %}
     {% else %}
-    <p>{{ t.update_no_answer }}</p>
+    <p class="mb-0">{{ t.update_no_answer }}</p>
     {% endif %}
     {% if let Some(progress) = progress %}
-    <p class="mt-3"><strong>{{ state_text }}</strong>{% if !progress.stage.is_empty() %} <span class="text-secondary">{{ progress.stage }}</span>{% endif %} <span class="text-secondary">{{ progress.percent }}%</span></p>
+    <hr>
+    <p class="mb-2"><strong>{{ state_text }}</strong>{% if !progress.stage.is_empty() %} <span class="text-secondary">{{ progress.stage }}</span>{% endif %} <span class="text-secondary">{{ progress.percent }}%</span></p>
     <div class="acp-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ progress.percent }}"><span style="width: {{ progress.percent }}%" data-level="{{ level }}"></span></div>
-    <details{% if live %} open{% endif %}><summary>{{ t.update_log }}</summary><pre class="acp-processes">{{ progress.log }}</pre></details>
+    <details class="mt-2"{% if live %} open{% endif %}><summary>{{ t.update_log }}</summary><pre class="acp-processes">{{ progress.log }}</pre></details>
     {% endif %}
   </div>
 </div>
 
 {% if let Some(report) = report %}
 {% if report.reboot_required %}<div class="alert alert-warning" role="status">{{ t.packages_reboot }}</div>{% endif %}
-{% for os in [false, true] %}
-<div class="card">
-  {% if *os %}{% call ui::card_header(t.updates_os) %}{% endcall %}{% else %}{% call ui::card_header(t.updates_packages) %}{% endcall %}{% endif %}
-  <div class="card-body">
-    <p class="text-secondary">{% if *os %}{{ t.updates_os_hint }}{% else %}{{ t.packages_hint }}{% endif %}</p>
-    {% if report.running %}
-    <p>{% call ui::badge("info", t.update_running) %}{% endcall %}</p>
-    {% else %}
-    <form method="post" action="/admin/updates/refresh" class="mb-3">
-      {% call ui::csrf_field(csrf) %}{% endcall %}
-      <button class="btn btn-white">{{ t.check_for_update }}</button>
-    </form>
-    {% endif %}
-    {% if *os && !report.has_os() %}
-    <p>{% call ui::badge("ok", t.up_to_date) %}{% endcall %}</p>
-    {% endif %}
-    {% for state in report.components.iter() %}{% if state.component.is_os() == *os %}
-    <div class="mb-3">
-      <h3 class="card-title mb-1">{{ state.component.label() }}{% if state.upgrades.is_empty() %} {% call ui::badge("ok", t.up_to_date) %}{% endcall %}{% endif %}</h3>
-      <p class="text-secondary mb-1">{% for version in state.installed.iter() %}{{ version }}<br>{% endfor %}</p>
-      {% if !state.upgrades.is_empty() %}
-      <ul>
-        {% for upgrade in state.upgrades.iter() %}
-        <li><code>{{ upgrade.package }}</code> {{ upgrade.from }} → <strong>{{ upgrade.to }}</strong>{% if upgrade.security %} {% call ui::badge("danger", t.packages_security) %}{% endcall %}{% endif %}</li>
+<div class="card mb-3">
+  {% call ui::card_header(t.updates_packages) %}
+  {% if report.running %}{% call ui::badge("info", t.update_running) %}{% endcall %}{% else %}
+  <form method="post" action="/admin/updates/refresh" class="ms-auto">
+    {% call ui::csrf_field(csrf) %}{% endcall %}
+    <button class="btn btn-sm btn-white">{{ t.check_for_update }}</button>
+  </form>
+  {% endif %}
+  {% endcall %}
+  <div class="card-body pb-0"><p class="text-secondary mb-2">{{ t.packages_hint }} {{ t.updates_daily }}</p></div>
+  <div class="table-responsive">
+    <table class="table table-vcenter card-table">
+      <thead><tr><th>{{ t.service }}</th><th>{{ t.installed_version }}</th><th>{{ t.process_state }}</th><th class="text-end">{{ t.actions }}</th></tr></thead>
+      <tbody>
+        {% for state in report.components.iter() %}
+        <tr>
+          <td><strong>{{ state.component.label() }}</strong>{% if state.component.is_os() %}<div class="text-secondary small">{{ t.updates_os_hint }}</div>{% endif %}</td>
+          <td class="text-secondary small">{% for version in state.installed.iter().take(1) %}{{ version }}{% endfor %}</td>
+          <td>
+            {% if state.upgrades.is_empty() %}{% call ui::badge("ok", t.up_to_date) %}{% endcall %}
+            {% else %}
+            <details>
+              <summary>{% call ui::badge("warn", t.update_available) %}{% endcall %} {{ state.upgrades.len() }}</summary>
+              <ul class="mb-0 mt-2">
+                {% for upgrade in state.upgrades.iter() %}
+                <li><code>{{ upgrade.package }}</code> {{ upgrade.from }} → <strong>{{ upgrade.to }}</strong>{% if upgrade.security %} {% call ui::badge("danger", t.packages_security) %}{% endcall %}{% endif %}</li>
+                {% endfor %}
+              </ul>
+            </details>
+            {% endif %}
+          </td>
+          <td class="text-end">
+            {% if !state.upgrades.is_empty() && !report.running %}
+            <form method="post" action="/admin/updates/packages" data-confirm="{{ t.packages_confirm }}">
+              {% call ui::csrf_field(csrf) %}{% endcall %}
+              <input type="hidden" name="component" value="{{ state.component.name() }}">
+              <button class="btn btn-sm btn-primary">{{ t.packages_upgrade }}</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
         {% endfor %}
-      </ul>
-      {% if !report.running %}
-      <form method="post" action="/admin/updates/packages" data-confirm="{{ t.packages_confirm }}">
-        {% call ui::csrf_field(csrf) %}{% endcall %}
-        <input type="hidden" name="component" value="{{ state.component.name() }}">
-        <button class="btn btn-primary">{{ t.packages_upgrade }}</button>
-      </form>
-      {% endif %}
-      {% endif %}
-    </div>
-    {% endif %}{% endfor %}
+      </tbody>
+    </table>
   </div>
 </div>
-{% endfor %}
 {% if !report.log.is_empty() %}
 <div class="card">
   {% call ui::card_header(t.update_log) %}{% endcall %}
-  <pre class="card-body acp-processes">{{ report.log }}</pre>
+  <pre class="card-body acp-processes mb-0">{{ report.log }}</pre>
 </div>
 {% endif %}
 {% endif %}
 </div>
+{% endif %}
 {% endblock %}
