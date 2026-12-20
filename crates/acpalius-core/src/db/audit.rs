@@ -69,9 +69,15 @@ mod tests {
             .await
             .unwrap();
         record(&pool, "root", "login", "", true).await.unwrap();
-        record(&pool, "root", "hostname", &"x".repeat(MAX_TEXT + 100), false)
-            .await
-            .unwrap();
+        record(
+            &pool,
+            "root",
+            "hostname",
+            &"x".repeat(MAX_TEXT + 100),
+            false,
+        )
+        .await
+        .unwrap();
         let entries = latest(&pool, 10).await.unwrap();
         assert_eq!(entries.len(), 2);
         assert_eq!(entries[0].action, "hostname");
