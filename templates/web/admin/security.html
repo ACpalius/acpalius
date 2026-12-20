@@ -278,6 +278,60 @@
     {% endif %}{% endif %}
   {% endcall %}
   {% if let Some(guard) = crowdsec %}
+  {% if guard.installed %}
+  <div class="card-body border-bottom">
+    <div class="row g-3 align-items-end">
+      <div class="col-md-8">
+        <form method="get" action="/admin/security/crowdsec" class="row g-2">
+          <div class="col acp-field">
+            <label class="form-label" for="cs-q">{{ t.cs_search }}</label>
+            <input class="form-control" id="cs-q" name="q" maxlength="45" placeholder="203.0.113.5" value="{% if let Some(found) = lookup %}{{ found.query }}{% endif %}">
+          </div>
+          <div class="col-auto d-flex align-items-end"><button class="btn btn-white">{{ t.cs_search_button }}</button></div>
+        </form>
+      </div>
+      <div class="col-md-4 text-md-end">
+        <form method="post" action="/admin/security/crowdsec/power">
+          {% call ui::csrf_field(csrf) %}{% endcall %}
+          <input type="hidden" name="enable" value="{% if guard.running %}no{% else %}yes{% endif %}">
+          {% if guard.running %}<button class="btn btn-outline-danger">{{ t.cs_turn_off }}</button>{% else %}<button class="btn btn-primary">{{ t.cs_turn_on }}</button>{% endif %}
+        </form>
+      </div>
+    </div>
+    {% if let Some(found) = lookup %}
+    {% if !found.valid %}
+    <div class="alert alert-warning mt-3 mb-0">{{ t.cs_lookup_invalid }}</div>
+    {% elif !found.checked %}
+    <div class="alert alert-warning mt-3 mb-0">{{ t.cs_lookup_failed }}</div>
+    {% else %}
+    {% if found.bans.is_empty() %}
+    <div class="alert alert-success mt-3 mb-0"><strong>{{ found.query }}</strong> · {{ t.cs_not_banned }}</div>
+    {% else %}
+    <div class="alert alert-danger mt-3 mb-0">
+      <strong>{{ found.query }}</strong> · {{ t.cs_is_banned }}
+      {% for ban in found.bans %}
+      <form method="post" action="/admin/security/unban" class="d-flex gap-2 align-items-center mt-2">
+        {% call ui::csrf_field(csrf) %}{% endcall %}
+        <input type="hidden" name="address" value="{{ ban.value }}">
+        <span>{{ ban.value }} · {{ ban.reason }} · {{ ban.duration }}</span>
+        <button class="btn btn-sm btn-white">{{ t.unban }}</button>
+      </form>
+      {% endfor %}
+    </div>
+    {% endif %}
+    {% if found.whitelisted %}
+    <div class="alert alert-info mt-2 mb-0">{{ t.cs_is_whitelisted }}</div>
+    {% else %}
+    <form method="post" action="/admin/security/crowdsec/whitelist" class="mt-2">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <input type="hidden" name="address" value="{{ found.query }}">
+      <button class="btn btn-sm btn-white">{{ t.cs_whitelist_add }}</button>
+    </form>
+    {% endif %}
+    {% endif %}
+    {% endif %}
+  </div>
+  {% endif %}
   {% if !guard.installed %}
   <div class="card-body text-secondary">{{ t.crowdsec_missing }}</div>
   {% elif guard.decisions.is_empty() %}
@@ -444,7 +498,10 @@
       </div>
       <div class="col-md-3">
         {% call ui::field(t.scan_hour, "scan_hour", "") %}
-          <input class="form-control" id="scan_hour" name="hour" inputmode="numeric" pattern="[0-9]*" required value="{{ scans.schedule.hour }}">
+          <select class="form-select" id="scan_hour" name="hour">
+            {% for h in 0..24 %}<option value="{{ h }}"{% if scans.schedule.hour.to_string() == h.to_string() %} selected{% endif %}>{{ "{:02}"|format(h) }}:00</option>{% endfor %}
+          </select>
+          {% if !scans.clock.is_empty() %}<span class="form-hint">{{ t.scan_clock }} <strong>{{ scans.clock }}</strong></span>{% endif %}
         {% endcall %}
       </div>
       <div class="col-md-5">

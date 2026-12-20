@@ -470,7 +470,8 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
             DaemonRequest::SetFtp {
                 enabled,
                 require_tls,
-            } => answer(self.set_ftp(enabled, require_tls).await),
+                limits,
+            } => answer(self.set_ftp(enabled, require_tls, limits).await),
             DaemonRequest::VerifyRootLogin { password } => {
                 answer(self.verify_root_login(&password).await)
             }
@@ -490,6 +491,10 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
             }
             DaemonRequest::BanAddress { ban } => answer(self.ban_address(ban).await),
             DaemonRequest::Unban { address } => answer(self.unban(address).await),
+            DaemonRequest::CrowdsecLookup { address } => {
+                answer(self.crowdsec_lookup(address).await)
+            }
+            DaemonRequest::CrowdsecPower { enabled } => answer(self.crowdsec_power(enabled).await),
             DaemonRequest::TrustAddress { address } => answer(self.trust_address(address).await),
             DaemonRequest::SetPanelAccess { access } => answer(self.set_panel_access(access).await),
             DaemonRequest::SetCloudflareToken { user_id, token } => {

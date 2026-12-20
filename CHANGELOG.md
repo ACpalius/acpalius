@@ -2,6 +2,26 @@
 
 All notable changes. English first, Türkçe below each entry.
 
+## [1.4.6] - 2026-12-20
+
+### Added · Eklenenler
+
+- **CrowdSec on and off** (*Security → CrowdSec*): a button turns CrowdSec (and its firewall bouncer, if there is one) on or off, now and at boot. It could only be started before.
+  **CrowdSec aç/kapat** (*Güvenlik → CrowdSec*): bir düğme CrowdSec'i (varsa güvenlik duvarı bouncer'ıyla birlikte) hem şimdi hem açılışta açar veya kapatır. Önceden yalnızca açılabiliyordu.
+- **Search an address in the bans**: type an IP address or network and see whether it is banned (a ban of a whole range is found by one of its addresses), lift the ban from the result, and add the address to the whitelist so it is never banned.
+  **Yasaklarda adres arama**: bir IP adresi veya ağ yazın, yasaklı olup olmadığını görün (tüm bir aralığın yasağı, içindeki bir adresle de bulunur), sonuçtan yasağı kaldırın ve bir daha yasaklanmaması için adresi beyaz listeye ekleyin.
+- **Pure-FTPd in Services**: the FTP server is listed with the other services and can be started, stopped and restarted there. *Settings → FTP* now also sets the most connections at once, per address, and how long an idle connection stays.
+  **Servisler'de Pure-FTPd**: FTP sunucusu diğer servislerle birlikte listelenir; buradan başlatılır, durdurulur, yeniden başlatılır. *Ayarlar → FTP* artık aynı anda en çok bağlantıyı, adres başına bağlantıyı ve boştaki bağlantının ne kadar kalacağını da ayarlar.
+- **Moving a server without root**: sign in as a site's own user (for example a CloudPanel site user) to move the sites in that user's home folder. The database is dumped with the login found in the site's `wp-config.php` or `.env`.
+  **Root olmadan sunucu taşıma**: bir sitenin kendi kullanıcısıyla (örneğin CloudPanel site kullanıcısı) bağlanıp o kullanıcının ev klasöründeki siteleri taşıyın. Veritabanı, sitenin `wp-config.php` veya `.env` dosyasındaki girişle alınır.
+
+### Changed · Değişenler
+
+- **Malware scan time** is chosen from a list of hours, and the server's own clock is shown beside it.
+  **Zararlı yazılım taraması saati** bir saat listesinden seçilir ve yanında sunucunun kendi saati gösterilir.
+- **Moving a server names the problem**: instead of one general message, the page says what failed: wrong user or password, nothing listening on the port, no answer in time, a name that does not resolve, a changed server key, a closed connection, a missing `sshpass`, a refused database login.
+  **Sunucu taşıma sorunu adıyla söyler**: tek bir genel mesaj yerine neyin başarısız olduğunu yazar: yanlış kullanıcı veya parola, portta dinleyen yok, zamanında yanıt yok, çözülmeyen ad, değişmiş sunucu anahtarı, kapanan bağlantı, eksik `sshpass`, reddedilen veritabanı girişi.
+
 ## [1.4.5] - 2026-12-18
 
 ### Fixed · Düzeltilenler

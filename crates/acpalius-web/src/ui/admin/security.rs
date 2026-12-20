@@ -2,7 +2,7 @@
 //! API keys.
 
 use acpalius_core::admin::{
-    Banned, CrowdsecStatus, FirewallChange, FirewallStatus, PortRule, ROOT_LOGIN_SETTING,
+    Banned, CrowdsecStatus, Decision, FirewallChange, FirewallStatus, PortRule, ROOT_LOGIN_SETTING,
 };
 use acpalius_core::auth::{
     new_recovery_codes, new_totp_secret, recovery_digest, token_digest, totp_url, verify_totp,
@@ -10,6 +10,7 @@ use acpalius_core::auth::{
 use acpalius_core::db::DbError;
 use acpalius_core::db::accounts::{self, ApiKey, User};
 use acpalius_core::db::config;
+use acpalius_core::firewall_policy::Source;
 use acpalius_core::ipc::{DaemonRequest, DaemonResponse};
 use acpalius_core::models::ApiScope;
 use acpalius_core::validation::Label;
@@ -62,11 +63,49 @@ impl Enrolment {
     }
 }
 
+/// What a search of the CrowdSec bans found.
+pub(super) struct Lookup {
+    pub query: String,
+    pub valid: bool,
+    pub bans: Vec<Decision>,
+    pub whitelisted: bool,
+    /// CrowdSec answered; without it "no bans" would mean nothing.
+    pub checked: bool,
+}
+
+/// Looks one address up: the bans that cover it, and whether the whitelist does.
+async fn lookup(state: &AppState, text: &str, guard: &CrowdsecStatus) -> Lookup {
+    let mut found = Lookup {
+        query: text.to_owned(),
+        valid: false,
+        bans: Vec::new(),
+        whitelisted: false,
+        checked: false,
+    };
+    let (Ok(address), Ok(source)) = (Banned::parse(text), Source::parse(text)) else {
+        return found;
+    };
+    found.valid = true;
+    found.whitelisted = guard
+        .settings
+        .whitelist()
+        .iter()
+        .any(|net| net.overlaps(source));
+    if let Some(DaemonResponse::Crowdsec { status }) =
+        ask(state, DaemonRequest::CrowdsecLookup { address }).await
+    {
+        found.bans = status.decisions;
+        found.checked = true;
+    }
+    found
+}
+
 page!("web/admin/security.html" SecurityTemplate {
     tab: &'static str,
     auto_updates: bool,
     firewall: Option<FirewallStatus>,
     crowdsec: Option<CrowdsecStatus>,
+    lookup: Option<Lookup>,
     two_factor: bool,
     root_login: bool,
     malware: Option<super::super::malware::ScanPanel>,
@@ -112,6 +151,13 @@ async fn show(
     {
         crowdsec = Some(status);
     }
+    let mut lookup_found = None;
+    if let Some(guard) = &crowdsec
+        && guard.installed
+        && !outcome.q.trim().is_empty()
+    {
+        lookup_found = Some(lookup(state, outcome.q.trim(), guard).await);
+    }
     let keys = accounts::list_api_keys(&state.pool).await?;
     let root_login = root_login_enabled(state).await?;
     let malware = if tab == "malware" {
@@ -130,6 +176,7 @@ async fn show(
         auto_updates,
         firewall,
         crowdsec,
+        lookup_found,
         two_factor,
         root_login,
         malware,
@@ -346,6 +393,7 @@ pub(super) async fn confirm(
         let outcome = Outcome {
             error: "code".into(),
             done: String::new(),
+            q: String::new(),
         };
         return show(
             &state,

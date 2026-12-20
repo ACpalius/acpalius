@@ -225,6 +225,8 @@ pub(super) fn routes() -> Router<AppState> {
         )
         .route("/admin/security/crowdsec/settings", post(guard::save))
         .route("/admin/security/crowdsec/ban", post(guard::ban))
+        .route("/admin/security/crowdsec/power", post(guard::power))
+        .route("/admin/security/crowdsec/whitelist", post(guard::whitelist))
         .route("/admin/security/unban", post(security::unban))
         .route("/admin/events", get(events::page))
         .route("/admin/events/audit.csv", get(events::audit_csv))
@@ -290,6 +292,9 @@ struct Outcome {
     error: String,
     #[serde(default)]
     done: String,
+    // An address looked up in the CrowdSec bans.
+    #[serde(default)]
+    q: String,
 }
 
 impl Frame {

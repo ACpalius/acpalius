@@ -55,6 +55,9 @@ pub fn known(layout: &Layout, sites: &[Site]) -> Vec<(ServiceRef, String)> {
     if has("usr/bin/cscli") {
         list.push((ServiceRef::Crowdsec, "crowdsec.service".to_owned()));
     }
+    if has("usr/sbin/pure-ftpd") {
+        list.push((ServiceRef::PureFtpd, "pure-ftpd.service".to_owned()));
+    }
     let php = sites
         .iter()
         .filter(|site| site.kind.runs_php())
