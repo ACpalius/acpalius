@@ -61,7 +61,7 @@ fn notes(text: &str, turkish: bool) -> Vec<Note> {
     };
     let mut found: Vec<Note> = Vec::new();
     let mut items: Vec<(String, String)> = Vec::new();
-    let mut close = |found: &mut Vec<Note>, items: &mut Vec<(String, String)>| {
+    let close = |found: &mut Vec<Note>, items: &mut Vec<(String, String)>| {
         if let Some(group) = found.last_mut().and_then(|note| note.groups.last_mut()) {
             group.items = items
                 .drain(..)
@@ -89,12 +89,12 @@ fn notes(text: &str, turkish: bool) -> Vec<Note> {
             }
         } else if let Some(entry) = line.strip_prefix("- ") {
             items.push((plain(entry), String::new()));
-        } else if line.starts_with("  ") && !line.trim().is_empty() {
-            if let Some((_, tr)) = items.last_mut() {
-                if tr.is_empty() {
-                    *tr = plain(line);
-                }
-            }
+        } else if line.starts_with("  ")
+            && !line.trim().is_empty()
+            && let Some((_, tr)) = items.last_mut()
+            && tr.is_empty()
+        {
+            *tr = plain(line);
         }
     }
     close(&mut found, &mut items);
