@@ -2,6 +2,13 @@
 
 All notable changes. English first, Türkçe below each entry.
 
+## [1.4.8] - 2026-12-21
+
+### Fixed · Düzeltilenler
+
+- **Pure-FTPd did not start** (`Invalid configuration file /etc/pure-ftpd/conf/Umask: "022:022" not two octal numbers`): the file now holds `022 022`, which Debian's wrapper reads. Turn FTP off and on once, or restart it from Services.
+  **Pure-FTPd başlamıyordu** (`Umask: "022:022" not two octal numbers`): dosya artık Debian sarmalayıcısının okuduğu `022 022` değerini taşır. FTP'yi bir kez kapatıp açın veya Servisler'den yeniden başlatın.
+
 ## [1.4.7] - 2026-12-21
 
 ### Added · Eklenenler

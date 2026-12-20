@@ -57,7 +57,7 @@ fn options(
         ("MaxClientsNumber", limits.max_clients.to_string()),
         ("MaxClientsPerIP", limits.per_ip.to_string()),
         ("MaxIdleTime", limits.idle_minutes.to_string()),
-        ("Umask", "022:022".into()),
+        ("Umask", "022 022".into()),
         ("DontResolve", "yes".into()),
         ("CustomerProof", "yes".into()),
         ("LimitRecursion", "10000 8".into()),
