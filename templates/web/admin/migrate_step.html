@@ -1,6 +1,6 @@
 {% import "web/components/ui.html" as ui %}
-{% if failed %}
-<div class="alert alert-danger">{{ t.migrate_failed }}</div>
+{% if let Some(reason) = reason %}
+<div class="alert alert-danger">{{ t.migrate_failed }}{% if !reason.is_empty() %}<br><strong>{{ reason }}</strong>{% endif %}</div>
 {% elif let Some(fingerprint) = fingerprint %}
 <input type="hidden" name="fingerprint" value="{{ fingerprint }}">
 <p>{{ t.migrate_key }} <code>{{ fingerprint }}</code></p>

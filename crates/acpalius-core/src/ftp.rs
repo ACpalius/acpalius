@@ -23,6 +23,48 @@ pub const FTP_SETTING: &str = "ftp";
 /// required, which is the default.
 pub const FTP_TLS_SETTING: &str = "ftp_tls";
 
+/// JSON of [`FtpLimits`]; missing means the defaults.
+pub const FTP_LIMITS_SETTING: &str = "ftp_limits";
+
+/// How many connections Pure-FTPd takes and how long it keeps an idle one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FtpLimits {
+    pub max_clients: u32,
+    pub per_ip: u32,
+    pub idle_minutes: u32,
+}
+
+impl Default for FtpLimits {
+    fn default() -> Self {
+        Self {
+            max_clients: 50,
+            per_ip: 8,
+            idle_minutes: 15,
+        }
+    }
+}
+
+impl FtpLimits {
+    pub const CLIENTS: (u32, u32) = (1, 500);
+    pub const PER_IP: (u32, u32) = (1, 100);
+    pub const IDLE: (u32, u32) = (1, 120);
+
+    pub fn new(max_clients: u32, per_ip: u32, idle_minutes: u32) -> Result<Self, ValidationError> {
+        let within = |field, value: u32, (min, max): (u32, u32)| {
+            if (min..=max).contains(&value) {
+                Ok(value)
+            } else {
+                Err(ValidationError::OutOfRange { field, min, max })
+            }
+        };
+        Ok(Self {
+            max_clients: within("max clients", max_clients, Self::CLIENTS)?,
+            per_ip: within("clients per address", per_ip, Self::PER_IP)?,
+            idle_minutes: within("idle minutes", idle_minutes, Self::IDLE)?,
+        })
+    }
+}
+
 fn fail<T>(what: &'static str) -> Result<T, ValidationError> {
     Err(ValidationError::Unsupported(what))
 }

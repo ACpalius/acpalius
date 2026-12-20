@@ -255,6 +255,7 @@ pub enum DaemonRequest {
     SetFtp {
         enabled: bool,
         require_tls: bool,
+        limits: crate::ftp::FtpLimits,
     },
     /// Saves where backups go and when the scheduled ones may start. The secret
     /// keys of AWS S3 and Cloudflare R2 travel here and are stored encrypted;
@@ -326,6 +327,14 @@ pub enum DaemonRequest {
     /// networks it never bans.
     SetCrowdsecSettings {
         settings: crate::crowdsec_policy::CrowdsecSettings,
+    },
+    /// The bans that cover one address or network, whatever their number.
+    CrowdsecLookup {
+        address: Banned,
+    },
+    /// Starts CrowdSec and keeps it on at boot, or stops it and keeps it off.
+    CrowdsecPower {
+        enabled: bool,
     },
     /// An administrator just signed in from here: keep it out of the bans.
     TrustAddress {

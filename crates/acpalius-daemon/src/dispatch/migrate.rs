@@ -22,6 +22,19 @@ const LOG_LINES: &str = "300";
 /// Looking at many sites is one SSH command after another.
 const SCAN_WAIT: Duration = Duration::from_secs(5 * 60);
 
+/// What the command said went wrong, for the person to read: its `error:` line.
+fn reason(stderr: &str, fallback: &str) -> String {
+    let line = stderr
+        .lines()
+        .map(str::trim)
+        .rfind(|line| !line.is_empty())
+        .map(|line| line.strip_prefix("error: ").unwrap_or(line));
+    line.map_or_else(
+        || fallback.to_owned(),
+        |line| line.chars().take(600).collect(),
+    )
+}
+
 fn refuse<T>(code: ErrorCode, message: &str) -> Result<T, (ErrorCode, String)> {
     Err((code, message.to_owned()))
 }
@@ -111,7 +124,10 @@ impl<R: CommandRunner> Dispatcher<R> {
                     .map_err(|e| failed(&e))?;
                 if !output.success {
                     tracing::warn!(stderr = %output.stderr, "no SSH key from the old server");
-                    return refuse(ErrorCode::Rejected, "the server did not answer");
+                    return refuse(
+                        ErrorCode::Rejected,
+                        &reason(&output.stderr, "the server did not answer"),
+                    );
                 }
                 state.fingerprint = Some(output.stdout.trim().to_owned());
             }
@@ -129,7 +145,10 @@ impl<R: CommandRunner> Dispatcher<R> {
                 let output = output.map_err(|e| failed(&e))?;
                 if !output.success {
                     tracing::warn!(stderr = %output.stderr, "the old server could not be read");
-                    return refuse(ErrorCode::Rejected, "the old server could not be read");
+                    return refuse(
+                        ErrorCode::Rejected,
+                        &reason(&output.stderr, "the old server could not be read"),
+                    );
                 }
                 state.sites = serde_json::from_str(output.stdout.trim()).map_err(|e| failed(&e))?;
             }

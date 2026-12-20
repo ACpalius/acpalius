@@ -182,6 +182,7 @@ pub enum ServiceRef {
     Redis { site_id: SiteId },
     Varnish,
     Crowdsec,
+    PureFtpd,
 }
 
 impl ServiceRef {
@@ -197,6 +198,7 @@ impl ServiceRef {
             Self::Redis { site_id } => format!("redis-{}", site_id.get()),
             Self::Varnish => "varnish".into(),
             Self::Crowdsec => "crowdsec".into(),
+            Self::PureFtpd => "pureftpd".into(),
         }
     }
 
@@ -223,6 +225,7 @@ impl ServiceRef {
                 "mariadb" => Self::Mariadb,
                 "varnish" => Self::Varnish,
                 "crowdsec" => Self::Crowdsec,
+                "pureftpd" => Self::PureFtpd,
                 _ => return Err(fail),
             },
         };
@@ -789,6 +792,7 @@ mod tests {
                 site_id: SiteId::new(3).unwrap(),
             },
             ServiceRef::Crowdsec,
+            ServiceRef::PureFtpd,
         ] {
             assert_eq!(ServiceRef::parse(&service.code()), Ok(service));
         }

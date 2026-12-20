@@ -6,9 +6,9 @@ use std::fmt::Display;
 use std::net::IpAddr;
 
 use acpalius_core::admin::{
-    Banned, Certificate, Channel, FIREWALL_SETTING, FirewallChange, FirewallStatus, Hostname,
-    NotifyTarget, PANEL_DOMAIN_SETTING, PANEL_PORT_SETTING, PanelAccess, PhpExtension, PortRule,
-    Secret, ServiceAction, ServiceRef, Timezone,
+    Banned, Certificate, Channel, CrowdsecStatus, FIREWALL_SETTING, FirewallChange, FirewallStatus,
+    Hostname, NotifyTarget, PANEL_DOMAIN_SETTING, PANEL_PORT_SETTING, PanelAccess, PhpExtension,
+    PortRule, Secret, ServiceAction, ServiceRef, Timezone,
 };
 use acpalius_core::crowdsec_policy::{CROWDSEC_SETTING, CrowdsecSettings, ManualBan};
 use acpalius_core::db::events::Severity;
@@ -757,6 +757,33 @@ impl<R: CommandRunner> Dispatcher<R> {
             whitelist = settings.whitelist().len(),
             "CrowdSec settings changed"
         );
+        Ok(DaemonResponse::Done)
+    }
+
+    pub(super) async fn crowdsec_lookup(&self, address: Banned) -> Outcome {
+        if !crowdsec::installed(self.server.layout()) {
+            return Err((ErrorCode::Unsupported, "CrowdSec is not installed".into()));
+        }
+        let decisions = crowdsec::lookup(self.runner.as_ref(), &address)
+            .await
+            .map_err(|e| internal("ban lookup")(&e))?;
+        let status = CrowdsecStatus {
+            installed: true,
+            running: true,
+            decisions,
+            settings: CrowdsecSettings::default(),
+        };
+        Ok(DaemonResponse::Crowdsec { status })
+    }
+
+    pub(super) async fn crowdsec_power(&self, enabled: bool) -> Outcome {
+        if !crowdsec::installed(self.server.layout()) {
+            return Err((ErrorCode::Unsupported, "CrowdSec is not installed".into()));
+        }
+        crowdsec::power(self.runner.as_ref(), enabled)
+            .await
+            .map_err(|e| internal("CrowdSec power")(&e))?;
+        tracing::info!(enabled, "CrowdSec switched");
         Ok(DaemonResponse::Done)
     }
 

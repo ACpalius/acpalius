@@ -290,6 +290,44 @@ async fn write_all<R: CommandRunner>(
     check(runner, "systemctl", &["try-reload-or-restart", "crowdsec"]).await
 }
 
+/// The bans that cover an address or network: `cscli` does the matching, so a
+/// ban of a whole range is found by one of its addresses.
+pub async fn lookup<R: CommandRunner>(
+    runner: &R,
+    address: &Banned,
+) -> Result<Vec<Decision>, ApplyError> {
+    let value = address.to_string();
+    let flag = if value.contains('/') {
+        "--range"
+    } else {
+        "--ip"
+    };
+    let output = runner
+        .run("cscli", &["decisions", "list", flag, &value, "-o", "json"])
+        .await?;
+    if !output.success {
+        return Err(ApplyError::CommandFailed {
+            tool: "cscli".into(),
+            output: output.stderr,
+        });
+    }
+    Ok(decisions(&output.stdout))
+}
+
+/// Turns CrowdSec on or off, now and at boot. The firewall bouncer, if there is
+/// one, follows: left running it would keep enforcing the old bans.
+pub async fn power<R: CommandRunner>(runner: &R, enabled: bool) -> Result<(), ApplyError> {
+    let verb = if enabled { "enable" } else { "disable" };
+    check(runner, "systemctl", &[verb, "--now", "crowdsec"]).await?;
+    if let Err(error) = runner
+        .run("systemctl", &[verb, "--now", "crowdsec-firewall-bouncer"])
+        .await
+    {
+        tracing::debug!(%error, "no CrowdSec firewall bouncer");
+    }
+    Ok(())
+}
+
 pub async fn ban<R: CommandRunner>(runner: &R, ban: &ManualBan) -> Result<(), ApplyError> {
     let value = ban.source().to_string();
     let flag = if value.ends_with("/32") || value.ends_with("/128") {
@@ -456,6 +494,16 @@ mod tests {
                 .is_err()
         );
         assert!(!layout.crowdsec_dir.join("profiles.yaml").exists());
+    }
+
+    #[tokio::test]
+    async fn crowdsec_is_switched_on_and_off_for_good() {
+        let runner = MockRunner::default();
+        power(&runner, false).await.unwrap();
+        power(&runner, true).await.unwrap();
+        let calls = runner.calls();
+        assert_eq!(calls[0], "systemctl disable --now crowdsec");
+        assert!(calls.contains(&"systemctl enable --now crowdsec".to_owned()));
     }
 
     #[tokio::test]

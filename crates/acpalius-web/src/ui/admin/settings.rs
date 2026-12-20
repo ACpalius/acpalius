@@ -11,6 +11,7 @@ use acpalius_core::admin::{
 use acpalius_core::certificate::format_date;
 use acpalius_core::db::{acme as acme_store, cloudflare, config};
 use acpalius_core::dns::DnsProblem;
+use acpalius_core::ftp::FtpLimits;
 use acpalius_core::ipc::{DaemonRequest, DaemonResponse, ErrorCode};
 use acpalius_core::pointing::Pointing;
 use acpalius_core::resolver::{RESOLVER_SETTING, Resolver};
@@ -59,6 +60,7 @@ page!("web/admin/settings.html" SettingsTemplate {
     panel_le: PanelLe,
     ftp_on: bool,
     ftp_tls_required: bool,
+    ftp_limits: acpalius_core::ftp::FtpLimits,
     dns_choice: &'static str,
     dns_custom: String
 });
@@ -110,6 +112,10 @@ pub(super) async fn page(
     let ftp_on = read(acpalius_core::ftp::FTP_SETTING).await?.as_deref() == Some("on");
     let ftp_tls_required =
         read(acpalius_core::ftp::FTP_TLS_SETTING).await?.as_deref() != Some("off");
+    let ftp_limits = read(acpalius_core::ftp::FTP_LIMITS_SETTING)
+        .await?
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default();
     let renewal = acme_store::panel_renewal(&state.pool).await?;
     let panel_le = PanelLe {
         active: renewal.as_ref().is_some_and(|r| r.domain == panel_domain),
@@ -153,6 +159,7 @@ pub(super) async fn page(
         panel_le,
         ftp_on,
         ftp_tls_required,
+        ftp_limits,
         resolver.name(),
         dns_custom,
     ))
@@ -575,6 +582,12 @@ pub(super) struct FtpForm {
     enabled: String,
     #[serde(default)]
     tls: String,
+    #[serde(default)]
+    max_clients: String,
+    #[serde(default)]
+    per_ip: String,
+    #[serde(default)]
+    idle_minutes: String,
 }
 
 /// Starts or stops the FTP server for every site. Plain FTP carries
@@ -583,6 +596,15 @@ pub(super) struct FtpForm {
 pub(super) async fn ftp(State(state): State<AppState>, request: Protected<FtpForm>) -> Page {
     let enabled = request.form.enabled == "yes";
     let require_tls = request.form.tls == "yes";
+    let number = |text: &str| text.trim().parse().ok();
+    let form = &request.form;
+    let Some(limits) = number(&form.max_clients)
+        .zip(number(&form.per_ip))
+        .zip(number(&form.idle_minutes))
+        .and_then(|((clients, per_ip), idle)| FtpLimits::new(clients, per_ip, idle).ok())
+    else {
+        return redirect("/admin/settings?error=invalid#ftp");
+    };
     let detail = match (enabled, require_tls) {
         (false, _) => "off",
         (true, true) => "on, tls required",
@@ -591,6 +613,7 @@ pub(super) async fn ftp(State(state): State<AppState>, request: Protected<FtpFor
     let change = DaemonRequest::SetFtp {
         enabled,
         require_tls,
+        limits,
     };
     order(
         &state,

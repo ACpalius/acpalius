@@ -50,6 +50,7 @@ fn name_of(service: ServiceRef, sites: &[Site]) -> String {
         },
         ServiceRef::Varnish => "Varnish".into(),
         ServiceRef::Crowdsec => "CrowdSec".into(),
+        ServiceRef::PureFtpd => "Pure-FTPd".into(),
     }
 }
 

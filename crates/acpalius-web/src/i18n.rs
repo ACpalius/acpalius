@@ -756,6 +756,7 @@ texts! {
     migrate_host: "Server IP or host name", "Sunucu IP'si veya adı";
     migrate_port: "SSH port", "SSH portu";
     migrate_user: "User", "Kullanıcı";
+    migrate_user_hint: "root moves every site and database. A site's own user (for example the CloudPanel site user) moves only the sites in its own home folder, with the database login found in the site's wp-config.php or .env; no root access is needed.", "root tüm siteleri ve veritabanlarını taşır. Bir sitenin kendi kullanıcısı (örneğin CloudPanel site kullanıcısı) yalnızca kendi ev klasöründeki siteleri taşır; veritabanı girişi sitenin wp-config.php veya .env dosyasından alınır, root erişimi gerekmez.";
     migrate_password: "Password", "Parola";
     migrate_connect: "Connect", "Bağlan";
     migrate_key: "The server's key:", "Sunucunun anahtarı:";
@@ -764,7 +765,7 @@ texts! {
     migrate_start: "Move the ticked sites", "Seçilen siteleri taşı";
     migrate_confirm: "Move the ticked sites to this server?", "Seçilen siteler bu sunucuya taşınsın mı?";
     migrate_none: "No site was found on that server.", "O sunucuda site bulunamadı.";
-    migrate_failed: "That did not work. Check the address, the user and the password; the Events page and the daemon's log say more.", "Olmadı. Adresi, kullanıcıyı ve parolayı kontrol edin; ayrıntı Olaylar sayfasında ve daemon günlüğünde.";
+    migrate_failed: "That did not work. Why:", "Olmadı. Neden:";
     migrate_running: "Moving", "Taşınıyor";
     migrate_log: "Log of the move", "Taşıma günlüğü";
     migrate_database: "Databases on the old server", "Eski sunucudaki veritabanları";
@@ -811,6 +812,20 @@ texts! {
     scan_schedule: "Nightly scan", "Gece taraması";
     scan_schedule_on: "Scan every site once a day", "Her siteyi günde bir kez tara";
     scan_hour: "Hour (server time)", "Saat (sunucu saati)";
+    scan_clock: "Server time now:", "Sunucu saati şu an:";
+    cs_search: "Search an address", "Adres ara";
+    cs_search_button: "Search", "Ara";
+    cs_turn_on: "Turn CrowdSec on", "CrowdSec'i aç";
+    cs_turn_off: "Turn CrowdSec off", "CrowdSec'i kapat";
+    cs_lookup_invalid: "That is not an IP address or network.", "Bu bir IP adresi veya ağ değil.";
+    cs_lookup_failed: "CrowdSec did not answer, so the address could not be checked. Is it running?", "CrowdSec yanıt vermedi, adres denetlenemedi. Çalışıyor mu?";
+    cs_not_banned: "is not banned", "yasaklı değil";
+    cs_is_banned: "is banned", "yasaklı";
+    cs_is_whitelisted: "This address is on the whitelist: it is never banned.", "Bu adres beyaz listede: asla yasaklanmaz.";
+    cs_whitelist_add: "Add to the whitelist", "Beyaz listeye ekle";
+    ftp_max_clients: "Most connections at once", "Aynı anda en çok bağlantı";
+    ftp_per_ip: "Most connections per address", "Adres başına en çok bağlantı";
+    ftp_idle: "Close idle connections after (minutes)", "Boşta kalan bağlantıyı kapat (dakika)";
     scan_schedule_save: "Save schedule", "Zamanlamayı kaydet";
     scan_note: "The tool and its signatures are installed by the installer. Hits are only reports: check each file before deleting it, since a few are false alarms.", "Araç ve imzaları kurulum betiğiyle gelir. Bulgular yalnızca rapordur: bazıları yanlış alarm olabileceğinden silmeden önce her dosyayı kontrol edin.";
     error_cron_limit: "A site can have at most 20 scheduled tasks.", "Bir siteye en fazla 20 zamanlanmış görev eklenebilir.";

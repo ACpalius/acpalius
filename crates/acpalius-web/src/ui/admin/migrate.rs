@@ -39,15 +39,25 @@ page!("web/admin/migrate_progress.html" ProgressTemplate {
 page!("web/admin/migrate_step.html" StepTemplate {
     fingerprint: Option<String>,
     sites: Vec<SourceSite>,
-    failed: bool
+    reason: Option<String>
 });
 
-async fn ask(state: &AppState, action: ImportAction, wait: Duration) -> Option<ImportState> {
+/// The daemon's answer, or what it said was wrong (empty when it said nothing).
+async fn call(
+    state: &AppState,
+    action: ImportAction,
+    wait: Duration,
+) -> Result<ImportState, String> {
     let request = DaemonRequest::ServerImport { action };
     match ipc_client::request(&state.daemon_socket, request, wait).await {
-        Some(DaemonResponse::ServerImport { state }) => Some(state),
-        _ => None,
+        Some(DaemonResponse::ServerImport { state }) => Ok(state),
+        Some(DaemonResponse::Error { message, .. }) => Err(message),
+        _ => Err(String::new()),
     }
+}
+
+async fn ask(state: &AppState, action: ImportAction, wait: Duration) -> Option<ImportState> {
+    call(state, action, wait).await.ok()
 }
 
 pub(super) async fn page(
@@ -133,17 +143,19 @@ async fn step(
     state: &AppState,
     user: CurrentUser,
     headers: &HeaderMap,
-    found: Option<ImportState>,
+    found: Result<ImportState, String>,
 ) -> Page {
     let frame = Frame::new(state, headers, user, &Outcome::default()).await;
-    let failed = found.is_none();
-    let found = found.unwrap_or_default();
+    let (found, reason) = match found {
+        Ok(found) => (found, None),
+        Err(reason) => (ImportState::default(), Some(reason)),
+    };
     render(&StepTemplate::of(
         frame,
         "tools",
         found.fingerprint,
         found.sites,
-        failed,
+        reason,
     ))
 }
 
@@ -155,9 +167,9 @@ pub(super) async fn fingerprint(
     let found = match request.form.port.trim().parse() {
         Ok(port) => {
             let host = request.form.host.trim().to_owned();
-            ask(&state, ImportAction::Fingerprint { host, port }, ASK_WAIT).await
+            call(&state, ImportAction::Fingerprint { host, port }, ASK_WAIT).await
         }
-        Err(_) => None,
+        Err(_) => Err("the port is not a number".to_owned()),
     };
     step(&state, request.user, &headers, found).await
 }
@@ -168,8 +180,8 @@ pub(super) async fn scan(
     request: Protected<MoveForm>,
 ) -> Page {
     let found = match request.form.job() {
-        Some(job) => ask(&state, ImportAction::Scan { job }, SCAN_WAIT).await,
-        None => None,
+        Some(job) => call(&state, ImportAction::Scan { job }, SCAN_WAIT).await,
+        None => Err("the address, port, user or password is not valid".to_owned()),
     };
     step(&state, request.user, &headers, found).await
 }

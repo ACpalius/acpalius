@@ -30,9 +30,53 @@ const UNFINISHED: &str = "migrate-unfinished.json";
 /// For sites the old server serves without PHP.
 const DEFAULT_PHP: &str = "8.3";
 
+/// What a failure most likely means, for the person who has to fix it.
+fn explain(said: &str) -> Option<&'static str> {
+    let said = said.to_lowercase();
+    let has = |parts: &[&str]| parts.iter().any(|part| said.contains(part));
+    Some(if has(&["permission denied", "authentication failed"]) {
+        "the old server refused the user name or password, or does not allow password sign-in for this user"
+    } else if has(&["connection refused"]) {
+        "nothing listens on that address and port: check the port and that SSH runs on the old server"
+    } else if has(&["timed out", "timeout"]) {
+        "the old server did not answer in time: check the address and that its firewall lets this server in"
+    } else if has(&[
+        "could not resolve",
+        "name or service not known",
+        "nodename nor servname",
+    ]) {
+        "the address does not resolve: check the spelling of the host name"
+    } else if has(&["no route to host", "network is unreachable"]) {
+        "this server has no route to the old one: check the address"
+    } else if has(&["host key verification failed", "key is not the one"]) {
+        "the old server's key is not the one that was confirmed: start again and confirm the new fingerprint"
+    } else if has(&[
+        "connection reset",
+        "closed by remote",
+        "kex_exchange_identification",
+        "connection closed",
+    ]) {
+        "the old server closed the connection: it may block this server's address or limit sign-ins (fail2ban, MaxStartups)"
+    } else if has(&["mysqldump: command not found", "mysqldump: not found"]) {
+        "mysqldump is not available to this user on the old server"
+    } else if has(&["access denied"]) {
+        "the database refused the login found in the site's settings"
+    } else if has(&["no such file or directory"]) {
+        "a folder or file was not found on the old server: is it really a CloudPanel server?"
+    } else {
+        return None;
+    })
+}
+
 fn failed(what: &str, said: &[u8]) -> ImportError {
     let said = String::from_utf8_lossy(said);
-    ImportError::Tool(what.to_owned(), said.chars().take(600).collect())
+    let said: String = said.trim().chars().take(600).collect();
+    let text = match explain(&said) {
+        Some(why) if said.is_empty() => why.to_owned(),
+        Some(why) => format!("{why} [{said}]"),
+        None => said,
+    };
+    ImportError::Tool(what.to_owned(), text)
 }
 
 /// The host's keys, and the fingerprint of each as `ssh-keygen` prints it.
@@ -61,7 +105,15 @@ async fn host_keys(host: &str, port: u16) -> Result<Vec<(String, String)>, Impor
         }
     }
     if keys.is_empty() {
-        return Err(failed("ssh-keyscan", &scan.stderr));
+        let said = if scan.stderr.is_empty() {
+            format!(
+                "no SSH key came back from {host} port {port} within 15 seconds: check the address and the port, that SSH runs there and that its firewall lets this server in"
+            )
+            .into_bytes()
+        } else {
+            scan.stderr.clone()
+        };
+        return Err(failed("reading the old server's SSH key", &said));
     }
     Ok(keys)
 }
@@ -151,7 +203,35 @@ impl Remote {
         Ok(())
     }
 
+    fn is_root(&self) -> bool {
+        self.job.login.user() == "root"
+    }
+
+    /// Signs in once with nothing to do, so a wrong password or a closed door
+    /// is named before any work starts.
+    async fn check_login(&self) -> Result<(), ImportError> {
+        let done = match self.command("true").output().await {
+            Ok(done) => done,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                return Err(failed(
+                    "signing in",
+                    b"sshpass is not installed on this server: install the sshpass package",
+                ));
+            }
+            Err(error) => return Err(error.into()),
+        };
+        if done.status.success() {
+            return Ok(());
+        }
+        let mut said = done.stderr;
+        if said.is_empty() {
+            said = format!("ssh ended with {}", done.status).into_bytes();
+        }
+        Err(failed("signing in to the old server", &said))
+    }
+
     async fn sites(&self) -> Result<Vec<SourceSite>, ImportError> {
+        self.check_login().await?;
         match self.job.login.panel {
             SourcePanel::CloudPanel => self.cloudpanel().await,
         }
@@ -190,12 +270,29 @@ impl Remote {
             let wordpress = self.read(&format!("cat {root}/wp-config.php")).await?;
             let env = self.read(&format!("cat {project}/.env")).await?;
             let found = cloudpanel::site(domain, &vhost, php, wordpress.as_deref(), env.as_deref());
+            // A site's own user reaches only what is under its home.
+            let own = format!("/home/{}/", self.job.login.user());
+            let found = found.filter(|site| self.is_root() || site.folder.starts_with(&own));
             sites.extend(found.map(|mut site| {
                 cloudpanel::add_databases(&mut site, &databases);
                 site
             }));
         }
         Ok(sites)
+    }
+
+    /// The database user and password in the site's own settings.
+    async fn database_login(&self, site: &SourceSite) -> Result<(String, String), ImportError> {
+        let wordpress = self
+            .read(&format!("cat {}/wp-config.php", site.folder))
+            .await?;
+        let env = self.read(&format!("cat {}/.env", site.folder)).await?;
+        cloudpanel::database_login(wordpress.as_deref(), env.as_deref()).ok_or_else(|| {
+            failed(
+                "reading the database login",
+                b"no database user and password were found in wp-config.php or .env: sign in as root, or put them in one of those files",
+            )
+        })
     }
 
     /// Fetches one site's files and databases and makes it here.
@@ -234,16 +331,32 @@ impl Remote {
         } else {
             given
         };
+        let login = if self.is_root() || names.is_empty() {
+            None
+        } else {
+            Some(self.database_login(site).await?)
+        };
         let mut sql = Vec::new();
         for (number, name) in names.iter().enumerate() {
             board.step(&site.domain, 2);
             println!("Fetching the database {name} ...");
             let packed = self.folder.join(format!("{}.{number}.sql.gz", site.domain));
-            let remote = format!(
-                "f=$HOME/acpalius-{name}.sql.gz; umask 077; \
-                 clpctl db:export --databaseName={name} --file=$f >&2 && cat $f; \
-                 s=$?; rm -f $f; exit $s"
-            );
+            let remote = match &login {
+                None => format!(
+                    "f=$HOME/acpalius-{name}.sql.gz; umask 077; \
+                     clpctl db:export --databaseName={name} --file=$f >&2 && cat $f; \
+                     s=$?; rm -f $f; exit $s"
+                ),
+                // Without root: the site's own database login, the password only in
+                // the environment of the one command.
+                Some((user, password)) => format!(
+                    "f=$HOME/acpalius-{name}.sql; umask 077; \
+                     MYSQL_PWD={} mysqldump -h 127.0.0.1 --single-transaction --no-tablespaces -u {} {name} > $f \
+                     && gzip -f $f && cat $f.gz; s=$?; rm -f $f $f.gz; exit $s",
+                    cloudpanel::shell_quote(password),
+                    cloudpanel::shell_quote(user),
+                ),
+            };
             self.save(&remote, &packed).await?;
             let unpacked = Command::new("gzip")
                 .args(["-d", "-f"])

@@ -2,11 +2,11 @@
 
 use acpalius_core::crowdsec_policy::{Collection, CrowdsecSettings, ManualBan};
 use acpalius_core::firewall_policy::Source;
-use acpalius_core::ipc::DaemonRequest;
+use acpalius_core::ipc::{DaemonRequest, DaemonResponse};
 use axum::extract::State;
 use serde::Deserialize;
 
-use super::order;
+use super::{ask, order};
 use crate::auth::session::Protected;
 use crate::state::AppState;
 use crate::ui::{Page, redirect};
@@ -114,6 +114,69 @@ pub(super) async fn ban(State(state): State<AppState>, request: Protected<BanFor
         "crowdsec.ban",
         &format!("{source} {hours}h"),
         DaemonRequest::BanAddress { ban },
+    )
+    .await
+}
+
+#[derive(Deserialize)]
+pub(super) struct PowerForm {
+    #[serde(default)]
+    enable: String,
+}
+
+/// Starts CrowdSec and keeps it on at boot, or stops it and keeps it off.
+pub(super) async fn power(State(state): State<AppState>, request: Protected<PowerForm>) -> Page {
+    let enabled = request.form.enable == "yes";
+    order(
+        &state,
+        &request.user,
+        PAGE,
+        "crowdsec.power",
+        if enabled { "on" } else { "off" },
+        DaemonRequest::CrowdsecPower { enabled },
+    )
+    .await
+}
+
+#[derive(Deserialize)]
+pub(super) struct WhitelistForm {
+    address: String,
+}
+
+/// Adds one address or network to the whitelist, as the settings form would.
+pub(super) async fn whitelist(
+    State(state): State<AppState>,
+    request: Protected<WhitelistForm>,
+) -> Page {
+    let Ok(source) = Source::parse(request.form.address.trim()) else {
+        return invalid();
+    };
+    let Some(DaemonResponse::Crowdsec { status }) =
+        ask(&state, DaemonRequest::CrowdsecStatus).await
+    else {
+        return invalid();
+    };
+    let now = status.settings;
+    let mut list = now.whitelist().to_vec();
+    if !list.contains(&source) {
+        list.push(source);
+    }
+    let Ok(settings) = CrowdsecSettings::new(
+        now.ban_hours(),
+        now.watch_ssh(),
+        now.watch_web(),
+        now.collections().to_vec(),
+        list,
+    ) else {
+        return invalid();
+    };
+    order(
+        &state,
+        &request.user,
+        PAGE,
+        "crowdsec.whitelist",
+        &source.to_string(),
+        DaemonRequest::SetCrowdsecSettings { settings },
     )
     .await
 }

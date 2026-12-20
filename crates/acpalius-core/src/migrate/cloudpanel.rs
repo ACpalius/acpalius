@@ -78,15 +78,21 @@ pub fn add_databases(site: &mut SourceSite, listing: &str) {
     }
 }
 
-/// The database name WordPress is set to.
-pub fn wordpress_database(config: &str) -> Option<String> {
+/// What `define( 'KEY', 'value' )` sets in `wp-config.php`.
+fn wordpress_define(config: &str, key: &str) -> Option<String> {
     let line = config
         .lines()
         .map(str::trim)
-        .find(|line| line.starts_with("define") && line.contains("DB_NAME"))?;
-    let after = line.split_once("DB_NAME")?.1.get(1..)?;
+        .find(|line| line.starts_with("define") && line.contains(key))?;
+    let after = line.split_once(key)?.1.get(1..)?;
     let value = after.split(['\'', '"']).nth(1)?;
-    is_source_database(value).then(|| value.to_owned())
+    // An escaped quote would cut the value short: better none than a wrong one.
+    (!value.ends_with('\\')).then(|| value.to_owned())
+}
+
+/// The database name WordPress is set to.
+pub fn wordpress_database(config: &str) -> Option<String> {
+    wordpress_define(config, "DB_NAME").filter(|name| is_source_database(name))
 }
 
 /// The database name in a `.env` file.
@@ -97,6 +103,45 @@ pub fn env_database(env: &str) -> Option<String> {
         .trim()
         .trim_matches(['\'', '"']);
     is_source_database(value).then(|| value.to_owned())
+}
+
+/// The value of `KEY=value` in a `.env` file.
+fn env_value(env: &str, key: &str) -> Option<String> {
+    let line = env
+        .lines()
+        .find_map(|line| line.trim().strip_prefix(key)?.strip_prefix('='))?;
+    Some(line.trim().trim_matches(['\'', '"']).to_owned())
+}
+
+/// The database user and password a site's own settings hold, for a move done
+/// without root. Both are checked: they end up inside a command line.
+pub fn database_login(
+    wordpress_config: Option<&str>,
+    env: Option<&str>,
+) -> Option<(String, String)> {
+    let (user, password) = match (wordpress_config, env) {
+        (Some(config), _) => (
+            wordpress_define(config, "DB_USER")?,
+            wordpress_define(config, "DB_PASSWORD")?,
+        ),
+        (None, Some(env)) => (
+            env_value(env, "DB_USERNAME")?,
+            env_value(env, "DB_PASSWORD")?,
+        ),
+        (None, None) => return None,
+    };
+    let user_ok = (1..=64).contains(&user.len())
+        && user
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'));
+    let password_ok =
+        (1..=128).contains(&password.len()) && !password.chars().any(char::is_control);
+    (user_ok && password_ok).then_some((user, password))
+}
+
+/// `text` as one word for a remote shell.
+pub fn shell_quote(text: &str) -> String {
+    format!("'{}'", text.replace('\'', "'\\''"))
 }
 
 /// One site, from what was read. `php` is the version whose pool directory holds
@@ -166,6 +211,24 @@ mod tests {
             env_database("DB_DATABASE=\"app\"\n").as_deref(),
             Some("app")
         );
+    }
+
+    #[test]
+    fn a_sites_own_database_login_is_read_and_quoted() {
+        let wp = "define( 'DB_USER', 'shop_u' );\ndefine( 'DB_PASSWORD', 'p$w d' );";
+        let (user, password) = database_login(Some(wp), None).expect("login");
+        assert_eq!((user.as_str(), password.as_str()), ("shop_u", "p$w d"));
+        let env = "DB_USERNAME=app\nDB_PASSWORD=\"s3cret\"\n";
+        assert_eq!(
+            database_login(None, Some(env)),
+            Some(("app".to_owned(), "s3cret".to_owned()))
+        );
+        assert_eq!(
+            database_login(None, Some("DB_USERNAME=a;b\nDB_PASSWORD=x")),
+            None
+        );
+        assert_eq!(database_login(None, None), None);
+        assert_eq!(shell_quote("a'b"), "'a'\\''b'");
     }
 
     #[test]
