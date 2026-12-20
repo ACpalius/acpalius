@@ -170,6 +170,24 @@ impl<R: CommandRunner> Dispatcher<R> {
         Ok(DaemonResponse::Done)
     }
 
+    /// Before the services page starts the server: its files must be there, and
+    /// it only runs while FTP is turned on in the settings.
+    pub(super) async fn prepare_ftp_start(&self) -> Result<(), (ErrorCode, String)> {
+        if !self.ftp_on().await {
+            return Err((
+                ErrorCode::Conflict,
+                "FTP is off: turn it on in Service Settings, FTP, first".into(),
+            ));
+        }
+        let tls = self.ftp_tls_required().await;
+        self.write_ftp_settings(tls, self.ftp_limits().await)
+            .await
+            .map_err(|failure| failure.public())?;
+        self.write_ftp_accounts()
+            .await
+            .map_err(|failure| failure.public())
+    }
+
     /// Settings, accounts and service again from `state.db`, if FTP is on.
     pub(super) async fn restore_ftp(&self) {
         if !self.ftp_installed() {
@@ -195,6 +213,15 @@ impl<R: CommandRunner> Dispatcher<R> {
         .await;
         if let Err(error) = done {
             tracing::error!(%error, "the FTP server could not be restored");
+            let text = format!("the FTP server could not be restored after the start: {error}");
+            let _ = acpalius_core::db::events::record(
+                &self.pool,
+                acpalius_core::db::events::Severity::Warning,
+                "ftp",
+                &text,
+                true,
+            )
+            .await;
         }
     }
 
@@ -205,10 +232,19 @@ impl<R: CommandRunner> Dispatcher<R> {
             .await
             .map_err(|error| Failure::Apply(error.into()))?;
         if done.success {
-            Ok(())
-        } else {
-            Err(broken("systemctl", done.stderr))
+            return Ok(());
         }
+        // "see journalctl" helps nobody in a browser: the lines are told here.
+        let journal = self
+            .runner
+            .run(
+                "journalctl",
+                &["-u", SERVICE, "-n", "15", "--no-pager", "-o", "cat"],
+            )
+            .await
+            .map(|output| output.stdout)
+            .unwrap_or_default();
+        Err(broken("systemctl", format!("{}\n{}", done.stderr, journal)))
     }
 
     /// The accounts, if the server is on. Nothing to do while it is off: they

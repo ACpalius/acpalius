@@ -588,6 +588,9 @@ pub(super) struct FtpForm {
     per_ip: String,
     #[serde(default)]
     idle_minutes: String,
+    // "instance": the form of Service Settings, which it goes back to.
+    #[serde(default)]
+    back: String,
 }
 
 /// Starts or stops the FTP server for every site. Plain FTP carries
@@ -596,6 +599,11 @@ pub(super) struct FtpForm {
 pub(super) async fn ftp(State(state): State<AppState>, request: Protected<FtpForm>) -> Page {
     let enabled = request.form.enabled == "yes";
     let require_tls = request.form.tls == "yes";
+    let page = if request.form.back == "instance" {
+        "/admin/instance/settings/ftp"
+    } else {
+        "/admin/settings#ftp"
+    };
     let number = |text: &str| text.trim().parse().ok();
     let form = &request.form;
     let Some(limits) = number(&form.max_clients)
@@ -603,7 +611,10 @@ pub(super) async fn ftp(State(state): State<AppState>, request: Protected<FtpFor
         .zip(number(&form.idle_minutes))
         .and_then(|((clients, per_ip), idle)| FtpLimits::new(clients, per_ip, idle).ok())
     else {
-        return redirect("/admin/settings?error=invalid#ftp");
+        return redirect(&format!(
+            "{}?error=invalid",
+            page.split('#').next().unwrap_or(page)
+        ));
     };
     let detail = match (enabled, require_tls) {
         (false, _) => "off",
@@ -615,13 +626,5 @@ pub(super) async fn ftp(State(state): State<AppState>, request: Protected<FtpFor
         require_tls,
         limits,
     };
-    order(
-        &state,
-        &request.user,
-        "/admin/settings#ftp",
-        "ftp.server",
-        detail,
-        change,
-    )
-    .await
+    order(&state, &request.user, page, "ftp.server", detail, change).await
 }

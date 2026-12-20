@@ -751,11 +751,17 @@ texts! {
     update_timed_out: "The update took too long and was stopped. Check the log, then try again.", "Güncelleme çok uzun sürdü ve durduruldu. Günlüğe bakıp yeniden deneyin.";
     update_failed: "The update failed. The reason is in the log below.", "Güncelleme başarısız oldu. Nedeni aşağıdaki günlükte.";
     migrate_title: "Move a server", "Sunucu taşı";
-    migrate_hint: "Sign in to the old server over SSH and bring its sites and databases here. The old server is only read. The password is not stored.", "Eski sunucuya SSH ile bağlanıp sitelerini ve veritabanlarını buraya alın. Eski sunucudan yalnızca okunur. Parola saklanmaz.";
+    migrate_hint: "Sign in to the old server over SSH (root, or a site's own user) and bring its sites and databases here, or over FTP/FTPS to bring the files of one site. The old server is only read. The password is not stored.", "Eski sunucuya SSH ile (root veya bir sitenin kendi kullanıcısı) bağlanıp sitelerini ve veritabanlarını buraya alın; ya da FTP/FTPS ile tek bir sitenin dosyalarını alın. Eski sunucudan yalnızca okunur. Parola saklanmaz.";
     migrate_panel: "Old panel", "Kaynak panel";
     migrate_host: "Server IP or host name", "Sunucu IP'si veya adı";
     migrate_port: "SSH port", "SSH portu";
     migrate_user: "User", "Kullanıcı";
+    migrate_ftp_note: "Over FTP only the files of one site can be moved. The database is not moved: export it from the old server and import it here yourself.", "FTP ile yalnızca tek bir sitenin dosyaları taşınır. Veritabanı taşınmaz: eski sunucudan dışa aktarıp burada kendiniz içe aktarın.";
+    migrate_ftp_folder: "Folder of the site on the FTP server", "Sitenin FTP sunucusundaki klasörü";
+    migrate_ftp_folder_hint: "/ for the whole FTP account, or for example /htdocs/example.com", "Tüm FTP hesabı için /, ya da örneğin /htdocs/example.com";
+    migrate_ftp_kind: "What the site is", "Site türü";
+    migrate_ftp_static: "Static (no PHP)", "Statik (PHP yok)";
+    migrate_port_hint: "22 for SSH, 21 for FTP", "SSH için 22, FTP için 21";
     migrate_user_hint: "root moves every site and database. A site's own user (for example the CloudPanel site user) moves only the sites in its own home folder, with the database login found in the site's wp-config.php or .env; no root access is needed.", "root tüm siteleri ve veritabanlarını taşır. Bir sitenin kendi kullanıcısı (örneğin CloudPanel site kullanıcısı) yalnızca kendi ev klasöründeki siteleri taşır; veritabanı girişi sitenin wp-config.php veya .env dosyasından alınır, root erişimi gerekmez.";
     migrate_password: "Password", "Parola";
     migrate_connect: "Connect", "Bağlan";

@@ -2,11 +2,22 @@
 {% if let Some(reason) = reason %}
 <div class="alert alert-danger">{{ t.migrate_failed }}{% if !reason.is_empty() %}<br><strong>{{ reason }}</strong>{% endif %}</div>
 {% elif let Some(fingerprint) = fingerprint %}
+{% if fingerprint == "ftp" %}
+<input type="hidden" name="fingerprint" value="ftp">
+<div class="alert alert-warning">{{ t.migrate_ftp_note }}</div>
+<div class="row">
+  <div class="col-md-4 mb-3"><label class="form-label" for="ftp_domain">{{ t.domain }}</label><input class="form-control" id="ftp_domain" name="ftp_domain" required placeholder="example.com" autocomplete="off"></div>
+  <div class="col-md-4 mb-3"><label class="form-label" for="ftp_folder">{{ t.migrate_ftp_folder }}</label><input class="form-control" id="ftp_folder" name="ftp_folder" value="/" required autocomplete="off"><span class="form-hint">{{ t.migrate_ftp_folder_hint }}</span></div>
+  <div class="col-md-4 mb-3"><label class="form-label" for="ftp_kind">{{ t.migrate_ftp_kind }}</label><select class="form-select" id="ftp_kind" name="ftp_kind"><option value="php">PHP</option><option value="wordpress">WordPress</option><option value="laravel">Laravel</option><option value="symfony">Symfony</option><option value="static">{{ t.migrate_ftp_static }}</option></select></div>
+</div>
+<button type="button" class="btn btn-cta" hx-post="/admin/migrate" hx-target="#progress" hx-confirm="{{ t.migrate_confirm }}">{{ t.migrate_start }}</button>
+{% else %}
 <input type="hidden" name="fingerprint" value="{{ fingerprint }}">
 <p>{{ t.migrate_key }} <code>{{ fingerprint }}</code></p>
 <span class="acp-cardhelp">{% call ui::help("help-migrate-step-1", t.help_title, t.close) %}{{ t.migrate_key_hint }}{% endcall %}</span>
 <button type="button" class="btn btn-primary" hx-post="/admin/migrate/scan" hx-target="#found">{{ t.migrate_list }}</button>
 <div id="found" class="mt-3"></div>
+{% endif %}
 {% elif sites.is_empty() %}
 <p>{{ t.migrate_none }}</p>
 {% else %}

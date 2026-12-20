@@ -71,7 +71,8 @@ impl Notifier {
         let notice = Notice {
             severity: *severity,
             title: format!("ACpalius: {source}"),
-            text: message.clone(),
+            // The first line: what follows is for the Events page.
+            text: message.lines().next().unwrap_or_default().to_owned(),
         };
         // All at once, so one slow service does not hold up the others.
         let [a, b, c, d, e] = Channel::ALL;

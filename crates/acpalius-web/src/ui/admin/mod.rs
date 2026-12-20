@@ -23,6 +23,7 @@ mod backups;
 mod cleanup;
 mod databases;
 mod events;
+mod ftp;
 mod guard;
 mod health;
 mod instance;
@@ -170,6 +171,7 @@ pub(super) fn routes() -> Router<AppState> {
         )
         .route("/admin/instance/settings/redis/save", post(redis::save))
         .route("/admin/instance/settings/redis/reset", post(redis::reset))
+        .route(ftp::PAGE, get(ftp::page))
         .route(openresty::PAGE, get(openresty::page))
         .route(
             "/admin/instance/settings/openresty/tweaks",
@@ -459,7 +461,7 @@ async fn order_within(
         Some(DaemonResponse::Error { code, message }) => {
             said = format!(
                 "{detail}: {}",
-                message.chars().take(300).collect::<String>()
+                message.chars().take(1000).collect::<String>()
             );
             Some(error_code(code))
         }

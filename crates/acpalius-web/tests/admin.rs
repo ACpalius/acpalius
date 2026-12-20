@@ -491,7 +491,7 @@ async fn each_form_of_the_area_sends_its_own_request() {
     assert!(done.contains(&"server.hostname") && done.contains(&"server.timezone"));
     let page = panel
         .app
-        .get("/admin/events", Some(&panel.login))
+        .get("/admin/events?tab=audit", Some(&panel.login))
         .await
         .body;
     assert!(page.contains("server.hostname") && page.contains("web-1.example.com"));

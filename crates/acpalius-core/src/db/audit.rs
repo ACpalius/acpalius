@@ -6,10 +6,11 @@ use super::DbError;
 
 /// Older entries are dropped, so failed logins cannot fill the disk.
 const KEPT: i64 = 10_000;
-const MAX_TEXT: usize = 200;
+const MAX_TEXT: usize = 1000;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
+    pub id: i64,
     pub at: String,
     pub actor: String,
     pub action: String,
@@ -49,7 +50,7 @@ pub async fn record(
 pub async fn latest(pool: &SqlitePool, limit: i64) -> Result<Vec<Entry>, DbError> {
     Ok(sqlx::query_as!(
         Entry,
-        r#"SELECT at, actor, action, detail, success AS "success: bool"
+        r#"SELECT id, at, actor, action, detail, success AS "success: bool"
            FROM audit_log ORDER BY id DESC LIMIT ?"#,
         limit
     )
@@ -68,9 +69,15 @@ mod tests {
             .await
             .unwrap();
         record(&pool, "root", "login", "", true).await.unwrap();
-        record(&pool, "root", "hostname", &"x".repeat(500), false)
-            .await
-            .unwrap();
+        record(
+            &pool,
+            "root",
+            "hostname",
+            &"x".repeat(MAX_TEXT + 100),
+            false,
+        )
+        .await
+        .unwrap();
         let entries = latest(&pool, 10).await.unwrap();
         assert_eq!(entries.len(), 2);
         assert_eq!(entries[0].action, "hostname");

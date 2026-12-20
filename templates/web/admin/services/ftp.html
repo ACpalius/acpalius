@@ -1,0 +1,43 @@
+{% extends "web/admin/services/layout.html" %}
+{% import "web/components/ui.html" as ui %}
+
+{% block service %}
+<div class="card">
+  {% call ui::card_header(t.ftp_title) %}
+    {% if on %}{% call ui::badge("ok", t.ftp_on) %}{% endcall %}{% else %}{% call ui::badge("warn", t.ftp_off) %}{% endcall %}{% endif %}
+  {% endcall %}
+  <div class="card-body">
+    <span class="acp-cardhelp">{% call ui::help("help-ftp-svc", t.help_title, t.close) %}{{ t.ftp_text }} {{ t.ftp_ports }}{% endcall %}</span>
+    <form method="post" action="/admin/settings/ftp">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <input type="hidden" name="back" value="instance">
+      <label class="form-check form-switch mb-2">
+        <input class="form-check-input" type="checkbox" name="enabled" value="yes"{% if on %} checked{% endif %}>
+        <span class="form-check-label">{{ t.ftp_enable }}</span>
+      </label>
+      <label class="form-check form-switch mb-1">
+        <input class="form-check-input" type="checkbox" name="tls" value="yes"{% if tls_required %} checked{% endif %}>
+        <span class="form-check-label">{{ t.ftp_tls }}</span>
+      </label> {% call ui::help("help-ftp-svc-2", t.help_title, t.close) %}{{ t.ftp_tls_hint }}{% endcall %}
+      <div class="row g-3 mt-1">
+        <div class="col-sm-4 acp-field">
+          <label class="form-label" for="ftp-clients">{{ t.ftp_max_clients }}</label>
+          <input class="form-control" id="ftp-clients" name="max_clients" inputmode="numeric" pattern="[0-9]*" required value="{{ limits.max_clients }}">
+          <span class="form-hint">{{ acpalius_core::ftp::FtpLimits::CLIENTS.0 }}–{{ acpalius_core::ftp::FtpLimits::CLIENTS.1 }}</span>
+        </div>
+        <div class="col-sm-4 acp-field">
+          <label class="form-label" for="ftp-per-ip">{{ t.ftp_per_ip }}</label>
+          <input class="form-control" id="ftp-per-ip" name="per_ip" inputmode="numeric" pattern="[0-9]*" required value="{{ limits.per_ip }}">
+          <span class="form-hint">{{ acpalius_core::ftp::FtpLimits::PER_IP.0 }}–{{ acpalius_core::ftp::FtpLimits::PER_IP.1 }}</span>
+        </div>
+        <div class="col-sm-4 acp-field">
+          <label class="form-label" for="ftp-idle">{{ t.ftp_idle }}</label>
+          <input class="form-control" id="ftp-idle" name="idle_minutes" inputmode="numeric" pattern="[0-9]*" required value="{{ limits.idle_minutes }}">
+          <span class="form-hint">{{ acpalius_core::ftp::FtpLimits::IDLE.0 }}–{{ acpalius_core::ftp::FtpLimits::IDLE.1 }}</span>
+        </div>
+      </div>
+      <div class="acp-actions mt-3"><button class="btn btn-primary">{{ t.save }}</button></div>
+    </form>
+  </div>
+</div>
+{% endblock %}
