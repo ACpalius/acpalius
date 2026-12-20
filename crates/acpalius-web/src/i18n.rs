@@ -818,6 +818,14 @@ texts! {
     scan_schedule: "Nightly scan", "Gece taraması";
     scan_schedule_on: "Scan every site once a day", "Her siteyi günde bir kez tara";
     scan_hour: "Hour (server time)", "Saat (sunucu saati)";
+    release_notes: "Release notes", "Sürüm notları";
+    updates_daily: "The server looks for news once a day and tells you in the notifications; nothing is installed unless you press the button.", "Sunucu günde bir kez yenilik arar ve bildirimlerde söyler; düğmeye basmadıkça hiçbir şey kurulmaz.";
+    reboot_server: "Restart server", "Sunucuyu yeniden başlat";
+    reboot_graceful: "Graceful restart", "Düzgün yeniden başlatma";
+    reboot_graceful_hint: "Stops the services in order, saves what is open, then restarts. Use this normally.", "Servisleri sırayla durdurur, açık olanı kaydeder, sonra yeniden başlatır. Normalde bunu kullanın.";
+    reboot_hard: "Hard reset", "Sert sıfırlama";
+    reboot_hard_hint: "Restarts at once without stopping the services, like pressing the reset button. Data not yet written can be lost. Only when the graceful restart does not work.", "Servisleri durdurmadan hemen yeniden başlatır, sıfırlama düğmesi gibi. Henüz yazılmamış veri kaybolabilir. Yalnızca düzgün yeniden başlatma işe yaramazsa.";
+    reboot_confirm: "The server goes offline for a minute or two and the panel is out of reach meanwhile. Continue?", "Sunucu bir iki dakika kapalı kalır ve panele bu sürede ulaşılamaz. Devam edilsin mi?";
     scan_clock: "Server time now:", "Sunucu saati şu an:";
     cs_search: "Search an address", "Adres ara";
     cs_search_button: "Search", "Ara";

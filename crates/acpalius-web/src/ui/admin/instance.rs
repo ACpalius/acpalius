@@ -226,6 +226,30 @@ pub(super) async fn signal(State(state): State<AppState>, request: Protected<Sig
     .await
 }
 
+#[derive(Deserialize)]
+pub(super) struct RebootForm {
+    mode: String,
+}
+
+/// Restarts the server: `graceful` stops everything in order, `hard` does not.
+pub(super) async fn reboot(State(state): State<AppState>, request: Protected<RebootForm>) -> Page {
+    let hard = match request.form.mode.as_str() {
+        "graceful" => false,
+        "hard" => true,
+        _ => return redirect("/admin/instance?error=invalid"),
+    };
+    let mode = request.form.mode.clone();
+    order(
+        &state,
+        &request.user,
+        "/admin/instance",
+        "server.reboot",
+        &mode,
+        DaemonRequest::Reboot { hard },
+    )
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

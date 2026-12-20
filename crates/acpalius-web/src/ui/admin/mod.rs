@@ -59,6 +59,7 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/admin/instance/processes", get(instance::processes))
         .route("/admin/instance/service", post(instance::control))
         .route("/admin/instance/signal", post(instance::signal))
+        .route("/admin/instance/reboot", post(instance::reboot))
         .route("/admin/tools", get(tools::page))
         .route("/admin/cleanup", get(cleanup::page).post(cleanup::run))
         .route("/admin/health", get(health::page))

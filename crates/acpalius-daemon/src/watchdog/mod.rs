@@ -42,6 +42,8 @@ const HOUR: u64 = 3600;
 const SELF: &str = "acpalius-daemon.service";
 /// Set once the administrator has heard that disk limits are not enforced.
 const QUOTA_TOLD: &str = "disk_quota_told";
+/// The last list of available updates people were told of.
+const UPDATES_TOLD: &str = "updates_told";
 /// Services the administrator stopped from the panel, space separated.
 pub const PAUSED_SETTING: &str = "watchdog_paused";
 pub const EMERGENCY_SETTING: &str = "disk_emergency";
@@ -121,6 +123,8 @@ pub struct Watchdog<R> {
     quota_told: bool,
     /// The changed system files that were already reported.
     integrity: Vec<String>,
+    /// When the packages and the panel were last asked for news.
+    updates_at: Option<u64>,
 }
 
 /// Units of the operating system that fail on many rented servers and that
@@ -151,6 +155,7 @@ impl<R: CommandRunner> Watchdog<R> {
             rotated: None,
             quota_told: false,
             integrity: Vec::new(),
+            updates_at: None,
         }
     }
 
@@ -179,6 +184,7 @@ impl<R: CommandRunner> Watchdog<R> {
             };
             if round.is_multiple_of(HEALTH_ROUNDS) {
                 alerts.extend(self.check_health(unix_now()).await);
+                alerts.extend(self.check_updates(unix_now()).await);
                 self.back_up(unix_now()).await;
                 self.rotate_logs(unix_now()).await;
             }
@@ -250,6 +256,20 @@ impl<R: CommandRunner> Watchdog<R> {
         let mut names: Vec<String> = units::CRITICAL.iter().map(|&n| n.to_owned()).collect();
         let critical = names.len();
         names.extend(applications(&self.layout, &sites));
+        // Watched like the rest: CrowdSec when it is installed, the FTP server
+        // while FTP is switched on.
+        if self.layout.root.join("usr/bin/cscli").is_file() {
+            names.push("crowdsec.service".to_owned());
+        }
+        let ftp_on = config::setting(&self.pool, acpalius_core::ftp::FTP_SETTING)
+            .await
+            .ok()
+            .flatten()
+            .as_deref()
+            == Some("on");
+        if ftp_on && self.layout.root.join("usr/sbin/pure-ftpd").is_file() {
+            names.push("pure-ftpd.service".to_owned());
+        }
         let Some(found) = self.show(&names).await else {
             return alerts;
         };
@@ -358,6 +378,83 @@ impl<R: CommandRunner> Watchdog<R> {
                 .map(str::to_owned)
                 .collect()
         })
+    }
+
+    /// Once a day: the repositories and the panel's releases are asked for news.
+    /// People are told when the list changes, once, and choose for themselves.
+    pub async fn check_updates(&mut self, now: u64) -> Vec<Alert> {
+        if self
+            .updates_at
+            .is_some_and(|at| now.saturating_sub(at) < 24 * HOUR)
+        {
+            return Vec::new();
+        }
+        self.updates_at = Some(now);
+        let plain = [("LC_ALL", "C"), ("DEBIAN_FRONTEND", "noninteractive")];
+        let refresh = ["-o", "DPkg::Lock::Timeout=60", "update"];
+        if let Err(error) = self
+            .runner
+            .run_with("apt-get", &refresh, &plain, Duration::from_secs(240))
+            .await
+        {
+            tracing::warn!(%error, "the package lists could not be refreshed");
+        }
+        let mut news: Vec<String> = Vec::new();
+        let cli = "/usr/local/sbin/acpalius-cli";
+        if let Ok(output) = self.runner.run(cli, &["update", "--check"]).await
+            && let Some(release) = crate::dispatch::newer(&output.stdout)
+        {
+            news.push(format!("ACpalius {release}"));
+        }
+        let list = self
+            .runner
+            .run_with(
+                "apt",
+                &["list", "--upgradable"],
+                &plain,
+                Duration::from_secs(60),
+            )
+            .await;
+        if let Ok(list) = list {
+            let mut counts: std::collections::BTreeMap<&str, usize> =
+                std::collections::BTreeMap::new();
+            for (component, _) in acpalius_core::packages::upgrades(&list.stdout) {
+                *counts.entry(component.label()).or_default() += 1;
+            }
+            news.extend(
+                counts
+                    .into_iter()
+                    .map(|(name, count)| format!("{name} ({count})")),
+            );
+        }
+        let message = if news.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "Updates are available: {}. Open Tools, Updates to look at them; nothing is installed unless you ask.",
+                news.join(", ")
+            )
+        };
+        let before = config::setting(&self.pool, UPDATES_TOLD)
+            .await
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        if message == before {
+            return Vec::new();
+        }
+        if let Err(error) = config::set_setting(&self.pool, UPDATES_TOLD, &message).await {
+            tracing::warn!(%error, "cannot keep what was told about updates");
+        }
+        if message.is_empty() {
+            return Vec::new();
+        }
+        vec![Alert {
+            severity: Severity::Info,
+            source: "updates".into(),
+            message,
+            announce: true,
+        }]
     }
 
     pub async fn check_health(&mut self, now: u64) -> Vec<Alert> {

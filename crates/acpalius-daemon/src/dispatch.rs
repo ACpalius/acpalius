@@ -494,6 +494,7 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
             DaemonRequest::CrowdsecLookup { address } => {
                 answer(self.crowdsec_lookup(address).await)
             }
+            DaemonRequest::Reboot { hard } => answer(self.reboot(hard).await),
             DaemonRequest::CrowdsecPower { enabled } => answer(self.crowdsec_power(enabled).await),
             DaemonRequest::TrustAddress { address } => answer(self.trust_address(address).await),
             DaemonRequest::SetPanelAccess { access } => answer(self.set_panel_access(access).await),
@@ -697,6 +698,7 @@ mod resolver;
 mod rootlogin;
 mod stats;
 mod update;
+pub(crate) use update::newer;
 mod wordpress;
 
 #[cfg(test)]

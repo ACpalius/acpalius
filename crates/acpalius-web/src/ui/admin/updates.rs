@@ -27,7 +27,84 @@ const ASK_WAIT: Duration = Duration::from_secs(45);
 /// Longer than the daemon's own limit for asking the repositories.
 const PACKAGE_WAIT: Duration = Duration::from_secs(250);
 
+/// The changelog of the release the panel is, written into the program.
+const CHANGELOG: &str = include_str!("../../../../../CHANGELOG.md");
+/// Versions shown in the release notes.
+const NOTES_SHOWN: usize = 12;
+
+pub(super) struct NoteGroup {
+    pub title: String,
+    pub items: Vec<String>,
+}
+
+pub(super) struct Note {
+    pub version: String,
+    pub date: String,
+    pub groups: Vec<NoteGroup>,
+}
+
+fn plain(text: &str) -> String {
+    text.replace("**", "").replace('`', "").trim().to_owned()
+}
+
+/// The changelog as notes in one language: every entry has the English line
+/// first and the Turkish one indented under it.
+fn notes(text: &str, turkish: bool) -> Vec<Note> {
+    let pick = |both: &str| -> String {
+        let mut parts = both.split(" · ");
+        let en = parts.next().unwrap_or_default();
+        plain(if turkish {
+            parts.next().unwrap_or(en)
+        } else {
+            en
+        })
+    };
+    let mut found: Vec<Note> = Vec::new();
+    let mut items: Vec<(String, String)> = Vec::new();
+    let mut close = |found: &mut Vec<Note>, items: &mut Vec<(String, String)>| {
+        if let Some(group) = found.last_mut().and_then(|note| note.groups.last_mut()) {
+            group.items = items
+                .drain(..)
+                .map(|(en, tr)| if turkish && !tr.is_empty() { tr } else { en })
+                .collect();
+        }
+        items.clear();
+    };
+    for line in text.lines() {
+        if let Some(head) = line.strip_prefix("## [") {
+            close(&mut found, &mut items);
+            let (version, rest) = head.split_once(']').unwrap_or((head, ""));
+            found.push(Note {
+                version: version.to_owned(),
+                date: rest.trim_start_matches(" - ").trim().to_owned(),
+                groups: Vec::new(),
+            });
+        } else if let Some(title) = line.strip_prefix("### ") {
+            close(&mut found, &mut items);
+            if let Some(note) = found.last_mut() {
+                note.groups.push(NoteGroup {
+                    title: pick(title),
+                    items: Vec::new(),
+                });
+            }
+        } else if let Some(entry) = line.strip_prefix("- ") {
+            items.push((plain(entry), String::new()));
+        } else if line.starts_with("  ") && !line.trim().is_empty() {
+            if let Some((_, tr)) = items.last_mut() {
+                if tr.is_empty() {
+                    *tr = plain(line);
+                }
+            }
+        }
+    }
+    close(&mut found, &mut items);
+    found.truncate(NOTES_SHOWN);
+    found
+}
+
 page!("web/admin/updates.html" UpdatesTemplate {
+    tab: &'static str,
+    notes: Vec<Note>,
     info: Option<UpdateInfo>,
     progress: Option<Progress>,
     state_text: &'static str,
@@ -39,6 +116,8 @@ page!("web/admin/updates.html" UpdatesTemplate {
 
 #[derive(Deserialize)]
 pub(super) struct View {
+    #[serde(default)]
+    tab: String,
     #[serde(default)]
     check: String,
     #[serde(default)]
@@ -91,9 +170,19 @@ pub(super) async fn page(
     let live = info.as_ref().is_none_or(|info| info.running)
         || report.as_ref().is_some_and(|report| report.running);
     let started = !view.started.is_empty() && !live;
+    let tab = if view.tab == "notes" {
+        "notes"
+    } else {
+        "updates"
+    };
+    let notes = if tab == "notes" {
+        notes(CHANGELOG, t.code_tag == "tr")
+    } else {
+        Vec::new()
+    };
     let frame = Frame::new(&state, &headers, user, &outcome).await;
     render(&UpdatesTemplate::of(
-        frame, "tools", info, run, state_text, level, report, live, started,
+        frame, "tools", tab, notes, info, run, state_text, level, report, live, started,
     ))
 }
 
@@ -146,4 +235,23 @@ pub(super) async fn upgrade(
     };
     let action = PackageAction::Upgrade(component);
     packages_order(&state, &request.user, action, component.name()).await
+}
+
+#[cfg(test)]
+mod notes_tests {
+    use super::*;
+
+    #[test]
+    fn the_changelog_is_read_in_either_language() {
+        let text = "## [1.0.1] - 2026-01-02\n\n### Fixed · Düzeltilenler\n\n- **Thing** works.\n  **Şey** çalışır.\n";
+        let en = notes(text, false);
+        assert_eq!(en[0].version, "1.0.1");
+        assert_eq!(en[0].date, "2026-01-02");
+        assert_eq!(en[0].groups[0].title, "Fixed");
+        assert_eq!(en[0].groups[0].items, ["Thing works."]);
+        let tr = notes(text, true);
+        assert_eq!(tr[0].groups[0].title, "Düzeltilenler");
+        assert_eq!(tr[0].groups[0].items, ["Şey çalışır."]);
+        assert!(!notes(CHANGELOG, false).is_empty());
+    }
 }
