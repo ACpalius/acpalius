@@ -185,6 +185,7 @@ impl Remote {
     /// is sent anywhere.
     async fn connect(job: MigrateJob) -> Result<Self, ImportError> {
         job.validate()?;
+        ensure_tool("sshpass", "sshpass").await?;
         let keys = host_keys(job.login.host(), job.login.port()).await?;
         let Some((line, _)) = keys.iter().find(|(_, print)| *print == job.fingerprint) else {
             return Err(failed(
@@ -425,20 +426,7 @@ impl Remote {
             memory: 512,
             password_to_file: true,
         };
-        // Only a site that is still there is filled again.
-        let at = match read_unfinished()
-            .into_iter()
-            .find(|(domain, _)| *domain == site.domain)
-        {
-            Some((_, id)) => match SiteId::new(id) {
-                Ok(id) => acpalius_core::db::get_site(pool, id)
-                    .await
-                    .is_ok_and(|found| found.domain == site.domain)
-                    .then_some(id),
-                Err(_) => None,
-            },
-            None => None,
-        };
+        let at = resume_at(pool, &site.domain).await;
         let note = import::run(pool, what, at, &|step, id| {
             board.step(&site.domain, step);
             keep_unfinished(&site.domain, Some(id.get()));
@@ -563,7 +551,13 @@ fn take_job(path: &Path) -> Result<MigrateJob, ImportError> {
 
 /// Prints the sites found, as JSON.
 pub async fn scan(job: &Path) -> Result<(), ImportError> {
-    let remote = Remote::connect(take_job(job)?).await?;
+    let job = take_job(job)?;
+    // Over FTP nothing can be listed: the person says which folder is the site.
+    if job.login.panel == SourcePanel::Ftp {
+        println!("[]");
+        return Ok(());
+    }
+    let remote = Remote::connect(job).await?;
     let sites = remote.sites().await?;
     let text = serde_json::to_string(&sites).map_err(|_| failed("scan", b"cannot be written"))?;
     println!("{text}");
@@ -572,6 +566,9 @@ pub async fn scan(job: &Path) -> Result<(), ImportError> {
 
 pub async fn run(pool: &SqlitePool, job: &Path) -> Result<(), ImportError> {
     let job = take_job(job)?;
+    if job.login.panel == SourcePanel::Ftp {
+        return run_ftp(pool, job).await;
+    }
     let board = Board::new(&job.domains);
     let domains = job.domains.clone();
     let found = async {
