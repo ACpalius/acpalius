@@ -89,6 +89,7 @@ mod site;
 mod ssl;
 mod styleguide;
 mod support;
+mod vhost_rules;
 mod wordpress;
 
 type Page = Result<Response, AppError>;
@@ -109,6 +110,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .merge(support::routes())
         .merge(dashboard::routes())
         .merge(protection::routes())
+        .merge(vhost_rules::routes())
         .merge(site::routes())
         .merge(services::routes())
         .merge(files::routes())

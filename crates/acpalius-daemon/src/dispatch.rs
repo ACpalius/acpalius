@@ -107,6 +107,9 @@ pub struct Dispatcher<R> {
     backups: crate::backup::Backups<R>,
     malware: crate::malware::Scanner<R>,
     php_versions: crate::php_versions::Versions<R>,
+    /// How the newest Let's Encrypt order of each site is going.
+    acme_progress:
+        std::sync::Mutex<std::collections::HashMap<SiteId, acpalius_core::acme::AcmeProgress>>,
 }
 
 impl<R: CommandRunner> Dispatcher<R> {
@@ -136,6 +139,7 @@ impl<R: CommandRunner> Dispatcher<R> {
             ),
             server: ServerConfigurator::new(layout, runner),
             helper: Helper::default(),
+            acme_progress: std::sync::Mutex::default(),
             cloudflare: Arc::new(crate::dns::Http),
             acme: Arc::new(crate::acme::Network),
         }
@@ -330,6 +334,9 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
                 site_id,
                 plan,
             } => answer(self.issue_letsencrypt(user_id, site_id, plan).await),
+            DaemonRequest::LetsEncryptProgress { site_id } => DaemonResponse::LetsEncryptProgress {
+                progress: self.acme_progress_of(site_id),
+            },
             DaemonRequest::IssuePanelLetsEncrypt { user_id, method } => {
                 answer(self.issue_panel_letsencrypt(user_id, method).await)
             }

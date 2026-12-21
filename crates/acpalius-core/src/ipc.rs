@@ -92,6 +92,10 @@ pub enum DaemonRequest {
         site_id: SiteId,
         plan: crate::acme::AcmePlan,
     },
+    /// How the newest Let's Encrypt order of a site is going.
+    LetsEncryptProgress {
+        site_id: SiteId,
+    },
     /// A certificate from Let's Encrypt for the panel's own public name, ordered
     /// with the account of the administrator `user_id` and renewed by the daemon.
     IssuePanelLetsEncrypt {
@@ -479,6 +483,10 @@ pub enum DaemonResponse {
     },
     CfSsl {
         state: crate::cfssl::CfSslState,
+    },
+    LetsEncryptProgress {
+        /// `None` when no order was made since the daemon started.
+        progress: Option<crate::acme::AcmeProgress>,
     },
     Cron {
         runs: Vec<crate::cron::CronRun>,

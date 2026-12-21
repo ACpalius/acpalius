@@ -1,4 +1,10 @@
-# API and command line
+
+| `users list`, `users delete NAME [--yes]` | The panel's accounts |
+| `sites list`, `sites delete DOMAIN [--yes]` | The sites |
+| `sites lets-encrypt DOMAIN [--no-www] [--dns]` | Let's Encrypt certificate |
+| `sites install-certificate DOMAIN --private-key F --certificate F` | A certificate you already have |
+
+Every command, and where each CloudPanel `clpctl` command went: [CLI.md](../CLI.md).# API and command line
 
 ## API key
 **Admin Area → Security → API keys**: read only, or read and change, with allowed IP addresses. The key is shown once.

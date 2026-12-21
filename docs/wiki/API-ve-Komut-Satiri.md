@@ -1,4 +1,10 @@
-# API ve komut satırı
+
+| `users list`, `users delete AD [--yes]` | Panel hesapları |
+| `sites list`, `sites delete ALANADI [--yes]` | Siteler |
+| `sites lets-encrypt ALANADI [--no-www] [--dns]` | Let's Encrypt sertifikası |
+| `sites install-certificate ALANADI --private-key D --certificate D` | Elinizdeki sertifikayı kurar |
+
+Tüm komutlar ve CloudPanel `clpctl` komutlarının karşılıkları: [CLI.tr.md](../CLI.tr.md).# API ve komut satırı
 
 ## API anahtarı
 **Yönetim Alanı → Güvenlik → API anahtarları**: yalnızca okuma ya da okuma ve değiştirme, izin verilen IP adresleri. Anahtar bir kez gösterilir.

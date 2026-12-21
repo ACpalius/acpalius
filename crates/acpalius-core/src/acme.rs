@@ -107,6 +107,56 @@ impl AcmeProblem {
     }
 }
 
+/// Where an order stands, step by step. The percent is what the panel draws.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AcmeStage {
+    Preparing,
+    Vhost,
+    Account,
+    Order,
+    Proving,
+    Issuing,
+    Installing,
+    Done,
+}
+
+impl AcmeStage {
+    pub fn percent(self) -> u8 {
+        match self {
+            Self::Preparing => 5,
+            Self::Vhost => 15,
+            Self::Account => 30,
+            Self::Order => 45,
+            Self::Proving => 60,
+            Self::Issuing => 80,
+            Self::Installing => 92,
+            Self::Done => 100,
+        }
+    }
+
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Preparing => "preparing",
+            Self::Vhost => "vhost",
+            Self::Account => "account",
+            Self::Order => "order",
+            Self::Proving => "proving",
+            Self::Issuing => "issuing",
+            Self::Installing => "installing",
+            Self::Done => "done",
+        }
+    }
+}
+
+/// How the newest order of a site is going. `error` is a problem code once it failed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AcmeProgress {
+    pub running: bool,
+    pub stage: AcmeStage,
+    pub error: String,
+}
+
 /// The settings row that says Let's Encrypt's test servers are used.
 pub const ACME_STAGING_SETTING: &str = "acme_staging";
 

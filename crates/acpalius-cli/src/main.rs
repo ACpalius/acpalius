@@ -5,6 +5,7 @@ mod daemon;
 mod doctor;
 mod health;
 mod import;
+mod manage;
 mod packages;
 mod secret;
 mod server_import;
@@ -142,6 +143,12 @@ enum Command {
     },
     /// Restart sites' PHP that still runs a program an upgrade replaced
     RestartStale,
+    /// The panel.s accounts
+    #[command(subcommand)]
+    Users(manage::Users),
+    /// The sites: list, delete, certificates
+    #[command(subcommand)]
+    Sites(manage::Sites),
 }
 
 #[derive(Subcommand)]
@@ -184,6 +191,8 @@ enum CliError {
     Import(#[from] import::ImportError),
     #[error(transparent)]
     Packages(#[from] packages::PackagesError),
+    #[error(transparent)]
+    Manage(#[from] manage::ManageError),
     #[error("the daemon answered something else than a rebuild report")]
     NotAReport,
     #[error("{0} of the things to rebuild failed")]
@@ -585,6 +594,18 @@ async fn run(cli: Cli) -> Result<(), CliError> {
             Ok(done?)
         }
         Command::RestartStale => Ok(packages::restart_stale()?),
+        Command::Users(command) => {
+            let pool = db::open_existing(&cli.db).await?;
+            let result = manage::users(&pool, command).await;
+            pool.close().await;
+            Ok(result?)
+        }
+        Command::Sites(command) => {
+            let pool = db::open_existing(&cli.db).await?;
+            let result = manage::sites(&pool, &cli.socket, command).await;
+            pool.close().await;
+            Ok(result?)
+        }
         Command::Doctor => {
             let checks = doctor_report(&cli.db, &cli.socket).await;
             print!("{}", health::render(&checks));

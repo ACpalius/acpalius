@@ -2,6 +2,33 @@
 
 All notable changes. English first, Türkçe below each entry.
 
+## [1.4.9] - 2026-12-21
+
+### Added · Eklenenler
+
+- **Ready-made vhost settings** (site *Vhost* tab), each with an info box: security headers, HSTS, refuse unusual request methods, refuse traffic-only crawlers, no hotlinking of your images, no camera/microphone/location, compress text, let browsers keep images and styles for a month. The panel writes the lines in the right place and checks them before they go live.
+  **Hazır vhost ayarları** (site *Vhost* sekmesi), her biri bilgi kutusuyla: güvenlik başlıkları, HSTS, olağan dışı istek yöntemlerini reddet, yalnızca trafik tüketen botları engelle, resimlerin başka sitelerce gösterilmesini engelle, kamera/mikrofon/konumu kapat, metni sıkıştır, tarayıcı resim ve stilleri bir ay saklasın. Panel satırları doğru yere yazar ve yayına girmeden önce denetler.
+- **Folder and file rules** without touching the vhost file: hide a folder, block a file, put a password on a folder (PHP in it is covered too), open a folder to one address only, redirect a page.
+  **Klasör ve dosya kuralları**, vhost dosyasına dokunmadan: klasörü gizle, dosyaya erişimi kapat, klasöre parola koy (içindeki PHP de kapsanır), klasörü yalnızca tek adrese aç, sayfayı yönlendir.
+- **A progress bar for Let's Encrypt**: percent and the step it is on (account, order, proof, signing, install). The order runs in the background and the page follows it.
+  **Let's Encrypt için ilerleme çubuğu**: yüzde ve hangi adımda olduğu (hesap, sipariş, doğrulama, imzalama, kurulum). Sipariş arka planda çalışır, sayfa onu izler.
+- **Command line**: `users list`, `users delete`, `sites list`, `sites delete`, `sites lets-encrypt`, `sites install-certificate`. All commands, and where each CloudPanel `clpctl` command went, are in `docs/CLI.md`.
+  **Komut satırı**: `users list`, `users delete`, `sites list`, `sites delete`, `sites lets-encrypt`, `sites install-certificate`. Tüm komutlar ve her CloudPanel `clpctl` komutunun karşılığı `docs/CLI.tr.md` içinde.
+
+### Fixed · Düzeltilenler
+
+- **Let's Encrypt behind Cloudflare's proxy**: with a Cloudflare account connected, a proxied domain is now proven with a DNS record instead of a file, which the proxy used to get in the way of. Without an account, the error says what to do.
+  **Cloudflare proxy'si arkasında Let's Encrypt**: Cloudflare hesabı bağlıysa proxy'li alan adı artık dosya yerine DNS kaydıyla doğrulanır; proxy bu dosyaya engel olabiliyordu. Hesap yoksa hata ne yapılacağını söyler.
+- **"Redirect HTTP to HTTPS" could not be saved**: the checkbox saved itself with a script the panel's security rules block, and its Save button was hidden. It has a real Save button now. The same fault is gone from the delete buttons of SSL, scheduled tasks and DNS.
+  **"HTTP'yi HTTPS'e yönlendir" kaydedilemiyordu**: kutu kendini panelin güvenlik kurallarının engellediği bir betikle kaydediyordu ve Kaydet düğmesi gizliydi. Artık gerçek bir Kaydet düğmesi var. Aynı hata SSL, zamanlanmış görevler ve DNS'in silme düğmelerinden de kaldırıldı.
+- **Which certificate visitors see**: the Cloudflare tab now explains that, with the orange cloud on, visitors get Cloudflare's own certificate (from Let's Encrypt or Google), and the Origin certificate is only used between Cloudflare and the server.
+  **Ziyaretçiler hangi sertifikayı görür**: Cloudflare sekmesi artık turuncu bulut açıkken ziyaretçilere Cloudflare'ın kendi sertifikasının (Let's Encrypt veya Google'dan) sunulduğunu, Origin sertifikasının yalnızca Cloudflare ile sunucu arasında kullanıldığını açıklar.
+
+### Removed · Kaldırılanlar
+
+- The "This can take a minute." note next to the Let's Encrypt button.
+  Let's Encrypt düğmesinin yanındaki "Bu bir dakika sürebilir." notu.
+
 ## [1.4.8] - 2026-12-21
 
 ### Added · Eklenenler

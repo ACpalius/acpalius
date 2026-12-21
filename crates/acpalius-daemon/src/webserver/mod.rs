@@ -10,6 +10,7 @@ use acpalius_core::db::config::{SiteConfig, TlsSettings};
 use acpalius_core::models::{Framework, IpAction, RuntimeMode, Site, SiteKind, SiteStatus};
 use acpalius_core::validation::SiteId;
 use acpalius_core::vhost::{self, VhostError, VhostRules};
+use acpalius_core::vhost_rules::{RuleKind, VhostOptions};
 use askama::Template;
 use tokio::sync::Mutex;
 
@@ -417,6 +418,152 @@ fn hardening_lines(site: &Site, config: &SiteConfig) -> Vec<String> {
     lines
 }
 
+/// The word of a folder in a `map`: the folder itself and everything below it.
+fn folder_pattern(path: &str) -> String {
+    format!("\"~^{}(/|$)\"", path.replace('.', "\\."))
+}
+
+/// The ready-made settings. Those that need a place of their own to serve
+/// files from are left out where the vhost has none: a proxy, or Varnish.
+fn option_lines(site: &Site, options: VhostOptions) -> Vec<String> {
+    let mut lines = Vec::new();
+    if options.gzip {
+        lines.push("gzip on;".to_owned());
+        lines.push("gzip_vary on;".to_owned());
+        lines.push("gzip_comp_level 5;".to_owned());
+        lines.push("gzip_min_length 256;".to_owned());
+        lines.push("gzip_proxied any;".to_owned());
+        lines.push(
+            "gzip_types text/plain text/css text/xml text/javascript application/javascript \
+             application/json application/xml application/rss+xml application/atom+xml \
+             image/svg+xml font/ttf font/otf application/vnd.ms-fontobject;"
+                .to_owned(),
+        );
+    }
+    if options.block_bots {
+        lines.push(
+            "if ($http_user_agent ~* \"(?:semrushbot|ahrefsbot|mj12bot|dotbot|blexbot|petalbot|bytespider|dataforseobot|megaindex|serpstatbot)\") { return 403; }"
+                .to_owned(),
+        );
+    }
+    if options.limit_methods {
+        lines.push(
+            "if ($request_method !~ \"^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)$\") { return 405; }"
+                .to_owned(),
+        );
+    }
+    if options.permissions_policy {
+        lines.push(
+            "add_header Permissions-Policy \"camera=(), microphone=(), geolocation=(), payment=()\" always;"
+                .to_owned(),
+        );
+    }
+    if options.assets_apply(matches!(site.kind, SiteKind::Proxy(_)) || site.varnish_enabled) {
+        let expires = if options.asset_cache {
+            " expires 30d;"
+        } else {
+            ""
+        };
+        if options.hotlink {
+            lines.push(format!(
+                "location ~* \\.(?:jpe?g|png|gif|webp|avif|svg)$ {{ valid_referers none blocked server_names \"~\\.(google|bing|yahoo|duckduckgo|yandex)\\.\"; if ($invalid_referer) {{ return 403; }}{expires} }}"
+            ));
+        }
+        if options.asset_cache {
+            lines.push(
+                "location ~* \\.(?:css|js|ico|woff2?|ttf|eot|mp4|webm|jpe?g|png|gif|webp|avif|svg)$ { expires 30d; }"
+                    .to_owned(),
+            );
+        }
+    }
+    lines
+}
+
+/// What the rules about single folders and files add: `before` goes ahead of
+/// the server block, `lines` into it. Where a folder needs a password or an
+/// address check, a `map` on the path decides, so PHP in it is covered too.
+fn path_rule_lines(layout: &Layout, site: &Site, access: &Access) -> (String, Vec<String>) {
+    let mut before = String::new();
+    let mut lines = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    let mut place = |lines: &mut Vec<String>, key: String, text: String| {
+        if seen.insert(key) {
+            lines.push(text);
+        }
+    };
+    let mut realm = String::new();
+    let mut files = String::new();
+    let mut ip_groups: std::collections::BTreeMap<&str, Vec<&str>> =
+        std::collections::BTreeMap::new();
+    for rule in &access.path_rules {
+        let path = rule.path.as_str();
+        match rule.kind {
+            RuleKind::Hide => {
+                place(
+                    &mut lines,
+                    format!("^~{path}/"),
+                    format!("location ^~ {path}/ {{ return 404; }}"),
+                );
+                place(
+                    &mut lines,
+                    format!("={path}"),
+                    format!("location = {path} {{ return 404; }}"),
+                );
+            }
+            RuleKind::Deny => place(
+                &mut lines,
+                format!("={path}"),
+                format!("location = {path} {{ return 403; }}"),
+            ),
+            RuleKind::Redirect => {
+                let (code, target) = rule.redirect();
+                place(
+                    &mut lines,
+                    format!("={path}"),
+                    format!("location = {path} {{ return {code} \"{target}\"; }}"),
+                );
+            }
+            RuleKind::Protect if !access.auth_enabled => {
+                realm.push_str(&format!("    {} \"Restricted\";\n", folder_pattern(path)));
+                files.push_str(&format!(
+                    "    {} \"{}\";\n",
+                    folder_pattern(path),
+                    layout.rule_password_file(site.id, rule.id).display()
+                ));
+            }
+            RuleKind::IpOnly => ip_groups.entry(path).or_default().push(&rule.value),
+            RuleKind::Protect => {}
+        }
+    }
+    if !realm.is_empty() {
+        let (auth, file) = (
+            format!("$acpalius_dirauth_{}", site.id),
+            format!("$acpalius_dirfile_{}", site.id),
+        );
+        before.push_str(&format!(
+            "map $uri {auth} {{\n    default off;\n{realm}}}\n\nmap $uri {file} {{\n    default \"\";\n{files}}}\n\n"
+        ));
+        lines.push(format!("auth_basic {auth};"));
+        lines.push(format!("auth_basic_user_file {file};"));
+    }
+    for (number, (path, networks)) in ip_groups.into_iter().enumerate() {
+        let (need, ok) = (
+            format!("$acpalius_ipneed_{}_{number}", site.id),
+            format!("$acpalius_ipok_{}_{number}", site.id),
+        );
+        before.push_str(&format!("geo $remote_addr {ok} {{\n    default 0;\n"));
+        for network in networks {
+            before.push_str(&format!("    {network} 1;\n"));
+        }
+        before.push_str(&format!(
+            "}}\n\nmap $uri {need} {{\n    default 0;\n    {} 1;\n}}\n\n",
+            folder_pattern(path)
+        ));
+        lines.push(format!("if (\"{need}{ok}\" = \"10\") {{ return 403; }}"));
+    }
+    (before, lines)
+}
+
 /// The file OpenResty serves: the site's vhost with its access rules added
 /// and, when it uses Varnish, turned into the backend behind a public block.
 pub fn compose_vhost(
@@ -432,6 +579,10 @@ pub fn compose_vhost(
         String::new()
     };
     access.extend(hardening_lines(site, config));
+    access.extend(option_lines(site, config.access.options));
+    let (rule_before, rule_lines) = path_rule_lines(layout, site, &config.access);
+    access.extend(rule_lines);
+    let geo = geo + &rule_before;
     let addresses = &config.access.addresses;
     access.extend(address_lines(site, addresses));
     // Static sites and proxies have no PHP answers to keep.
@@ -651,6 +802,7 @@ impl<R: CommandRunner> VhostWriter<R> {
         check(self.runner.as_ref(), "setfacl", &["-m", &pass, &log_dir]).await?;
         // Before the vhost that names it.
         self.write_password_file(site.id, &config.access).await?;
+        self.write_rule_files(site.id, &config.access).await?;
         let staged = StagedFile::write(target.clone(), candidate, &text)?;
 
         // Next to the main config so its relative includes keep resolving.
@@ -675,6 +827,7 @@ impl<R: CommandRunner> VhostWriter<R> {
         if !config.access.auth_enabled {
             remove_if_exists(&self.layout.password_file(site.id))?;
         }
+        self.remove_stale_rule_files(site.id, &config.access)?;
         // Only shown in the editor, so written once the vhost is live.
         fs::create_dir_all(&self.layout.base_dir)?;
         let shown = self.layout.base_dir.join(&name);
@@ -696,10 +849,61 @@ impl<R: CommandRunner> VhostWriter<R> {
             .iter()
             .map(|user| format!("{}:{}\n", user.name.as_str(), user.password_hash))
             .collect();
-        let target = self.layout.password_file(id);
+        self.write_secret_file(self.layout.password_file(id), &text)
+            .await
+    }
+
+    /// The users of every password-protected folder, one file each.
+    async fn write_rule_files(&self, id: SiteId, access: &Access) -> Result<(), ApplyError> {
+        if access.auth_enabled {
+            return Ok(());
+        }
+        fs::create_dir_all(&self.layout.access_dir)?;
+        for rule in access
+            .path_rules
+            .iter()
+            .filter(|rule| rule.kind == RuleKind::Protect)
+        {
+            let (name, hash) = rule.login();
+            self.write_secret_file(
+                self.layout.rule_password_file(id, rule.id),
+                &format!("{name}:{hash}\n"),
+            )
+            .await?;
+        }
+        Ok(())
+    }
+
+    /// Files of folders that are no longer protected.
+    fn remove_stale_rule_files(&self, id: SiteId, access: &Access) -> Result<(), ApplyError> {
+        let prefix = format!("{}_r", id.file_stem());
+        let Ok(entries) = fs::read_dir(&self.layout.access_dir) else {
+            return Ok(());
+        };
+        let keep: Vec<PathBuf> = access
+            .path_rules
+            .iter()
+            .filter(|rule| rule.kind == RuleKind::Protect && !access.auth_enabled)
+            .map(|rule| self.layout.rule_password_file(id, rule.id))
+            .collect();
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let ours = path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with(&prefix) && name.ends_with(".htpasswd"));
+            if ours && !keep.contains(&path) {
+                remove_if_exists(&path)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Readable by root and the OpenResty workers only.
+    async fn write_secret_file(&self, target: PathBuf, text: &str) -> Result<(), ApplyError> {
         let mut staged = target.clone().into_os_string();
         staged.push(".tmp");
-        let staged = StagedFile::write(target, staged.into(), &text)?;
+        let staged = StagedFile::write(target, staged.into(), text)?;
         let path = staged.path().display().to_string();
         let owner = format!("root:{}", self.layout.web_user);
         check(self.runner.as_ref(), "chown", &[&owner, &path]).await?;
@@ -718,6 +922,7 @@ impl<R: CommandRunner> VhostWriter<R> {
         remove_if_exists(&self.layout.base_dir.join(&name))?;
         if !target.try_exists()? {
             remove_if_exists(&self.layout.password_file(id))?;
+            self.remove_stale_rule_files(id, &Access::default())?;
             return Ok(());
         }
         // Not `*.conf`, so OpenResty no longer sees it.
@@ -729,6 +934,7 @@ impl<R: CommandRunner> VhostWriter<R> {
         }
         remove_if_exists(&parked)?;
         remove_if_exists(&self.layout.password_file(id))?;
+        self.remove_stale_rule_files(id, &Access::default())?;
         Ok(())
     }
 

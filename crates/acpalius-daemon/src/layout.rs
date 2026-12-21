@@ -152,6 +152,12 @@ impl Layout {
         format!("{}/backend.sock", self.varnish_run_dir)
     }
 
+    /// The users of one password-protected folder.
+    pub fn rule_password_file(&self, id: SiteId, rule: i64) -> PathBuf {
+        self.access_dir
+            .join(format!("{}_r{rule}.htpasswd", id.file_stem()))
+    }
+
     pub fn password_file(&self, id: SiteId) -> PathBuf {
         self.access_dir.join(format!("{}.htpasswd", id.file_stem()))
     }

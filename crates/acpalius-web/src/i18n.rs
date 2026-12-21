@@ -1402,7 +1402,63 @@ texts! {
     le_www: "Include www", "www'yu da ekle";
     le_wildcard: "Wildcard (all subdomains, DNS only)", "Joker (tüm alt alan adları, yalnızca DNS)";
     le_issue: "Get the certificate", "Sertifikayı al";
-    le_wait: "This can take a minute.", "Bu bir dakika sürebilir.";
+    vh_presets: "Ready-made settings", "Hazır ayarlar";
+    vh_presets_intro: "Switch on what you need. The panel writes the matching lines into the vhost for you, in the right place, and checks them before they go live. Nothing here can break the vhost.", "İhtiyacınız olanı açın. Panel ilgili satırları vhost içine sizin yerinize, doğru yere yazar ve yayına girmeden önce denetler. Buradan yapılan hiçbir şey vhost dosyasını bozamaz.";
+    vh_group_security: "Security", "Güvenlik";
+    vh_group_speed: "Speed", "Hız";
+    vh_permissions: "Switch off camera, microphone and location", "Kamera, mikrofon ve konumu kapat";
+    vh_permissions_hint: "Tells browsers that no page of this site may use the camera, the microphone, the location or payment requests. Good for sites that never need them; it also stops a hacked script from asking.", "Tarayıcılara bu sitenin hiçbir sayfasının kamera, mikrofon, konum veya ödeme isteği kullanamayacağını söyler. Bunlara hiç ihtiyaç duymayan siteler için iyidir; ele geçirilmiş bir betiğin izin istemesini de önler.";
+    vh_limit_methods: "Answer only the usual request methods", "Yalnızca olağan istek yöntemlerine yanıt ver";
+    vh_limit_methods_hint: "Requests that use unusual methods (TRACE, CONNECT and the like) are refused. Normal pages, forms and APIs keep working.", "TRACE, CONNECT gibi olağan dışı yöntemlerle gelen istekler reddedilir. Normal sayfalar, formlar ve API'ler çalışmaya devam eder.";
+    vh_block_bots: "Refuse crawlers that only use up traffic", "Yalnızca trafik tüketen tarayıcı botları engelle";
+    vh_block_bots_hint: "Some SEO tools and scrapers (Semrush, Ahrefs, MJ12, Bytespider and others) visit sites thousands of times and bring no visitors. They get a 403. Google and Bing are not touched.", "Bazı SEO araçları ve veri toplayıcılar (Semrush, Ahrefs, MJ12, Bytespider vb.) siteleri binlerce kez ziyaret eder ve ziyaretçi getirmez. Bunlara 403 yanıtı verilir. Google ve Bing'e dokunulmaz.";
+    vh_hotlink: "Do not let other sites show your images", "Başka sitelerin resimlerinizi göstermesini engelle";
+    vh_hotlink_hint: "When another site puts your image on its page, your server pays for the traffic. Such requests get a 403. Visitors of your own site, search engines and requests without a referrer still see the images.", "Başka bir site resminizi kendi sayfasına koyduğunda trafiğin bedelini sizin sunucunuz öder. Bu istekler 403 alır. Kendi ziyaretçileriniz, arama motorları ve yönlendirici bilgisi olmayan istekler resimleri görmeye devam eder.";
+    vh_gzip: "Compress text answers", "Metin yanıtlarını sıkıştır";
+    vh_gzip_hint: "Pages, styles, scripts and JSON are sent compressed, which is usually three to five times smaller. Pages load faster and use less traffic. Costs a little processor time.", "Sayfalar, stiller, betikler ve JSON sıkıştırılarak gönderilir; genellikle üç beş kat küçülür. Sayfalar daha hızlı açılır ve daha az trafik harcanır. Çok az işlemci zamanı gerektirir.";
+    vh_asset_cache: "Let browsers keep images, styles and scripts for a month", "Tarayıcılar resim, stil ve betikleri bir ay saklasın";
+    vh_asset_cache_hint: "Returning visitors do not download the same files again. If you change a style or script and nothing seems to change, add a version to its name (style.css?v=2) or clear the browser cache.", "Tekrar gelen ziyaretçiler aynı dosyaları yeniden indirmez. Bir stil veya betiği değiştirip bir şey değişmiyorsa adının sonuna sürüm ekleyin (style.css?v=2) veya tarayıcı önbelleğini temizleyin.";
+    vh_assets_na: "Not available for proxy sites and sites behind Varnish.", "Proxy siteleri ve Varnish arkasındaki siteler için kullanılamaz.";
+    vh_rules: "Folders and files", "Klasörler ve dosyalar";
+    vh_rules_intro: "Hide a folder, block a file, put a password on a folder or send a page somewhere else, without touching the vhost file. Each rule is checked and written for you.", "Vhost dosyasına dokunmadan bir klasörü gizleyin, bir dosyaya erişimi kapatın, klasöre parola koyun veya bir sayfayı başka yere yönlendirin. Her kural sizin yerinize denetlenir ve yazılır.";
+    vh_rules_none: "No rules yet.", "Henüz kural yok.";
+    vh_path: "Folder or file", "Klasör veya dosya";
+    vh_path_hint: "The place inside the site, starting from its web root, for example /uploads/private or /backup.zip. Letters, digits and . _ - ~ / only.", "Sitenin içinde, web kök klasöründen başlayan yer; örneğin /uploads/private veya /backup.zip. Yalnızca harf, rakam ve . _ - ~ / kullanılabilir.";
+    vh_kind_hide: "Hide a folder", "Klasörü gizle";
+    vh_kind_hide_hint: "Visitors get a 404, as if the folder did not exist. Files in it are still there for your own scripts. Use it for folders that nobody should open from the web.", "Ziyaretçiler 404 alır; sanki klasör yokmuş gibi. İçindeki dosyalar sizin kendi betikleriniz için yerinde durur. Web'den kimsenin açmaması gereken klasörler için kullanın.";
+    vh_kind_deny: "Block a file", "Dosyaya erişimi kapat";
+    vh_kind_deny_hint: "Visitors get a 403 for this one file, for example a backup or a log you forgot on the server.", "Bu tek dosya için ziyaretçiler 403 alır; örneğin sunucuda unuttuğunuz bir yedek veya log dosyası.";
+    vh_kind_protect: "Password-protect a folder", "Klasöre parola koy";
+    vh_kind_protect_hint: "Opening the folder, and everything in it, asks for this user name and password. PHP files in it are covered too. Use it for an admin area, a staging copy or private downloads.", "Klasörü ve içindekileri açmak bu kullanıcı adını ve parolayı ister. İçindeki PHP dosyaları da kapsanır. Yönetim alanı, deneme kopyası veya özel indirmeler için kullanın.";
+    vh_kind_ip: "Open a folder only to one address", "Klasörü yalnızca tek adrese aç";
+    vh_kind_ip_hint: "Only visitors from this IP address or network may open the folder; everyone else gets a 403. Several rules for the same folder add up. Watch out: if your address changes, you are locked out until you remove the rule.", "Klasörü yalnızca bu IP adresinden veya ağdan gelenler açabilir; diğerleri 403 alır. Aynı klasör için birden çok kural birbirine eklenir. Dikkat: adresiniz değişirse kural silinene kadar siz de giremezsiniz.";
+    vh_kind_redirect: "Redirect a page or file", "Sayfayı veya dosyayı yönlendir";
+    vh_kind_redirect_hint: "Visitors of this exact address are sent to another one. 301 is permanent (search engines move to the new address), 302 is temporary.", "Bu tam adrese gelenler başka bir adrese gönderilir. 301 kalıcıdır (arama motorları yeni adrese geçer), 302 geçicidir.";
+    vh_user: "User name", "Kullanıcı adı";
+    vh_address: "IP address or network", "IP adresi veya ağ";
+    vh_target: "Send them to", "Gönderilecek adres";
+    vh_target_hint: "A path of this site (/new-page) or a full address (https://example.com/page).", "Bu sitenin bir yolu (/yeni-sayfa) veya tam bir adres (https://ornek.com/sayfa).";
+    vh_code_301: "301 permanent", "301 kalıcı";
+    vh_code_302: "302 temporary", "302 geçici";
+    vh_add_rule: "Add rule", "Kuralı ekle";
+    vh_remove_confirm: "Remove this rule? The folder or file goes back to how it was.", "Bu kural kaldırılsın mı? Klasör veya dosya eski haline döner.";
+    vh_what: "Rule", "Kural";
+    vh_sitewide_auth: "A password already protects the whole site (Security tab), so a password on a single folder is not needed.", "Tüm siteyi zaten bir parola koruyor (Güvenlik sekmesi); bu yüzden tek bir klasöre parola gerekmez.";
+    vh_raw_title: "Edit the vhost file by hand", "Vhost dosyasını elle düzenle";
+    vh_raw_hint: "Only if the settings above are not enough. A mistake here can take the site down; the panel checks the file before it goes live.", "Yalnızca yukarıdaki ayarlar yetmiyorsa. Buradaki bir hata siteyi çökertebilir; panel dosyayı yayına girmeden önce denetler.";
+    le_progress_title: "Getting the certificate", "Sertifika alınıyor";
+    le_progress_done: "The certificate is installed.", "Sertifika kuruldu.";
+    le_progress_failed: "The certificate could not be issued.", "Sertifika alınamadı.";
+    le_stage_preparing: "Checking your account and the domain", "Hesabınız ve alan adı denetleniyor";
+    le_stage_vhost: "Opening the site for the check on port 80", "Doğrulama için site 80 numaralı portta hazırlanıyor";
+    le_stage_account: "Signing in to Let's Encrypt", "Let's Encrypt hesabına giriliyor";
+    le_stage_order: "Placing the order", "Sertifika siparişi veriliyor";
+    le_stage_proving: "Proving that the domain is yours", "Alan adının size ait olduğu doğrulanıyor";
+    le_stage_issuing: "Letting Let's Encrypt sign the certificate", "Let's Encrypt sertifikayı imzalıyor";
+    le_stage_installing: "Installing it and reloading the web server", "Kuruluyor ve web sunucusu yeniden yükleniyor";
+    le_stage_done: "Done", "Tamamlandı";
+    ssl_cf_edge: "While the orange cloud is on, visitors are served Cloudflare's own certificate, which Cloudflare gets from Let's Encrypt or Google. The certificate on this server is only used between Cloudflare and the server. So seeing Let's Encrypt in the browser does not mean this one is not in use.", "Turuncu bulut açıkken ziyaretçilere Cloudflare'ın kendi sertifikası sunulur; Cloudflare bunu Let's Encrypt veya Google'dan alır. Bu sunucudaki sertifika yalnızca Cloudflare ile sunucu arasında kullanılır. Yani tarayıcıda Let's Encrypt görünmesi, buradaki sertifikanın kullanılmadığı anlamına gelmez.";
+    error_acme_challenge_proxy: "Let's Encrypt could not reach this server through Cloudflare's proxy. Connect your Cloudflare account on the Account page so the DNS proof is used, or switch the orange cloud off for a minute and try again.", "Let's Encrypt bu sunucuya Cloudflare proxy'si üzerinden ulaşamadı. DNS ile doğrulanması için Hesap sayfasından Cloudflare hesabınızı bağlayın, ya da turuncu bulutu bir dakikalığına kapatıp yeniden deneyin.";
     le_last_try: "Last try", "Son deneme";
     le_try_ok: "renewed", "yenilendi";
     le_try_failed: "failed, it is tried again", "başarısız, yeniden denenecek";
@@ -1598,6 +1654,20 @@ impl Texts {
         }
     }
 
+    /// What an order is doing, by the stage code of the daemon.
+    pub fn le_stage(&self, code: &str) -> &'static str {
+        match code {
+            "vhost" => self.le_stage_vhost,
+            "account" => self.le_stage_account,
+            "order" => self.le_stage_order,
+            "proving" => self.le_stage_proving,
+            "issuing" => self.le_stage_issuing,
+            "installing" => self.le_stage_installing,
+            "done" => self.le_stage_done,
+            _ => self.le_stage_preparing,
+        }
+    }
+
     /// Text of an `?error=` code. Unknown codes show nothing, so the address
     /// bar cannot put words on the page.
     pub fn error(&self, code: &str) -> Option<&'static str> {
@@ -1665,6 +1735,7 @@ impl Texts {
             "dns_not_here" => Some(self.error_dns_not_here),
             "acme_no_email" => Some(self.error_acme_no_email),
             "acme_challenge" => Some(self.error_acme_challenge),
+            "acme_challenge_proxy" => Some(self.error_acme_challenge_proxy),
             "acme_server" => Some(self.error_acme_server),
             "acme_method" => Some(self.error_acme_method),
             "acme_no_panel" => Some(self.error_acme_no_panel),
