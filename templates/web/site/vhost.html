@@ -1,10 +1,134 @@
 {% import "web/components/ui.html" as ui %}
+{% if let Some(vh) = vh %}
+<div class="card mb-3">
+  {% call ui::card_header(t.vh_presets) %}{% endcall %}
+  <div class="card-body">
+    <p class="text-secondary">{{ t.vh_presets_intro }}</p>
+    <form method="post" action="/sites/{{ site.id }}/vhost/options" class="row g-3">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <div class="col-12"><h3 class="h6 mb-0">{{ t.vh_group_security }}</h3></div>
+      <div class="col-12">
+        <label class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" name="security_headers" value="yes"{% if vh.security_headers %} checked{% endif %}><span class="form-check-label">{{ t.security_headers }}</span></label> {% call ui::help("help-vh-1", t.help_title, t.close) %}{{ t.security_headers_hint }}{% endcall %}
+      </div>
+      <div class="col-12">
+        <label class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" name="hsts" value="yes"{% if vh.hsts %} checked{% endif %}><span class="form-check-label">{{ t.hsts }}</span></label> {% call ui::help("help-vh-2", t.help_title, t.close) %}{{ t.hsts_hint }}{% endcall %}
+      </div>
+      {% if vh.wordpress %}
+      <div class="col-12">
+        <label class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" name="block_xmlrpc" value="yes"{% if vh.block_xmlrpc %} checked{% endif %}><span class="form-check-label">{{ t.block_xmlrpc }}</span></label> {% call ui::help("help-vh-3", t.help_title, t.close) %}{{ t.block_xmlrpc_hint }}{% endcall %}
+      </div>
+      {% endif %}
+      <div class="col-12">
+        <label class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" name="permissions_policy" value="yes"{% if vh.options.permissions_policy %} checked{% endif %}><span class="form-check-label">{{ t.vh_permissions }}</span></label> {% call ui::help("help-vh-4", t.help_title, t.close) %}{{ t.vh_permissions_hint }}{% endcall %}
+      </div>
+      <div class="col-12">
+        <label class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" name="limit_methods" value="yes"{% if vh.options.limit_methods %} checked{% endif %}><span class="form-check-label">{{ t.vh_limit_methods }}</span></label> {% call ui::help("help-vh-5", t.help_title, t.close) %}{{ t.vh_limit_methods_hint }}{% endcall %}
+      </div>
+      <div class="col-12">
+        <label class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" name="block_bots" value="yes"{% if vh.options.block_bots %} checked{% endif %}><span class="form-check-label">{{ t.vh_block_bots }}</span></label> {% call ui::help("help-vh-6", t.help_title, t.close) %}{{ t.vh_block_bots_hint }}{% endcall %}
+      </div>
+      <div class="col-12">
+        <label class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" name="hotlink" value="yes"{% if vh.options.hotlink %} checked{% endif %}{% if !vh.assets_ok %} disabled{% endif %}><span class="form-check-label">{{ t.vh_hotlink }}</span></label> {% call ui::help("help-vh-7", t.help_title, t.close) %}{{ t.vh_hotlink_hint }}{% endcall %}
+      </div>
+      <div class="col-12"><h3 class="h6 mb-0">{{ t.vh_group_speed }}</h3></div>
+      <div class="col-12">
+        <label class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" name="gzip" value="yes"{% if vh.options.gzip %} checked{% endif %}><span class="form-check-label">{{ t.vh_gzip }}</span></label> {% call ui::help("help-vh-8", t.help_title, t.close) %}{{ t.vh_gzip_hint }}{% endcall %}
+      </div>
+      <div class="col-12">
+        <label class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" name="asset_cache" value="yes"{% if vh.options.asset_cache %} checked{% endif %}{% if !vh.assets_ok %} disabled{% endif %}><span class="form-check-label">{{ t.vh_asset_cache }}</span></label> {% call ui::help("help-vh-9", t.help_title, t.close) %}{{ t.vh_asset_cache_hint }}{% endcall %}
+      </div>
+      {% if !vh.assets_ok %}<div class="col-12 text-secondary">{{ t.vh_assets_na }}</div>{% endif %}
+      <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.save }}</button></div>
+    </form>
+  </div>
+</div>
+
+<div class="card mb-3" id="rules">
+  {% call ui::card_header(t.vh_rules) %}{% endcall %}
+  <div class="card-body">
+    <p class="text-secondary">{{ t.vh_rules_intro }}</p>
+    {% if vh.rules.is_empty() %}
+    <p class="text-secondary">{{ t.vh_rules_none }}</p>
+    {% else %}
+    <div class="table-responsive mb-3">
+      <table class="table table-vcenter">
+        <thead><tr><th>{{ t.vh_what }}</th><th>{{ t.vh_path }}</th><th></th><th></th></tr></thead>
+        <tbody>
+          {% for rule in vh.rules %}
+          <tr>
+            <td>{% if rule.kind == "hide" %}{{ t.vh_kind_hide }}{% elif rule.kind == "deny" %}{{ t.vh_kind_deny }}{% elif rule.kind == "protect" %}{{ t.vh_kind_protect }}{% elif rule.kind == "ip_only" %}{{ t.vh_kind_ip }}{% else %}{{ t.vh_kind_redirect }}{% endif %}</td>
+            <td><code>{{ rule.path }}</code></td>
+            <td>{{ rule.detail }}</td>
+            <td class="text-end">
+              <form method="post" action="/sites/{{ site.id }}/vhost/rules/{{ rule.id }}/delete" class="d-inline">
+                {% call ui::csrf_field(csrf) %}{% endcall %}
+                <button class="btn btn-sm btn-danger" data-confirm="{{ t.vh_remove_confirm }}" data-title="{{ t.remove }}">{{ t.remove }}</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+
+    <div class="row g-4">
+      <form method="post" action="/sites/{{ site.id }}/vhost/rules" class="col-lg-6 row g-2 align-items-end">
+        {% call ui::csrf_field(csrf) %}{% endcall %}
+        <input type="hidden" name="kind" value="hide">
+        <div class="col-12"><strong>{{ t.vh_kind_hide }}</strong> {% call ui::help("help-vh-r1", t.help_title, t.close) %}{{ t.vh_kind_hide_hint }}{% endcall %}</div>
+        <div class="col-12">{% call ui::field(t.vh_path, "vh_hide_path", t.vh_path_hint) %}<input class="form-control" id="vh_hide_path" name="path" placeholder="/uploads/private" required>{% endcall %}</div>
+        <div class="col-12 acp-actions"><button class="btn btn-md btn-primary">{{ t.vh_add_rule }}</button></div>
+      </form>
+      <form method="post" action="/sites/{{ site.id }}/vhost/rules" class="col-lg-6 row g-2 align-items-end">
+        {% call ui::csrf_field(csrf) %}{% endcall %}
+        <input type="hidden" name="kind" value="deny">
+        <div class="col-12"><strong>{{ t.vh_kind_deny }}</strong> {% call ui::help("help-vh-r2", t.help_title, t.close) %}{{ t.vh_kind_deny_hint }}{% endcall %}</div>
+        <div class="col-12">{% call ui::field(t.vh_path, "vh_deny_path", t.vh_path_hint) %}<input class="form-control" id="vh_deny_path" name="path" placeholder="/backup.zip" required>{% endcall %}</div>
+        <div class="col-12 acp-actions"><button class="btn btn-md btn-primary">{{ t.vh_add_rule }}</button></div>
+      </form>
+      {% if !vh.sitewide_auth %}
+      <form method="post" action="/sites/{{ site.id }}/vhost/rules" class="col-lg-6 row g-2 align-items-end" autocomplete="off">
+        {% call ui::csrf_field(csrf) %}{% endcall %}
+        <input type="hidden" name="kind" value="protect">
+        <div class="col-12"><strong>{{ t.vh_kind_protect }}</strong> {% call ui::help("help-vh-r3", t.help_title, t.close) %}{{ t.vh_kind_protect_hint }}{% endcall %}</div>
+        <div class="col-12">{% call ui::field(t.vh_path, "vh_protect_path", t.vh_path_hint) %}<input class="form-control" id="vh_protect_path" name="path" placeholder="/admin" required>{% endcall %}</div>
+        <div class="col-md-6">{% call ui::field(t.vh_user, "vh_protect_user", "") %}<input class="form-control" id="vh_protect_user" name="user" autocomplete="off" required>{% endcall %}</div>
+        <div class="col-md-6">{% call ui::field(t.new_password, "vh_protect_password", "") %}<input class="form-control" id="vh_protect_password" name="password" type="password" autocomplete="new-password" minlength="8" required>{% endcall %}</div>
+        <div class="col-12 acp-actions"><button class="btn btn-md btn-primary">{{ t.vh_add_rule }}</button></div>
+      </form>
+      {% else %}
+      <div class="col-lg-6 text-secondary">{{ t.vh_sitewide_auth }}</div>
+      {% endif %}
+      <form method="post" action="/sites/{{ site.id }}/vhost/rules" class="col-lg-6 row g-2 align-items-end">
+        {% call ui::csrf_field(csrf) %}{% endcall %}
+        <input type="hidden" name="kind" value="ip_only">
+        <div class="col-12"><strong>{{ t.vh_kind_ip }}</strong> {% call ui::help("help-vh-r4", t.help_title, t.close) %}{{ t.vh_kind_ip_hint }}{% endcall %}</div>
+        <div class="col-12">{% call ui::field(t.vh_path, "vh_ip_path", t.vh_path_hint) %}<input class="form-control" id="vh_ip_path" name="path" placeholder="/wp-admin" required>{% endcall %}</div>
+        <div class="col-12">{% call ui::field(t.vh_address, "vh_ip_address", "") %}<input class="form-control" id="vh_ip_address" name="address" placeholder="203.0.113.7" required>{% endcall %}</div>
+        <div class="col-12 acp-actions"><button class="btn btn-md btn-primary">{{ t.vh_add_rule }}</button></div>
+      </form>
+      <form method="post" action="/sites/{{ site.id }}/vhost/rules" class="col-lg-6 row g-2 align-items-end">
+        {% call ui::csrf_field(csrf) %}{% endcall %}
+        <input type="hidden" name="kind" value="redirect">
+        <div class="col-12"><strong>{{ t.vh_kind_redirect }}</strong> {% call ui::help("help-vh-r5", t.help_title, t.close) %}{{ t.vh_kind_redirect_hint }}{% endcall %}</div>
+        <div class="col-12">{% call ui::field(t.vh_path, "vh_redirect_path", t.vh_path_hint) %}<input class="form-control" id="vh_redirect_path" name="path" placeholder="/old-page" required>{% endcall %}</div>
+        <div class="col-md-4">{% call ui::field("", "vh_redirect_code", "") %}<select class="form-select" id="vh_redirect_code" name="code"><option value="301">{{ t.vh_code_301 }}</option><option value="302">{{ t.vh_code_302 }}</option></select>{% endcall %}</div>
+        <div class="col-md-8">{% call ui::field(t.vh_target, "vh_redirect_target", t.vh_target_hint) %}<input class="form-control" id="vh_redirect_target" name="target" placeholder="/new-page" required>{% endcall %}</div>
+        <div class="col-12 acp-actions"><button class="btn btn-md btn-primary">{{ t.vh_add_rule }}</button></div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endif %}
+
 <div class="card">
   {% call ui::card_header("Vhost") %}
     {% if vhost.custom %}{% call ui::badge("warn", t.vhost_custom) %}{% endcall %}{% else %}{% call ui::badge("ok", t.vhost_generated) %}{% endcall %}{% endif %}
   {% endcall %}
   <div class="card-body">
     <span class="acp-cardhelp">{% call ui::help("help-vhost-1", t.help_title, t.close) %}{{ t.vhost_intro }}{% endcall %}</span>
+    <p class="text-secondary">{{ t.vh_raw_hint }}</p>
     {% if vhost.custom %}<p class="text-secondary">{{ t.vhost_custom_notice }}</p>{% endif %}
     {% if vhost.missing %}
     <p class="mb-0">{{ t.vhost_missing }}</p>

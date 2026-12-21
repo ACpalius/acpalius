@@ -36,10 +36,10 @@
           <td class="text-end">
             {% if r.editable %}
             <a class="btn btn-sm btn-white" href="/sites/{{ site.id }}/dns?edit={{ r.id }}">{{ t.edit }}</a>
-            <form method="post" action="/sites/{{ site.id }}/dns/delete" class="d-inline" onsubmit="return confirm('{{ t.dns_delete_confirm }}')">
+            <form method="post" action="/sites/{{ site.id }}/dns/delete" class="d-inline">
               {% call ui::csrf_field(csrf) %}{% endcall %}
               <input type="hidden" name="record_id" value="{{ r.id }}">
-              <button class="btn btn-sm btn-danger">{{ t.remove }}</button>
+              <button class="btn btn-sm btn-danger" data-confirm="{{ t.dns_delete_confirm }}" data-title="{{ t.remove }}">{{ t.remove }}</button>
             </form>
             {% endif %}
           </td>

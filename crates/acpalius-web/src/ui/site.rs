@@ -205,6 +205,7 @@ pub(super) struct SiteTemplate {
     pub dns: Option<super::dns::DnsPage>,
     pub cf: Option<super::ssl::CfView>,
     pub le: Option<super::ssl::LeView>,
+    pub vh: Option<super::vhost_rules::VhostCards>,
     pub redis_url: String,
     pub ips: Vec<String>,
     usage: Option<Usage>,
@@ -301,6 +302,7 @@ impl SiteTemplate {
             versions: Vec::new(),
             keys: Vec::new(),
             vhost: VhostView::default(),
+            vh: None,
             databases: Vec::new(),
             engines: Vec::new(),
             shown: None,
@@ -974,7 +976,9 @@ async fn vhost_tab(
     let file = state
         .vhost_dir
         .join(format!("{}.conf", site.id.file_stem()));
+    let cards = super::vhost_rules::cards(&state, &site).await?;
     let mut page = SiteTemplate::new(&state, user, &headers, site, "vhost", &query.error).await?;
+    page.vh = Some(cards);
     page.vhost = match custom {
         Some(text) => VhostView {
             text,
@@ -1022,8 +1026,10 @@ async fn save_vhost(
     {
         // Shown again, so that nothing typed is lost.
         let custom = config::site_config(&state.pool, id).await?.vhost.is_some();
+        let cards = super::vhost_rules::cards(&state, &site).await?;
         let mut page =
             SiteTemplate::new(&state, request.user, &headers, site, "vhost", "password").await?;
+        page.vh = Some(cards);
         page.vhost = VhostView {
             text,
             custom,
@@ -1041,8 +1047,10 @@ async fn save_vhost(
         }
         Err(reason) => {
             let custom = config::site_config(&state.pool, id).await?.vhost.is_some();
+            let cards = super::vhost_rules::cards(&state, &site).await?;
             let mut page =
                 SiteTemplate::new(&state, request.user, &headers, site, "vhost", "invalid").await?;
+            page.vh = Some(cards);
             page.detail = Some(reason.to_string());
             page.vhost = VhostView {
                 text,

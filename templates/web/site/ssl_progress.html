@@ -1,0 +1,9 @@
+<div id="le-progress" class="mb-3"{% if state == "running" %} hx-get="/sites/{{ site_id }}/ssl/progress?n={{ next }}" hx-trigger="every 1s" hx-swap="outerHTML"{% endif %}>
+  {% if state == "failed" %}
+  <div class="alert alert-danger mb-0" role="alert"><strong>{{ t.le_progress_failed }}</strong><br>{{ error }}</div>
+  {% else %}
+  <div class="d-flex justify-content-between mb-1"><strong>{% if state == "ok" %}{{ t.le_progress_done }}{% else %}{{ t.le_progress_title }}{% endif %}</strong><span>{{ percent }}%</span></div>
+  <progress class="progress" max="100" value="{{ percent }}" aria-label="{{ t.le_progress_title }}">{{ percent }}%</progress>
+  <div class="text-secondary mt-1">{{ stage }}</div>
+  {% endif %}
+</div>

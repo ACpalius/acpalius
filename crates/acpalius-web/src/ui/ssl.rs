@@ -4,7 +4,9 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use acpalius_core::acme::{ACME_STAGING_SETTING, AcmeMethod, AcmePlan, AcmeProblem};
+use acpalius_core::acme::{
+    ACME_STAGING_SETTING, AcmeMethod, AcmePlan, AcmeProblem, AcmeProgress, AcmeStage,
+};
 use acpalius_core::certificate::{CertProblem, ChainPem, PrivateKeyPem, format_date};
 use acpalius_core::cfssl::{CfSslState, ChosenMode, OriginValidity};
 use acpalius_core::db::certificates;
@@ -12,9 +14,11 @@ use acpalius_core::db::cloudflare;
 use acpalius_core::db::{accounts, acme as renewals, config};
 use acpalius_core::dns::DnsProblem;
 use acpalius_core::ipc::{DaemonRequest, DaemonResponse, ErrorCode};
+use acpalius_core::pointing::Pointing;
+use askama::Template;
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
-use axum::http::HeaderMap;
+use axum::http::{HeaderMap, HeaderValue};
 use axum::routing::{get, post};
 use serde::Deserialize;
 
@@ -22,6 +26,7 @@ use super::site::SiteTemplate;
 use super::{Nothing, Page, PageQuery, find_site, not_found, parse_site_id, redirect, render};
 use crate::audit;
 use crate::auth::session::{CurrentUser, Protected};
+use crate::i18n::{self, Texts};
 use crate::ipc_client;
 use crate::state::AppState;
 
@@ -49,6 +54,7 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/sites/{id}/ssl/cf-mode", post(cf_mode))
         .route("/sites/{id}/ssl/origin", post(origin))
         .route("/sites/{id}/ssl/letsencrypt", post(letsencrypt))
+        .route("/sites/{id}/ssl/progress", get(progress))
 }
 
 /// What the Let's Encrypt card shows.
@@ -60,6 +66,8 @@ pub(super) struct LeView {
     /// The person has connected a Cloudflare account (DNS proof, wildcards).
     pub cloudflare: bool,
     pub renewal: Option<RenewalView>,
+    /// An order is being worked on right now.
+    pub running: bool,
 }
 
 pub(super) struct RenewalView {
@@ -168,6 +176,10 @@ async fn lets_encrypt_view(
             .is_some_and(|value| value == "1"),
         cloudflare: cloudflare::account(&state.pool, user_id).await?.is_some(),
         renewal,
+        running: matches!(
+            progress_of(state, site.id).await,
+            Some(AcmeProgress { running: true, .. })
+        ),
     })
 }
 
@@ -374,6 +386,22 @@ struct LetsEncryptForm {
     wildcard: String,
 }
 
+async fn progress_of(
+    state: &AppState,
+    id: acpalius_core::validation::SiteId,
+) -> Option<AcmeProgress> {
+    match ipc_client::request(
+        &state.daemon_socket,
+        DaemonRequest::LetsEncryptProgress { site_id: id },
+        CF_WAIT,
+    )
+    .await
+    {
+        Some(DaemonResponse::LetsEncryptProgress { progress }) => progress,
+        _ => None,
+    }
+}
+
 async fn letsencrypt(
     State(state): State<AppState>,
     Path(id): Path<String>,
@@ -383,9 +411,19 @@ async fn letsencrypt(
         return not_found();
     };
     let form = &request.form;
-    let Some(method) = AcmeMethod::parse(&form.method) else {
+    let Some(mut method) = AcmeMethod::parse(&form.method) else {
         return redirect(&format!("{}?error=invalid", back(id)));
     };
+    // Behind Cloudflare's proxy the file on port 80 often does not come back
+    // as it was put out; a DNS record does not depend on the path.
+    if method == AcmeMethod::Http
+        && cloudflare::account(&state.pool, request.user.id)
+            .await?
+            .is_some()
+        && cloudflare_view(&state, request.user.id, id).await?.proxied
+    {
+        method = AcmeMethod::Dns;
+    }
     let Some(plan) = AcmePlan::new(method, form.www == "yes", form.wildcard == "yes") else {
         return redirect(&format!(
             "{}?error={}",
@@ -393,20 +431,109 @@ async fn letsencrypt(
             AcmeProblem::Method.code()
         ));
     };
+    if matches!(
+        progress_of(&state, id).await,
+        Some(AcmeProgress { running: true, .. })
+    ) {
+        return redirect(&format!("{}#letsencrypt", back(id)));
+    }
     let change = DaemonRequest::IssueLetsEncrypt {
         user_id: request.user.id,
         site_id: id,
         plan,
     };
-    order_within(
-        &state,
-        &request.user,
-        id,
-        "ssl.letsencrypt",
-        change,
-        LE_WAIT,
-    )
-    .await
+    // The order takes a while: it runs on its own, and the page follows it.
+    let background = state.clone();
+    let name = request.user.username.as_str().to_owned();
+    tokio::spawn(async move {
+        let reply = ipc_client::request(&background.daemon_socket, change, LE_WAIT).await;
+        let worked = !matches!(reply, None | Some(DaemonResponse::Error { .. }));
+        audit::record(
+            &background,
+            &name,
+            "ssl.letsencrypt",
+            &format!("site {id}"),
+            worked,
+        )
+        .await;
+    });
+    // Long enough for the daemon to have noted the start.
+    tokio::time::sleep(Duration::from_millis(250)).await;
+    redirect(&format!("{}#letsencrypt", back(id)))
+}
+
+#[derive(Template)]
+#[template(path = "web/site/ssl_progress.html")]
+struct ProgressTemplate {
+    t: &'static Texts,
+    site_id: String,
+    /// `running`, `failed` or `ok`.
+    state: &'static str,
+    percent: u8,
+    stage: &'static str,
+    error: &'static str,
+    next: u32,
+}
+
+#[derive(Deserialize)]
+struct ProgressQuery {
+    #[serde(default)]
+    n: u32,
+}
+
+/// The bar of the order that runs; asks again every second until it is over.
+async fn progress(
+    _: CurrentUser,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Query(query): Query<ProgressQuery>,
+) -> Page {
+    let Some(site) = find_site(&state, &id).await? else {
+        return not_found();
+    };
+    let t = i18n::from_request(&headers);
+    let known = progress_of(&state, site.id).await;
+    let (view_state, percent, stage, code) = match known {
+        Some(AcmeProgress {
+            running: true,
+            stage,
+            ..
+        }) => ("running", stage.percent(), stage, String::new()),
+        Some(AcmeProgress { error, stage, .. }) if !error.is_empty() => {
+            ("failed", stage.percent(), stage, error)
+        }
+        Some(_) => ("ok", 100, AcmeStage::Done, String::new()),
+        // The daemon may not have heard of the order yet.
+        None if query.n < 12 => ("running", 2, AcmeStage::Preparing, String::new()),
+        None => ("failed", 0, AcmeStage::Preparing, "daemon".into()),
+    };
+    let code = if code == "acme_challenge"
+        && super::pointing::look(&state, site.domain.as_str())
+            .await?
+            .pointing
+            == Pointing::Cloudflare
+    {
+        "acme_challenge_proxy".to_owned()
+    } else {
+        code
+    };
+    let mut response = render(&ProgressTemplate {
+        t,
+        site_id: site.id.to_string(),
+        state: view_state,
+        percent,
+        stage: t.le_stage(stage.code()),
+        error: t.error(&code).unwrap_or(t.error_daemon),
+        next: query.n + 1,
+    })?;
+    if view_state == "ok" {
+        // The certificate card changes once the order is over.
+        response
+            .headers_mut()
+            .insert("hx-refresh", HeaderValue::from_static("true"));
+    }
+    Ok(response)
 }
 
 #[derive(Deserialize)]

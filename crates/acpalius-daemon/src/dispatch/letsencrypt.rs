@@ -6,7 +6,9 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use acpalius_core::acme::{ACME_STAGING_SETTING, AcmeMethod, AcmePlan, AcmeProblem};
+use acpalius_core::acme::{
+    ACME_STAGING_SETTING, AcmeMethod, AcmePlan, AcmeProblem, AcmeProgress, AcmeStage,
+};
 use acpalius_core::admin::{Certificate, PanelAccess};
 use acpalius_core::certificate::{ChainPem, PrivateKeyPem};
 use acpalius_core::db::acme as store;
@@ -81,6 +83,41 @@ struct Dns<'a> {
 }
 
 impl<R: CommandRunner> Dispatcher<R> {
+    /// Records where the order of `id` stands; the panel draws it.
+    fn note(&self, id: Option<SiteId>, stage: AcmeStage) {
+        let Some(id) = id else { return };
+        if let Ok(mut all) = self.acme_progress.lock() {
+            all.insert(
+                id,
+                AcmeProgress {
+                    running: stage != AcmeStage::Done,
+                    stage,
+                    error: String::new(),
+                },
+            );
+        }
+    }
+
+    fn note_failed(&self, id: SiteId, error: &str) {
+        if let Ok(mut all) = self.acme_progress.lock() {
+            let stage = all
+                .get(&id)
+                .map_or(AcmeStage::Preparing, |known| known.stage);
+            all.insert(
+                id,
+                AcmeProgress {
+                    running: false,
+                    stage,
+                    error: error.to_owned(),
+                },
+            );
+        }
+    }
+
+    pub(super) fn acme_progress_of(&self, id: SiteId) -> Option<AcmeProgress> {
+        self.acme_progress.lock().ok()?.get(&id).cloned()
+    }
+
     pub(super) async fn set_acme_staging(&self, enabled: bool) -> Outcome {
         config::set_setting(
             &self.pool,
@@ -208,6 +245,11 @@ impl<R: CommandRunner> Dispatcher<R> {
         plan: AcmePlan,
         target: Target<'_>,
     ) -> Result<(ChainPem, PrivateKeyPem), Refusal> {
+        let progress = match &target {
+            Target::Site(site) => Some(site.id),
+            Target::Panel => None,
+        };
+        self.note(progress, AcmeStage::Preparing);
         let email = accounts::email(&self.pool, user_id)
             .await
             .map_err(|e| internal(&e))?
@@ -245,6 +287,9 @@ impl<R: CommandRunner> Dispatcher<R> {
         };
 
         if plan.method == AcmeMethod::Http {
+            self.note(progress, AcmeStage::Vhost);
+        }
+        if plan.method == AcmeMethod::Http {
             // The vhost must have the challenge location before Let's Encrypt asks.
             let _gate = self.gate.lock().await;
             match target {
@@ -253,6 +298,7 @@ impl<R: CommandRunner> Dispatcher<R> {
             }
         }
 
+        self.note(progress, AcmeStage::Account);
         let stored = store::account(&self.pool, user_id, server)
             .await
             .map_err(|e| internal(&e))?;
@@ -297,8 +343,10 @@ impl<R: CommandRunner> Dispatcher<R> {
             .map_err(|e| internal(&e))?;
         }
 
+        self.note(progress, AcmeStage::Order);
         let names = plan.names(domain.as_str());
         let order = client.order(&names).await.map_err(refused)?;
+        self.note(progress, AcmeStage::Proving);
         let mut cleanup = Cleanup::default();
         let proven = self
             .prove(&mut client, &order, plan.method, dns.as_ref(), &mut cleanup)
@@ -306,6 +354,7 @@ impl<R: CommandRunner> Dispatcher<R> {
         self.clean(&cleanup, dns.as_ref(), domain).await;
         proven?;
 
+        self.note(progress, AcmeStage::Issuing);
         let (key, csr) = crate::certificates::new_request_staged(
             self.runner.as_ref(),
             &self.layout,
@@ -328,6 +377,16 @@ impl<R: CommandRunner> Dispatcher<R> {
         site_id: SiteId,
         plan: AcmePlan,
     ) -> Outcome {
+        self.note(Some(site_id), AcmeStage::Preparing);
+        let done = self.order_letsencrypt(user_id, site_id, plan).await;
+        match &done {
+            Ok(_) => self.note(Some(site_id), AcmeStage::Done),
+            Err((_, message)) => self.note_failed(site_id, message),
+        }
+        done
+    }
+
+    async fn order_letsencrypt(&self, user_id: i64, site_id: SiteId, plan: AcmePlan) -> Outcome {
         let site = self.serving(site_id).await?;
         let plan = AcmePlan::new(plan.method, plan.include_www, plan.wildcard)
             .ok_or_else(|| refused(AcmeProblem::Method))?;
@@ -340,6 +399,7 @@ impl<R: CommandRunner> Dispatcher<R> {
                 Target::Site(&site),
             )
             .await?;
+        self.note(Some(site_id), AcmeStage::Installing);
         let installed = self
             .install_with(site_id, chain, key, SOURCE_LETSENCRYPT)
             .await?;

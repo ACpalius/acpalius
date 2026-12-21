@@ -1398,8 +1398,14 @@ async fn the_letsencrypt_form_sends_the_plan_of_the_person_asking() {
         )
         .await;
     let site_id = SiteId::new(1).unwrap();
+    // The page also asks how an earlier order is going; that is not an order.
+    let orders: Vec<_> = panel
+        .asked()
+        .into_iter()
+        .filter(|request| !matches!(request, DaemonRequest::LetsEncryptProgress { .. }))
+        .collect();
     assert_eq!(
-        panel.asked(),
+        orders,
         [
             DaemonRequest::IssueLetsEncrypt {
                 user_id,

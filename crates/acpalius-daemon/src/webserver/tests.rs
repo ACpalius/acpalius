@@ -698,3 +698,60 @@ fn wordpress_loses_xmlrpc_and_gets_a_slower_sign_in() {
     let text = compose_vhost(&layout, &site, &config, &base).unwrap();
     assert!(!text.contains("xmlrpc"));
 }
+
+#[test]
+fn ready_made_settings_and_path_rules_end_up_in_the_vhost() {
+    use acpalius_core::vhost_rules::{NewRule, Rule, RuleKind, VhostOptions};
+
+    let rule = |id, kind, path: &str, value: &str| {
+        let new = NewRule::from_parts(kind, path, value).unwrap();
+        Rule {
+            id,
+            kind: new.kind,
+            path: new.path,
+            value: new.value,
+        }
+    };
+    let layout = Layout::default();
+    let site = site(Framework::Generic);
+    let mut config = config(Framework::Generic);
+    config.access.options = VhostOptions::parse("gzip,hotlink,asset_cache,block_bots");
+    config.access.path_rules = vec![
+        rule(1, RuleKind::Hide, "/private/", ""),
+        rule(2, RuleKind::Deny, "/dump.sql.bak", ""),
+        rule(3, RuleKind::Protect, "/admin", "ann:$6$salt$abc"),
+        rule(4, RuleKind::IpOnly, "/panel", "203.0.113.7"),
+        rule(5, RuleKind::Redirect, "/old", "301 /new"),
+    ];
+    let base = render_vhost(&layout, &site, &config).unwrap();
+    let text = compose_vhost(&layout, &site, &config, &base).unwrap();
+    for wanted in [
+        "gzip on;",
+        "location ^~ /private/ { return 404; }",
+        "location = /private { return 404; }",
+        "location = /dump.sql.bak { return 403; }",
+        "location = /old { return 301 \"/new\"; }",
+        "auth_basic $acpalius_dirauth_1;",
+        "auth_basic_user_file $acpalius_dirfile_1;",
+        "map $uri $acpalius_dirauth_1 {",
+        "\"~^/admin(/|$)\" \"Restricted\";",
+        "_1_r3.htpasswd",
+        "geo $remote_addr $acpalius_ipok_1_0 {",
+        "if (\"$acpalius_ipneed_1_0$acpalius_ipok_1_0\" = \"10\") { return 403; }",
+        "valid_referers none blocked server_names",
+        "expires 30d;",
+        "$http_user_agent",
+    ] {
+        position(&text, wanted);
+    }
+    // Sitewide Basic Auth already covers every folder: no second `auth_basic`.
+    config.access.auth_enabled = true;
+    let text = compose_vhost(&layout, &site, &config, &base).unwrap();
+    assert!(!text.contains("auth_basic $acpalius") && text.contains("auth_basic \"Restricted\";"));
+    // Nothing chosen, nothing added.
+    config.access.path_rules.clear();
+    config.access.options = VhostOptions::default();
+    config.access.auth_enabled = false;
+    let text = compose_vhost(&layout, &site, &config, &base).unwrap();
+    assert!(!text.contains("gzip on;") && !text.contains("acpalius_dirauth"));
+}

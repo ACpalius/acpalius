@@ -9,6 +9,7 @@ use crate::models::{Egress, IpAction, JobKind};
 use crate::validation::{
     AuthName, CacheExclusions, DomainName, IpNetwork, SiteId, SiteUser, ValidationError,
 };
+use crate::vhost_rules::{MAX_RULES, NewRule, Rule, VhostOptions};
 
 /// Largest number of Basic Auth users, and of IP rules, of one site.
 pub const MAX_ENTRIES: i64 = 100;
@@ -39,6 +40,10 @@ pub struct Access {
     pub page_cache: bool,
     pub users: Vec<AuthUser>,
     pub rules: Vec<IpRule>,
+    /// The ready-made vhost settings the person switched on.
+    pub options: VhostOptions,
+    /// Rules about single folders and files.
+    pub path_rules: Vec<Rule>,
 }
 
 /// What a site adds to every answer and refuses to serve.
@@ -248,6 +253,12 @@ pub async fn access(pool: &SqlitePool, id: SiteId) -> Result<Access, DbError> {
     })
     .collect::<Result<_, DbError>>()?;
 
+    let options: String = sqlx::query_scalar("SELECT vhost_options FROM sites WHERE id = ?")
+        .bind(key)
+        .fetch_one(pool)
+        .await?;
+    let path_rules = path_rules(pool, id).await?;
+
     Ok(Access {
         auth_enabled,
         cloudflare_only,
@@ -264,6 +275,8 @@ pub async fn access(pool: &SqlitePool, id: SiteId) -> Result<Access, DbError> {
         page_cache,
         users,
         rules,
+        options: VhostOptions::parse(&options),
+        path_rules,
     })
 }
 
@@ -541,3 +554,72 @@ pub async fn set_varnish(
 
 #[cfg(test)]
 mod tests;
+
+/// The rules about folders and files, oldest first.
+pub async fn path_rules(pool: &SqlitePool, id: SiteId) -> Result<Vec<Rule>, DbError> {
+    let rows: Vec<(i64, String, String, String)> = sqlx::query_as(
+        "SELECT id, kind, path, value FROM site_rules WHERE site_id = ? ORDER BY id",
+    )
+    .bind(id.get())
+    .fetch_all(pool)
+    .await?;
+    rows.into_iter()
+        .map(|(id, kind, path, value)| Ok(Rule::from_row(id, &kind, &path, &value)?))
+        .collect()
+}
+
+pub async fn set_vhost_options(
+    pool: &SqlitePool,
+    id: SiteId,
+    options: VhostOptions,
+) -> Result<i64, DbError> {
+    let mut tx = pool.begin().await?;
+    ensure_site_accepts(&mut tx, id, JobKind::ApplySite).await?;
+    sqlx::query("UPDATE sites SET vhost_options = ? WHERE id = ?")
+        .bind(options.to_text())
+        .bind(id.get())
+        .execute(&mut *tx)
+        .await?;
+    let job = apply_site(&mut tx, id).await?;
+    tx.commit().await?;
+    Ok(job)
+}
+
+pub async fn add_path_rule(pool: &SqlitePool, id: SiteId, rule: NewRule) -> Result<i64, DbError> {
+    let mut tx = pool.begin().await?;
+    ensure_site_accepts(&mut tx, id, JobKind::ApplySite).await?;
+    sqlx::query("INSERT INTO site_rules (site_id, kind, path, value) VALUES (?, ?, ?, ?)")
+        .bind(id.get())
+        .bind(rule.kind.as_str())
+        .bind(rule.path.as_str())
+        .bind(&rule.value)
+        .execute(&mut *tx)
+        .await
+        .map_err(conflict_on_duplicate)?;
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM site_rules WHERE site_id = ?")
+        .bind(id.get())
+        .fetch_one(&mut *tx)
+        .await?;
+    if count > MAX_RULES {
+        return Err(DbError::Conflict);
+    }
+    let job = apply_site(&mut tx, id).await?;
+    tx.commit().await?;
+    Ok(job)
+}
+
+pub async fn delete_path_rule(pool: &SqlitePool, id: SiteId, rule: i64) -> Result<i64, DbError> {
+    let mut tx = pool.begin().await?;
+    ensure_site_accepts(&mut tx, id, JobKind::ApplySite).await?;
+    let deleted = sqlx::query("DELETE FROM site_rules WHERE id = ? AND site_id = ?")
+        .bind(rule)
+        .bind(id.get())
+        .execute(&mut *tx)
+        .await?;
+    if deleted.rows_affected() == 0 {
+        return Err(DbError::NotFound);
+    }
+    let job = apply_site(&mut tx, id).await?;
+    tx.commit().await?;
+    Ok(job)
+}
