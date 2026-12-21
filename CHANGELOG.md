@@ -2,6 +2,13 @@
 
 All notable changes. English first, Türkçe below each entry.
 
+## [1.4.11] - 2026-12-22
+
+### Fixed · Düzeltilenler
+
+- **Public IPv4 detection behind NAT**: the installer now splits addresses on a literal dot, so a public address such as `203.0.113.7` is accepted instead of being mistaken for an unreachable private address.
+  **NAT arkasındaki genel IPv4 algılama**: kurulum programı adresleri artık gerçek nokta karakterinden böler; böylece `203.0.113.7` gibi genel adres yanlışlıkla erişilemez özel adres sayılmaz.
+
 ## [1.4.10] - 2026-12-22
 
 ### Fixed · Düzeltilenler

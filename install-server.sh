@@ -101,7 +101,7 @@ fi
 die() { echo "error: $*" >&2; exit 1; }
 step() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 is_public_ipv4() {
-  printf '%s\n' "$1" | awk -F. '
+  printf '%s\n' "$1" | awk -F '[.]' '
     NF == 4 {
       for (i = 1; i <= 4; i++)
         if ($i !~ /^[0-9]+$/ || $i < 0 || $i > 255) exit 1
