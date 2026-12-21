@@ -100,6 +100,22 @@ fi
 
 die() { echo "error: $*" >&2; exit 1; }
 step() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
+is_public_ipv4() {
+  printf '%s\n' "$1" | awk -F. '
+    NF == 4 {
+      for (i = 1; i <= 4; i++)
+        if ($i !~ /^[0-9]+$/ || $i < 0 || $i > 255) exit 1
+      if ($1 == 10 || $1 == 127 || $1 == 0 ||
+          ($1 == 169 && $2 == 254) ||
+          ($1 == 172 && $2 >= 16 && $2 <= 31) ||
+          ($1 == 192 && $2 == 168) ||
+          ($1 == 100 && $2 >= 64 && $2 <= 127) ||
+          $1 >= 224) exit 1
+      exit 0
+    }
+    NF != 4 { exit 1 }
+  '
+}
 
 [ "$(id -u)" -eq 0 ] || die "run as root: curl ... | sudo bash"
 case "$PHP" in 8.3 | 8.4) ;; *) die "--php must be 8.3 or 8.4" ;; esac
@@ -343,10 +359,25 @@ ip="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($
 ip="${ip:-<server-ip>}"
 panel_url="https://$ip:8870"
 private_note=""
-case "$ip" in
-  10.* | 192.168.* | 172.1[6-9].* | 172.2[0-9].* | 172.3[0-1].*)
-    private_note="This looks like a private address; use the server's public IP instead." ;;
-esac
+if is_public_ipv4 "$ip"; then
+  :
+else
+  public_ip=""
+  public_found=0
+  for endpoint in https://api.ipify.org https://ifconfig.me/ip; do
+    public_ip="$(curl -4fsS --max-time 5 "$endpoint" 2>/dev/null |
+      tr -d '[:space:]') || true"
+    if is_public_ipv4 "$public_ip"; then
+      ip="$public_ip"
+      panel_url="https://$ip:8870"
+      public_found=1
+      break
+    fi
+  done
+  if [ "$public_found" -eq 0 ]; then
+    private_note="The public IP could not be detected; use the server's public IP instead."
+  fi
+fi
 # A firewall that is already on must let the panel through.
 if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q '^Status: active'; then
   ufw allow 8870/tcp >/dev/null

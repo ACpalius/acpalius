@@ -2,6 +2,13 @@
 
 All notable changes. English first, Türkçe below each entry.
 
+## [1.4.10] - 2026-12-22
+
+### Fixed · Düzeltilenler
+
+- **The installer now prints the public panel address behind NAT**: when the server's route address is private, it detects the public IPv4 address and uses it in the first-run setup URL. If detection fails, the address is marked as unverified instead of silently printing an unreachable private address.
+  **Kurulum programı NAT arkasındaki panelin genel adresini artık yazıyor**: sunucunun çıkış adresi özel ağ adresiyse genel IPv4 adresini algılar ve ilk kurulum adresinde kullanır. Algılama başarısız olursa erişilemeyen özel adresi sessizce yazmak yerine adres doğrulanmamış olarak işaretlenir.
+
 ## [1.4.9] - 2026-12-21
 
 ### Added · Eklenenler
