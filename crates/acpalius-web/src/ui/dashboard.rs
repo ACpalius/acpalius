@@ -105,7 +105,17 @@ async fn dashboard(user: CurrentUser, State(state): State<AppState>, headers: He
     let newer = super::newer_release().is_some();
     let machine = system.as_ref().map(|system| &system.info);
     let packages = super::health::package_report(&state).await;
-    let health = check(&state.pool, t, me, &accounts, &sites, newer, machine, packages.as_ref()).await?;
+    let health = check(
+        &state.pool,
+        t,
+        me,
+        &accounts,
+        &sites,
+        newer,
+        machine,
+        packages.as_ref(),
+    )
+    .await?;
     let dismissed = acpalius_core::db::config::setting(&state.pool, WIZARD_SETTING)
         .await?
         .is_some();

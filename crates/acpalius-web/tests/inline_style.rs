@@ -2,6 +2,9 @@
 //! page, so the browser drops it silently: a bar drawn with one stays empty.
 //! A page says how full a bar is in `data-pct` and `ui.js` sets the width.
 
+// clippy.toml only exempts `#[test]` bodies, not the helpers around them.
+#![allow(clippy::unwrap_used)]
+
 use std::fs;
 use std::path::Path;
 

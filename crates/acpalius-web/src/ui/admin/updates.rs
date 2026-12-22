@@ -49,9 +49,13 @@ fn drop_emphasis(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut i = 0;
     while i < chars.len() {
-        if chars[i] == '*' && chars.get(i + 1).is_some_and(|c| !c.is_whitespace() && *c != '*' && *c != '.') {
-            let close = (i + 2..chars.len())
-                .find(|&j| chars[j] == '*' && !chars[j - 1].is_whitespace());
+        if chars[i] == '*'
+            && chars
+                .get(i + 1)
+                .is_some_and(|c| !c.is_whitespace() && *c != '*' && *c != '.')
+        {
+            let close =
+                (i + 2..chars.len()).find(|&j| chars[j] == '*' && !chars[j - 1].is_whitespace());
             if let Some(j) = close {
                 out.extend(&chars[i + 1..j]);
                 i = j + 1;

@@ -365,7 +365,6 @@ pub struct FirewallStatus {
     pub confirm_secs: Option<u64>,
 }
 
-
 /// Ports next to each other of one protocol, shown as one row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PortSpan {
@@ -396,7 +395,10 @@ pub fn port_spans(rules: &[PortRule]) -> Vec<PortSpan> {
     let mut spans: Vec<PortSpan> = Vec::new();
     for rule in sorted {
         match spans.last_mut() {
-            Some(last) if last.protocol == rule.protocol && last.last.checked_add(1) == Some(rule.port) => {
+            Some(last)
+                if last.protocol == rule.protocol
+                    && last.last.checked_add(1) == Some(rule.port) =>
+            {
                 last.last = rule.port;
             }
             Some(last) if last.protocol == rule.protocol && last.last == rule.port => {}

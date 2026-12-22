@@ -196,7 +196,7 @@ pub(super) async fn page(
             hit_cpu_recent: seen.map_or(0, |p| p.cpu_throttled_recent),
             recent_hours: seen.map_or(0, |p| p.recent_secs / 3600),
             recent_minutes: seen.map_or(0, |p| p.recent_secs / 60),
-            cpu_busy: seen.is_some_and(|p| cpu_busy(p)),
+            cpu_busy: seen.is_some_and(cpu_busy),
             hit_tasks: seen.map_or(0, |p| p.tasks_denied),
             known: seen.is_some(),
         });

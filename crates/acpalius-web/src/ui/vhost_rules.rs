@@ -142,7 +142,9 @@ async fn save_options(
         block_bots: on(&form.block_bots),
         limit_methods: on(&form.limit_methods),
         permissions_policy: on(&form.permissions_policy),
-        strict_404: on(&form.strict_404) && site.kind == SiteKind::Php && site.framework == Framework::Generic,
+        strict_404: on(&form.strict_404)
+            && site.kind == SiteKind::Php
+            && site.framework == Framework::Generic,
     };
     // Where nothing can be served from, these are not offered; nothing is kept.
     if matches!(site.kind, SiteKind::Proxy(_)) || site.varnish_enabled {

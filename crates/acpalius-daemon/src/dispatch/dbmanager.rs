@@ -16,8 +16,8 @@ use std::fs;
 use std::path::Path;
 
 use acpalius_core::admin::{
-    Credential, DB_MANAGER_BACKEND_PORT, DB_MANAGER_IDLE_MINUTES, DB_MANAGER_PORT, DB_MANAGER_SETTING,
-    DB_MANAGER_TOOL_SETTING, DbTool,
+    Credential, DB_MANAGER_BACKEND_PORT, DB_MANAGER_IDLE_MINUTES, DB_MANAGER_PORT,
+    DB_MANAGER_SETTING, DB_MANAGER_TOOL_SETTING, DbTool,
 };
 use acpalius_core::auth::random_token;
 use acpalius_core::db::services;
@@ -202,7 +202,9 @@ impl<R: CommandRunner> Dispatcher<R> {
         if !wanted {
             if target.is_file() {
                 fs::remove_file(&target).map_err(|e| refused("removing its HTTPS front", e))?;
-                reload_openresty(runner).await.map_err(|e| refused("reloading", e))?;
+                reload_openresty(runner)
+                    .await
+                    .map_err(|e| refused("reloading", e))?;
             }
             return Ok(());
         }
@@ -210,11 +212,24 @@ impl<R: CommandRunner> Dispatcher<R> {
             return Ok(());
         };
         let own = self.own_addresses().await;
-        let panel_port = self.panel_port().await.map_err(|e| internal("panel port")(&e))?;
+        let panel_port = self
+            .panel_port()
+            .await
+            .map_err(|e| internal("panel port")(&e))?;
         let text = ProxyTemplate {
             domain: domain.as_str(),
-            certificate: self.layout.panel_dir.join("fullchain.pem").display().to_string(),
-            key: self.layout.panel_dir.join("privkey.pem").display().to_string(),
+            certificate: self
+                .layout
+                .panel_dir
+                .join("fullchain.pem")
+                .display()
+                .to_string(),
+            key: self
+                .layout
+                .panel_dir
+                .join("privkey.pem")
+                .display()
+                .to_string(),
             log_root: &self.layout.log_root,
             own_addresses: &own,
             port: DB_MANAGER_PORT,
@@ -284,7 +299,8 @@ impl<R: CommandRunner> Dispatcher<R> {
                 () = &mut shutdown => break,
                 _ = ticker.tick() => {}
             }
-            self.switch_off_idle_db_manager(std::time::SystemTime::now()).await;
+            self.switch_off_idle_db_manager(std::time::SystemTime::now())
+                .await;
         }
     }
 
@@ -652,7 +668,10 @@ mod tests {
         .await;
         with_php(&dispatcher);
         dispatcher
-            .store(acpalius_core::admin::PANEL_DOMAIN_SETTING, "panel.example.com")
+            .store(
+                acpalius_core::admin::PANEL_DOMAIN_SETTING,
+                "panel.example.com",
+            )
             .await
             .unwrap();
         fs::create_dir_all(&dispatcher.layout.panel_dir).unwrap();

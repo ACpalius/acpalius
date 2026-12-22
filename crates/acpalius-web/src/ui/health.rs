@@ -91,6 +91,7 @@ async fn is_set(pool: &SqlitePool, name: &str) -> Result<bool, DbError> {
         .is_some_and(|value| !value.is_empty()))
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn check(
     pool: &SqlitePool,
     t: &'static Texts,
@@ -217,9 +218,24 @@ pub(crate) async fn check(
                 .filter(|state| (state.component == Component::Php) == php)
                 .any(|state| !state.upgrades.is_empty())
         };
-        add(Area::Updates, !report.reboot_required, t.health_reboot, "/admin/instance");
-        add(Area::Updates, !waiting(true), t.health_php_updates, "/admin/updates");
-        add(Area::Updates, !waiting(false), t.health_package_updates, "/admin/updates");
+        add(
+            Area::Updates,
+            !report.reboot_required,
+            t.health_reboot,
+            "/admin/instance",
+        );
+        add(
+            Area::Updates,
+            !waiting(true),
+            t.health_php_updates,
+            "/admin/updates",
+        );
+        add(
+            Area::Updates,
+            !waiting(false),
+            t.health_package_updates,
+            "/admin/updates",
+        );
     }
     add(
         Area::Sites,
@@ -295,7 +311,13 @@ pub(crate) async fn package_report(
     let request = DaemonRequest::Packages {
         action: PackageAction::Status,
     };
-    match crate::ipc_client::request(&state.daemon_socket, request, std::time::Duration::from_secs(4)).await {
+    match crate::ipc_client::request(
+        &state.daemon_socket,
+        request,
+        std::time::Duration::from_secs(4),
+    )
+    .await
+    {
         Some(DaemonResponse::Packages { report }) => Some(report),
         _ => None,
     }

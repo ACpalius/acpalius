@@ -129,18 +129,16 @@ pub async fn public_ip() -> Option<IpAddr> {
 pub async fn check(domain: &str, ours: &[IpAddr]) -> Checked {
     let found = match tokio::time::timeout(WAIT, public_lookup(domain)).await {
         Ok(Some(found)) => found,
-        _ => {
-            match tokio::time::timeout(WAIT, tokio::net::lookup_host((domain, 80))).await {
-                Ok(Ok(addresses)) => addresses.map(|a| a.ip().to_canonical()).collect(),
-                Ok(Err(_)) => Vec::new(),
-                Err(_) => {
-                    return Checked {
-                        pointing: Pointing::Unknown,
-                        addresses: Vec::new(),
-                    };
-                }
+        _ => match tokio::time::timeout(WAIT, tokio::net::lookup_host((domain, 80))).await {
+            Ok(Ok(addresses)) => addresses.map(|a| a.ip().to_canonical()).collect(),
+            Ok(Err(_)) => Vec::new(),
+            Err(_) => {
+                return Checked {
+                    pointing: Pointing::Unknown,
+                    addresses: Vec::new(),
+                };
             }
-        }
+        },
     };
     let mut found = found;
     found.sort();
@@ -159,7 +157,10 @@ mod tests {
     fn a_question_is_made_of_labels() {
         let packet = question(0x1234, "a.example.com", 1).unwrap();
         assert_eq!(&packet[..2], &[0x12, 0x34]);
-        assert_eq!(&packet[12..], b"\x01a\x07example\x03com\x00\x00\x01\x00\x01");
+        assert_eq!(
+            &packet[12..],
+            b"\x01a\x07example\x03com\x00\x00\x01\x00\x01"
+        );
         assert!(question(1, "bad..name", 1).is_none());
     }
 
@@ -174,7 +175,10 @@ mod tests {
         }
         assert_eq!(
             answers(&packet, 0x1234).unwrap(),
-            ["203.0.113.7".parse::<IpAddr>().unwrap(), "198.51.100.1".parse().unwrap()]
+            [
+                "203.0.113.7".parse::<IpAddr>().unwrap(),
+                "198.51.100.1".parse().unwrap()
+            ]
         );
         assert!(answers(&packet, 0x9999).is_none());
         packet[3] = 0x83;

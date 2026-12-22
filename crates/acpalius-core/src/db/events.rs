@@ -104,41 +104,6 @@ pub async fn mark_all_read(pool: &SqlitePool) -> Result<(), DbError> {
     Ok(())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[tokio::test]
-    async fn only_ringing_events_count_until_they_are_read() {
-        let dir = tempfile::tempdir().unwrap();
-        let pool = crate::db::connect(&dir.path().join("state.db"))
-            .await
-            .unwrap();
-        record(&pool, Severity::Info, "openresty", "quiet", false)
-            .await
-            .unwrap();
-        record(
-            &pool,
-            Severity::Critical,
-            "openresty",
-            &"x".repeat(MAX_TEXT + 100),
-            true,
-        )
-        .await
-        .unwrap();
-        assert_eq!(unread(&pool).await.unwrap(), 1);
-        let events = latest(&pool, 10).await.unwrap();
-        assert_eq!(events[0].severity, "critical");
-        assert_eq!(events[0].message.len(), MAX_TEXT);
-        assert!(events[0].unread);
-        assert!(!events[1].unread);
-
-        mark_all_read(&pool).await.unwrap();
-        assert_eq!(unread(&pool).await.unwrap(), 0);
-        assert!(!latest(&pool, 10).await.unwrap()[0].unread);
-    }
-}
-
 /// Marks the warning of `event_id`, and every earlier one that says the same
 /// from the same source, as solved. A later one is a new problem and shows as such.
 pub async fn resolve(pool: &SqlitePool, event_id: i64) -> Result<(), DbError> {
@@ -182,4 +147,39 @@ pub async fn resolved(
             .map(|row| ((row.get("source"), row.get("message")), row.get("up_to_id")))
             .collect(),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn only_ringing_events_count_until_they_are_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let pool = crate::db::connect(&dir.path().join("state.db"))
+            .await
+            .unwrap();
+        record(&pool, Severity::Info, "openresty", "quiet", false)
+            .await
+            .unwrap();
+        record(
+            &pool,
+            Severity::Critical,
+            "openresty",
+            &"x".repeat(MAX_TEXT + 100),
+            true,
+        )
+        .await
+        .unwrap();
+        assert_eq!(unread(&pool).await.unwrap(), 1);
+        let events = latest(&pool, 10).await.unwrap();
+        assert_eq!(events[0].severity, "critical");
+        assert_eq!(events[0].message.len(), MAX_TEXT);
+        assert!(events[0].unread);
+        assert!(!events[1].unread);
+
+        mark_all_read(&pool).await.unwrap();
+        assert_eq!(unread(&pool).await.unwrap(), 0);
+        assert!(!latest(&pool, 10).await.unwrap()[0].unread);
+    }
 }

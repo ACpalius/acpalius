@@ -146,7 +146,8 @@ async fn save_hardening(
                 site_id: site.id,
                 enabled: true,
             };
-            let _ = ipc_client::request(&state.daemon_socket, change, Duration::from_secs(60)).await;
+            let _ =
+                ipc_client::request(&state.daemon_socket, change, Duration::from_secs(60)).await;
         }
     }
     answer(&site.id.to_string(), saved)

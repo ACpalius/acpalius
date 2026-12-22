@@ -76,7 +76,11 @@ fn grown(marks: &VecDeque<(u64, u64)>, current: u64, now: u64) -> (u64, u64) {
     let mut total = 0;
     let mut before = start;
     for &(_, count) in marks.iter().skip(1).chain(std::iter::once(&(now, current))) {
-        total += if count >= before { count - before } else { count };
+        total += if count >= before {
+            count - before
+        } else {
+            count
+        };
         before = count;
     }
     (total, now.saturating_sub(first))

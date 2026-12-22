@@ -391,7 +391,10 @@ async fn manager_base(
         "http"
     };
     Ok(Some(ManagerLink {
-        base: format!("{scheme}://{name}:{}", acpalius_core::admin::DB_MANAGER_PORT),
+        base: format!(
+            "{scheme}://{name}:{}",
+            acpalius_core::admin::DB_MANAGER_PORT
+        ),
         tool: manager_tool(state).await?,
     }))
 }
@@ -766,7 +769,9 @@ async fn create_site(State(state): State<AppState>, request: Protected<SiteForm>
                     enabled: true,
                     ..Default::default()
                 };
-                if let Err(error) = acpalius_core::db::backup::set_policy(&state.pool, id, &policy).await {
+                if let Err(error) =
+                    acpalius_core::db::backup::set_policy(&state.pool, id, &policy).await
+                {
                     tracing::warn!(%error, "the automatic backup of the new site was not turned on");
                 }
             }

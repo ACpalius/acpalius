@@ -94,13 +94,17 @@ pub const SETUP_TOKEN_SECONDS: i64 = 3600;
 fn now_seconds() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| i64::try_from(since.as_secs()).unwrap_or(i64::MAX))
+        .map_or(0, |since| {
+            i64::try_from(since.as_secs()).unwrap_or(i64::MAX)
+        })
 }
 
 /// Like [`set_setup_token`], and the token stops working after
 /// [`SETUP_TOKEN_SECONDS`]. A new one is made with `acpalius-cli setup-token`.
 pub async fn set_setup_token_expiring(pool: &SqlitePool, digest: &str) -> Result<(), DbError> {
-    let until = now_seconds().saturating_add(SETUP_TOKEN_SECONDS).to_string();
+    let until = now_seconds()
+        .saturating_add(SETUP_TOKEN_SECONDS)
+        .to_string();
     config::set_setting(pool, SETUP_TOKEN_EXPIRES, &until).await?;
     config::set_setting(pool, SETUP_TOKEN, digest).await
 }
@@ -755,4 +759,3 @@ pub async fn delete_api_key(pool: &SqlitePool, id: i64) -> Result<(), DbError> {
 
 #[cfg(test)]
 mod tests;
-

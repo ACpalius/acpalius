@@ -260,7 +260,10 @@ async fn script_exists(state: &AppState, site: SiteId, task: &Task) -> bool {
     };
     !matches!(
         ipc_client::request(&state.daemon_socket, order, STATUS_WAIT).await,
-        Some(DaemonResponse::Error { code: ErrorCode::NotFound, .. })
+        Some(DaemonResponse::Error {
+            code: ErrorCode::NotFound,
+            ..
+        })
     )
 }
 
