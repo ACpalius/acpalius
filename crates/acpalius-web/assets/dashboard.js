@@ -85,7 +85,7 @@
         { ...axis, size: 48, values: (_, ticks) => ticks.map((tick) => format(tick)) },
       ],
       series: [
-        {},
+        { label: document.documentElement.lang === "tr" ? "Zaman" : "Time" },
         ...series.map((entry, index) => ({
           label: entry.name,
           stroke: token(`--series-${index + 1}`),

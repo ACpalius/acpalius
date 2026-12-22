@@ -17,6 +17,7 @@
           <input class="form-check-input" type="checkbox" name="hsts" value="yes"{% if access.hardening.hsts %} checked{% endif %}>
           <span class="form-check-label">{{ t.hsts }}</span>
         </label> {% call ui::help("help-security-2", t.help_title, t.close) %}{{ t.hsts_hint }}{% endcall %}
+        {% if hsts_gap %}<div class="text-warning mt-1">{{ t.hsts_gap }} <a href="/sites/{{ site.id }}/ssl">{{ t.hsts_gap_link }}</a></div>{% endif %}
         
       </div>
       {% if site.kind.name() == "wordpress" %}

@@ -234,6 +234,7 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/admin/events", get(events::page))
         .route("/admin/events/audit.csv", get(events::audit_csv))
         .route("/admin/events/read", post(events::mark_read))
+        .route("/admin/events/resolve", post(events::resolve))
         .route("/admin/backups", get(backups::page))
         .route("/admin/backups/settings", post(backups::save))
         .route("/admin/backups/test", post(backups::test))

@@ -214,3 +214,64 @@
     document.querySelectorAll("select[data-kind]").forEach(apply);
   });
 })();
+
+// The panel's policy allows no style written into a page, so a bar says how
+// full it is in data-pct and the width is set here, which the policy allows.
+(() => {
+  "use strict";
+  const fill = (root) => {
+    root.querySelectorAll("[data-pct]").forEach((bar) => {
+      const value = Number.parseFloat(bar.dataset.pct);
+      bar.style.width = `${Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : 0}%`;
+    });
+  };
+  document.addEventListener("DOMContentLoaded", () => fill(document));
+  document.addEventListener("htmx:afterSettle", (event) => fill(event.target || document));
+})();
+
+// Enter in the search box opens the first result instead of doing nothing.
+(() => {
+  "use strict";
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter") return;
+    const input = event.target;
+    if (!(input instanceof HTMLInputElement) || !input.closest("[data-search]")) return;
+    const first = input.closest("[data-search]").querySelector(".app-search-results a[href]");
+    if (!first) return;
+    event.preventDefault();
+    window.location.assign(first.getAttribute("href"));
+  });
+})();
+
+// Times the server writes as 2026-12-21T11:22:19Z are shown in the browser's own
+// time zone, the one the charts and the file manager already use, and read as
+// 2026-12-21 14:22:19. Logs and command output are left as they are.
+(() => {
+  "use strict";
+  const stamp = /\b(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)(?:\.\d+)?Z\b/g;
+  const pad = (n) => String(n).padStart(2, "0");
+  const local = (_, y, mo, d, h, mi, s) => {
+    const at = new Date(Date.UTC(+y, +mo - 1, +d, +h, +mi, +s));
+    return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())} ${pad(at.getHours())}:${pad(at.getMinutes())}:${pad(at.getSeconds())}`;
+  };
+  const convert = (root) => {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode: (node) => {
+        const parent = node.parentElement;
+        if (!parent || parent.closest("pre, code, textarea, script, style, .acp-keep-time")) {
+          return NodeFilter.FILTER_REJECT;
+        }
+        stamp.lastIndex = 0;
+        return stamp.test(node.nodeValue) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+      },
+    });
+    const found = [];
+    while (walker.nextNode()) found.push(walker.currentNode);
+    found.forEach((node) => {
+      node.nodeValue = node.nodeValue.replace(stamp, local);
+    });
+  };
+  const run = (root) => convert(root instanceof Element ? root : document.body);
+  document.addEventListener("DOMContentLoaded", () => run(document.body));
+  document.addEventListener("htmx:afterSettle", (event) => run(event.target));
+})();

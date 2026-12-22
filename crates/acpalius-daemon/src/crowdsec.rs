@@ -35,10 +35,27 @@ fn decisions(json: &str) -> Vec<Decision> {
             value: text(decision, "value"),
             kind: text(decision, "type"),
             reason: text(decision, "scenario"),
-            duration: text(decision, "duration"),
+            duration: whole_seconds(&text(decision, "duration")),
         })
         .take(MAX_DECISIONS)
         .collect()
+}
+
+/// `3h59m59.04478526s` as `3h59m59s`: the fraction of a second says nothing.
+fn whole_seconds(duration: &str) -> String {
+    let mut out = String::with_capacity(duration.len());
+    let mut skipping = false;
+    for c in duration.chars() {
+        match c {
+            '.' => skipping = true,
+            _ if skipping && c.is_ascii_digit() => {}
+            _ => {
+                skipping = false;
+                out.push(c);
+            }
+        }
+    }
+    out
 }
 
 pub async fn status<R: CommandRunner>(
@@ -540,5 +557,14 @@ mod tests {
                 "cscli decisions delete --range 198.51.100.0/24",
             ]
         );
+    }
+}
+
+#[cfg(test)]
+mod duration_tests {
+    #[test]
+    fn a_duration_loses_its_fraction_of_a_second() {
+        assert_eq!(super::whole_seconds("3h59m59.04478526s"), "3h59m59s");
+        assert_eq!(super::whole_seconds("3h59m"), "3h59m");
     }
 }

@@ -37,6 +37,9 @@
       {% for framework in frameworks %}
       <option value="{{ framework.as_str() }}">{{ t.framework_name(framework) }}</option>
       {% endfor %}
+      <option value="wordpress">{{ t.site_type_wordpress }}</option>
+      <option value="static">{{ t.site_type_static }}</option>
+      <option value="proxy">{{ t.site_type_proxy }}</option>
     </select>
     <button class="btn btn-sm btn-outline-secondary" type="button" data-site-reset>{{ t.clear_filters }}</button>
   </div>
@@ -59,7 +62,7 @@
             data-search="{{ row.site.domain }} {{ row.site.site_user.as_str() }}"
             data-user="{{ row.filter_users }}"
             data-status="{{ row.site.status.as_str() }}"
-            data-framework="{{ row.site.framework.as_str() }}">
+            data-framework="{% if row.site.kind.name() == "php" %}{{ row.site.framework.as_str() }}{% else %}{{ row.site.kind.name() }}{% endif %}">
           <td><a href="/sites/{{ row.site.id }}" class="text-break">{{ row.site.domain }}</a></td>
           <td class="text-nowrap">
             {% if row.assigned_users.is_empty() %}
@@ -69,8 +72,8 @@
             {% endif %}
           </td>
           <td><code>{{ row.site.site_user.as_str() }}</code></td>
-          <td>{{ t.framework_name(row.site.framework) }}, PHP {{ row.site.php_version.as_str() }}</td>
-          <td class="text-nowrap acp-limits" title="{{ t.limits_title }}">{{ row.site.limits.memory_limit_mb() }} MB &middot; {{ row.site.limits.cpu_quota_pct() }}% &middot; {{ row.site.limits.disk_limit_gb() }} GiB &middot; {{ row.site.limits.monthly_transfer_gb() }} GiB</td>
+          <td>{% if row.site.kind.runs_php() %}{% if row.site.kind.name() == "php" %}{{ t.framework_name(row.site.framework) }}{% else %}{{ t.site_type_name(row.site.kind) }}{% endif %}, PHP {{ row.site.php_version.as_str() }}{% else %}{{ t.site_type_name(row.site.kind) }}{% endif %}</td>
+          <td class="text-nowrap acp-limits" title="{{ t.limits_title }}">{{ row.site.limits.memory_limit_mb() }} MB &middot; {{ row.site.limits.cpu_quota_pct() }}% &middot; {{ row.site.limits.disk_limit_gb() }} GB &middot; {{ row.site.limits.monthly_transfer_gb() }} GB</td>
           <td>{% if row.site.status.as_str() == "active" %}{% call ui::badge("ok", t.site_status(row.site.status)) %}{% endcall %}{% elif row.site.status.as_str() == "failed" %}{% call ui::badge("err", t.site_status(row.site.status)) %}{% endcall %}{% else %}{% call ui::badge("warn", t.site_status(row.site.status)) %}{% endcall %}{% endif %}</td>
           <td class="text-end text-nowrap"><a class="btn btn-sm btn-white" href="/sites/{{ row.site.id }}">{{ t.manage }}</a></td>
         </tr>

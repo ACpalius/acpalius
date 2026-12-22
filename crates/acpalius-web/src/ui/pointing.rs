@@ -33,7 +33,19 @@ struct PointingTemplate {
 
 async fn ours(state: &AppState) -> Result<Vec<IpAddr>, AppError> {
     let listed = server_ips(state).await?;
-    Ok(listed.iter().filter_map(|a| a.parse().ok()).collect())
+    let mut found: Vec<IpAddr> = listed.iter().filter_map(|a| a.parse().ok()).collect();
+    // Behind NAT the server only knows its private address. Unless the
+    // administrator named the addresses, the public one counts as ours too.
+    let named = acpalius_core::db::config::setting(&state.pool, "server_ip")
+        .await?
+        .is_some_and(|text| !text.trim().is_empty());
+    if !named
+        && let Some(public) = dnscheck::public_ip().await
+        && !found.contains(&public)
+    {
+        found.push(public);
+    }
+    Ok(found)
 }
 
 /// Looks `domain` up and compares it with this server's addresses.

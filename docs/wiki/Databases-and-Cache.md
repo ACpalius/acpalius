@@ -6,7 +6,7 @@
 Forgot it? Set a **New password** and update your application. Deleting asks for the database name.
 
 ## Database manager
-Choose Adminer or phpMyAdmin under **Admin Area → Database engines**. **"Open the database manager"** on a site signs in to that database only, without a password.
+Choose Adminer or phpMyAdmin under **Admin Area → Database engines**. **"Open the database manager"** on a site signs in to that database only, without a password. It runs on its own port over plain HTTP until the panel has a domain with HTTPS, and switches itself off after 30 minutes without a visit.
 
 ## Redis
 **Cache** tab → "Run Redis for this site". Two private sockets, no TCP port:

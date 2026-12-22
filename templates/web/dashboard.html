@@ -43,7 +43,7 @@
       <div class="modal-body">
         <p>{{ t.wizard_intro }}</p>
         <p class="mb-2"><strong>{{ t.health_title }}: {{ health.score() }}%</strong></p>
-        <div class="acp-meter mb-3" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ health.score() }}"><span style="width: {{ health.score() }}%" data-level="{{ health.tone() }}"></span></div>
+        <div class="acp-meter mb-3" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ health.score() }}"><span data-pct="{{ health.score() }}" data-level="{{ health.tone() }}"></span></div>
         {% include "web/parts/health_list.html" %}
       </div>
       <div class="modal-footer">

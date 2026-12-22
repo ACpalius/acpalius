@@ -131,6 +131,9 @@ texts! {
     of: "of", "/";
     site_count_label: "sites", "site";
     domain: "Domain", "Alan adı";
+    new_site_backup: "Back this site up automatically every day", "Bu siteyi her gün otomatik yedekle";
+    new_site_backup_hint: "Kept on this server, the last five. Change it later on the site's Backups tab; add S3 or R2 under Admin Area > Backups.", "Bu sunucuda saklanır, son beş yedek. Sonra sitenin Yedekler sekmesinden değiştirebilirsiniz; S3 veya R2 için Yönetim Alanı > Yedekler.";
+    domain_pattern_hint: "Type a domain name such as example.com: lowercase letters, digits and '-', at least two parts.", "example.com gibi bir alan adı yazın: küçük harf, rakam ve '-', en az iki bölüm.";
     framework: "Application", "Uygulama";
     framework_generic: "Plain PHP", "Düz PHP";
     site_type: "Site type", "Site türü";
@@ -256,10 +259,10 @@ texts! {
     php_version: "PHP version", "PHP sürümü";
     memory: "Memory limit (MB)", "Bellek sınırı (MB)";
     cpu: "CPU limit (%, 100 is one core)", "İşlemci sınırı (%, 100 bir çekirdek)";
-    disk_limit: "Site disk limit (GiB)", "Site disk sınırı (GiB)";
+    disk_limit: "Site disk limit (GB)", "Site disk sınırı (GB)";
     disk_limit_hint: "Limits files under this site's /home directory.",
         "Bu sitenin /home altındaki dosyalarını sınırlar.";
-    monthly_transfer: "Monthly transfer limit (GiB)", "Aylık aktarım sınırı (GiB)";
+    monthly_transfer: "Monthly transfer limit (GB)", "Aylık aktarım sınırı (GB)";
     monthly_transfer_hint: "HTTP request and response bytes are measured every 15 seconds. Once the limit is observed, web requests return 509 until next month; in-flight requests may finish.",
         "HTTP istek ve yanıt baytları 15 saniyede bir ölçülür. Sınır görüldüğünde web istekleri sonraki aya kadar 509 yanıtı alır; sürmekte olanlar tamamlanabilir.";
     monthly_transfer_usage: "Collected this month (checked every 15 seconds):",
@@ -688,7 +691,16 @@ texts! {
     iso_hit_cpu: "processor held back", "işlemci kısıldı";
     iso_hit_tasks: "process limit", "süreç sınırı";
     iso_calm: "no limit reached", "sınıra ulaşılmadı";
-    iso_since: "Since the site's service last started.", "Sitenin servisi en son başladığından beri.";
+    iso_in_last: "in the last", "son";
+    iso_hours: "hours", "saatte";
+    iso_minutes: "minutes", "dakikada";
+    iso_total_since: "in total since the service started", "servis başladığından beri toplam";
+    iso_cpu_hint: "Held back often. A bigger profile would give this site more processor.",
+        "Sık kısılıyor. Bir üst profil bu siteye daha fazla işlemci verir.";
+    iso_quota_off: "Disk limits are not enforced on this server: the disk of the sites has no quota support, so a site can grow past the disk limit shown here.",
+        "Bu sunucuda disk sınırları uygulanmıyor: sitelerin diskinde kota desteği yok, bu yüzden bir site burada görünen disk sınırını aşabilir.";
+    iso_quota_off_short: "not enforced", "uygulanmıyor";
+    iso_since: "The recent figure covers the last day at most, or the time since the background service started watching. The total counts since the site's service last started. One count is one 100 ms period in which the processor was held back.", "Yakın tarihli sayı en çok son bir günü ya da arka plan servisinin izlemeye başladığından beri geçen süreyi kapsar. Toplam, sitenin servisi en son başladığından beri sayar. Bir sayı, işlemcinin tutulduğu 100 ms'lik bir dönemdir.";
     iso_promised: "Memory promised to sites", "Sitelere söz verilen bellek";
     iso_of_ram: "of the server's memory", "sunucunun belleğinden";
     iso_over: "More is promised than the server has. That works while sites do not all ask at once.",
@@ -1048,7 +1060,8 @@ texts! {
     perm_sites_edit_hint: "Changes every site as if it were assigned to them. Includes viewing.", "Her siteyi kendisine atanmış gibi değiştirir. Görüntülemeyi de içerir.";
     db_manager: "Database manager", "Veritabanı yöneticisi";
     db_manager_text: "Adminer, a single-file tool to browse and edit the databases of MariaDB and PostgreSQL, runs on its own port as a service with no access to your sites. Sign in with a database user and its password; it lists only what that user may see.", "Adminer, MariaDB ve PostgreSQL veritabanlarını gezmek ve düzenlemek için tek dosyalık bir araçtır; kendi portunda, sitelerinize erişimi olmayan bir servis olarak çalışır. Bir veritabanı kullanıcısı ve parolasıyla girilir; yalnızca o kullanıcının görebildiğini gösterir.";
-    db_manager_warning: "It is served over plain HTTP on its own port, so the password travels unencrypted until the panel has a domain with HTTPS. Turn it off when you are not using it.", "Kendi portunda düz HTTP ile sunulur; panele HTTPS'li bir alan adı verilene kadar parola şifrelenmeden gider. Kullanmadığınız zaman kapatın.";
+    db_manager_warning: "It is served over plain HTTP on its own port, so the password travels unencrypted until the panel has a domain with HTTPS. It switches itself off after 30 minutes without a visit; turn it off sooner when you are done.", "Kendi portunda düz HTTP ile sunulur; panele HTTPS'li bir alan adı verilene kadar parola şifrelenmeden gider. 30 dakika hiç kullanılmazsa kendiliğinden kapanır; işiniz bitince daha önce de kapatabilirsiniz.";
+    db_manager_text_pma: "phpMyAdmin, a web tool to browse and edit the MariaDB databases, runs on its own port as a service with no access to your sites. Sign in with a database user and its password; it lists only what that user may see. It does not open PostgreSQL.", "phpMyAdmin, MariaDB veritabanlarını gezmek ve düzenlemek için bir web aracıdır; kendi portunda, sitelerinize erişimi olmayan bir servis olarak çalışır. Bir veritabanı kullanıcısı ve parolasıyla girilir; yalnızca o kullanıcının görebildiğini gösterir. PostgreSQL'i açmaz.";
     db_manager_open: "Open the database manager", "Veritabanı yöneticisini aç";
     db_manager_site_hint: "Opens this database in the manager, already signed in. No password to type.", "Bu veritabanını yönetici içinde, giriş yapılmış olarak açar. Parola yazmanız gerekmez.";
     error_manager_off: "The database manager is off. The administrator turns it on.", "Veritabanı yöneticisi kapalı. Yönetici açar.";
@@ -1100,6 +1113,8 @@ texts! {
     security_headers_hint: "Stops other sites showing this one in a frame and browsers guessing file types. Switch off if your pages are meant to be embedded elsewhere.", "Başka sitelerin bu siteyi çerçeve içinde göstermesini ve tarayıcıların dosya türü tahmin etmesini engeller. Sayfalarınız başka yerlere gömülecekse kapatın.";
     hsts: "Always use HTTPS (HSTS)", "Her zaman HTTPS (HSTS)";
     hsts_hint: "Browsers remember this for a year and refuse plain HTTP. Turn it on once the certificate works; it has no effect without one.", "Tarayıcılar bunu bir yıl hatırlar ve düz HTTP'yi reddeder. Sertifika çalıştıktan sonra açın; sertifika yoksa etkisizdir.";
+    hsts_gap: "HSTS is on, but this site does not send visitors from HTTP to HTTPS by itself. Turn on the HTTPS redirect first, or a first visit over HTTP stays unprotected and a certificate that stops working locks visitors out for a year.", "HSTS açık ama bu site ziyaretçileri HTTP'den HTTPS'e kendiliğinden yönlendirmiyor. Önce HTTPS yönlendirmesini açın; yoksa ilk HTTP ziyareti korumasız kalır ve sertifika çalışmaz olursa ziyaretçiler bir yıl siteye giremez.";
+    hsts_gap_link: "SSL/TLS: redirect HTTP to HTTPS", "SSL/TLS: HTTP'yi HTTPS'e yönlendir";
     block_xmlrpc: "Block xmlrpc.php", "xmlrpc.php dosyasını engelle";
     block_xmlrpc_hint: "A common target of password attacks. Switch off only if the WordPress mobile app or Jetpack needs it.", "Parola saldırılarının sık hedefidir. Yalnızca WordPress mobil uygulaması ya da Jetpack gerekiyorsa kapatın.";
     cloudflare_only: "Only Cloudflare traffic", "Yalnızca Cloudflare trafiği";
@@ -1345,6 +1360,9 @@ texts! {
     mail_to: "To address", "Alıcı adresi";
     system_events: "System events", "Sistem olayları";
     mark_all_read: "Mark all as read", "Tümünü okundu işaretle";
+    event_solved: "solved", "çözüldü";
+    event_mark_solved: "Mark as solved", "Çözüldü olarak işaretle";
+    event_mark_solved_hint: "Earlier warnings like this one turn grey. If it happens again it shows as a new problem.", "Buna benzer önceki uyarılar soluklaşır. Yeniden olursa yeni sorun olarak görünür.";
     unread_notifications: "Unread notifications", "Okunmamış bildirimler";
     severity: "Severity", "Önem";
     severity_info: "Info", "Bilgi";

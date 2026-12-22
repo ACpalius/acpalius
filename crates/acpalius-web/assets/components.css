@@ -307,7 +307,7 @@ select.form-select {
 .card-table th.text-end .acp-actions { justify-content: flex-end; }
 
 /* ---------- Tab bars: site tabs, and pills inside a modal ---------- */
-.acp-tabs { display: flex; gap: 2px; margin-bottom: 20px; overflow-x: auto; border-bottom: 1px solid var(--cp-border-light); scrollbar-width: thin; }
+.acp-tabs { display: flex; flex-wrap: wrap; gap: 2px; margin-bottom: 20px; border-bottom: 1px solid var(--cp-border-light); scrollbar-width: thin; }
 
 .acp-tabs a { flex: none; padding: 10px 14px; border-bottom: 3px solid transparent; color: var(--cp-text-secondary); font-weight: 500; white-space: nowrap; }
 
@@ -465,7 +465,7 @@ body.modal-open { overflow: hidden; }
 .cm-s-default .cm-link { color: var(--cp-primary-light); }
 
 /* ---------- File manager ---------- */
-.acp-files { display: grid; grid-template-columns: 15rem minmax(0, 1fr); min-height: 22rem; }
+.acp-files { display: grid; grid-template-columns: 12rem minmax(0, 1fr); min-height: 22rem; }
 .acp-files-main { min-width: 0; }
 @media (max-width: 767px) {
   .acp-files { grid-template-columns: minmax(0, 1fr); }
@@ -498,14 +498,14 @@ body.modal-open { overflow: hidden; }
 .acp-w-6 { width: 6rem; }
 .acp-w-12 { width: 12rem; }
 .acp-mono { font-family: var(--cp-font-mono); font-size: var(--fs-sm); }
-.acp-fm-table { min-width: 56rem; table-layout: fixed; }
+.acp-fm-table { min-width: 44rem; table-layout: fixed; }
 .acp-fm-table td { vertical-align: middle; }
 .acp-fm-table th:nth-child(1) { width: 2.75rem; }
-.acp-fm-table th:nth-child(3) { width: 6rem; }
-.acp-fm-table th:nth-child(4) { width: 10rem; }
-.acp-fm-table th:nth-child(5) { width: 9rem; }
-.acp-fm-table th:nth-child(6) { width: 11rem; }
-.acp-fm-table th:nth-child(7) { width: 8.5rem; }
+.acp-fm-table th:nth-child(3) { width: 5rem; }
+.acp-fm-table th:nth-child(4) { width: 7rem; }
+.acp-fm-table th:nth-child(5) { width: 8rem; }
+.acp-fm-table th:nth-child(6) { width: 9.5rem; }
+.acp-fm-table th:nth-child(7) { width: 7rem; }
 .acp-fm-table td:nth-child(2) { overflow-wrap: anywhere; }
 .acp-fm-table td { overflow: hidden; text-overflow: ellipsis; }
 .acp-sort { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-transform: inherit; letter-spacing: inherit; cursor: pointer; }
@@ -816,3 +816,9 @@ select.form-select-sm { background-position: calc(100% - 16px) 12px, calc(100% -
 .form-check + .acp-help { vertical-align: middle; margin-left: 6px; }
 .acp-tool { position: relative; }
 .acp-tool > .acp-cardhelp { top: 12px; right: 12px; }
+
+/* Sizes that were written as style="" in pages, which the panel's policy refuses. */
+.acp-wrap-pre { white-space: pre-wrap; }
+.acp-pop { z-index: 5; min-width: 22rem; }
+.acp-cell-wide { min-width: 10rem; }
+.acp-scroll-pre { max-height: 24rem; overflow: auto; }

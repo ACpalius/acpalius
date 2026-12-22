@@ -12,6 +12,8 @@
 #   --minimal            only MariaDB and Redis (default: everything below)
 #   --without-postgresql  --without-varnish  --without-crowdsec
 #   --without-mariadb  --without-redis  --without-phpmyadmin  --without-ftp  --without-maldet
+#   --public-ip A.B.C.D  the panel's public IPv4 address, when it cannot be
+#                        found by itself (behind NAT, or no internet lookup)
 #   --admin NAME         make the first administrator now, with a generated
 #                        password (default: you create it in the browser)
 #   --branch vX.Y.Z      install that release (default: the newest release)
@@ -46,6 +48,7 @@ PHPMYADMIN=1
 FTP=1
 MALDET=1
 ADMIN=
+PUBLIC_IP=
 BRANCH=
 FROM_SOURCE=0
 ALLOW_DOWNGRADE=0
@@ -69,6 +72,7 @@ while [ $# -gt 0 ]; do
     --without-maldet) MALDET=0; shift ;;
     --without-redis) REDIS=0; shift ;;
     --admin) ADMIN="${2:-}"; shift 2 ;;
+    --public-ip) PUBLIC_IP="${2:-}"; shift 2 ;;
     --branch) BRANCH="${2:-}"; shift 2 ;;
     --repo) REPO="${2:-}"; shift 2 ;;
     --from-source) FROM_SOURCE=1; shift ;;
@@ -359,7 +363,12 @@ ip="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($
 ip="${ip:-<server-ip>}"
 panel_url="https://$ip:8870"
 private_note=""
-if is_public_ipv4 "$ip"; then
+if [ -n "$PUBLIC_IP" ]; then
+  # Given by hand: nothing is asked of the internet.
+  is_public_ipv4 "$PUBLIC_IP" || die "--public-ip needs a public IPv4 address such as 203.0.113.7, not '$PUBLIC_IP'"
+  ip="$PUBLIC_IP"
+  panel_url="https://$ip:8870"
+elif is_public_ipv4 "$ip"; then
   :
 else
   public_ip=""
@@ -375,7 +384,7 @@ else
     fi
   done
   if [ "$public_found" -eq 0 ]; then
-    private_note="The public IP could not be detected; use the server's public IP instead."
+    private_note="The public IP could not be detected; use the server's public IP instead, or run the installer again with --public-ip A.B.C.D."
   fi
 fi
 # A firewall that is already on must let the panel through.
@@ -397,7 +406,8 @@ else
   # address: nobody who merely finds the panel can claim it.
   token="$(acpalius-cli setup-token)"
   panel_url="$panel_url/setup?token=$token"
-  echo "no account yet: the address below opens the setup page for the first one"
+  echo "no account yet: the address below opens the setup page for the first one."
+  echo "It works once and for one hour. Make a new one with: sudo acpalius-cli setup-token"
 fi
 
 # Everything the person needs, in a file only root reads. A re-run keeps the

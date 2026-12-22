@@ -37,13 +37,15 @@ struct Detail {
     badge: &'static str,
     status: String,
     body: String,
+    /// A system event that can be marked as solved.
+    event: Option<i64>,
 }
 
 page!("web/admin/events.html" EventsTemplate {
     tab: &'static str,
     selected: i64,
     detail: Option<Detail>,
-    happened: Vec<events::Event>,
+    happened: Vec<(events::Event, usize, bool)>,
     entries: Vec<audit::Entry>,
     tasks: Vec<Task>
 });
@@ -96,6 +98,7 @@ pub(super) async fn page(
                 badge: if entry.success { "ok" } else { "err" },
                 status: String::new(),
                 body: entry.detail.clone(),
+                event: None,
             }),
         "jobs" => tasks
             .iter()
@@ -107,6 +110,7 @@ pub(super) async fn page(
                 badge: if task.failed { "err" } else { "off" },
                 status: t.job_status(&task.job.status).to_owned(),
                 body: task.job.log_output.clone(),
+                event: None,
             }),
         _ => happened
             .iter()
@@ -122,8 +126,11 @@ pub(super) async fn page(
                 },
                 status: event.severity.clone(),
                 body: event.message.clone(),
+                event: Some(event.id),
             }),
     };
+    let solved = events::resolved(&state.pool).await?;
+    let happened = grouped(happened, &solved);
     let frame = Frame::new(&state, &headers, user, &outcome).await;
     render(&EventsTemplate::of(
         frame, "events", tab, pick.id, detail, happened, entries, tasks,
@@ -173,4 +180,45 @@ pub(super) async fn audit_csv(_user: CurrentUser, State(state): State<AppState>)
         text,
     )
         .into_response())
+}
+
+/// The same warning again and again is one row: the newest, how often it came,
+/// and whether an administrator has marked it as solved.
+fn grouped(
+    events: Vec<events::Event>,
+    solved: &std::collections::HashMap<(String, String), i64>,
+) -> Vec<(events::Event, usize, bool)> {
+    let mut rows: Vec<(events::Event, usize, bool)> = Vec::new();
+    for event in events {
+        match rows.iter_mut().find(|(seen, _, _)| {
+            seen.source == event.source
+                && seen.message == event.message
+                && seen.severity == event.severity
+        }) {
+            Some((_, count, _)) => *count += 1,
+            None => {
+                let done = solved
+                    .get(&(event.source.clone(), event.message.clone()))
+                    .is_some_and(|up_to| event.id <= *up_to);
+                rows.push((event, 1, done));
+            }
+        }
+    }
+    rows
+}
+
+#[derive(serde::Deserialize)]
+pub(super) struct ResolveForm {
+    id: i64,
+}
+
+pub(super) async fn resolve(
+    State(state): State<AppState>,
+    request: Protected<ResolveForm>,
+) -> Page {
+    match events::resolve(&state.pool, request.form.id).await {
+        Ok(()) | Err(db::DbError::NotFound) => {}
+        Err(error) => return Err(error.into()),
+    }
+    redirect("/admin/events")
 }

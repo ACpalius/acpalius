@@ -14,4 +14,4 @@ sftp SITE_USER@SERVER-IP
 Password login is off and site users have no shell.
 
 ## FTP
-An administrator switches it on under **Admin Area → Settings → FTP server**. On the site, **Add an FTP account**: user, password, and the folder it may reach (the whole project or one folder). FTP over TLS is required by default. Passive ports: 40000–40049.
+FTP is the second way in, for those who need it: SFTP stays the default and FTP (always over TLS) is there when a client or plugin needs it. An administrator switches it on under **Admin Area → Settings → FTP server**. On the site, **Add an FTP account**: user, password, and the folder it may reach (the whole project or one folder). FTP over TLS is required by default. Passive ports: 40000–40049.

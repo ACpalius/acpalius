@@ -15,6 +15,7 @@
   <button class="app-toggler d-lg-none" type="button" data-ui-toggle="drawer" data-ui-target="#sidebar" aria-controls="sidebar" aria-expanded="false" aria-label="{{ t.menu }}"><span class="navbar-toggler-icon"></span></button>
   {% include "web/parts/search.html" %}
   <div class="app-header-right">
+    {% if admin %}<a class="app-header-item" href="/admin/events#notifications" title="{{ t.unread_notifications }}">{% include "web/icons/bell.svg" %}<span class="visually-hidden">{{ t.unread_notifications }}</span></a>{% endif %}
     {% include "web/parts/language.html" %}
     {% include "web/parts/user_menu.html" %}
   </div>

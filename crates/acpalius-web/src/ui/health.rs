@@ -259,3 +259,8 @@ pub(crate) async fn check(
     checks.sort_by_key(|check| check.done);
     Ok(Health { checks })
 }
+
+/// Whether the daemon found that the disk limits of the sites cannot be enforced.
+pub(crate) async fn quota_not_enforced(pool: &SqlitePool) -> Result<bool, DbError> {
+    is_set(pool, QUOTA_TOLD).await
+}

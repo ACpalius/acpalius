@@ -1,6 +1,6 @@
 {% import "web/components/ui.html" as ui %}
 <div class="card card-brand">
-  {% call ui::card_header(t.wp_card) %}{% endcall %}
+  {% call ui::card_header("WordPress") %}{% endcall %}
   <div class="card-body">
     <p>{{ t.wp_installed }}</p>
     {% if wp.updated %}<div class="alert alert-success" role="status">{{ t.wp_updated }}</div>{% endif %}

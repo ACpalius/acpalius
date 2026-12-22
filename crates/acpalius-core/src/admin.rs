@@ -365,6 +365,60 @@ pub struct FirewallStatus {
     pub confirm_secs: Option<u64>,
 }
 
+
+/// Ports next to each other of one protocol, shown as one row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PortSpan {
+    pub first: u16,
+    pub last: u16,
+    pub protocol: Protocol,
+}
+
+impl PortSpan {
+    /// `21`, or `40000-40049`.
+    pub fn label(&self) -> String {
+        if self.first == self.last {
+            self.first.to_string()
+        } else {
+            format!("{}-{}", self.first, self.last)
+        }
+    }
+
+    pub fn single(&self) -> bool {
+        self.first == self.last
+    }
+}
+
+/// `rules` as rows: runs of consecutive ports of one protocol become one.
+pub fn port_spans(rules: &[PortRule]) -> Vec<PortSpan> {
+    let mut sorted = rules.to_vec();
+    sorted.sort_by_key(|rule| (rule.protocol, rule.port));
+    let mut spans: Vec<PortSpan> = Vec::new();
+    for rule in sorted {
+        match spans.last_mut() {
+            Some(last) if last.protocol == rule.protocol && last.last.checked_add(1) == Some(rule.port) => {
+                last.last = rule.port;
+            }
+            Some(last) if last.protocol == rule.protocol && last.last == rule.port => {}
+            _ => spans.push(PortSpan {
+                first: rule.port,
+                last: rule.port,
+                protocol: rule.protocol,
+            }),
+        }
+    }
+    spans
+}
+
+impl FirewallStatus {
+    pub fn fixed_spans(&self) -> Vec<PortSpan> {
+        port_spans(&self.fixed)
+    }
+
+    pub fn rule_spans(&self) -> Vec<PortSpan> {
+        port_spans(&self.rules)
+    }
+}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Decision {
     pub value: String,
@@ -675,6 +729,8 @@ impl DbTool {
 pub const DB_MANAGER_TOOL_SETTING: &str = "db_manager_tool";
 /// Where the database manager listens.
 pub const DB_MANAGER_PORT: u16 = 8871;
+/// Minutes without a visit after which the database manager switches itself off.
+pub const DB_MANAGER_IDLE_MINUTES: u64 = 30;
 pub const PANEL_DOMAIN_SETTING: &str = "panel_domain";
 pub const PANEL_PORT_SETTING: &str = "panel_port";
 pub const FIREWALL_SETTING: &str = "firewall_enabled";

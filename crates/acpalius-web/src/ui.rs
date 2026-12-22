@@ -247,8 +247,21 @@ fn redirect(to: &str) -> Page {
     Ok(Redirect::to(to).into_response())
 }
 
+/// A page that is not there: a short answer in both languages with a way back,
+/// not an empty body.
+const NOT_FOUND_PAGE: &str = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>404 · ACpalius</title><link rel=\"stylesheet\" href=\"/assets/base.css\"></head><body><main class=\"app-container\"><h1>404</h1><p>This page does not exist, or you may not see it. · Bu sayfa yok ya da görme yetkiniz yok.</p><p><a href=\"/\">ACpalius · Ana sayfa</a> · <a href=\"/sites\">Sites · Siteler</a></p></main></body></html>";
+
+fn missing() -> Response {
+    (StatusCode::NOT_FOUND, Html(NOT_FOUND_PAGE)).into_response()
+}
+
+/// What any address nobody serves answers.
+pub(crate) async fn fallback() -> Response {
+    missing()
+}
+
 fn not_found() -> Page {
-    Ok(StatusCode::NOT_FOUND.into_response())
+    Ok(missing())
 }
 
 fn parse_site_id(raw: &str) -> Option<SiteId> {
@@ -559,6 +572,9 @@ struct SiteForm {
     app_password: String,
     #[serde(default)]
     multisite: String,
+    /// Ticked in the form: the new site starts with its daily backup on.
+    #[serde(default)]
+    backup_auto: String,
 }
 
 fn default_kind() -> String {
@@ -736,6 +752,15 @@ async fn create_site(State(state): State<AppState>, request: Protected<SiteForm>
             let actor = user.username.as_str();
             let domain = site.domain.as_str();
             audit::record(&state, actor, "site.create", domain, true).await;
+            if !form.backup_auto.is_empty() {
+                let policy = acpalius_core::backup::Policy {
+                    enabled: true,
+                    ..Default::default()
+                };
+                if let Err(error) = acpalius_core::db::backup::set_policy(&state.pool, id, &policy).await {
+                    tracing::warn!(%error, "the automatic backup of the new site was not turned on");
+                }
+            }
             if let Some(order) = order {
                 apps::queue(
                     state.clone(),

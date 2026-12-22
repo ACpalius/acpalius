@@ -25,12 +25,12 @@
     <table class="table table-sm table-vcenter table-hover card-table">
       <thead><tr><th>{{ t.when }}</th><th>{{ t.severity }}</th><th>{{ t.source }}</th><th>{{ t.detail }}</th></tr></thead>
       <tbody>
-        {% for event in happened %}
-        <tr{% if event.unread %} class="acp-unread"{% endif %}{% if event.id == selected %} aria-current="true"{% endif %}>
+        {% for (event, repeats, solved) in happened %}
+        <tr{% if event.unread %} class="acp-unread"{% elif *solved %} class="text-secondary"{% endif %}{% if event.id == selected %} aria-current="true"{% endif %}>
           <td class="text-nowrap"><a href="/admin/events?tab=system&id={{ event.id }}#detail">{{ event.at }}</a></td>
           <td>{% if event.severity == "critical" %}{% call ui::badge("err", t.severity_critical) %}{% endcall %}{% elif event.severity == "warning" %}{% call ui::badge("warn", t.severity_warning) %}{% endcall %}{% else %}{% call ui::badge("info", t.severity_info) %}{% endcall %}{% endif %}</td>
           <td><code>{{ event.source }}</code></td>
-          <td class="text-break"><a class="text-reset" href="/admin/events?tab=system&id={{ event.id }}#detail">{{ event.message|truncate(160) }}</a></td>
+          <td class="text-break"><a class="text-reset" href="/admin/events?tab=system&id={{ event.id }}#detail">{{ event.message|truncate(160) }}</a>{% if *repeats > 1 %} <span class="badge bg-secondary-lt">×{{ repeats }}</span>{% endif %}{% if *solved %} <span class="badge bg-secondary-lt">{{ t.event_solved }}</span>{% endif %}</td>
         </tr>
         {% endfor %}
       </tbody>
@@ -101,7 +101,15 @@
       <dt class="col-sm-2">{{ t.when }}</dt><dd class="col-sm-10">{{ item.at }}</dd>
       <dt class="col-sm-2">{{ t.source }}</dt><dd class="col-sm-10">{{ item.who }}</dd>
     </dl>
-    <pre class="text-break mb-0" style="white-space: pre-wrap">{{ item.body }}</pre>
+    <pre class="text-break mb-0 acp-wrap-pre">{{ item.body }}</pre>
+    {% if let Some(event_id) = item.event %}
+    <form method="post" action="/admin/events/resolve" class="mt-3">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <input type="hidden" name="id" value="{{ event_id }}">
+      <button class="btn btn-sm btn-white">{{ t.event_mark_solved }}</button>
+      <span class="text-secondary">{{ t.event_mark_solved_hint }}</span>
+    </form>
+    {% endif %}
   </div>
 </div>
 {% endif %}

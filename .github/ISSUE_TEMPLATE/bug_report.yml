@@ -10,7 +10,8 @@ body:
     id: version
     attributes:
       label: ACpalius version · Sürüm
-      description: Output of `acpalius-cli --version` or the release tag.
+      description: Shown at the very bottom of the left menu in the panel. Or run `acpalius-cli --version`. · Panelde sol menünün en altında yazar. Ya da `acpalius-cli --version` çalıştırın.
+      placeholder: "1.4.11"
     validations:
       required: true
   - type: input
@@ -20,6 +21,31 @@ body:
       placeholder: Ubuntu 24.04, amd64, 2 GB
     validations:
       required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Site type, if a site is involved · Site türü (bir site ilgiliyse)
+      options:
+        - Not about a site · Bir siteyle ilgili değil
+        - WordPress
+        - Joomla
+        - Drupal
+        - Laravel
+        - Symfony
+        - Generic PHP · Genel PHP
+        - Static HTML · Statik HTML
+        - Reverse proxy · Ters vekil
+        - Other · Diğer
+  - type: dropdown
+    id: cloudflare
+    attributes:
+      label: Is the site behind Cloudflare (orange cloud)? · Site Cloudflare arkasında mı (turuncu bulut)?
+      description: This is the first thing to know for SSL and visitor IP problems. · SSL ve ziyaretçi IP sorunlarında ilk bilinmesi gereken budur.
+      options:
+        - "No · Hayır"
+        - "Yes, proxied (orange cloud) · Evet, proxy açık (turuncu bulut)"
+        - "Yes, DNS only (grey cloud) · Evet, yalnızca DNS (gri bulut)"
+        - "I do not know · Bilmiyorum"
   - type: textarea
     id: what
     attributes:
@@ -34,5 +60,7 @@ body:
     id: logs
     attributes:
       label: Logs · Günlükler
-      description: "`acpalius-cli health`, `journalctl -u acpalius-daemon -u acpalius-web -e`, `/var/log/acpalius-install.log`. Remove secrets. · Gizli bilgileri silin."
+      description: |
+        Easiest, no SSH needed: open the site, tab **Logs**, press **Download .log** (İndir (.log)) and paste the last lines. · SSH gerekmez: siteyi açın, **Günlükler** sekmesinde **İndir (.log)** düğmesine basın ve son satırları yapıştırın.
+        On the server: `acpalius-cli health`, `journalctl -u acpalius-daemon -u acpalius-web -e`, `/var/log/acpalius-install.log`, and for one site `/var/log/acpalius/site_<number>/error.log`. Remove secrets. · Sunucuda: yukarıdaki komutlar ve site için `/var/log/acpalius/site_<numara>/error.log`. Gizli bilgileri silin.
       render: shell

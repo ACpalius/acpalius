@@ -56,7 +56,7 @@
     {% if manager.is_some() %}{% call ui::badge("ok", t.on) %}{% endcall %}{% else %}{% call ui::badge("off", t.off) %}{% endcall %}{% endif %}
   {% endcall %}
   <div class="card-body">
-    <p class="mb-2">{{ t.db_manager_text }}</p>
+    <p class="mb-2">{% if tool.as_str() == "phpmyadmin" %}{{ t.db_manager_text_pma }}{% else %}{{ t.db_manager_text }}{% endif %}</p>
     <span class="acp-cardhelp">{% call ui::help("help-databases-1", t.help_title, t.close) %}{{ t.db_manager_warning }}{% endcall %}</span>
     <form method="post" action="/admin/databases/manager" class="row g-3 align-items-end">
       {% call ui::csrf_field(csrf) %}{% endcall %}

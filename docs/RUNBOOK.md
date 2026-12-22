@@ -45,6 +45,20 @@ version does not start. The log of a panel-started update:
 journalctl -u acpalius-update -n 200 --no-pager
 ```
 
+Every run of the installer, `acpalius-cli update` and `acpalius-cli update --force`
+included, first copies the running programs, the two service files and
+`state.db` (with its side files) to `/var/lib/acpalius-previous`. If the new
+version does not start, it puts them back and starts the old one, because an
+older program cannot open a newer database. That copy is only the last one: it
+is replaced by the next update, and it does not cover site files or site
+databases. Take a backup from *Admin Area → Backups* before a big update.
+
+To go back by hand after a successful update that you regret, stop the services,
+copy the files from `/var/lib/acpalius-previous` back (programs to
+`/usr/local/sbin` and `/usr/local/bin`, `db/state.db*` to `/var/lib/acpalius`),
+and start `acpalius-daemon` and `acpalius-web` again. Do it soon: sites and
+settings changed after the update are not in that database.
+
 ## "System files changed"
 
 `acpalius-cli integrity check` names them. If the change was yours (a package

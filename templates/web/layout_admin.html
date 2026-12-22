@@ -1,7 +1,7 @@
 {% extends "web/layout.html" %}
 {% import "web/components/ui.html" as ui %}
 
-{% block title %}{{ t.admin_area }} · ACpalius{% endblock %}
+{% block title %}{% if section == "instance" %}{{ t.instance }}{% elif section == "databases" %}{{ t.database_engines }}{% elif section == "users" %}{{ t.users }}{% elif section == "events" %}{{ t.events }}{% elif section == "backups" %}{{ t.backups }}{% elif section == "security" %}{{ t.security }}{% elif section == "settings" %}{{ t.settings }}{% elif section == "tools" %}{{ t.tools_title }}{% else %}{{ t.admin_area }}{% endif %} · {{ t.admin_area }} · ACpalius{% endblock %}
 
 {% block shell %}
 {% if let Some(token) = csrf %}

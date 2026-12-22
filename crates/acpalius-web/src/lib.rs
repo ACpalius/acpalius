@@ -37,6 +37,7 @@ pub fn router(state: AppState) -> Router {
         .nest("/api/v1", api::routes())
         .route("/assets/fonts/{file}", get(assets::font))
         .route("/assets/{file}", get(assets::serve))
+        .fallback(ui::fallback)
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES));
     #[cfg(feature = "demo")]
     let router = router.layer(middleware::from_fn(demo::read_only));

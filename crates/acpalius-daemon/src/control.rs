@@ -196,12 +196,34 @@ pub async fn control<R: CommandRunner>(
     Ok(())
 }
 
-/// Processes the panel never signals: init, and the panel's own.
+/// Services whose processes are not for the panel to end: the ones the
+/// server, its login and its data stand on. Restart them from the services
+/// page, which does it in order.
+const CRITICAL_UNITS: [&str; 12] = [
+    "acpalius-daemon.service",
+    "acpalius-web.service",
+    "ssh.service",
+    "sshd.service",
+    "ssh.socket",
+    "mariadb.service",
+    "mysql.service",
+    "postgresql.service",
+    "openresty.service",
+    "dbus.service",
+    "cron.service",
+    "redis-server.service",
+];
+
+/// Processes the panel never signals: init, the panel's own, and the services
+/// the server stands on.
 pub fn protected(pid: u32, cgroup: &str) -> bool {
     pid <= 1
         || cgroup.lines().any(|line| {
-            line.split('/')
-                .any(|part| part == "acpalius-daemon.service" || part == "acpalius-web.service")
+            line.split('/').any(|part| {
+                CRITICAL_UNITS.contains(&part)
+                    || part.starts_with("systemd-")
+                    || part.starts_with("postgresql@")
+            })
         })
 }
 

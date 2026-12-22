@@ -320,3 +320,13 @@ fn prints_the_pressure_of_a_real_cage() {
         seen.oom_kills, seen.cpu_throttled, seen.tasks_denied, seen.tasks, seen.memory_bytes
     );
 }
+
+#[test]
+fn throttling_is_counted_over_the_time_the_daemon_has_watched() {
+    use std::collections::VecDeque;
+    let marks: VecDeque<(u64, u64)> = [(1000, 10), (1300, 40), (1600, 100)].into();
+    assert_eq!(super::grown(&marks, 130, 1700), (120, 700));
+    // The service restarted: the counter went down and counts as new.
+    assert_eq!(super::grown(&marks, 5, 1700), (95, 700));
+    assert_eq!(super::grown(&VecDeque::new(), 5, 1700), (0, 0));
+}

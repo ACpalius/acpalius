@@ -23,17 +23,17 @@
   <div class="col-md-6 col-xl-3"><div class="card h-100"><div class="card-body">
     <h3 class="card-title">{{ t.res_memory }}</h3>
     <div class="acp-big">{% if let Some(now) = usage %}{{ "{:.0}"|format(now.memory_mb) }}{% else %}–{% endif %} <small>/ {{ site.limits.memory_limit_mb() }} MB</small></div>
-    <div class="acp-meter" role="img" aria-label="{{ t.res_memory }}"><span style="width: {{ dash.memory_pct }}%" data-level="{% if dash.memory_pct >= 92 %}danger{% elif dash.memory_pct >= 80 %}warn{% else %}ok{% endif %}"></span></div>
+    <div class="acp-meter" role="img" aria-label="{{ t.res_memory }}"><span data-pct="{{ dash.memory_pct }}" data-level="{% if dash.memory_pct >= 92 %}danger{% elif dash.memory_pct >= 80 %}warn{% else %}ok{% endif %}"></span></div>
   </div></div></div>
   <div class="col-md-6 col-xl-3"><div class="card h-100"><div class="card-body">
     <h3 class="card-title">{{ t.res_cpu }}</h3>
     <div class="acp-big">{% if let Some(now) = usage %}{{ "{:.1}"|format(now.cpu_pct) }}{% else %}–{% endif %} <small>/ {{ site.limits.cpu_quota_pct() }}%</small></div>
-    <div class="acp-meter" role="img" aria-label="{{ t.res_cpu }}"><span style="width: {{ dash.cpu_pct }}%" data-level="{% if dash.cpu_pct >= 92 %}danger{% elif dash.cpu_pct >= 80 %}warn{% else %}ok{% endif %}"></span></div>
+    <div class="acp-meter" role="img" aria-label="{{ t.res_cpu }}"><span data-pct="{{ dash.cpu_pct }}" data-level="{% if dash.cpu_pct >= 92 %}danger{% elif dash.cpu_pct >= 80 %}warn{% else %}ok{% endif %}"></span></div>
   </div></div></div>
   <div class="col-md-6 col-xl-3"><div class="card h-100"><div class="card-body">
     <h3 class="card-title">{{ t.traffic_month }}</h3>
     <div class="acp-big">{{ dash.transfer_used }} <small>/ {{ dash.transfer_limit }}</small></div>
-    <div class="acp-meter" role="img" aria-label="{{ t.traffic_month }}"><span style="width: {{ dash.transfer_pct }}%" data-level="{% if dash.transfer_pct >= 95 %}danger{% elif dash.transfer_pct >= 80 %}warn{% else %}ok{% endif %}"></span></div>
+    <div class="acp-meter" role="img" aria-label="{{ t.traffic_month }}"><span data-pct="{{ dash.transfer_pct }}" data-level="{% if dash.transfer_pct >= 95 %}danger{% elif dash.transfer_pct >= 80 %}warn{% else %}ok{% endif %}"></span></div>
   </div></div></div>
   <div class="col-md-6 col-xl-3" id="site-stats" hx-get="/sites/{{ site.id }}/stats" hx-trigger="load" hx-swap="outerHTML">
     <div class="card h-100"><div class="card-body">

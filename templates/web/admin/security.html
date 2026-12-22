@@ -88,21 +88,23 @@
     <table class="table table-vcenter card-table">
       <thead><tr><th>{{ t.port }}</th><th>{{ t.protocol }}</th><th class="text-end">{{ t.actions }}</th></tr></thead>
       <tbody>
-        {% for rule in wall.fixed %}
-        <tr><td><strong>{{ rule.port }}</strong></td><td>{{ rule.protocol.as_str() }}</td><td class="text-end">{% call ui::badge("off", t.always_open) %}{% endcall %}</td></tr>
+        {% for rule in wall.fixed_spans() %}
+        <tr><td><strong>{{ rule.label() }}</strong></td><td>{{ rule.protocol.as_str() }}</td><td class="text-end">{% call ui::badge("off", t.always_open) %}{% endcall %}</td></tr>
         {% endfor %}
-        {% for rule in wall.rules %}
+        {% for rule in wall.rule_spans() %}
         <tr>
-          <td><strong>{{ rule.port }}</strong></td>
+          <td><strong>{{ rule.label() }}</strong></td>
           <td>{{ rule.protocol.as_str() }}</td>
           <td class="text-end">
+            {% if rule.single() %}
             <form method="post" action="/admin/security/firewall">
               {% call ui::csrf_field(csrf) %}{% endcall %}
               <input type="hidden" name="change" value="close">
-              <input type="hidden" name="port" value="{{ rule.port }}">
+              <input type="hidden" name="port" value="{{ rule.first }}">
               <input type="hidden" name="protocol" value="{{ rule.protocol.as_str() }}">
               <button class="btn btn-sm btn-danger">{{ t.close_port }}</button>
             </form>
+            {% else %}{% call ui::badge("off", t.always_open) %}{% endcall %}{% endif %}
           </td>
         </tr>
         {% endfor %}

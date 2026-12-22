@@ -43,8 +43,31 @@ pub(super) struct Note {
     pub groups: Vec<NoteGroup>,
 }
 
+/// Drops `*word*` emphasis marks and keeps a lone `*` (as in `*.example.com`).
+fn drop_emphasis(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '*' && chars.get(i + 1).is_some_and(|c| !c.is_whitespace() && *c != '*' && *c != '.') {
+            let close = (i + 2..chars.len())
+                .find(|&j| chars[j] == '*' && !chars[j - 1].is_whitespace());
+            if let Some(j) = close {
+                out.extend(&chars[i + 1..j]);
+                i = j + 1;
+                continue;
+            }
+        }
+        out.push(chars[i]);
+        i += 1;
+    }
+    out
+}
+
 fn plain(text: &str) -> String {
-    text.replace("**", "").replace('`', "").trim().to_owned()
+    drop_emphasis(&text.replace("**", "").replace('`', ""))
+        .trim()
+        .to_owned()
 }
 
 /// The changelog as notes in one language: every entry has the English line

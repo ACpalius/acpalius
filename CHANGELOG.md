@@ -2,6 +2,42 @@
 
 All notable changes. English first, Türkçe below each entry.
 
+## [1.4.12] - 2026-12-22
+
+### Added · Eklenenler
+
+- **Automatic backup for new sites**: the *New site* form has a box, ticked by default, that starts the site with a daily backup (last five, kept on this server).
+  **Yeni siteler için otomatik yedek**: *Yeni site* formunda varsayılan işaretli bir kutu, siteyi günlük yedekle başlatır (son beş, bu sunucuda saklanır).
+- **Isolation page**: "processor held back" now says in which period (the last day at most) and suggests a bigger profile when it happens often; a warning and a badge appear when disk limits are not enforced (no quota on the disk).
+  **İzolasyon sayfası**: "işlemci kısıldı" artık hangi sürede olduğunu (en çok son bir gün) söylüyor, sık olursa daha büyük profil öneriyor; disk sınırları uygulanmıyorsa (diskte kota yok) uyarı ve rozet çıkıyor.
+- **Events**: the same warning is one row with a count, and *Mark as solved* greys the earlier ones; a new occurrence shows as a new problem.
+  **Olaylar**: aynı uyarı sayılı tek satırdır, *Çözüldü olarak işaretle* öncekileri soluklaştırır; yeniden olursa yeni sorun olarak görünür.
+- **HSTS warning**: the site's Security tab warns when HSTS is on while the HTTPS redirect is off.
+  **HSTS uyarısı**: sitenin Güvenlik sekmesi, HTTPS yönlendirmesi kapalıyken HSTS açıksa uyarır.
+- **Installer**: `--public-ip A.B.C.D` sets the address by hand. The setup link now also stops working after one hour; `acpalius-cli setup-token` makes a new one.
+  **Kurulum programı**: `--public-ip A.B.C.D` adresi elle verir. Kurulum bağlantısı artık bir saat sonra da geçersiz olur; `acpalius-cli setup-token` yenisini üretir.
+- **The database manager switches itself off** after 30 minutes without a visit.
+  **Veritabanı yöneticisi** 30 dakika ziyaret edilmezse kendiliğinden kapanır.
+- **Updates**: the runbook says what the installer copies before it replaces anything and how to go back by hand.
+  **Güncelleme**: runbook, kurulum programının bir şeyi değiştirmeden önce neyi kopyaladığını ve elle nasıl geri dönüleceğini anlatır.
+
+### Fixed · Düzeltilenler
+
+- **Usage bars were always empty**: the panel's security policy blocked the inline style that drew them. They are drawn again on every page (health, updates, transfer, memory, CPU, disk).
+  **Kullanım çubukları hep boştu**: panelin güvenlik kuralı onları çizen satır içi stili engelliyordu. Artık her sayfada çiziliyor (sağlık, güncelleme, aktarım, bellek, işlemci, disk).
+- **Settings → Check DNS** asks a public resolver and counts the server's public address as its own, so a name in `/etc/hosts` or a server behind NAT is no longer called "another server".
+  **Ayarlar → DNS denetimi** genel bir çözümleyiciye sorar ve sunucunun genel adresini kendi adresi sayar; `/etc/hosts` içindeki ad ya da NAT arkasındaki sunucu artık "başka sunucu" sayılmaz.
+- **Site list** shows WordPress, static and proxy sites with their own type, and the filter offers them.
+  **Site listesi** WordPress, statik ve proxy siteleri kendi türüyle gösterir, süzgeç de onları sunar.
+- Unknown addresses answer with a page and a link back; the notification bell is on every page for administrators; the new-site form checks the domain before sending; site tabs wrap and the file manager fits at 1400 px.
+  Bilinmeyen adresler geri bağlantılı bir sayfa döner; bildirim zili yöneticiler için her sayfada; yeni site formu göndermeden önce alan adını denetler; site sekmeleri sarar, dosya yöneticisi 1400 px'te sığar.
+- Server times such as `2026-12-21T11:22:19Z` show in the browser's time zone, like the charts; the firewall lists the FTP passive ports as one row; the process list no longer offers to end sshd, systemd, databases and OpenResty.
+  `2026-12-21T11:22:19Z` gibi sunucu saatleri grafikler gibi tarayıcının saat diliminde görünür; güvenlik duvarı FTP pasif portlarını tek satırda gösterir; süreç listesi artık sshd, systemd, veritabanları ve OpenResty için sonlandırma sunmaz.
+- Release notes no longer show `*Vhost*` asterisks; CrowdSec times lose their fractions; GB is used everywhere; "Time" in chart legends is translated; the WordPress card and the database manager card say the right thing; search opens the first result on Enter and puts exact page names first; the Admin pages have their own tab titles.
+  Sürüm notlarında artık `*Vhost*` yıldızları yok; CrowdSec süreleri kesirsiz; her yerde GB; grafik açıklamasındaki "Time" çevrildi; WordPress ve veritabanı yöneticisi kartları doğru metni söyler; aramada Enter ilk sonucu açar, tam sayfa adları başa gelir; Yönetim sayfalarının kendi sekme başlıkları var.
+- The nightly malware scan now writes the real reason to the Events page when the signature update fails.
+  Gece kötü amaçlı yazılım taraması, imza güncellemesi başarısız olursa gerçek nedeni Olaylar sayfasına yazar.
+
 ## [1.4.11] - 2026-12-22
 
 ### Fixed · Düzeltilenler

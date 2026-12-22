@@ -36,6 +36,9 @@
 {% if over %}
 <div class="alert alert-warning" role="status">{{ t.iso_over }}</div>
 {% endif %}
+{% if quota_off %}
+<div class="alert alert-warning" role="status">{{ t.iso_quota_off }} <a href="/admin/health">{{ t.health_fix_quota }}</a></div>
+{% endif %}
 {% if done %}
 <div class="alert alert-success" role="status">{{ t.iso_saved }}</div>
 {% endif %}
@@ -54,7 +57,7 @@
     <button type="button" class="btn btn-primary mb-3" data-ui-toggle="modal" data-ui-target="#modal-iso-new">{{ t.iso_add_profile }}</button>
     <div class="table-responsive">
       <table class="table table-vcenter">
-        <thead><tr><th>{{ t.iso_name }}</th><th>{{ t.iso_memory }}</th><th>{{ t.iso_cpu }}</th><th>{{ t.iso_disk }}</th><th>{{ t.iso_tasks }}</th><th></th></tr></thead>
+        <thead><tr><th>{{ t.iso_name }}</th><th>{{ t.iso_memory }}</th><th>{{ t.iso_cpu }}</th><th>{{ t.iso_disk }}{% if quota_off %} {% call ui::badge("warn", t.iso_quota_off_short) %}{% endcall %}{% endif %}</th><th>{{ t.iso_tasks }}</th><th></th></tr></thead>
         <tbody>
           {% for p in profiles %}
           <tr>
@@ -93,10 +96,13 @@
               <div class="text-secondary">
                 {% if s.hit_memory > 0 %}{{ s.hit_memory }}× {{ t.iso_hit_memory }} · {% endif %}
                 {% if s.hit_oom > 0 %}{{ s.hit_oom }}× {{ t.iso_hit_oom }} · {% endif %}
-                {% if s.hit_cpu > 0 %}{{ s.hit_cpu }}× {{ t.iso_hit_cpu }} · {% endif %}
+                {% if s.hit_cpu > 0 %}
+                  {% if s.recent_hours > 0 || s.recent_minutes > 0 %}{{ s.hit_cpu_recent }}× {{ t.iso_hit_cpu }} ({{ t.iso_in_last }} {% if s.recent_hours > 0 %}{{ s.recent_hours }} {{ t.iso_hours }}{% else %}{{ s.recent_minutes }} {{ t.iso_minutes }}{% endif %}; {{ s.hit_cpu }}× {{ t.iso_total_since }}){% else %}{{ s.hit_cpu }}× {{ t.iso_hit_cpu }} ({{ t.iso_total_since }}){% endif %} ·
+                {% endif %}
                 {% if s.hit_tasks > 0 %}{{ s.hit_tasks }}× {{ t.iso_hit_tasks }} · {% endif %}
                 {% if s.hit_memory == 0 && s.hit_oom == 0 && s.hit_cpu == 0 && s.hit_tasks == 0 %}{{ t.iso_calm }}{% endif %}
               </div>
+              {% if s.cpu_busy %}<div class="text-warning">{{ t.iso_cpu_hint }}</div>{% endif %}
               {% endif %}
             </td>
             <td>
@@ -112,8 +118,8 @@
               </form>
               {% if s.behind %}<div>{% call ui::badge("warn", t.iso_behind) %}{% endcall %}</div>{% endif %}
             </td>
-            <td style="min-width: 10rem">
-              <div class="acp-meter"><span data-level="{% if s.used_pct >= 90 %}danger{% else if s.used_pct >= 70 %}warn{% else %}ok{% endif %}" style="width: {{ s.used_pct }}%"></span></div>
+            <td class="acp-cell-wide">
+              <div class="acp-meter"><span data-level="{% if s.used_pct >= 90 %}danger{% else if s.used_pct >= 70 %}warn{% else %}ok{% endif %}" data-pct="{{ s.used_pct }}"></span></div>
               <div class="text-secondary">{{ s.used_mb }} / {{ s.n.memory }} MB · {{ s.tasks_now }} / {{ s.n.tasks }}</div>
             </td>
             <td class="text-end"><button type="button" class="btn btn-white btn-sm" data-ui-toggle="modal" data-ui-target="#modal-iso-site-{{ s.id }}">{{ t.iso_edit }}</button></td>

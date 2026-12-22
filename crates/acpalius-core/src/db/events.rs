@@ -138,3 +138,48 @@ mod tests {
         assert!(!latest(&pool, 10).await.unwrap()[0].unread);
     }
 }
+
+/// Marks the warning of `event_id`, and every earlier one that says the same
+/// from the same source, as solved. A later one is a new problem and shows as such.
+pub async fn resolve(pool: &SqlitePool, event_id: i64) -> Result<(), DbError> {
+    use sqlx::Row;
+    let Some(row) = sqlx::query("SELECT source, message FROM events WHERE id = ?")
+        .bind(event_id)
+        .fetch_optional(pool)
+        .await?
+    else {
+        return Err(DbError::NotFound);
+    };
+    let (source, message): (String, String) = (row.get("source"), row.get("message"));
+    let newest: i64 =
+        sqlx::query_scalar("SELECT MAX(id) FROM events WHERE source = ? AND message = ?")
+            .bind(&source)
+            .bind(&message)
+            .fetch_one(pool)
+            .await?;
+    sqlx::query(
+        "INSERT INTO event_resolved (source, message, up_to_id) VALUES (?, ?, ?)
+         ON CONFLICT (source, message) DO UPDATE SET up_to_id = excluded.up_to_id",
+    )
+    .bind(&source)
+    .bind(&message)
+    .bind(newest)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// For each (source, message) the newest event id that was marked as solved.
+pub async fn resolved(
+    pool: &SqlitePool,
+) -> Result<std::collections::HashMap<(String, String), i64>, DbError> {
+    use sqlx::Row;
+    Ok(
+        sqlx::query("SELECT source, message, up_to_id FROM event_resolved")
+            .fetch_all(pool)
+            .await?
+            .into_iter()
+            .map(|row| ((row.get("source"), row.get("message")), row.get("up_to_id")))
+            .collect(),
+    )
+}

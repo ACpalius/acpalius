@@ -5,7 +5,7 @@
   {% call ui::card_header(t.migrate_log) %}{% endcall %}
   <div class="card-body">
     <p>{% if info.running %}{% call ui::badge("info", t.migrate_running) %}{% endcall %}{% endif %} {{ info.percent() }}%</p>
-    <div class="acp-meter mb-3" role="progressbar" aria-valuenow="{{ info.percent() }}" aria-valuemin="0" aria-valuemax="100"><span style="width: {{ info.percent() }}%" data-level="ok"></span></div>
+    <div class="acp-meter mb-3" role="progressbar" aria-valuenow="{{ info.percent() }}" aria-valuemin="0" aria-valuemax="100"><span data-pct="{{ info.percent() }}" data-level="ok"></span></div>
     <div class="table-responsive">
       <table class="table">
         <tbody>

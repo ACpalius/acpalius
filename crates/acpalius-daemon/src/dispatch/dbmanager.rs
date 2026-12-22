@@ -16,7 +16,8 @@ use std::fs;
 use std::path::Path;
 
 use acpalius_core::admin::{
-    Credential, DB_MANAGER_PORT, DB_MANAGER_SETTING, DB_MANAGER_TOOL_SETTING, DbTool,
+    Credential, DB_MANAGER_IDLE_MINUTES, DB_MANAGER_PORT, DB_MANAGER_SETTING,
+    DB_MANAGER_TOOL_SETTING, DbTool,
 };
 use acpalius_core::auth::random_token;
 use acpalius_core::db::services;
@@ -39,6 +40,8 @@ const ADMINER: &str = include_str!("../../dbadmin/adminer.php");
 const FRONT_PAGE: &str = include_str!("../../dbadmin/public/index.php");
 /// The one-time sign-in page; `__TOOL__` is which program it signs in to.
 const LAUNCHER: &str = include_str!("../../dbadmin/public/acp-login.php");
+/// Run before every page, so the daemon knows when the manager was last visited.
+const TOUCH: &str = include_str!("../../dbadmin/touch.php");
 /// How long a sign-in token is good for.
 const LOGIN_SECONDS: u64 = 120;
 /// Newest first.
@@ -56,6 +59,8 @@ struct UnitTemplate<'a> {
     root: &'a str,
     workdir: &'a str,
     port: u16,
+    /// Notes every visit, for the idle switch-off.
+    prepend: &'a str,
 }
 
 /// What phpMyAdmin is told: this server's MariaDB, a cookie secret of its own,
@@ -149,6 +154,52 @@ impl<R: CommandRunner> Dispatcher<R> {
         self.restore_firewall().await;
         tracing::info!(enabled, tool = tool.as_str(), "database manager changed");
         Ok(DaemonResponse::Done)
+    }
+
+    /// Switches the manager off when nobody has used it for
+    /// [`DB_MANAGER_IDLE_MINUTES`]. A visit is noted by the file every page
+    /// of it touches; turning it on counts as a visit too.
+    pub(super) async fn switch_off_idle_db_manager(&self, now: std::time::SystemTime) {
+        if !self.db_manager_on().await {
+            return;
+        }
+        let seen = [
+            self.layout.dbadmin_run.join("last-use"),
+            self.layout.unit_dir.join(UNIT),
+        ]
+        .iter()
+        .filter_map(|path| fs::metadata(path).and_then(|meta| meta.modified()).ok())
+        .max();
+        let Some(seen) = seen else {
+            return;
+        };
+        let idle = now.duration_since(seen).unwrap_or_default();
+        if idle < std::time::Duration::from_secs(DB_MANAGER_IDLE_MINUTES * 60) {
+            return;
+        }
+        let tool = self.db_manager_tool().await;
+        match self.set_db_manager(false, tool).await {
+            Ok(_) => tracing::info!(
+                minutes = DB_MANAGER_IDLE_MINUTES,
+                "database manager switched off: nobody used it"
+            ),
+            Err((_, message)) => tracing::error!(%message, "the idle database manager stays on"),
+        }
+    }
+
+    /// Looks once a minute whether the manager has been left on and unused.
+    pub async fn watch_db_manager(&self, shutdown: impl std::future::Future<Output = ()>) {
+        let mut ticker = tokio::time::interval(std::time::Duration::from_secs(60));
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        tokio::pin!(shutdown);
+        loop {
+            tokio::select! {
+                biased;
+                () = &mut shutdown => break,
+                _ = ticker.tick() => {}
+            }
+            self.switch_off_idle_db_manager(std::time::SystemTime::now()).await;
+        }
     }
 
     /// Writes the files and unit again and starts the service, if it is on.
@@ -317,6 +368,11 @@ impl<R: CommandRunner> Dispatcher<R> {
                 )
             }
         };
+        let prepend = self.layout.dbadmin_dir.join("touch.php");
+        fs::create_dir_all(&self.layout.dbadmin_dir)
+            .map_err(|e| refused("creating its folder", e))?;
+        put(&prepend, TOUCH).map_err(|e| refused("writing its visit marker", e))?;
+        let prepend = prepend.display().to_string();
         let unit = UnitTemplate {
             title,
             user: USER,
@@ -324,6 +380,7 @@ impl<R: CommandRunner> Dispatcher<R> {
             root: &root,
             workdir: &workdir,
             port: DB_MANAGER_PORT,
+            prepend: &prepend,
         }
         .render()
         .map_err(|e| refused("rendering its unit", e))?;
@@ -714,6 +771,45 @@ mod tests {
                 .calls()
                 .contains(&"systemctl disable --now acpalius-dbadmin.service".to_owned())
         );
+        assert!(!dispatcher.db_manager_on().await);
+    }
+
+    #[tokio::test]
+    async fn an_unused_manager_switches_itself_off_and_a_visited_one_stays() {
+        use std::time::{Duration, SystemTime};
+        let (_dir, dispatcher, _) =
+            dispatcher_for_tests(MockRunner::default(), RuntimeMode::Fpm).await;
+        with_php(&dispatcher);
+        dispatcher
+            .handle(DaemonRequest::SetDbManager {
+                enabled: true,
+                tool: DbTool::Adminer,
+            })
+            .await;
+        let minutes = |count: u64| SystemTime::now() + Duration::from_secs(count * 60);
+        // Just turned on: it counts as used.
+        dispatcher
+            .switch_off_idle_db_manager(minutes(DB_MANAGER_IDLE_MINUTES - 2))
+            .await;
+        assert!(dispatcher.db_manager_on().await);
+        // A visit near the end of the wait keeps it on a while longer.
+        fs::create_dir_all(&dispatcher.layout.dbadmin_run).unwrap();
+        let visit = dispatcher.layout.dbadmin_run.join("last-use");
+        fs::write(&visit, "").unwrap();
+        fs::File::options()
+            .write(true)
+            .open(&visit)
+            .unwrap()
+            .set_modified(minutes(DB_MANAGER_IDLE_MINUTES - 5))
+            .unwrap();
+        dispatcher
+            .switch_off_idle_db_manager(minutes(DB_MANAGER_IDLE_MINUTES + 10))
+            .await;
+        assert!(dispatcher.db_manager_on().await);
+        // Nobody came for the whole wait.
+        dispatcher
+            .switch_off_idle_db_manager(minutes(DB_MANAGER_IDLE_MINUTES * 3))
+            .await;
         assert!(!dispatcher.db_manager_on().await);
     }
 }

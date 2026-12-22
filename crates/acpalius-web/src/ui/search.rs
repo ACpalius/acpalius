@@ -370,6 +370,17 @@ async fn search(
             break;
         }
     }
+    // An exact page name first, then pages whose name contains it, then the rest.
+    hits.sort_by_key(|hit| {
+        let title = hit.title.to_lowercase();
+        if title == needle {
+            0
+        } else if hit.snippet.is_empty() {
+            1
+        } else {
+            2
+        }
+    });
     render(&Results {
         t,
         query: query.q,

@@ -4,7 +4,7 @@
 <div class="card">
   {% call ui::card_header(t.cron_output) %}{% endcall %}
   <div class="card-body">
-    {% if output.is_empty() %}<p class="text-secondary mb-0">{{ t.cron_output_empty }}</p>{% else %}<pre class="mb-0" style="max-height:24rem;overflow:auto">{{ output }}</pre>{% endif %}
+    {% if output.is_empty() %}<p class="text-secondary mb-0">{{ t.cron_output_empty }}</p>{% else %}<pre class="mb-0 acp-scroll-pre">{{ output }}</pre>{% endif %}
   </div>
 </div>
 {% endif %}

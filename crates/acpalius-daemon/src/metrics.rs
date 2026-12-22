@@ -57,6 +57,29 @@ pub struct Sampler {
     /// Per site user: time, CPU percent of one core, memory in MB.
     site_history: HashMap<String, VecDeque<(u64, f32, f32)>>,
     disk_used_pct: f32,
+    /// Per site: now and then a reading of the throttle counter, a day's worth.
+    throttle_marks: HashMap<SiteId, VecDeque<(u64, u64)>>,
+    last_time: u64,
+}
+
+/// Seconds between two readings of the throttle counter.
+const MARK_SECS: u64 = 300;
+const MARK_SPAN_SECS: u64 = 24 * 60 * 60;
+
+/// How much the counter grew over the marks and up to `current`, and over how
+/// many seconds. A counter that went down was reset by a restart of the
+/// service: what it shows now counts as new.
+fn grown(marks: &VecDeque<(u64, u64)>, current: u64, now: u64) -> (u64, u64) {
+    let Some(&(first, start)) = marks.front() else {
+        return (0, 0);
+    };
+    let mut total = 0;
+    let mut before = start;
+    for &(_, count) in marks.iter().skip(1).chain(std::iter::once(&(now, current))) {
+        total += if count >= before { count - before } else { count };
+        before = count;
+    }
+    (total, now.saturating_sub(first))
 }
 
 /// Change per second of a counter that may have been reset.
@@ -119,6 +142,8 @@ impl Sampler {
             memory_max: counted("memory.events", "max"),
             oom_kills: counted("memory.events", "oom_kill"),
             cpu_throttled: counted("cpu.stat", "nr_throttled"),
+            cpu_throttled_recent: 0,
+            recent_secs: 0,
             tasks: parse::single(&file("pids.current")),
             tasks_denied: counted("pids.events", "max"),
             io_read_bytes,
@@ -143,7 +168,14 @@ impl Sampler {
         let mut all: Vec<_> = self
             .site_users
             .iter()
-            .map(|(id, user)| (*id, self.pressure(*id, user)))
+            .map(|(id, user)| {
+                let mut seen = self.pressure(*id, user);
+                if let Some(marks) = self.throttle_marks.get(id) {
+                    (seen.cpu_throttled_recent, seen.recent_secs) =
+                        grown(marks, seen.cpu_throttled, self.last_time);
+                }
+                (*id, seen)
+            })
             .collect();
         all.sort_by_key(|(id, _)| id.get());
         all
@@ -202,6 +234,27 @@ impl Sampler {
             }
             counters.sites.insert(user.clone(), usage);
             site_memory.insert(user, memory);
+        }
+        self.last_time = now;
+        self.throttle_marks
+            .retain(|id, _| self.site_users.contains_key(id));
+        for (id, user) in sites {
+            let due = self
+                .throttle_marks
+                .get(id)
+                .and_then(|marks| marks.back())
+                .is_none_or(|(at, _)| now.saturating_sub(*at) >= MARK_SECS);
+            if due {
+                let count = self.pressure(*id, user.as_str()).cpu_throttled;
+                let marks = self.throttle_marks.entry(*id).or_default();
+                marks.push_back((now, count));
+                while marks
+                    .front()
+                    .is_some_and(|(at, _)| now.saturating_sub(*at) > MARK_SPAN_SECS)
+                {
+                    marks.pop_front();
+                }
+            }
         }
 
         let (total, used) = system::disk_space(&self.root);

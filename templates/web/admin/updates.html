@@ -55,7 +55,7 @@
     {% if let Some(progress) = progress %}
     <hr>
     <p class="mb-2"><strong>{{ state_text }}</strong>{% if !progress.stage.is_empty() %} <span class="text-secondary">{{ progress.stage }}</span>{% endif %} <span class="text-secondary">{{ progress.percent }}%</span></p>
-    <div class="acp-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ progress.percent }}"><span style="width: {{ progress.percent }}%" data-level="{{ level }}"></span></div>
+    <div class="acp-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ progress.percent }}"><span data-pct="{{ progress.percent }}" data-level="{{ level }}"></span></div>
     <details class="mt-2"{% if live %} open{% endif %}><summary>{{ t.update_log }}</summary><pre class="acp-processes">{{ progress.log }}</pre></details>
     {% endif %}
   </div>

@@ -87,9 +87,28 @@ pub async fn create_first_admin(
 /// Where the digest of the first-run token is kept.
 const SETUP_TOKEN: &str = "setup_token";
 
+const SETUP_TOKEN_EXPIRES: &str = "setup_token_expires";
+/// How long the address of the first-run page works when nobody opens it.
+pub const SETUP_TOKEN_SECONDS: i64 = 3600;
+
+fn now_seconds() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| i64::try_from(since.as_secs()).unwrap_or(i64::MAX))
+}
+
+/// Like [`set_setup_token`], and the token stops working after
+/// [`SETUP_TOKEN_SECONDS`]. A new one is made with `acpalius-cli setup-token`.
+pub async fn set_setup_token_expiring(pool: &SqlitePool, digest: &str) -> Result<(), DbError> {
+    let until = now_seconds().saturating_add(SETUP_TOKEN_SECONDS).to_string();
+    config::set_setting(pool, SETUP_TOKEN_EXPIRES, &until).await?;
+    config::set_setting(pool, SETUP_TOKEN, digest).await
+}
+
 /// Keeps the digest of the token that opens the first-run page; an empty one
 /// closes it.
 pub async fn set_setup_token(pool: &SqlitePool, digest: &str) -> Result<(), DbError> {
+    config::set_setting(pool, SETUP_TOKEN_EXPIRES, "").await?;
     config::set_setting(pool, SETUP_TOKEN, digest).await
 }
 
@@ -99,6 +118,12 @@ pub async fn setup_token_matches(pool: &SqlitePool, token: &str) -> Result<bool,
     let Some(stored) = config::setting(pool, SETUP_TOKEN).await? else {
         return Ok(false);
     };
+    if let Some(until) = config::setting(pool, SETUP_TOKEN_EXPIRES).await?
+        && let Ok(until) = until.parse::<i64>()
+        && now_seconds() > until
+    {
+        return Ok(false);
+    }
     let given = crate::auth::token_digest(token);
     let difference = stored
         .bytes()
@@ -730,3 +755,4 @@ pub async fn delete_api_key(pool: &SqlitePool, id: i64) -> Result<(), DbError> {
 
 #[cfg(test)]
 mod tests;
+

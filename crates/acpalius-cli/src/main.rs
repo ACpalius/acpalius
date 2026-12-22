@@ -269,7 +269,7 @@ async fn setup_token(pool: &SqlitePool) -> Result<(), CliError> {
         return Err(CliError::AccountExists);
     }
     let token = random_token()?;
-    accounts::set_setup_token(pool, &token_digest(&token)).await?;
+    accounts::set_setup_token_expiring(pool, &token_digest(&token)).await?;
     println!("{token}");
     Ok(())
 }

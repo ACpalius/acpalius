@@ -6,7 +6,7 @@
 Parola unutulduysa **Yeni parola** verin ve uygulamanızın ayarını güncelleyin. Silmek için veritabanı adını yazarsınız.
 
 ## Veritabanı yöneticisi
-**Yönetim Alanı → Veritabanı motorları**'ndan Adminer ya da phpMyAdmin seçilip açılır. Sitede **"Veritabanı yöneticisini aç"** parola sormadan yalnızca o veritabanına girer.
+**Yönetim Alanı → Veritabanı motorları**'ndan Adminer ya da phpMyAdmin seçilip açılır. Sitede **"Veritabanı yöneticisini aç"** parola sormadan yalnızca o veritabanına girer. Panele HTTPS'li bir alan adı verilene kadar kendi portunda düz HTTP ile çalışır ve 30 dakika hiç ziyaret edilmezse kendiliğinden kapanır.
 
 ## Redis
 **Önbellek** sekmesi → "Bu site için Redis çalıştır". Siteye özel, TCP portu olmayan iki soket açılır:

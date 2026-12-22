@@ -2,7 +2,7 @@
           <div class="row g-3">
             <div class="col-12">
               <label class="form-label" for="new-site-domain">{{ t.domain }}</label>
-              <input class="form-control" id="new-site-domain" name="domain" placeholder="example.com" autocapitalize="none" spellcheck="false" required>
+              <input class="form-control" id="new-site-domain" name="domain" placeholder="example.com" autocapitalize="none" spellcheck="false" required pattern="([A-Za-z0-9]([A-Za-z0-9\-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z][A-Za-z0-9\-]*[A-Za-z0-9]" title="{{ t.domain_pattern_hint }}">
             </div>
             <div class="col-12">
               <span class="acp-labelrow"><label class="form-label" for="new-site-kind">{{ t.site_type }}</label>{% call ui::help("help-new-site-fields-1", t.help_title, t.close) %}{{ t.site_type_hint }}{% endcall %}</span>
@@ -96,4 +96,8 @@
               </select>
             </div>
             {% endif %}
+            <div class="col-12">
+              <label class="form-check"><input class="form-check-input" type="checkbox" name="backup_auto" value="1" checked><span class="form-check-label">{{ t.new_site_backup }}</span></label>
+              <div class="form-hint text-secondary">{{ t.new_site_backup_hint }}</div>
+            </div>
           </div>

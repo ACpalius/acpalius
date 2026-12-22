@@ -88,6 +88,12 @@ pub(super) struct SiteRow {
     hit_memory: u64,
     hit_oom: u64,
     hit_cpu: u64,
+    hit_cpu_recent: u64,
+    /// The window of `hit_cpu_recent`, in whole hours and in whole minutes.
+    recent_hours: u64,
+    recent_minutes: u64,
+    /// Held back so often that a bigger profile is worth a look.
+    cpu_busy: bool,
     hit_tasks: u64,
     known: bool,
 }
@@ -117,8 +123,22 @@ page!("web/admin/isolation.html" IsolationTemplate {
     fresh: Numbers,
     promised_mb: u64,
     ram_mb: u64,
-    over: bool
+    over: bool,
+    quota_off: bool
 });
+
+/// About a minute of held-back processor within what was watched: that is a
+/// site that asks for more than it has, not a passing burst.
+const BUSY_PERIODS: u64 = 600;
+
+fn cpu_busy(seen: &CagePressure) -> bool {
+    let count = if seen.recent_secs > 0 {
+        seen.cpu_throttled_recent
+    } else {
+        seen.cpu_throttled
+    };
+    count >= BUSY_PERIODS
+}
 
 fn behind(follower: &Site, profile: &Profile) -> bool {
     follower.limits != profile.limits
@@ -173,6 +193,10 @@ pub(super) async fn page(
             hit_memory: seen.map_or(0, |p| p.memory_max),
             hit_oom: seen.map_or(0, |p| p.oom_kills),
             hit_cpu: seen.map_or(0, |p| p.cpu_throttled),
+            hit_cpu_recent: seen.map_or(0, |p| p.cpu_throttled_recent),
+            recent_hours: seen.map_or(0, |p| p.recent_secs / 3600),
+            recent_minutes: seen.map_or(0, |p| p.recent_secs / 60),
+            cpu_busy: seen.is_some_and(|p| cpu_busy(p)),
             hit_tasks: seen.map_or(0, |p| p.tasks_denied),
             known: seen.is_some(),
         });
@@ -228,6 +252,7 @@ pub(super) async fn page(
             .map_err(DbError::from)?
             .with_isolation(Isolation::standard()),
     );
+    let quota_off = crate::ui::health::quota_not_enforced(&state.pool).await?;
     let frame = Frame::new(&state, &headers, user, &outcome).await;
     render(&IsolationTemplate::of(
         frame,
@@ -240,6 +265,7 @@ pub(super) async fn page(
         promised_mb,
         ram,
         ram > 0 && promised_mb > ram * 2,
+        quota_off,
     ))
 }
 

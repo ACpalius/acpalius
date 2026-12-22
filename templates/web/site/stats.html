@@ -4,7 +4,7 @@
     <h3 class="card-title">{{ t.disk_files }}</h3>
     {% if known %}
     <div class="acp-big">{{ disk_used }} <small>/ {{ disk_limit }}</small></div>
-    <div class="acp-meter" role="img" aria-label="{{ t.disk_files }}"><span style="width: {{ disk_pct }}%" data-level="{% if disk_pct >= 95 %}danger{% elif disk_pct >= 80 %}warn{% else %}ok{% endif %}"></span></div>
+    <div class="acp-meter" role="img" aria-label="{{ t.disk_files }}"><span data-pct="{{ disk_pct }}" data-level="{% if disk_pct >= 95 %}danger{% elif disk_pct >= 80 %}warn{% else %}ok{% endif %}"></span></div>
     {% else %}
     <div class="text-secondary">{{ t.unknown_size }}</div>
     {% endif %}

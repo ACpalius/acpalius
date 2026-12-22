@@ -6,7 +6,7 @@
 {% include "web/admin/instance_tabs.html" %}
 <details class="acp-reboot d-flex justify-content-end mb-3 position-relative">
   <summary class="btn btn-white ms-auto">{{ t.reboot_server }}</summary>
-  <div class="card position-absolute end-0 mt-5" style="z-index: 5; min-width: 22rem">
+  <div class="card position-absolute end-0 mt-5 acp-pop">
     <div class="card-body">
       <form method="post" action="/admin/instance/reboot" class="mb-3">
         {% call ui::csrf_field(csrf) %}{% endcall %}

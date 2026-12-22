@@ -373,3 +373,18 @@ async fn the_first_administrator_can_be_made_once_and_only_on_an_empty_panel() {
     assert_eq!(accounts.len(), 1);
     assert_eq!(accounts[0].role, Role::Admin);
 }
+
+#[tokio::test]
+async fn a_setup_token_stops_working_after_its_time() {
+    let (_dir, pool) = open().await;
+    let digest = crate::auth::token_digest("abc");
+    set_setup_token_expiring(&pool, &digest).await.unwrap();
+    assert!(setup_token_matches(&pool, "abc").await.unwrap());
+    config::set_setting(&pool, SETUP_TOKEN_EXPIRES, "1")
+        .await
+        .unwrap();
+    assert!(!setup_token_matches(&pool, "abc").await.unwrap());
+    // One without a time limit, as an older install left it, still works.
+    set_setup_token(&pool, &digest).await.unwrap();
+    assert!(setup_token_matches(&pool, "abc").await.unwrap());
+}

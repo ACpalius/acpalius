@@ -117,6 +117,7 @@ mod daemon {
             dispatcher.work_php_versions(shutdown(stopped.clone())),
             dispatcher.renew(shutdown(stopped.clone())),
             dispatcher.watch(shutdown(stopped.clone())),
+            dispatcher.watch_db_manager(shutdown(stopped.clone())),
             async {
                 let mut tick = tokio::time::interval(std::time::Duration::from_secs(5));
                 let mut stopped = stopped;

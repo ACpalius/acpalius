@@ -45,7 +45,7 @@ sudo ./install-server.sh --without-postgresql --without-varnish
 sudo ./install-server.sh --help
 ```
 
-Tek satırlık komutta seçenekleri `| sudo bash -s --` sonrasına ekleyin. Güncellemek için `sudo acpalius-cli update` çalıştırın veya panelde *Araçlar → Güncelleme* sayfasını kullanın; siteler ve veriler korunur.
+Tek satırlık komutta seçenekleri `| sudo bash -s --` sonrasına ekleyin. Güncellemek için `sudo acpalius-cli update` çalıştırın veya panelde *Araçlar → Güncelleme* sayfasını kullanın; siteler ve veriler korunur. Kurulum programı bir şeyi değiştirmeden önce çalışan programları ve panel veritabanını kopyalar; yeni sürüm açılmazsa bunları kendiliğinden geri koyar ([runbook](docs/RUNBOOK.md)).
 
 Bir şey ters giderse: `acpalius-cli health`, `acpalius-cli doctor`, `acpalius-cli reset-password KULLANICI`, `acpalius-cli setup-token` (ilk kurulum adresi kaybolduysa) ve `journalctl -u acpalius-daemon -u acpalius-web -e`. Kurulum günlüğü `/var/log/acpalius-install.log` dosyasındadır. Site başına disk sınırı için `/home` `usrquota` ile bağlanmalıdır.
 
@@ -121,7 +121,7 @@ Passkey, TOTP ve kurtarma kodları · Argon2id · tehlikeli değişikliklerden �
 
 Dört crate: `acpalius-core` (modeller, doğrulayıcılar, IPC tipleri, SQLite katmanı), `acpalius-web`, `acpalius-daemon` ve `acpalius-cli`.
 
-Alan adı verene kadar panel 8870 portunu dinler; böylece yeni bir sunucuya hemen girilebilir (kendi sertifikasıyla HTTPS, tarayıcı bir kez uyarır; alan adını bir an önce verin). Alan adı verilince OpenResty ve TLS'in arkasına geçer, yalnızca loopback'i dinler ve 8870 kapanır. Veritabanı yöneticisi (Adminer veya phpMyAdmin) bir yönetici açana kadar kapalıdır, kendi yalıtılmış PHP-FPM havuzunda çalışır ve tek kullanımlık giriş bağlantılarıyla açılır.
+Alan adı verene kadar panel 8870 portunu dinler; böylece yeni bir sunucuya hemen girilebilir (kendi sertifikasıyla HTTPS, tarayıcı bir kez uyarır; alan adını bir an önce verin). Alan adı verilince OpenResty ve TLS'in arkasına geçer, yalnızca loopback'i dinler ve 8870 kapanır. Veritabanı yöneticisi (Adminer veya phpMyAdmin) bir yönetici açana kadar kapalıdır ve 30 dakika hiç ziyaret edilmezse kendiliğinden kapanır. Sitelerinize erişimi olmayan ayrı bir servis olarak, panele HTTPS'li bir alan adı verilene kadar düz HTTP ile kendi portunda çalışır. Panelden bir veritabanını açmak tek kullanımlık bağlantıyla girer; yöneticinin kendi giriş sayfası da veritabanı kullanıcısı ve parolasıyla çalışır.
 
 ## Gereksinimler
 

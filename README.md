@@ -45,7 +45,7 @@ sudo ./install-server.sh --without-postgresql --without-varnish
 sudo ./install-server.sh --help
 ```
 
-With the one-liner, add them after `| sudo bash -s --`. To update, run `sudo acpalius-cli update` or use *Tools → Updates* in the panel; sites and data are kept.
+With the one-liner, add them after `| sudo bash -s --`. To update, run `sudo acpalius-cli update` or use *Tools → Updates* in the panel; sites and data are kept. Before it replaces anything, the installer copies the running programs and the panel database; if the new version does not start, it puts them back by itself (see [the runbook](docs/RUNBOOK.md#an-update-went-wrong)).
 
 If something is wrong: `acpalius-cli health`, `acpalius-cli doctor`, `acpalius-cli reset-password USER`, `acpalius-cli setup-token` (lost first-run address) and `journalctl -u acpalius-daemon -u acpalius-web -e`. The installer log is `/var/log/acpalius-install.log`. Per-site disk limits need `/home` mounted with `usrquota`.
 
@@ -121,7 +121,7 @@ Passkeys, TOTP and recovery codes · Argon2id · the password again before dange
 
 Four crates: `acpalius-core` (models, validators, IPC types, SQLite layer), `acpalius-web`, `acpalius-daemon` and `acpalius-cli`.
 
-Until you give it a domain, the panel listens on port 8870 so a new server can be signed in to at once (HTTPS with its own certificate, so the browser warns once; give it a domain soon). With a domain it moves behind OpenResty and TLS, listens on loopback only and closes port 8870. The database manager (Adminer or phpMyAdmin) is off until an administrator turns it on, runs in its own isolated PHP-FPM pool, and is reached through one-time sign-in links.
+Until you give it a domain, the panel listens on port 8870 so a new server can be signed in to at once (HTTPS with its own certificate, so the browser warns once; give it a domain soon). With a domain it moves behind OpenResty and TLS, listens on loopback only and closes port 8870. The database manager (Adminer or phpMyAdmin) is off until an administrator turns it on and switches itself off again after 30 minutes without a visit. It runs as a service of its own with no access to your sites, on its own port over plain HTTP until the panel has a domain with HTTPS. Opening a database from the panel signs in with a one-time link; the manager's own login page also works with a database user and password.
 
 ## Requirements
 

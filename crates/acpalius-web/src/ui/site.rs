@@ -195,6 +195,8 @@ pub(super) struct SiteTemplate {
     pub redis_socket: String,
     pub sessions_socket: String,
     pub access: Access,
+    /// HSTS is on while the site does not send visitors to HTTPS by itself.
+    pub hsts_gap: bool,
     pub exclusions: String,
     pub cron: Option<super::cron::CronPage>,
     pub backups: Option<super::backups::BackupsPage>,
@@ -312,6 +314,7 @@ impl SiteTemplate {
             redis_socket: site.id.redis_socket(&site.site_user),
             sessions_socket: site.id.sessions_socket(&site.site_user),
             access: Access::default(),
+            hsts_gap: false,
             exclusions: String::new(),
             cron: None,
             backups: None,

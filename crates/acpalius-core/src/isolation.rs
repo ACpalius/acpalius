@@ -249,6 +249,11 @@ pub struct CagePressure {
     pub oom_kills: u64,
     /// Times CPU was held back to the quota.
     pub cpu_throttled: u64,
+    /// The part of `cpu_throttled` that came within the last `recent_secs`
+    /// seconds, as far back as the daemon has watched (a day at most).
+    pub cpu_throttled_recent: u64,
+    /// How long the daemon has been watching, seconds; `0` when it has not yet.
+    pub recent_secs: u64,
     /// Processes and threads now.
     pub tasks: u64,
     /// Times a fork failed for the process limit.
