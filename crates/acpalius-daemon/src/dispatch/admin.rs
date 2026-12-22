@@ -903,6 +903,8 @@ impl<R: CommandRunner> Dispatcher<R> {
             .map_err(|e| fail(&e))?;
         // Whether the panel's port is open follows whether it has a domain.
         self.restore_firewall().await;
+        // The manager sits behind the panel's HTTPS address once it has one.
+        self.restore_db_manager().await;
         tracing::info!(port = access.port, domain, "panel access changed");
         Ok(DaemonResponse::Done)
     }

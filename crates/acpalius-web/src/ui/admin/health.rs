@@ -50,6 +50,7 @@ pub(super) async fn page(
         &sites,
         newer_release().is_some(),
         machine.as_ref(),
+        crate::ui::health::package_report(&state).await.as_ref(),
     )
     .await?;
     let score_text = format!("{}%", health.score());

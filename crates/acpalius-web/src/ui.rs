@@ -381,8 +381,17 @@ async fn manager_base(
     } else {
         server_ip(state).await?
     };
+    // Behind the panel's name and certificate the manager is served over HTTPS.
+    let panel_name = config::setting(&state.pool, acpalius_core::admin::PANEL_DOMAIN_SETTING)
+        .await?
+        .unwrap_or_default();
+    let scheme = if !panel_name.is_empty() && name.eq_ignore_ascii_case(&panel_name) {
+        "https"
+    } else {
+        "http"
+    };
     Ok(Some(ManagerLink {
-        base: format!("http://{name}:{}", acpalius_core::admin::DB_MANAGER_PORT),
+        base: format!("{scheme}://{name}:{}", acpalius_core::admin::DB_MANAGER_PORT),
         tool: manager_tool(state).await?,
     }))
 }

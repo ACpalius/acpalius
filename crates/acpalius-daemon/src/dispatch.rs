@@ -313,6 +313,9 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
             DaemonRequest::ApplyCage { site_id } => self.apply(Target::Cage, site_id).await,
             DaemonRequest::CronStatus { site_id } => answer(self.cron_status(site_id).await),
             DaemonRequest::CronLog { site_id, job } => answer(self.cron_log(site_id, job).await),
+            DaemonRequest::CronCheck { site_id, script } => {
+                answer(self.cron_check(site_id, &script).await)
+            }
             DaemonRequest::CfSslGet { user_id, site_id } => {
                 answer(self.cf_ssl_get(user_id, site_id).await)
             }

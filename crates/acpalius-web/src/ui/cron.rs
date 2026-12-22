@@ -9,9 +9,9 @@ use acpalius_core::cron::{
     TaskArgs, format_time,
 };
 use acpalius_core::db::{DbError, cron as store};
-use acpalius_core::ipc::{DaemonRequest, DaemonResponse};
+use acpalius_core::ipc::{DaemonRequest, DaemonResponse, ErrorCode};
 use acpalius_core::models::{Framework, SiteStatus};
-use acpalius_core::validation::ValidationError;
+use acpalius_core::validation::{SiteId, ValidationError};
 use axum::Router;
 use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
@@ -248,6 +248,22 @@ fn parse(form: &TaskForm, framework: Framework) -> Result<(Task, Schedule), Vali
     Ok((task, schedule))
 }
 
+/// A PHP task whose file is not in the project folder would only fail later with
+/// "Could not open input file". When the daemon cannot be asked, the task is let through.
+async fn script_exists(state: &AppState, site: SiteId, task: &Task) -> bool {
+    let Task::PhpScript { script, .. } = task else {
+        return true;
+    };
+    let order = DaemonRequest::CronCheck {
+        site_id: site,
+        script: script.as_str().to_owned(),
+    };
+    !matches!(
+        ipc_client::request(&state.daemon_socket, order, STATUS_WAIT).await,
+        Some(DaemonResponse::Error { code: ErrorCode::NotFound, .. })
+    )
+}
+
 async fn create(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -265,6 +281,10 @@ async fn create(
     let actor = request.user.username.as_str().to_owned();
     let fields = request.form;
     let outcome = match parse(&fields, site.framework) {
+        Ok((task, _)) if !script_exists(&state, sid, &task).await => (
+            "invalid",
+            Some("that file is not in the site's project folder; upload it first".to_owned()),
+        ),
         Ok((task, schedule)) => {
             let detail = format!(
                 "site {sid}: {} {} {}",

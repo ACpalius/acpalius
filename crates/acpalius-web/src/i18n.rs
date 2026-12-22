@@ -648,6 +648,10 @@ texts! {
         "Bazı siteler artık güvenlik yaması almayan bir PHP sürümünde çalışıyor.";
     health_quotas: "The disk limits of the sites are not enforced: /home needs usrquota.",
         "Sitelerin disk sınırları uygulanmıyor: /home için usrquota gerekli.";
+    health_scan_failed: "The last nightly malware scan failed.", "Son gece kötü amaçlı yazılım taraması başarısız oldu.";
+    health_reboot: "The server has to restart to finish an update.", "Sunucunun bir güncellemeyi bitirmek için yeniden başlaması gerekiyor.";
+    health_php_updates: "PHP updates are waiting.", "PHP güncellemeleri bekliyor.";
+    health_package_updates: "Updates for Ubuntu and server packages are waiting.", "Ubuntu ve sunucu paketleri için güncellemeler bekliyor.";
     tool_health_text: "Scan the server for wrong or missing settings, and see what to do about each one. The score on the dashboard comes from here.",
         "Sunucuyu hatalı veya eksik ayarlar için tarayın ve her biri için ne yapılacağını görün. Dashboard'daki skor buradan gelir.";
     tool_isolation_text: "Decide what every site may take from the server: memory, processors, disk, files, database use. Sites share profiles, so a hundred sites are one decision.",
@@ -1426,6 +1430,8 @@ texts! {
     vh_group_speed: "Speed", "Hız";
     vh_permissions: "Switch off camera, microphone and location", "Kamera, mikrofon ve konumu kapat";
     vh_permissions_hint: "Tells browsers that no page of this site may use the camera, the microphone, the location or payment requests. Good for sites that never need them; it also stops a hacked script from asking.", "Tarayıcılara bu sitenin hiçbir sayfasının kamera, mikrofon, konum veya ödeme isteği kullanamayacağını söyler. Bunlara hiç ihtiyaç duymayan siteler için iyidir; ele geçirilmiş bir betiğin izin istemesini de önler.";
+    vh_strict_404: "Unknown addresses answer 404", "Olmayan adresler 404 döndürsün";
+    vh_strict_404_hint: "By default an address with no file shows the home page (status 200), which suits Laravel-style sites. For a plain PHP site that makes search engines see endless duplicate pages and hides broken links. Switch this on to answer a real 404 instead. PHP files still run as usual.", "Varsayılan olarak dosyası olmayan bir adres ana sayfayı gösterir (durum 200); bu, Laravel tarzı siteler için uygundur. Düz bir PHP sitesinde ise arama motorları sonsuz kopya sayfa görür ve bozuk bağlantılar saklanır. Bunun yerine gerçek 404 döndürmek için açın. PHP dosyaları yine olağan şekilde çalışır.";
     vh_limit_methods: "Answer only the usual request methods", "Yalnızca olağan istek yöntemlerine yanıt ver";
     vh_limit_methods_hint: "Requests that use unusual methods (TRACE, CONNECT and the like) are refused. Normal pages, forms and APIs keep working.", "TRACE, CONNECT gibi olağan dışı yöntemlerle gelen istekler reddedilir. Normal sayfalar, formlar ve API'ler çalışmaya devam eder.";
     vh_block_bots: "Refuse crawlers that only use up traffic", "Yalnızca trafik tüketen tarayıcı botları engelle";

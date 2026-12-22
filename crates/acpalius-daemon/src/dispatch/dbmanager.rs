@@ -16,7 +16,7 @@ use std::fs;
 use std::path::Path;
 
 use acpalius_core::admin::{
-    Credential, DB_MANAGER_IDLE_MINUTES, DB_MANAGER_PORT, DB_MANAGER_SETTING,
+    Credential, DB_MANAGER_BACKEND_PORT, DB_MANAGER_IDLE_MINUTES, DB_MANAGER_PORT, DB_MANAGER_SETTING,
     DB_MANAGER_TOOL_SETTING, DbTool,
 };
 use acpalius_core::auth::random_token;
@@ -58,9 +58,25 @@ struct UnitTemplate<'a> {
     /// What the built-in server serves.
     root: &'a str,
     workdir: &'a str,
+    /// `127.0.0.1` behind the panel's HTTPS front, every address otherwise.
+    bind: &'a str,
     port: u16,
     /// Notes every visit, for the idle switch-off.
     prepend: &'a str,
+}
+
+/// The manager behind the panel's HTTPS address and login.
+#[derive(Template)]
+#[template(path = "openresty/dbmanager.conf", escape = "none")]
+struct ProxyTemplate<'a> {
+    domain: &'a str,
+    certificate: String,
+    key: String,
+    log_root: &'a str,
+    own_addresses: &'a [std::net::IpAddr],
+    port: u16,
+    backend_port: u16,
+    panel_port: u16,
 }
 
 /// What phpMyAdmin is told: this server's MariaDB, a cookie secret of its own,
@@ -99,6 +115,18 @@ fn put_mode(target: &Path, contents: &str, mode: u32) -> std::io::Result<()> {
 /// Writes `contents` through a staged file, readable by everyone.
 fn put(target: &Path, contents: &str) -> std::io::Result<()> {
     put_mode(target, contents, 0o644)
+}
+
+/// Reloads OpenResty without waiting for the daemon's own stop job.
+async fn reload_openresty<R: CommandRunner>(runner: &R) -> Result<(), String> {
+    match runner
+        .run("systemctl", crate::webserver::RELOAD_OPENRESTY)
+        .await
+    {
+        Ok(output) if output.success => Ok(()),
+        Ok(output) => Err(output.stderr),
+        Err(error) => Err(error.to_string()),
+    }
 }
 
 impl<R: CommandRunner> Dispatcher<R> {
@@ -146,6 +174,9 @@ impl<R: CommandRunner> Dispatcher<R> {
             if let Err(error) = runner.run("systemctl", &["disable", "--now", UNIT]).await {
                 tracing::debug!(%error, "database manager was not running");
             }
+            if let Err((_, message)) = self.apply_db_manager_front(false).await {
+                tracing::warn!(%message, "the manager's HTTPS front stays");
+            }
         }
         self.store(DB_MANAGER_SETTING, if enabled { "on" } else { "off" })
             .await
@@ -154,6 +185,61 @@ impl<R: CommandRunner> Dispatcher<R> {
         self.restore_firewall().await;
         tracing::info!(enabled, tool = tool.as_str(), "database manager changed");
         Ok(DaemonResponse::Done)
+    }
+
+    /// Whether the manager can sit behind the panel's HTTPS address: the panel
+    /// needs a name and a certificate. Without them it stays on its own port.
+    async fn db_manager_proxied(&self) -> bool {
+        let named = matches!(self.panel_domain().await, Ok(Some(_)));
+        named && self.layout.panel_dir.join("fullchain.pem").is_file()
+    }
+
+    /// Writes or removes the HTTPS front of the manager and reloads OpenResty.
+    /// A front that the configuration test refuses is taken away again.
+    async fn apply_db_manager_front(&self, wanted: bool) -> Result<(), (ErrorCode, String)> {
+        let target = self.layout.panel_dir.join("dbmanager.conf");
+        let runner = self.runner.as_ref();
+        if !wanted {
+            if target.is_file() {
+                fs::remove_file(&target).map_err(|e| refused("removing its HTTPS front", e))?;
+                reload_openresty(runner).await.map_err(|e| refused("reloading", e))?;
+            }
+            return Ok(());
+        }
+        let Ok(Some(domain)) = self.panel_domain().await else {
+            return Ok(());
+        };
+        let own = self.own_addresses().await;
+        let panel_port = self.panel_port().await.map_err(|e| internal("panel port")(&e))?;
+        let text = ProxyTemplate {
+            domain: domain.as_str(),
+            certificate: self.layout.panel_dir.join("fullchain.pem").display().to_string(),
+            key: self.layout.panel_dir.join("privkey.pem").display().to_string(),
+            log_root: &self.layout.log_root,
+            own_addresses: &own,
+            port: DB_MANAGER_PORT,
+            backend_port: DB_MANAGER_BACKEND_PORT,
+            panel_port,
+        }
+        .render()
+        .map_err(|e| refused("rendering its HTTPS front", e))?;
+        fs::create_dir_all(&self.layout.panel_dir)
+            .map_err(|e| refused("creating its folder", e))?;
+        put(&target, &text).map_err(|e| refused("writing its HTTPS front", e))?;
+        let tested = match runner.run("openresty", &["-t"]).await {
+            Ok(output) if output.success => Ok(()),
+            Ok(output) => Err(output.stderr),
+            Err(error) => Err(error.to_string()),
+        };
+        let applied = match tested {
+            Ok(()) => reload_openresty(runner).await,
+            Err(reason) => Err(reason),
+        };
+        if let Err(reason) = applied {
+            let _ = fs::remove_file(&target);
+            return Err(refused("putting it behind HTTPS", reason));
+        }
+        Ok(())
     }
 
     /// Switches the manager off when nobody has used it for
@@ -368,6 +454,12 @@ impl<R: CommandRunner> Dispatcher<R> {
                 )
             }
         };
+        let proxied = self.db_manager_proxied().await;
+        let (bind, port) = if proxied {
+            ("127.0.0.1", DB_MANAGER_BACKEND_PORT)
+        } else {
+            ("0.0.0.0", DB_MANAGER_PORT)
+        };
         let prepend = self.layout.dbadmin_dir.join("touch.php");
         fs::create_dir_all(&self.layout.dbadmin_dir)
             .map_err(|e| refused("creating its folder", e))?;
@@ -379,7 +471,8 @@ impl<R: CommandRunner> Dispatcher<R> {
             php,
             root: &root,
             workdir: &workdir,
-            port: DB_MANAGER_PORT,
+            bind,
+            port,
             prepend: &prepend,
         }
         .render()
@@ -399,6 +492,7 @@ impl<R: CommandRunner> Dispatcher<R> {
                 return Err(refused("starting it", done.stderr));
             }
         }
+        self.apply_db_manager_front(proxied).await?;
         Ok(())
     }
 
@@ -547,6 +641,49 @@ mod tests {
         assert!(calls.iter().any(|call| call.starts_with("php -l ")));
         assert!(calls.contains(&"systemctl restart acpalius-dbadmin.service".to_owned()));
         assert!(dispatcher.db_manager_on().await);
+    }
+
+    #[tokio::test]
+    async fn with_a_panel_name_and_certificate_it_listens_on_loopback_behind_https() {
+        let (_dir, dispatcher, _) = dispatcher_for_tests(
+            MockRunner::failing_exactly("id -u acpalius-dbadmin"),
+            RuntimeMode::Fpm,
+        )
+        .await;
+        with_php(&dispatcher);
+        dispatcher
+            .store(acpalius_core::admin::PANEL_DOMAIN_SETTING, "panel.example.com")
+            .await
+            .unwrap();
+        fs::create_dir_all(&dispatcher.layout.panel_dir).unwrap();
+        fs::write(dispatcher.layout.panel_dir.join("fullchain.pem"), "x").unwrap();
+        let on = DaemonRequest::SetDbManager {
+            enabled: true,
+            tool: DbTool::Adminer,
+        };
+        assert_eq!(dispatcher.handle(on).await, DaemonResponse::Done);
+
+        let unit = fs::read_to_string(dispatcher.layout.unit_dir.join(UNIT)).unwrap();
+        assert!(unit.contains("-S 127.0.0.1:18871"));
+        assert!(!unit.contains("0.0.0.0"));
+        let front = dispatcher.layout.panel_dir.join("dbmanager.conf");
+        let text = fs::read_to_string(&front).unwrap();
+        for line in [
+            "listen 8871 ssl;",
+            "server_name panel.example.com;",
+            "auth_request /_acpalius_auth;",
+            "proxy_pass http://127.0.0.1:18871;",
+            "/admin/dbmanager-auth;",
+        ] {
+            assert!(text.contains(line), "{line}");
+        }
+
+        let off = DaemonRequest::SetDbManager {
+            enabled: false,
+            tool: DbTool::Adminer,
+        };
+        assert_eq!(dispatcher.handle(off).await, DaemonResponse::Done);
+        assert!(!front.exists());
     }
 
     fn code(reply: DaemonResponse) -> Option<ErrorCode> {

@@ -77,6 +77,27 @@ impl<R: CommandRunner> Dispatcher<R> {
         Ok(DaemonResponse::CronLog { text })
     }
 
+    /// Whether `script` is a file in the project folder of the site. The panel
+    /// cannot read the site's folder itself, so it asks here before saving a task.
+    pub(super) async fn cron_check(
+        &self,
+        id: SiteId,
+        script: &str,
+    ) -> Result<DaemonResponse, (ErrorCode, String)> {
+        let site = db::get_site(&self.pool, id)
+            .await
+            .map_err(|error| Failure::from(error).public())?;
+        // The same rules a stored task has to meet: relative, no `..`.
+        let script = acpalius_core::cron::ScriptPath::parse(script)
+            .map_err(|error| (ErrorCode::BadRequest, error.to_string()))?;
+        let project = self.layout.site_project_dir(&site.site_user, &site.domain);
+        let path = std::path::Path::new(&project).join(script.as_str());
+        match tokio::fs::metadata(&path).await {
+            Ok(meta) if meta.is_file() => Ok(DaemonResponse::Done),
+            _ => Err((ErrorCode::NotFound, "no such file".into())),
+        }
+    }
+
     pub(super) async fn cron_status(
         &self,
         id: SiteId,

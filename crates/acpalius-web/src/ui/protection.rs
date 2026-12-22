@@ -2,7 +2,10 @@
 //! may reach it.
 
 use acpalius_core::auth::crypt_password;
+use std::time::Duration;
+
 use acpalius_core::db::{DbError, access};
+use acpalius_core::ipc::DaemonRequest;
 use acpalius_core::models::{IpAction, SiteKind};
 use acpalius_core::validation::{AuthName, IpNetwork};
 use axum::Router;
@@ -15,6 +18,7 @@ use super::site::SiteTemplate;
 use super::{Nothing, Page, PageQuery, find_site, not_found, parse_site_id, redirect, render};
 use crate::auth::session::{CurrentUser, Protected};
 use crate::error::AppError;
+use crate::ipc_client;
 use crate::state::AppState;
 
 const PASSWORD_BYTES: std::ops::RangeInclusive<usize> = 8..=128;
@@ -132,10 +136,20 @@ async fn save_hardening(
         block_xmlrpc: site.kind != SiteKind::Wordpress || form.block_xmlrpc == "yes",
     };
     tracing::info!(user = %request.user.username, site_id = %site.id, ?hardening, "hardening changed");
-    answer(
-        &site.id.to_string(),
-        access::set_hardening(&state.pool, site.id, hardening).await,
-    )
+    let saved = access::set_hardening(&state.pool, site.id, hardening).await;
+    // Browsers ignore HSTS over plain HTTP, so it only helps when HTTP is sent to
+    // HTTPS. With a certificate installed, turning HSTS on turns the redirect on too.
+    if saved.is_ok() && hardening.hsts {
+        let secured = acpalius_core::db::certificates::installed(&state.pool, site.id).await;
+        if secured.is_ok_and(|cert| cert.is_some_and(|cert| !cert.force_https)) {
+            let change = DaemonRequest::SetForceHttps {
+                site_id: site.id,
+                enabled: true,
+            };
+            let _ = ipc_client::request(&state.daemon_socket, change, Duration::from_secs(60)).await;
+        }
+    }
+    answer(&site.id.to_string(), saved)
 }
 
 #[derive(Deserialize)]

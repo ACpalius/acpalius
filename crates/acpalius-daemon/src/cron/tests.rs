@@ -444,3 +444,13 @@ async fn a_task_log_holds_only_the_site_users_lines() {
     assert!(call.contains("_UID=1005"), "{call}");
     assert!(call.contains(&format!("_SYSTEMD_UNIT={}", service_name(&user, 3))));
 }
+
+#[test]
+fn the_next_run_is_read_whether_systemd_prints_unix_time_or_microseconds() {
+    let text = |value: &str| Some(value.to_owned());
+    assert_eq!(super::elapse_time(text("@1766414100").as_ref()), Some(1_766_414_100));
+    assert_eq!(super::elapse_time(text("1766414100000000").as_ref()), Some(1_766_414_100));
+    assert_eq!(super::elapse_time(text("n/a").as_ref()), None);
+    assert_eq!(super::elapse_time(text("0").as_ref()), None);
+    assert_eq!(super::elapse_time(None), None);
+}

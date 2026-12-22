@@ -98,6 +98,8 @@ macro_rules! vhost_template {
             read_timeout: u32,
             /// Only a reverse proxy has one.
             upstream: &'a str,
+            /// Plain PHP: unknown addresses answer 404, not the home page.
+            strict_404: bool,
         }
     };
 }
@@ -172,6 +174,7 @@ pub fn render_vhost(
                 max_body_mb,
                 read_timeout,
                 upstream,
+                strict_404: config.access.options.strict_404,
             }
             .render()
         };
@@ -204,6 +207,8 @@ fn access_lines(layout: &Layout, site: &Site, access: &Access) -> Vec<String> {
     }
     if access.cloudflare_only {
         lines.extend(cloudflare_lines(site));
+    } else {
+        lines.extend(cloudflare_real_ip());
     }
     if access.auth_enabled {
         lines.push("auth_basic \"Restricted\";".into());
@@ -234,17 +239,26 @@ fn cloudflare_geo(site: &Site) -> String {
     text
 }
 
+/// The visitor's own address, from the header Cloudflare sets, trusted only
+/// when the request came from one of Cloudflare's ranges. Without it a site
+/// behind the orange cloud logs, and its IP rules and CrowdSec see,
+/// Cloudflare's address for every visitor.
+fn cloudflare_real_ip() -> Vec<String> {
+    let mut lines: Vec<String> = acpalius_core::cloudflare_ips::RANGES
+        .iter()
+        .map(|range| format!("set_real_ip_from {range};"))
+        .collect();
+    lines.push("real_ip_header CF-Connecting-IP;".into());
+    lines
+}
+
 /// Inside the server block: the visitor's address comes from Cloudflare's
 /// header, and anything that did not come through Cloudflare is refused. The
 /// Let's Encrypt challenge is let through, as it never comes through Cloudflare.
 fn cloudflare_lines(site: &Site) -> Vec<String> {
     let var = cloudflare_var(site);
     let ok = format!("$acpalius_cfok_{}", site.id);
-    let mut lines: Vec<String> = acpalius_core::cloudflare_ips::RANGES
-        .iter()
-        .map(|range| format!("set_real_ip_from {range};"))
-        .collect();
-    lines.push("real_ip_header CF-Connecting-IP;".into());
+    let mut lines = cloudflare_real_ip();
     lines.push(format!("set {ok} {var};"));
     lines.push(format!(
         "if ($uri ~ \"^/\\.well-known/acme-challenge/\") {{ set {ok} 1; }}"

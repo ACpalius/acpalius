@@ -194,6 +194,7 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/admin/databases/service", post(databases::control))
         .route("/admin/databases/profile", post(databases::apply_profile))
         .route("/admin/databases/manager", post(databases::manager))
+        .route("/admin/dbmanager-auth", get(databases::manager_auth))
         .route("/admin/databases/admin-login", post(databases::admin_login))
         .route("/admin/roles", get(roles::page).post(roles::create))
         .route("/admin/roles/{id}", post(roles::save))

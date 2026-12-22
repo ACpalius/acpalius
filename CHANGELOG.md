@@ -2,6 +2,33 @@
 
 All notable changes. English first, Türkçe below each entry.
 
+## [1.4.13] - 2026-12-22
+
+### Fixed · Düzeltilenler
+
+- **Nightly malware scan**: the scan box no longer cuts off all network access, only what leaves this machine, so the scanner's own lookups no longer fail. A failed scan now writes an event, sends a notification (nightly scans) and shows a warning on Server health.
+  **Gece kötü amaçlı yazılım taraması**: tarama kutusu artık tüm ağı değil yalnızca bu makineden çıkan trafiği kesiyor; tarayıcının kendi sorguları artık düşmüyor. Başarısız tarama olay yazıyor, bildirim gönderiyor (gece taramaları) ve Sunucu sağlığı'nda uyarı gösteriyor.
+- **Visitor address behind Cloudflare**: the real visitor address is now read from Cloudflare traffic on every site, not only when "Accept only Cloudflare traffic" is on, so logs, IP rules and CrowdSec see the visitor.
+  **Cloudflare arkasında ziyaretçi adresi**: gerçek ziyaretçi adresi artık yalnızca "Yalnızca Cloudflare trafiği" açıkken değil her sitede okunuyor; günlükler, IP kuralları ve CrowdSec ziyaretçiyi görüyor.
+- **"Next run" of scheduled tasks** was always empty; it is now read in both formats systemd prints.
+  **Zamanlanmış görevlerde "Sonraki çalışma"** hep boştu; systemd'in yazdığı iki biçim de okunuyor.
+- **Scheduled task for a missing file**: saving a PHP task whose file is not in the project folder is refused with a clear message.
+  **Olmayan dosya için görev**: dosyası proje klasöründe olmayan PHP görevi açık bir iletiyle reddediliyor.
+- **HSTS**: turning it on also turns on the HTTPS redirect when the site has a certificate.
+  **HSTS**: açıldığında, sitede sertifika varsa HTTPS yönlendirmesi de açılıyor.
+
+### Added · Eklenenler
+
+- **Server health** also checks a pending restart, PHP updates, other package updates and a failed nightly scan.
+  **Sunucu sağlığı** bekleyen yeniden başlatmayı, PHP güncellemelerini, diğer paket güncellemelerini ve başarısız gece taramasını da denetliyor.
+- **Real 404 for plain PHP sites**: a switch on the Vhost tab makes unknown addresses answer 404 instead of the home page. Off by default.
+  **Düz PHP sitelerde gerçek 404**: Vhost sekmesindeki anahtar, olmayan adreslerin ana sayfa yerine 404 dönmesini sağlıyor. Varsayılan kapalı.
+
+### Security · Güvenlik
+
+- **Database manager over HTTPS**: when the panel has a name and certificate, the manager listens on loopback only and is served on port 8871 through the panel's HTTPS front, for signed-in administrators only. Without a panel name it keeps its own port as before.
+  **Veritabanı yöneticisi HTTPS üzerinden**: panelin adı ve sertifikası varsa yönetici yalnızca loopback'te dinliyor ve 8871 portunda panelin HTTPS ön yüzünden, yalnızca oturum açmış yöneticilere sunuluyor. Panel adı yoksa eskisi gibi kendi portunda kalıyor.
+
 ## [1.4.12] - 2026-12-22
 
 ### Added · Eklenenler

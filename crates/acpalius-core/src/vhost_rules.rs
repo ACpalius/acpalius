@@ -22,16 +22,19 @@ pub struct VhostOptions {
     pub limit_methods: bool,
     /// Camera, microphone and location are switched off for the page.
     pub permissions_policy: bool,
+    /// Plain PHP: an address with no file answers 404 instead of the home page.
+    pub strict_404: bool,
 }
 
 impl VhostOptions {
-    pub const KEYS: [&'static str; 6] = [
+    pub const KEYS: [&'static str; 7] = [
         "gzip",
         "asset_cache",
         "hotlink",
         "block_bots",
         "limit_methods",
         "permissions_policy",
+        "strict_404",
     ];
 
     pub fn parse(text: &str) -> Self {
@@ -43,6 +46,7 @@ impl VhostOptions {
             block_bots: on("block_bots"),
             limit_methods: on("limit_methods"),
             permissions_policy: on("permissions_policy"),
+            strict_404: on("strict_404"),
         }
     }
 
@@ -54,6 +58,7 @@ impl VhostOptions {
             "block_bots" => self.block_bots,
             "limit_methods" => self.limit_methods,
             "permissions_policy" => self.permissions_policy,
+            "strict_404" => self.strict_404,
             _ => false,
         }
     }

@@ -10,7 +10,7 @@ OnFailure=acpalius-notify@%n.service
 User={{ user }}
 Group={{ user }}
 Environment=PHP_CLI_SERVER_WORKERS=4
-ExecStart={{ php }} -d display_errors=0 -d session.save_path=/tmp -d expose_php=0 -d auto_prepend_file={{ prepend }} -S 0.0.0.0:{{ port }} -t {{ root }}
+ExecStart={{ php }} -d display_errors=0 -d session.save_path=/tmp -d expose_php=0 -d auto_prepend_file={{ prepend }} -S {{ bind }}:{{ port }} -t {{ root }}
 RuntimeDirectory=acpalius-dbadmin
 RuntimeDirectoryMode=0700
 Restart=on-failure

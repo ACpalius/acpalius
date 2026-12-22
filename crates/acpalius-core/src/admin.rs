@@ -729,6 +729,9 @@ impl DbTool {
 pub const DB_MANAGER_TOOL_SETTING: &str = "db_manager_tool";
 /// Where the database manager listens.
 pub const DB_MANAGER_PORT: u16 = 8871;
+/// Where the manager listens, on loopback only, when the panel has a domain: the
+/// panel's OpenResty answers on [`DB_MANAGER_PORT`] with TLS and the panel login.
+pub const DB_MANAGER_BACKEND_PORT: u16 = 18871;
 /// Minutes without a visit after which the database manager switches itself off.
 pub const DB_MANAGER_IDLE_MINUTES: u64 = 30;
 pub const PANEL_DOMAIN_SETTING: &str = "panel_domain";

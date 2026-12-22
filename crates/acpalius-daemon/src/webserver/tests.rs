@@ -647,14 +647,31 @@ fn a_cloudflare_only_site_refuses_what_did_not_come_through_cloudflare() {
 }
 
 #[test]
-fn a_site_that_takes_everyone_has_no_cloudflare_lines() {
+fn a_site_that_takes_everyone_still_reads_the_visitor_address_from_cloudflare() {
     let layout = Layout::default();
     let site = site(Framework::Generic);
     let config = config(Framework::Generic);
     let base = render_vhost(&layout, &site, &config).unwrap();
     let text = compose_vhost(&layout, &site, &config, &base).unwrap();
-    assert!(!text.contains("CF-Connecting-IP"));
+    // The real address is read for every site, so logs and IP rules see the
+    // visitor; only traffic that is not from Cloudflare is refused when asked.
+    position(&text, "set_real_ip_from 104.16.0.0/13;");
+    position(&text, "real_ip_header CF-Connecting-IP;");
     assert!(!text.contains("geo "));
+    assert!(!text.contains("return 403"));
+}
+
+#[test]
+fn a_plain_php_site_can_answer_404_for_unknown_addresses() {
+    let layout = Layout::default();
+    let site = site(Framework::Generic);
+    let mut config = config(Framework::Generic);
+    let base = render_vhost(&layout, &site, &config).unwrap();
+    position(&base, "error_page 404 405 = @front;");
+    config.access.options.strict_404 = true;
+    let base = render_vhost(&layout, &site, &config).unwrap();
+    assert!(!base.contains("error_page 404 405 = @front;"));
+    assert!(base.contains("location ~ \\.php$"));
 }
 
 #[test]

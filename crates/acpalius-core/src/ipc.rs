@@ -138,6 +138,11 @@ pub enum DaemonRequest {
     CronStatus {
         site_id: SiteId,
     },
+    /// Whether a PHP script of a scheduled task exists in the project folder.
+    CronCheck {
+        site_id: SiteId,
+        script: String,
+    },
     /// What one scheduled task of a site printed lately.
     CronLog {
         site_id: SiteId,

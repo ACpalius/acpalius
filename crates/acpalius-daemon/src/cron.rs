@@ -386,6 +386,18 @@ fn unix_time(value: Option<&String>) -> Option<i64> {
         .filter(|time| *time > 0)
 }
 
+/// The next elapse of a timer, in Unix seconds. Depending on the systemd
+/// version `systemctl show` prints it as `@1700000000`, or as a bare number of
+/// microseconds, so both are read.
+fn elapse_time(value: Option<&String>) -> Option<i64> {
+    let text = value?.trim();
+    if let Some(seconds) = unix_time(value) {
+        return Some(seconds);
+    }
+    let micros: i64 = text.parse().ok()?;
+    (micros > 0).then_some(micros / 1_000_000)
+}
+
 fn run_of(job: &CronJob, service: Option<&Properties>, timer: Option<&Properties>) -> CronRun {
     fn get<'a>(properties: Option<&'a Properties>, key: &str) -> Option<&'a String> {
         properties.and_then(|properties| properties.get(key))
@@ -413,7 +425,7 @@ fn run_of(job: &CronJob, service: Option<&Properties>, timer: Option<&Properties
             .and(get(service, "ExecMainStatus"))
             .and_then(|code| code.parse().ok()),
         next_run: if job.enabled {
-            unix_time(get(timer, "NextElapseUSecRealtime"))
+            elapse_time(get(timer, "NextElapseUSecRealtime"))
         } else {
             None
         },

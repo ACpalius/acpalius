@@ -252,3 +252,15 @@ pub(super) async fn admin_login(
         }
     }
 }
+
+/// Asked by OpenResty for every request to the database manager's HTTPS port:
+/// 204 for an administrator's session, 401 for anyone else. It only answers;
+/// it changes nothing.
+pub(super) async fn manager_auth(
+    user: Result<CurrentUser, axum::response::Response>,
+) -> axum::http::StatusCode {
+    match user {
+        Ok(user) if user.is_admin() => axum::http::StatusCode::NO_CONTENT,
+        _ => axum::http::StatusCode::UNAUTHORIZED,
+    }
+}

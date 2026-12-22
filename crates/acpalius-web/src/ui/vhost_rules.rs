@@ -5,7 +5,7 @@ use acpalius_core::auth::crypt_password;
 use acpalius_core::db::DbError;
 use acpalius_core::db::access;
 use acpalius_core::db::config;
-use acpalius_core::models::{Site, SiteKind};
+use acpalius_core::models::{Framework, Site, SiteKind};
 use acpalius_core::validation::AuthName;
 use acpalius_core::vhost_rules::{NewRule, RuleKind, VhostOptions};
 use axum::Router;
@@ -40,6 +40,8 @@ pub(super) struct VhostCards {
     /// One password already covers the whole site.
     pub sitewide_auth: bool,
     pub wordpress: bool,
+    /// Plain PHP: the switch for real 404 answers is offered.
+    pub plain_php: bool,
 }
 
 pub(super) struct RuleRow {
@@ -78,6 +80,7 @@ pub(super) async fn cards(state: &AppState, site: &Site) -> Result<VhostCards, A
         assets_ok: !matches!(site.kind, SiteKind::Proxy(_)) && !site.varnish_enabled,
         sitewide_auth: found.auth_enabled,
         wordpress: site.kind == SiteKind::Wordpress,
+        plain_php: site.kind == SiteKind::Php && site.framework == Framework::Generic,
     })
 }
 
@@ -113,6 +116,8 @@ struct OptionsForm {
     #[serde(default)]
     permissions_policy: String,
     #[serde(default)]
+    strict_404: String,
+    #[serde(default)]
     security_headers: String,
     #[serde(default)]
     hsts: String,
@@ -137,6 +142,7 @@ async fn save_options(
         block_bots: on(&form.block_bots),
         limit_methods: on(&form.limit_methods),
         permissions_policy: on(&form.permissions_policy),
+        strict_404: on(&form.strict_404) && site.kind == SiteKind::Php && site.framework == Framework::Generic,
     };
     // Where nothing can be served from, these are not offered; nothing is kept.
     if matches!(site.kind, SiteKind::Proxy(_)) || site.varnish_enabled {

@@ -21,6 +21,11 @@
       <div class="col-12">
         <label class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" name="permissions_policy" value="yes"{% if vh.options.permissions_policy %} checked{% endif %}><span class="form-check-label">{{ t.vh_permissions }}</span></label> {% call ui::help("help-vh-4", t.help_title, t.close) %}{{ t.vh_permissions_hint }}{% endcall %}
       </div>
+      {% if vh.plain_php %}
+      <div class="col-12">
+        <label class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" name="strict_404" value="yes"{% if vh.options.strict_404 %} checked{% endif %}><span class="form-check-label">{{ t.vh_strict_404 }}</span></label> {% call ui::help("help-vh-404", t.help_title, t.close) %}{{ t.vh_strict_404_hint }}{% endcall %}
+      </div>
+      {% endif %}
       <div class="col-12">
         <label class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" name="limit_methods" value="yes"{% if vh.options.limit_methods %} checked{% endif %}><span class="form-check-label">{{ t.vh_limit_methods }}</span></label> {% call ui::help("help-vh-5", t.help_title, t.close) %}{{ t.vh_limit_methods_hint }}{% endcall %}
       </div>
