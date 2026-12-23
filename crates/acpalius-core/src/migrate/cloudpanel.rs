@@ -139,6 +139,26 @@ pub fn database_login(
     (user_ok && password_ok).then_some((user, password))
 }
 
+/// The remote command that writes one database, gzipped, to its output. As root
+/// CloudPanel's own export is used; without root the site's own login is.
+/// `name` has passed [`is_source_database`].
+pub fn dump_command(name: &str, login: Option<(&str, &str)>) -> String {
+    match login {
+        None => format!(
+            "f=$HOME/acpalius-{name}.sql.gz; umask 077; \
+             clpctl db:export --databaseName={name} --file=$f >&2 && cat $f; \
+             s=$?; rm -f $f; exit $s"
+        ),
+        Some((user, password)) => format!(
+            "f=$HOME/acpalius-{name}.sql; umask 077; \
+             MYSQL_PWD={} mysqldump -h 127.0.0.1 --single-transaction --no-tablespaces -u {} {name} > $f \
+             && gzip -f $f && cat $f.gz; s=$?; rm -f $f $f.gz; exit $s",
+            shell_quote(password),
+            shell_quote(user),
+        ),
+    }
+}
+
 /// `text` as one word for a remote shell.
 pub fn shell_quote(text: &str) -> String {
     format!("'{}'", text.replace('\'', "'\\''"))
@@ -229,6 +249,16 @@ mod tests {
         );
         assert_eq!(database_login(None, None), None);
         assert_eq!(shell_quote("a'b"), "'a'\\''b'");
+    }
+
+    #[test]
+    fn the_dump_command_names_the_database_and_cleans_up() {
+        let root = dump_command("shop_db", None);
+        assert!(root.contains("clpctl db:export --databaseName=shop_db"));
+        assert!(root.contains("rm -f $f"));
+        let site = dump_command("shop_db", Some(("u", "p'w")));
+        assert!(site.contains("MYSQL_PWD='p'\\''w'"));
+        assert!(!site.contains("clpctl"));
     }
 
     #[test]

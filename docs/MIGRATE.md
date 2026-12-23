@@ -8,7 +8,7 @@ sites, tick them and move. Every database CloudPanel records for a site goes wit
 it; the new settings are written to the site's `tmp/new-database.txt` (WordPress
 and `.env` projects are pointed at them). A progress bar shows each step; a site
 can be skipped or retried, and the move cancelled. The old server is only read, apart from a database
-dump that is removed once sent. The maintainer has tried it against a real CloudPanel. Check each site before
+dump that is removed once sent. The root move is tested against CloudPanel 2.5.4 on Ubuntu 24.04 (site list, files, every database). A site user cannot read CloudPanel's site list: sign in as root, or use the FTP move for the files. Check each site before
 pointing DNS here.
 
 *Yönetim → Sunucu taşı*: eski sunucunun adresini, SSH portunu, kullanıcısını
@@ -18,7 +18,7 @@ veritabanı taşınır; yeni bilgiler sitenin `tmp/new-database.txt` dosyasına
 yazılır (WordPress ve `.env` kullanan projeler kendiliğinden güncellenir).
 İlerleme çubuğu her adımı gösterir; site atlanabilir, yeniden denenebilir, taşıma
 iptal edilebilir. DNS'i çevirmeden her siteyi kontrol edin.
-Geliştirici gerçek bir CloudPanel ile denedi.
+Root ile taşıma CloudPanel 2.5.4 / Ubuntu 24.04 üzerinde denendi (site listesi, dosyalar, tüm veritabanları). Site kullanıcısı CloudPanel'in site listesini okuyamaz: root ile bağlanın ya da dosyalar için FTP taşımayı kullanın.
 
 ## By hand (any panel)
 

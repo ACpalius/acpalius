@@ -586,6 +586,9 @@ body.modal-open { overflow: hidden; }
 .acp-bar { height: 0.75rem; min-width: 2px; }
 
 .acp-processes { max-height: 30rem; overflow: auto; }
+/* column-reverse keeps a growing log scrolled to its last line */
+.acp-log { max-height: 30rem; overflow: auto; display: flex; flex-direction: column-reverse; }
+.acp-log pre { margin: 0; white-space: pre-wrap; word-break: break-word; }
 
 .acp-command {
   max-width: 32rem;

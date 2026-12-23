@@ -15,8 +15,8 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use acpalius_core::migrate::{
-    MigrateJob, PROGRESS_FILE, Progress, SKIP_FILE, SiteProgress, SiteState, SourceKind,
-    SourcePanel, SourceSite, cloudpanel,
+    MigrateJob, PROGRESS_FILE, Progress, SCAN_FILE, SKIP_FILE, ScanResult, SiteProgress,
+    SiteState, SourceKind, SourcePanel, SourceSite, cloudpanel,
 };
 use acpalius_core::validation::{DomainName, SiteId};
 use tokio::io::AsyncWriteExt;
@@ -35,7 +35,7 @@ fn explain(said: &str) -> Option<&'static str> {
     let said = said.to_lowercase();
     let has = |parts: &[&str]| parts.iter().any(|part| said.contains(part));
     Some(if has(&["permission denied", "authentication failed"]) {
-        "the old server refused the user name or password, or does not allow password sign-in for this user"
+        "the old server refused the user name or password, or does not allow password sign-in for this user (for root: sshd's PermitRootLogin must be yes)"
     } else if has(&["connection refused"]) {
         "nothing listens on that address and port: check the port and that SSH runs on the old server"
     } else if has(&["timed out", "timeout"]) {
@@ -185,7 +185,15 @@ impl Remote {
     /// is sent anywhere.
     async fn connect(job: MigrateJob) -> Result<Self, ImportError> {
         job.validate()?;
+        let login = &job.login;
+        println!(
+            "Connecting to {}:{} as {} ...",
+            login.host(),
+            login.port(),
+            login.user()
+        );
         ensure_tool("sshpass", "sshpass").await?;
+        println!("Asking the server for its SSH keys ...");
         let keys = host_keys(job.login.host(), job.login.port()).await?;
         let Some((line, _)) = keys.iter().find(|(_, print)| *print == job.fingerprint) else {
             return Err(failed(
@@ -197,6 +205,7 @@ impl Remote {
         fs::create_dir_all(&folder)?;
         import::restrict(Path::new(WORK), 0o711)?;
         import::restrict(&folder, 0o700)?;
+        println!("The server's key is the one you confirmed ({}).", job.fingerprint);
         fs::write(folder.join("known_hosts"), format!("{line}\n"))?;
         Ok(Self { job, folder })
     }
@@ -255,6 +264,7 @@ impl Remote {
     /// Signs in once with nothing to do, so a wrong password or a closed door
     /// is named before any work starts.
     async fn check_login(&self) -> Result<(), ImportError> {
+        println!("Signing in with the password ...");
         let done = match self.command("true").output().await {
             Ok(done) => done,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
@@ -266,6 +276,7 @@ impl Remote {
             Err(error) => return Err(error.into()),
         };
         if done.status.success() {
+            println!("Signed in.");
             return Ok(());
         }
         let mut said = done.stderr;
@@ -284,23 +295,38 @@ impl Remote {
     }
 
     async fn cloudpanel(&self) -> Result<Vec<SourceSite>, ImportError> {
+        println!("Listing the sites in {} ...", cloudpanel::VHOSTS);
         let listed = self.command(&format!("ls {}", cloudpanel::VHOSTS));
         let listed = { listed }.output().await?;
         if !listed.status.success() {
+            // CloudPanel makes /etc/nginx readable by root alone.
+            if !self.is_root()
+                && String::from_utf8_lossy(&listed.stderr).contains("ermission denied")
+            {
+                return Err(failed(
+                    "listing the old server's sites",
+                    b"CloudPanel lets only root read its site list: sign in as root, or move the site's files over FTP",
+                ));
+            }
             return Err(failed("listing the old server's sites", &listed.stderr));
         }
         // Without it, only the databases a settings file names are found.
+        println!("Reading CloudPanel's own record of the databases ...");
         let databases = self.read(cloudpanel::DATABASES).await?.unwrap_or_default();
+        println!("{} database records.", databases.lines().count());
         let mut sites = Vec::new();
         for file in String::from_utf8_lossy(&listed.stdout).lines() {
             let Some(domain) = cloudpanel::domain_of(file) else {
+                println!("Skipping {file}: not a site's vhost.");
                 continue;
             };
+            println!("Reading {domain} ...");
             let path = format!("{}/{domain}.conf", cloudpanel::VHOSTS);
             let Some(vhost) = self.read(&format!("cat {path}")).await? else {
                 continue;
             };
             let Some(root) = cloudpanel::web_root(&vhost) else {
+                println!("  skipped: no plain web root under /home/<user>/htdocs in its vhost");
                 continue;
             };
             let php = match cloudpanel::php_port(&vhost) {
@@ -321,9 +347,22 @@ impl Remote {
             let found = found.filter(|site| self.is_root() || site.folder.starts_with(&own));
             sites.extend(found.map(|mut site| {
                 cloudpanel::add_databases(&mut site, &databases);
+                println!(
+                    "  {}: {:?}, PHP {}, folder {}, databases: {}",
+                    site.domain,
+                    site.kind,
+                    site.php.as_deref().unwrap_or("none"),
+                    site.folder,
+                    if site.databases.is_empty() {
+                        "none".to_owned()
+                    } else {
+                        site.databases.join(", ")
+                    }
+                );
                 site
             }));
         }
+        println!("{} sites found.", sites.len());
         Ok(sites)
     }
 
@@ -362,9 +401,11 @@ impl Remote {
         }
         board.step(&site.domain, 1);
         let archive = self.folder.join(format!("{}.tar", site.domain));
-        println!("Fetching the files ...");
+        println!("Fetching the files: tar of {} over SSH ...", site.folder);
         self.save(&format!("tar -C {} -cf - .", site.folder), &archive)
             .await?;
+        let size = fs::metadata(&archive).map_or(0, |meta| meta.len());
+        println!("Fetched {size} bytes of files.");
         let given: Vec<&String> = self
             .job
             .databases
@@ -385,24 +426,21 @@ impl Remote {
         let mut sql = Vec::new();
         for (number, name) in names.iter().enumerate() {
             board.step(&site.domain, 2);
-            println!("Fetching the database {name} ...");
+            println!(
+                "Fetching the database {name} ({}) ...",
+                if login.is_some() {
+                    "mysqldump with the site's own login"
+                } else {
+                    "clpctl db:export"
+                }
+            );
             let packed = self.folder.join(format!("{}.{number}.sql.gz", site.domain));
-            let remote = match &login {
-                None => format!(
-                    "f=$HOME/acpalius-{name}.sql.gz; umask 077; \
-                     clpctl db:export --databaseName={name} --file=$f >&2 && cat $f; \
-                     s=$?; rm -f $f; exit $s"
-                ),
-                // Without root: the site's own database login, the password only in
-                // the environment of the one command.
-                Some((user, password)) => format!(
-                    "f=$HOME/acpalius-{name}.sql; umask 077; \
-                     MYSQL_PWD={} mysqldump -h 127.0.0.1 --single-transaction --no-tablespaces -u {} {name} > $f \
-                     && gzip -f $f && cat $f.gz; s=$?; rm -f $f $f.gz; exit $s",
-                    cloudpanel::shell_quote(password),
-                    cloudpanel::shell_quote(user),
-                ),
-            };
+            let remote = cloudpanel::dump_command(
+                name,
+                login
+                    .as_ref()
+                    .map(|(user, password)| (user.as_str(), password.as_str())),
+            );
             self.save(&remote, &packed).await?;
             let unpacked = Command::new("gzip")
                 .args(["-d", "-f"])
@@ -413,7 +451,10 @@ impl Remote {
             if !unpacked.status.success() {
                 return Err(failed("gzip", &unpacked.stderr));
             }
-            sql.push(packed.with_extension(""));
+            let unpacked_to = packed.with_extension("");
+            let size = fs::metadata(&unpacked_to).map_or(0, |meta| meta.len());
+            println!("Fetched the database {name}: {size} bytes of SQL.");
+            sql.push(unpacked_to);
         }
         let no_database = sql.is_empty() && site.kind != SourceKind::Static;
         let what = Import {
@@ -549,19 +590,43 @@ fn take_job(path: &Path) -> Result<MigrateJob, ImportError> {
     serde_json::from_str(&text).map_err(|_| failed("reading the job", b"it is not a job"))
 }
 
-/// Prints the sites found, as JSON.
+/// Leaves what the reading found, or why it failed, for the daemon.
+fn write_scan(result: &ScanResult) {
+    if let Err(error) = fs::create_dir_all(WORK) {
+        println!("could not write the result: {error}");
+        return;
+    }
+    write_json(SCAN_FILE, serde_json::to_string(result));
+}
+
+/// Reads the old server's sites. The log goes to the journal, the result to a
+/// file the daemon reads.
 pub async fn scan(job: &Path) -> Result<(), ImportError> {
     let job = take_job(job)?;
     // Over FTP nothing can be listed: the person says which folder is the site.
     if job.login.panel == SourcePanel::Ftp {
-        println!("[]");
+        write_scan(&ScanResult::default());
         return Ok(());
     }
-    let remote = Remote::connect(job).await?;
-    let sites = remote.sites().await?;
-    let text = serde_json::to_string(&sites).map_err(|_| failed("scan", b"cannot be written"))?;
-    println!("{text}");
-    Ok(())
+    let read = async {
+        let remote = Remote::connect(job).await?;
+        remote.sites().await
+    }
+    .await;
+    match read {
+        Ok(sites) => {
+            println!("Done: {} sites can be moved.", sites.len());
+            write_scan(&ScanResult { sites, error: None });
+            Ok(())
+        }
+        Err(error) => {
+            write_scan(&ScanResult {
+                sites: Vec::new(),
+                error: Some(error.to_string()),
+            });
+            Err(error)
+        }
+    }
 }
 
 pub async fn run(pool: &SqlitePool, job: &Path) -> Result<(), ImportError> {

@@ -1,0 +1,35 @@
+{% import "web/components/ui.html" as ui %}
+{% if let Some(reason) = reason %}
+<div class="alert alert-danger">{{ t.migrate_failed }}{% if !reason.is_empty() %}<br><strong>{{ reason }}</strong>{% endif %}</div>
+{% else %}
+{% if info.scanning %}
+<div hx-get="/admin/migrate/scan/status" hx-trigger="every 1s" hx-target="#found">
+  <p>{% call ui::badge("info", t.migrate_scanning) %}{% endcall %}</p>
+  <div class="acp-log"><pre>{{ info.log }}</pre></div>
+</div>
+{% else %}
+{% if !info.log.is_empty() %}<details class="mb-3"{% if info.error.is_some() %} open{% endif %}><summary>{{ t.migrate_scan_log }}</summary><div class="acp-log"><pre>{{ info.log }}</pre></div></details>{% endif %}
+{% if let Some(error) = info.error %}
+<div class="alert alert-danger">{{ t.migrate_failed }}<br><strong>{{ error }}</strong></div>
+{% elif info.sites.is_empty() %}
+<p>{{ t.migrate_none }}</p>
+{% else %}
+<div class="table-responsive">
+  <table class="table">
+    <thead><tr><th></th><th>{{ t.domain }}</th><th>PHP</th><th>{{ t.migrate_database }}</th></tr></thead>
+    <tbody>
+      {% for site in info.sites %}
+      <tr>
+        <td><input class="form-check-input" type="checkbox" name="move:{{ site.domain }}" checked></td>
+        <td>{{ site.domain }}</td>
+        <td>{% if let Some(php) = site.php %}{{ php }}{% else %}-{% endif %}</td>
+        <td><input class="form-control" name="db:{{ site.domain }}" maxlength="512" value="{% for name in site.databases %}{{ name }} {% endfor %}" placeholder="{{ t.migrate_no_database }}" autocomplete="off"></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<button type="button" class="btn btn-cta" hx-post="/admin/migrate" hx-target="#progress" hx-confirm="{{ t.migrate_confirm }}">{{ t.migrate_start }}</button>
+{% endif %}
+{% endif %}
+{% endif %}

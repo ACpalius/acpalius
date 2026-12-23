@@ -5,12 +5,12 @@
 
 use std::io::Write;
 use std::path::PathBuf;
-use std::time::Duration;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use acpalius_core::ipc::{DaemonResponse, ErrorCode};
 use acpalius_core::migrate::{
-    ImportAction, ImportState, MigrateJob, PROGRESS_FILE, Progress, SKIP_FILE, SiteState,
-    SourcePanel, is_host,
+    ImportAction, ImportState, MigrateJob, PROGRESS_FILE, Progress, SCAN_FILE, SCAN_SINCE_FILE,
+    SKIP_FILE, ScanResult, SiteState, SourcePanel, is_host,
 };
 
 use super::Dispatcher;
@@ -19,9 +19,8 @@ use crate::system::CommandRunner;
 
 const CLI: &str = "/usr/local/sbin/acpalius-cli";
 const UNIT: &str = "acpalius-migrate";
+const SCAN_UNIT: &str = "acpalius-migrate-scan";
 const LOG_LINES: &str = "300";
-/// Looking at many sites is one SSH command after another.
-const SCAN_WAIT: Duration = Duration::from_secs(5 * 60);
 
 /// What the command said went wrong, for the person to read: its `error:` line.
 fn reason(stderr: &str, fallback: &str) -> String {
@@ -87,10 +86,12 @@ impl<R: CommandRunner> Dispatcher<R> {
         let runner = self.runner.as_ref();
         let failed = internal("server move");
         let mut state = ImportState::default();
-        let running = || async {
-            let active = runner.run("systemctl", &["is-active", UNIT]).await;
-            active.map(|output| matches!(output.stdout.trim(), "active" | "activating"))
+        let active = |unit: &'static str| async move {
+            let said = runner.run("systemctl", &["is-active", unit]).await;
+            said.map(|output| matches!(output.stdout.trim(), "active" | "activating"))
         };
+        let running = || active(UNIT);
+        let scanning = || active(SCAN_UNIT);
         match action {
             ImportAction::Status => {}
             ImportAction::Skip => {
@@ -142,28 +143,93 @@ impl<R: CommandRunner> Dispatcher<R> {
                     return refuse(ErrorCode::Rejected, "not a server login");
                 }
                 let _gate = self.gate.lock().await;
+                if running().await.map_err(|e| failed(&e))?
+                    || scanning().await.map_err(|e| failed(&e))?
+                {
+                    return refuse(ErrorCode::Conflict, "a move is running");
+                }
+                let folder = self.work_folder();
+                std::fs::create_dir_all(&folder).map_err(|e| failed(&e))?;
+                let _ = std::fs::remove_file(folder.join(SCAN_FILE));
+                let since = SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map_or(0, |time| time.as_secs());
+                std::fs::write(folder.join(SCAN_SINCE_FILE), since.to_string())
+                    .map_err(|e| failed(&e))?;
                 let file = self.job_file(&job)?;
                 let path = file.display().to_string();
-                let output = runner
-                    .run_with(CLI, &["server-import", "scan", &path], &[], SCAN_WAIT)
+                let started = runner
+                    .run(
+                        "systemd-run",
+                        &[
+                            "--quiet",
+                            "--collect",
+                            "--unit",
+                            SCAN_UNIT,
+                            "--setenv=HOME=/root",
+                            CLI,
+                            "server-import",
+                            "scan",
+                            &path,
+                        ],
+                    )
                     .await;
-                let _ = std::fs::remove_file(&file);
-                let output = output.map_err(|e| failed(&e))?;
-                if !output.success {
-                    tracing::warn!(stderr = %output.stderr, "the old server could not be read");
-                    return refuse(
-                        ErrorCode::Rejected,
-                        &reason(&output.stderr, "the old server could not be read"),
-                    );
+                if !matches!(&started, Ok(output) if output.success) {
+                    let _ = std::fs::remove_file(&file);
+                    return refuse(ErrorCode::Internal, "the reading could not be started");
                 }
-                state.sites = serde_json::from_str(output.stdout.trim()).map_err(|e| failed(&e))?;
+                tracing::info!("server scan started");
+                return Ok(DaemonResponse::Done);
+            }
+            ImportAction::ScanStatus => {
+                state.scanning = scanning().await.map_err(|e| failed(&e))?;
+                let since = std::fs::read_to_string(self.work_folder().join(SCAN_SINCE_FILE))
+                    .unwrap_or_default();
+                let since = format!("@{}", since.trim().parse::<u64>().unwrap_or(0));
+                let log = runner
+                    .run(
+                        "journalctl",
+                        &[
+                            "-u",
+                            SCAN_UNIT,
+                            "--since",
+                            &since,
+                            "-n",
+                            LOG_LINES,
+                            "--no-pager",
+                            "-o",
+                            "cat",
+                        ],
+                    )
+                    .await
+                    .map_err(|e| failed(&e))?;
+                state.log = log.stdout;
+                if !state.scanning {
+                    let result: Option<ScanResult> =
+                        std::fs::read_to_string(self.work_folder().join(SCAN_FILE))
+                            .ok()
+                            .and_then(|text| serde_json::from_str(&text).ok());
+                    state.scan_done = true;
+                    match result {
+                        Some(result) => {
+                            state.sites = result.sites;
+                            state.error = result.error;
+                        }
+                        None => {
+                            state.error = Some("the reading stopped before it finished".to_owned());
+                        }
+                    }
+                }
+                return Ok(DaemonResponse::ServerImport { state });
             }
             ImportAction::Start { job } => {
                 if job.validate().is_err() || job.domains.is_empty() {
                     return refuse(ErrorCode::Rejected, "not a move");
                 }
                 let _gate = self.gate.lock().await;
-                if running().await.map_err(|e| failed(&e))? {
+                if running().await.map_err(|e| failed(&e))?
+                    || scanning().await.map_err(|e| failed(&e))?
+                {
                     return refuse(ErrorCode::Conflict, "a move is running");
                 }
                 let file = self.job_file(&job)?;
@@ -250,6 +316,42 @@ mod tests {
             calls
                 .iter()
                 .any(|call| call.contains("server-import run") && call.contains("systemd-run"))
+        );
+        assert!(!calls.iter().any(|call| call.contains("Old-Secret-1")));
+    }
+
+    #[tokio::test]
+    async fn a_reading_starts_in_its_own_unit_without_the_password() {
+        let (_dir, dispatcher, _) = dispatcher_for_tests(
+            MockRunner::default(),
+            acpalius_core::models::RuntimeMode::Fpm,
+        )
+        .await;
+        let job = MigrateJob {
+            login: RemoteLogin::new(
+                SourcePanel::CloudPanel,
+                "203.0.113.5",
+                22,
+                "root",
+                "Old-Secret-1",
+            )
+            .expect("login"),
+            fingerprint: format!("SHA256:{}", "a".repeat(43)),
+            domains: Vec::new(),
+            databases: Vec::new(),
+            ftp: None,
+        };
+        let reply = dispatcher
+            .handle(DaemonRequest::ServerImport {
+                action: ImportAction::Scan { job },
+            })
+            .await;
+        assert!(matches!(reply, DaemonResponse::Done), "{reply:?}");
+        let calls = dispatcher.runner.calls();
+        assert!(
+            calls
+                .iter()
+                .any(|call| call.contains("acpalius-migrate-scan"))
         );
         assert!(!calls.iter().any(|call| call.contains("Old-Secret-1")));
     }

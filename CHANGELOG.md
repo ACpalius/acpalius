@@ -2,6 +2,22 @@
 
 All notable changes. English first, Türkçe below each entry.
 
+## [1.4.14] - 2026-12-24
+
+### Fixed · Düzeltilenler
+
+- **Move a server, reading the old server**: the list of sites was read in one request with nothing on screen for up to six minutes. It now runs in its own unit and the page shows every step as it happens: connecting, the SSH key, signing in, each site read, each database found. A failure shows the whole log and the reason.
+  **Sunucu taşı, eski sunucunun okunması**: site listesi tek bir istekte okunuyor ve altı dakikaya kadar ekranda hiçbir şey görünmüyordu. Artık kendi biriminde çalışıyor; sayfa her adımı anında gösteriyor: bağlanma, SSH anahtarı, oturum açma, okunan her site, bulunan her veritabanı. Hata olursa günlüğün tamamını ve nedenini gösteriyor.
+- **Move a server, the log of the move** lists the fetched file and database sizes and which export command was used, and stays scrolled to its last line.
+  **Sunucu taşı, taşıma günlüğü** alınan dosya ve veritabanı boyutlarını ve hangi dışa aktarma komutunun kullanıldığını gösteriyor; son satıra kayık kalıyor.
+- **Move a server, error messages**: a CloudPanel site user, who cannot read CloudPanel's site list, is told to sign in as root or use the FTP move. Before, the message blamed the password. A refused password also mentions sshd's PermitRootLogin.
+  **Sunucu taşı, hata iletileri**: CloudPanel'in site listesini okuyamayan site kullanıcısına root ile bağlanması ya da FTP taşımayı kullanması söyleniyor. Önceden ileti parolayı suçluyordu. Reddedilen parola için sshd'nin PermitRootLogin ayarı da anılıyor.
+
+### Tested · Denenenler
+
+- Moving from CloudPanel 2.5.4 on Ubuntu 24.04 as root: site list, PHP versions, WordPress, Laravel and static sites, every database CloudPanel records, the files and the database dumps. Not tried yet: the receiving side on a full ACpalius server, and the FTP move against a live server.
+  CloudPanel 2.5.4 / Ubuntu 24.04'ten root ile taşıma: site listesi, PHP sürümleri, WordPress, Laravel ve statik siteler, CloudPanel'in kayıtlı tuttuğu her veritabanı, dosyalar ve veritabanı dökümleri. Henüz denenmedi: tam bir ACpalius sunucusunda alma tarafı ve canlı sunucuya karşı FTP taşıma.
+
 ## [1.4.13] - 2026-12-22
 
 ### Fixed · Düzeltilenler

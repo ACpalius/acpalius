@@ -161,9 +161,12 @@ pub enum ImportAction {
         #[serde(default)]
         panel: SourcePanel,
     },
+    /// Start reading the old server's sites, in a unit of its own.
     Scan {
         job: MigrateJob,
     },
+    /// How that reading stands: its log so far and, once over, what it found.
+    ScanStatus,
     Start {
         job: MigrateJob,
     },
@@ -214,6 +217,17 @@ pub struct Progress {
     pub sites: Vec<SiteProgress>,
 }
 
+/// What the reading of the old server leaves for the daemon.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScanResult {
+    pub sites: Vec<SourceSite>,
+    pub error: Option<String>,
+}
+
+pub const SCAN_FILE: &str = "migrate-sites.json";
+/// The unix time the reading started: the log shown is what came after it.
+pub const SCAN_SINCE_FILE: &str = "migrate-scan-since";
+
 /// Where the command and the daemon leave each other notes.
 pub const PROGRESS_FILE: &str = "migrate-status.json";
 pub const SKIP_FILE: &str = "migrate-skip";
@@ -222,6 +236,15 @@ pub const SKIP_FILE: &str = "migrate-skip";
 pub struct ImportState {
     pub fingerprint: Option<String>,
     pub sites: Vec<SourceSite>,
+    /// The reading of the old server is going on.
+    #[serde(default)]
+    pub scanning: bool,
+    /// The reading is over and left its result.
+    #[serde(default)]
+    pub scan_done: bool,
+    /// Why the reading failed.
+    #[serde(default)]
+    pub error: Option<String>,
     pub running: bool,
     pub log: String,
     pub progress: Progress,

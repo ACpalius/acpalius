@@ -34,7 +34,7 @@
       </table>
     </div>
     {% if info.running %}<button type="button" class="btn btn-sm btn-outline-danger mb-3" hx-post="/admin/migrate/cancel" hx-include="#move" hx-target="#progress" hx-confirm="{{ t.migrate_cancel_confirm }}">{{ t.migrate_cancel }}</button>{% endif %}
-    <pre class="acp-processes">{{ info.log }}</pre>
+    <div class="acp-log"><pre>{{ info.log }}</pre></div>
   </div>
 </div>
 {% endif %}{% endif %}

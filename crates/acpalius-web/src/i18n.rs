@@ -778,7 +778,7 @@ texts! {
     migrate_ftp_kind: "What the site is", "Site türü";
     migrate_ftp_static: "Static (no PHP)", "Statik (PHP yok)";
     migrate_port_hint: "22 for SSH, 21 for FTP", "SSH için 22, FTP için 21";
-    migrate_user_hint: "root moves every site and database. A site's own user (for example the CloudPanel site user) moves only the sites in its own home folder, with the database login found in the site's wp-config.php or .env; no root access is needed.", "root tüm siteleri ve veritabanlarını taşır. Bir sitenin kendi kullanıcısı (örneğin CloudPanel site kullanıcısı) yalnızca kendi ev klasöründeki siteleri taşır; veritabanı girişi sitenin wp-config.php veya .env dosyasından alınır, root erişimi gerekmez.";
+    migrate_user_hint: "root moves every site and database. CloudPanel lets only root read its site list, so use root for a CloudPanel server (SSH must allow root to sign in with a password), or move one site's files over FTP.", "root tüm siteleri ve veritabanlarını taşır. CloudPanel site listesini yalnızca root'a açar; bu yüzden CloudPanel sunucusu için root kullanın (SSH'ın root'un parolayla girişine izin vermesi gerekir) ya da tek bir sitenin dosyalarını FTP ile taşıyın.";
     migrate_password: "Password", "Parola";
     migrate_connect: "Connect", "Bağlan";
     migrate_key: "The server's key:", "Sunucunun anahtarı:";
@@ -789,6 +789,8 @@ texts! {
     migrate_none: "No site was found on that server.", "O sunucuda site bulunamadı.";
     migrate_failed: "That did not work. Why:", "Olmadı. Neden:";
     migrate_running: "Moving", "Taşınıyor";
+    migrate_scanning: "Reading the old server", "Eski sunucu okunuyor";
+    migrate_scan_log: "What was done on the old server", "Eski sunucuda yapılanlar";
     migrate_log: "Log of the move", "Taşıma günlüğü";
     migrate_database: "Databases on the old server", "Eski sunucudaki veritabanları";
     migrate_no_database: "none found: type the name", "bulunamadı: adını yazın";

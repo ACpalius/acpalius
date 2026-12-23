@@ -92,6 +92,7 @@ pub(super) fn routes() -> Router<AppState> {
         .route(migrate::PAGE, get(migrate::page).post(migrate::start))
         .route("/admin/migrate/fingerprint", post(migrate::fingerprint))
         .route("/admin/migrate/scan", post(migrate::scan))
+        .route("/admin/migrate/scan/status", get(migrate::scan_status))
         .route("/admin/migrate/progress", get(migrate::progress))
         .route("/admin/migrate/skip", post(migrate::skip))
         .route("/admin/migrate/cancel", post(migrate::cancel))

@@ -8,7 +8,7 @@ use std::time::Duration;
 use acpalius_core::ipc::{DaemonRequest, DaemonResponse};
 use acpalius_core::migrate::{
     FtpSite, ImportAction, ImportState, MigrateJob, RemoteLogin, SourceKind, SourcePanel,
-    SourceSite, is_source_database,
+    is_source_database,
 };
 use acpalius_core::validation::DomainName;
 use axum::extract::{Query, State};
@@ -24,7 +24,6 @@ use crate::ui::{Page, render};
 
 pub(super) const PAGE: &str = "/admin/migrate";
 const ASK_WAIT: Duration = Duration::from_secs(45);
-const SCAN_WAIT: Duration = Duration::from_secs(6 * 60);
 
 page!("web/admin/migrate.html" MigrateTemplate {
     panels: [SourcePanel; 2],
@@ -39,7 +38,11 @@ page!("web/admin/migrate_progress.html" ProgressTemplate {
 
 page!("web/admin/migrate_step.html" StepTemplate {
     fingerprint: Option<String>,
-    sites: Vec<SourceSite>,
+    reason: Option<String>
+});
+
+page!("web/admin/migrate_scan.html" ScanTemplate {
+    info: ImportState,
     reason: Option<String>
 });
 
@@ -186,7 +189,6 @@ async fn step(
         frame,
         "tools",
         found.fingerprint,
-        found.sites,
         reason,
     ))
 }
@@ -212,16 +214,47 @@ pub(super) async fn fingerprint(
     step(&state, request.user, &headers, found).await
 }
 
+/// The reading of the old server, as a piece that asks again every second until
+/// it is over.
+async fn scan_view(
+    state: &AppState,
+    user: CurrentUser,
+    headers: &HeaderMap,
+    found: Result<ImportState, String>,
+) -> Page {
+    let frame = Frame::new(state, headers, user, &Outcome::default()).await;
+    let (info, reason) = match found {
+        Ok(info) => (info, None),
+        Err(reason) => (ImportState::default(), Some(reason)),
+    };
+    render(&ScanTemplate::of(frame, "tools", info, reason))
+}
+
 pub(super) async fn scan(
     State(state): State<AppState>,
     headers: HeaderMap,
     request: Protected<MoveForm>,
 ) -> Page {
-    let found = match request.form.job() {
-        Some(job) => call(&state, ImportAction::Scan { job }, SCAN_WAIT).await,
-        None => Err("the address, port, user or password is not valid".to_owned()),
+    let Some(job) = request.form.job() else {
+        let reason = "the address, port, user or password is not valid".to_owned();
+        return scan_view(&state, request.user, &headers, Err(reason)).await;
     };
-    step(&state, request.user, &headers, found).await
+    let started = call(&state, ImportAction::Scan { job }, ASK_WAIT).await;
+    // The reading itself is not waited for: the log is read while it runs.
+    let found = match started {
+        Ok(_) => call(&state, ImportAction::ScanStatus, ASK_WAIT).await,
+        Err(reason) => Err(reason),
+    };
+    scan_view(&state, request.user, &headers, found).await
+}
+
+pub(super) async fn scan_status(
+    user: CurrentUser,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Page {
+    let found = call(&state, ImportAction::ScanStatus, ASK_WAIT).await;
+    scan_view(&state, user, &headers, found).await
 }
 
 async fn show(state: &AppState, user: CurrentUser, headers: &HeaderMap, refused: bool) -> Page {
