@@ -480,36 +480,6 @@ pub(super) async fn remove(State(state): State<AppState>, request: Protected<Cha
     order(&state, &request.user, BACK, "notify.remove", detail, change).await
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_refusal_shows_a_known_code_and_nothing_of_the_daemons_words() {
-        assert_eq!(
-            certificate_failure(ErrorCode::Rejected, "acme_challenge"),
-            "acme_challenge"
-        );
-        assert_eq!(
-            certificate_failure(ErrorCode::Rejected, "dns_no_token"),
-            "dns_no_token"
-        );
-        assert_eq!(
-            certificate_failure(ErrorCode::Rejected, "acme_not_admin"),
-            "acme_not_admin"
-        );
-        assert_eq!(
-            certificate_failure(ErrorCode::Rejected, "token cf-SECRET-123 refused"),
-            "refused"
-        );
-        assert_eq!(
-            certificate_failure(ErrorCode::ConfigRejected, "anything"),
-            "ssl_config"
-        );
-        assert_eq!(certificate_failure(ErrorCode::Internal, "x"), "daemon");
-    }
-}
-
 #[derive(Deserialize)]
 pub(super) struct SecureForm {
     domain: String,
@@ -627,4 +597,34 @@ pub(super) async fn ftp(State(state): State<AppState>, request: Protected<FtpFor
         limits,
     };
     order(&state, &request.user, page, "ftp.server", detail, change).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_refusal_shows_a_known_code_and_nothing_of_the_daemons_words() {
+        assert_eq!(
+            certificate_failure(ErrorCode::Rejected, "acme_challenge"),
+            "acme_challenge"
+        );
+        assert_eq!(
+            certificate_failure(ErrorCode::Rejected, "dns_no_token"),
+            "dns_no_token"
+        );
+        assert_eq!(
+            certificate_failure(ErrorCode::Rejected, "acme_not_admin"),
+            "acme_not_admin"
+        );
+        assert_eq!(
+            certificate_failure(ErrorCode::Rejected, "token cf-SECRET-123 refused"),
+            "refused"
+        );
+        assert_eq!(
+            certificate_failure(ErrorCode::ConfigRejected, "anything"),
+            "ssl_config"
+        );
+        assert_eq!(certificate_failure(ErrorCode::Internal, "x"), "daemon");
+    }
 }

@@ -740,6 +740,29 @@ pub const PANEL_DOMAIN_SETTING: &str = "panel_domain";
 pub const PANEL_PORT_SETTING: &str = "panel_port";
 pub const FIREWALL_SETTING: &str = "firewall_enabled";
 
+/// What the panel may ask about its own update. Nothing else travels with it:
+/// which release and from where is what the server was installed with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UpdateAction {
+    Status,
+    Check,
+    Start,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct UpdateInfo {
+    /// The version that is running.
+    pub version: String,
+    /// A newer release, when one was asked for and exists.
+    pub latest: Option<String>,
+    /// The newest release was asked for.
+    pub checked: bool,
+    pub running: bool,
+    /// The last lines of the latest run.
+    pub log: String,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -898,27 +921,4 @@ mod tests {
             );
         }
     }
-}
-
-/// What the panel may ask about its own update. Nothing else travels with it:
-/// which release and from where is what the server was installed with.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum UpdateAction {
-    Status,
-    Check,
-    Start,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct UpdateInfo {
-    /// The version that is running.
-    pub version: String,
-    /// A newer release, when one was asked for and exists.
-    pub latest: Option<String>,
-    /// The newest release was asked for.
-    pub checked: bool,
-    pub running: bool,
-    /// The last lines of the latest run.
-    pub log: String,
 }
