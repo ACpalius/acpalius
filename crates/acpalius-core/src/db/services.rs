@@ -3,6 +3,7 @@
 
 use sqlx::sqlite::SqlitePool;
 
+use super::isolation::require_budgets_of_site;
 use super::panel::{ensure_site_accepts, queue};
 use super::{DbError, conflict_on_duplicate};
 use crate::dbauth::DbVerifier;
@@ -58,6 +59,8 @@ impl TryFrom<DatabaseRow> for Database {
     }
 }
 
+pub const MAX_DATABASES_PER_SITE: i64 = 20;
+
 pub async fn list_databases(pool: &SqlitePool, site: SiteId) -> Result<Vec<Database>, DbError> {
     let key = site.get();
     let rows = sqlx::query_as!(
@@ -84,6 +87,14 @@ pub async fn create_database(
     let (name, user, hash) = (name.as_str(), user.as_str(), verifier.as_str());
     let mut tx = pool.begin().await?;
     ensure_site_accepts(&mut tx, site, JobKind::SyncDatabases).await?;
+    // Every database user has its own ceilings; without a count they add up.
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM databases WHERE site_id = ?")
+        .bind(key)
+        .fetch_one(&mut *tx)
+        .await?;
+    if count >= MAX_DATABASES_PER_SITE {
+        return Err(DbError::LimitExceeded);
+    }
     let inserted = sqlx::query!(
         "INSERT INTO databases (site_id, engine, db_name, db_user, password_hash)
          VALUES (?, ?, ?, ?, ?)",
@@ -207,6 +218,9 @@ pub async fn set_redis(
     )
     .execute(&mut *tx)
     .await?;
+    if enabled {
+        require_budgets_of_site(&mut tx, site).await?;
+    }
     let job = queue(&mut tx, site, JobKind::SyncRedis).await?;
     tx.commit().await?;
     Ok(job)

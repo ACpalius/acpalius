@@ -124,7 +124,10 @@ async fn create(
         Ok((status, Html(page.render()?)).into_response())
     };
     // Its own key, so guessing here cannot lock the login page.
-    if !state.auth.logins.try_acquire(&format!("setup:{peer}")) {
+    if !state.auth.logins.try_acquire(&format!(
+        "setup:{}",
+        crate::auth::limit::address_key(&peer.to_string())
+    )) {
         return refuse(StatusCode::TOO_MANY_REQUESTS, |t| t.login_limited);
     }
     if !accounts::setup_token_matches(&state.pool, &fields.token).await? {

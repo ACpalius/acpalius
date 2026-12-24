@@ -173,10 +173,7 @@ pub async fn trust<R: CommandRunner>(
     if !installed(layout) || address.is_loopback() {
         return Ok(());
     }
-    let file = layout
-        .crowdsec_dir
-        .join("parsers/s02-enrich/acpalius-admins.yaml");
-    let mut known = admins(&fs::read_to_string(&file).unwrap_or_default());
+    let mut known = admins(&fs::read_to_string(admins_file(layout)).unwrap_or_default());
     // Recent enough: leave CrowdSec alone rather than reload on every sign-in.
     if known
         .iter()
@@ -187,14 +184,60 @@ pub async fn trust<R: CommandRunner>(
     known.retain(|(known, until)| *known != address && *until > now);
     known.insert(0, (address, now + ADMIN_SECS));
     known.truncate(ADMINS_KEPT);
-    let mut text = String::from(
-        "name: acpalius/admins\ndescription: \"Where an administrator signed in from lately\"\nwhitelist:\n  reason: \"ACpalius administrator\"\n  ip:\n",
-    );
-    for (address, until) in known {
-        text.push_str(&format!("    - \"{address}\" # until {until}\n"));
+    write_admins(runner, layout, &known).await
+}
+
+/// Takes the addresses whose time is over out of the whitelist. CrowdSec does
+/// not read the time, so nothing else would.
+pub async fn expire_admins<R: CommandRunner>(
+    runner: &R,
+    layout: &Layout,
+    now: u64,
+) -> Result<(), ApplyError> {
+    let mut known = admins(&fs::read_to_string(admins_file(layout)).unwrap_or_default());
+    let held = known.len();
+    known.retain(|(_, until)| *until > now);
+    if known.len() == held || !installed(layout) {
+        return Ok(());
     }
+    write_admins(runner, layout, &known).await
+}
+
+/// Empties the whitelist, for when somebody stops being an administrator: the
+/// next sign-in of each of the others puts theirs back.
+pub async fn forget_admins<R: CommandRunner>(
+    runner: &R,
+    layout: &Layout,
+) -> Result<(), ApplyError> {
+    if !installed(layout) || !admins_file(layout).is_file() {
+        return Ok(());
+    }
+    write_admins(runner, layout, &[]).await
+}
+
+fn admins_file(layout: &Layout) -> PathBuf {
+    layout
+        .crowdsec_dir
+        .join("parsers/s02-enrich/acpalius-admins.yaml")
+}
+
+/// Writes the whitelist, or removes it when nobody is on it.
+async fn write_admins<R: CommandRunner>(
+    runner: &R,
+    layout: &Layout,
+    known: &[(IpAddr, u64)],
+) -> Result<(), ApplyError> {
+    let text = (!known.is_empty()).then(|| {
+        let mut text = String::from(
+            "name: acpalius/admins\ndescription: \"Where an administrator signed in from lately\"\nwhitelist:\n  reason: \"ACpalius administrator\"\n  ip:\n",
+        );
+        for (address, until) in known {
+            text.push_str(&format!("    - \"{address}\" # until {until}\n"));
+        }
+        text
+    });
     let mut undo = Vec::new();
-    let result = write_all(runner, &[(file, Some(text))], &mut undo).await;
+    let result = write_all(runner, &[(admins_file(layout), text)], &mut undo).await;
     if result.is_err() {
         for step in undo.into_iter().rev() {
             step.revert();

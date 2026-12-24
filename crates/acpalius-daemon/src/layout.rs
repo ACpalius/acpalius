@@ -39,6 +39,8 @@ pub struct Layout {
     pub postgresql_etc: PathBuf,
     /// The vhost of the panel's own name, and its certificate.
     pub panel_dir: PathBuf,
+    /// The installer's self-signed certificate of the panel.
+    pub panel_tls_dir: PathBuf,
     /// Listen address of the panel, as a drop-in of its unit.
     pub web_dropin: PathBuf,
     pub nft_conf: PathBuf,
@@ -104,6 +106,7 @@ impl Default for Layout {
             mariadb_conf: "/etc/mysql/mariadb.conf.d/99-acpalius.cnf".into(),
             postgresql_etc: "/etc/postgresql".into(),
             panel_dir: "/etc/acpalius/openresty/panel".into(),
+            panel_tls_dir: "/etc/acpalius/panel-tls".into(),
             web_dropin: "/etc/systemd/system/acpalius-web.service.d/listen.conf".into(),
             nft_conf: "/etc/acpalius/nftables.conf".into(),
             crowdsec_dir: "/etc/crowdsec".into(),

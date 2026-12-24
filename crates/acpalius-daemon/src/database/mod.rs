@@ -60,17 +60,25 @@ fn apply_sql(database: &Database) -> String {
             format!(
                 "CREATE DATABASE IF NOT EXISTS `{name}` CHARACTER SET utf8mb4;\n\
                  CREATE OR REPLACE USER `{user}`@`localhost` IDENTIFIED BY PASSWORD '{secret}';\n\
-                 GRANT ALL PRIVILEGES ON `{pattern}`.* TO `{user}`@`localhost`;\n"
+                 GRANT ALL PRIVILEGES ON `{pattern}`.* TO `{user}`@`localhost`;\n\
+                 DROP USER IF EXISTS `{manager}`@`localhost`;\n",
+                manager = manager_user(database.id)
             )
         }
+        // The manager's sign-in goes with every change of the password: it is
+        // made anew when the database is opened again.
         DbEngine::Postgresql => format!(
             "SELECT 'CREATE ROLE \"{user}\"' \
              WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{user}')\\gexec\n\
              ALTER ROLE \"{user}\" WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION \
              PASSWORD '{secret}';\n\
-             SELECT 'CREATE DATABASE \"{name}\" OWNER \"{user}\"' \
+             SELECT 'CREATE DATABASE \"{name}\" OWNER \"{user}\" TEMPLATE template0' \
              WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = '{name}')\\gexec\n\
-             REVOKE CONNECT, TEMPORARY ON DATABASE \"{name}\" FROM PUBLIC;\n"
+             REVOKE CONNECT, TEMPORARY ON DATABASE \"{name}\" FROM PUBLIC;\n\
+             REVOKE CONNECT, TEMPORARY ON DATABASE template1 FROM PUBLIC;\n\
+             REVOKE CONNECT, TEMPORARY ON DATABASE postgres FROM PUBLIC;\n\
+             DROP ROLE IF EXISTS \"{manager}\";\n",
+            manager = manager_user(database.id)
         ),
     }
 }
@@ -84,10 +92,20 @@ fn remove_sql(database: &Database) -> String {
             "DROP DATABASE IF EXISTS `{name}`;\nDROP USER IF EXISTS `{user}`@`localhost`;\n\
              DROP USER IF EXISTS `{manager}`@`localhost`;\n"
         ),
-        DbEngine::Postgresql => format!(
-            "DROP DATABASE IF EXISTS \"{name}\" WITH (FORCE);\nDROP ROLE IF EXISTS \"{manager}\";\n\
-             DROP ROLE IF EXISTS \"{user}\";\n"
-        ),
+        DbEngine::Postgresql => {
+            // What the role left in the shared databases would keep it alive.
+            let owned = format!(
+                "SELECT 'DROP OWNED BY \"{user}\"' \
+                 WHERE EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{user}')\\gexec\n"
+            );
+            let loader = loader_user(database.id);
+            format!(
+                "DROP DATABASE IF EXISTS \"{name}\" WITH (FORCE);\n\
+                 DROP ROLE IF EXISTS \"{manager}\";\nDROP ROLE IF EXISTS \"{loader}\";\n\
+                 \\connect template1\n{owned}\\connect postgres\n{owned}\
+                 DROP ROLE IF EXISTS \"{user}\";\n"
+            )
+        }
     }
 }
 
@@ -171,6 +189,19 @@ pub async fn set_admin<R: CommandRunner>(
     send(runner, engine, &admin_sql(engine, verifier.as_str())).await
 }
 
+/// Takes the account's login away. The PostgreSQL role stays, without one: it
+/// may own what the administrator made.
+pub async fn lock_admin<R: CommandRunner>(runner: &R, engine: DbEngine) -> Result<(), ApplyError> {
+    let sql = match engine {
+        DbEngine::Mariadb => format!("DROP USER IF EXISTS `{ADMIN_USER}`@`localhost`;\n"),
+        DbEngine::Postgresql => format!(
+            "SELECT 'ALTER ROLE \"{ADMIN_USER}\" WITH NOLOGIN NOSUPERUSER PASSWORD NULL' \
+             WHERE EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{ADMIN_USER}')\\gexec\n"
+        ),
+    };
+    send(runner, engine, &sql).await
+}
+
 /// The sign-in the database manager uses for one database, so nobody types a
 /// password there. It reaches that database and no other, and its password is
 /// made new every time the database is opened, so none is kept.
@@ -178,15 +209,23 @@ pub fn manager_user(database_id: i64) -> String {
     format!("acpm_{database_id}")
 }
 
-fn manager_sql(database: &Database, secret: &str) -> String {
+/// Most connections of one sign-in of the database manager.
+const MANAGER_CONNECTIONS: u32 = 10;
+
+/// The sign-in a dump is replayed with. See [`set_loader`].
+pub fn loader_user(database_id: i64) -> String {
+    format!("acpl_{database_id}")
+}
+
+fn manager_sql(database: &Database, user: &str, secret: &str) -> String {
     let name = database.name.as_str();
     let owner = database.user.as_str();
-    let user = manager_user(database.id);
     match database.engine() {
         DbEngine::Mariadb => {
             let pattern = name.replace('_', "\\_");
             format!(
-                "CREATE OR REPLACE USER `{user}`@`localhost` IDENTIFIED BY PASSWORD '{secret}';\n\
+                "CREATE OR REPLACE USER `{user}`@`localhost` IDENTIFIED BY PASSWORD '{secret}' \
+                 WITH MAX_USER_CONNECTIONS {MANAGER_CONNECTIONS};\n\
                  GRANT ALL PRIVILEGES ON `{pattern}`.* TO `{user}`@`localhost`;\n"
             )
         }
@@ -196,8 +235,9 @@ fn manager_sql(database: &Database, secret: &str) -> String {
             "SELECT 'CREATE ROLE \"{user}\"' \
              WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{user}')\\gexec\n\
              ALTER ROLE \"{user}\" WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION \
-             PASSWORD '{secret}';\n\
+             CONNECTION LIMIT {MANAGER_CONNECTIONS} PASSWORD '{secret}';\n\
              GRANT \"{owner}\" TO \"{user}\";\n\
+             GRANT CONNECT, TEMPORARY ON DATABASE \"{name}\" TO \"{user}\";\n\
              ALTER ROLE \"{user}\" SET role = '{owner}';\n"
         ),
     }
@@ -212,9 +252,103 @@ pub async fn set_manager_user<R: CommandRunner>(
     send(
         runner,
         database.engine(),
-        &manager_sql(database, verifier.as_str()),
+        &manager_sql(database, &manager_user(database.id), verifier.as_str()),
     )
     .await
+}
+
+/// Makes a sign-in that is no superuser and reaches `database` only, to replay
+/// a dump with. What a dump holds is the site's own code: in a superuser's
+/// session it could take the whole server, whatever role that session set.
+pub async fn set_loader<R: CommandRunner>(
+    runner: &R,
+    database: &Database,
+    verifier: &acpalius_core::dbauth::DbVerifier,
+) -> Result<(), ApplyError> {
+    send(
+        runner,
+        database.engine(),
+        &manager_sql(database, &loader_user(database.id), verifier.as_str()),
+    )
+    .await
+}
+
+/// Takes the sign-in of [`set_loader`] away again.
+pub async fn drop_loader<R: CommandRunner>(
+    runner: &R,
+    database: &Database,
+) -> Result<(), ApplyError> {
+    let sql = format!("DROP ROLE IF EXISTS \"{}\";\n", loader_user(database.id));
+    send(runner, database.engine(), &sql).await
+}
+
+/// Takes the database manager's sign-in of `database` away.
+pub async fn drop_manager_user<R: CommandRunner>(
+    runner: &R,
+    database: &Database,
+) -> Result<(), ApplyError> {
+    let user = manager_user(database.id);
+    let sql = match database.engine() {
+        DbEngine::Mariadb => format!("DROP USER IF EXISTS `{user}`@`localhost`;\n"),
+        DbEngine::Postgresql => format!("DROP ROLE IF EXISTS \"{user}\";\n"),
+    };
+    send(runner, database.engine(), &sql).await
+}
+
+/// Replays the dump `file` into the PostgreSQL `database`, as the Linux user
+/// `run_as` and signed in as a role that is no superuser.
+pub async fn replay<R: CommandRunner>(
+    runner: &R,
+    database: &Database,
+    run_as: &str,
+    file: &str,
+    timeout: std::time::Duration,
+) -> Result<(), ApplyError> {
+    let credential = acpalius_core::dbauth::new_credential(DbEngine::Postgresql).map_err(|_| {
+        ApplyError::CommandFailed {
+            tool: "psql".to_owned(),
+            output: "no password could be made".to_owned(),
+        }
+    })?;
+    set_loader(runner, database, &credential.verifier).await?;
+    let user = loader_user(database.id);
+    let loaded = runner
+        .run_with(
+            "runuser",
+            &[
+                "-u",
+                run_as,
+                "--",
+                "psql",
+                "-X",
+                "-q",
+                "-v",
+                "ON_ERROR_STOP=1",
+                // Whole or not at all.
+                "--single-transaction",
+                "-h",
+                "127.0.0.1",
+                "-U",
+                &user,
+                "-d",
+                database.name.as_str(),
+                "-f",
+                file,
+            ],
+            &[("PGPASSWORD", &credential.password)],
+            timeout,
+        )
+        .await;
+    drop_loader(runner, database).await?;
+    let output = loaded?;
+    if output.success {
+        Ok(())
+    } else {
+        Err(ApplyError::CommandFailed {
+            tool: "psql".to_owned(),
+            output: output.stderr.chars().take(2000).collect(),
+        })
+    }
 }
 
 #[cfg(test)]

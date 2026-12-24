@@ -37,7 +37,12 @@ fn render(sites: &[(SiteUser, Egress)]) -> String {
             "\t\t{other} ct state new limit rate 6/minute log prefix \"acp-egress {user}: \""
         );
         if *egress == Egress::Block {
-            let _ = writeln!(text, "\t\t{other} counter drop");
+            // Everything else: not only other ports, other protocols too.
+            let _ = writeln!(
+                text,
+                "\t\tmeta skuid \"{user}\" meta l4proto {{ tcp, udp }} th dport {PORTS} accept\n\
+                 \t\tmeta skuid \"{user}\" counter drop"
+            );
         }
     }
     text.push_str("\t}\n}\n");
@@ -91,11 +96,10 @@ mod tests {
             (user("closed"), Egress::Block),
         ]);
         assert!(text.contains("log prefix \"acp-egress watched: \""));
-        assert!(!text.contains(
-            "skuid \"watched\" meta l4proto { tcp, udp } th dport != { 53, 80, 443, 465, 587 } counter drop"
-        ));
+        assert!(!text.contains("skuid \"watched\" counter drop"));
         assert!(text.contains(
-            "skuid \"closed\" meta l4proto { tcp, udp } th dport != { 53, 80, 443, 465, 587 } counter drop"
+            "skuid \"closed\" meta l4proto { tcp, udp } th dport { 53, 80, 443, 465, 587 } accept\n\
+             \t\tmeta skuid \"closed\" counter drop"
         ));
         assert!(text.contains("policy accept;"));
     }

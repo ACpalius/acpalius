@@ -28,10 +28,27 @@ pub const FTP_LIMITS_SETTING: &str = "ftp_limits";
 
 /// How many connections Pure-FTPd takes and how long it keeps an idle one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "RawFtpLimits")]
 pub struct FtpLimits {
     pub max_clients: u32,
     pub per_ip: u32,
     pub idle_minutes: u32,
+}
+
+/// As written, before the ranges are checked.
+#[derive(Deserialize)]
+struct RawFtpLimits {
+    max_clients: u32,
+    per_ip: u32,
+    idle_minutes: u32,
+}
+
+impl TryFrom<RawFtpLimits> for FtpLimits {
+    type Error = ValidationError;
+
+    fn try_from(raw: RawFtpLimits) -> Result<Self, Self::Error> {
+        Self::new(raw.max_clients, raw.per_ip, raw.idle_minutes)
+    }
 }
 
 impl Default for FtpLimits {

@@ -9,6 +9,7 @@
   <div class="col-md-4 mb-3"><label class="form-label" for="ftp_domain">{{ t.domain }}</label><input class="form-control" id="ftp_domain" name="ftp_domain" required placeholder="example.com" autocomplete="off"></div>
   <div class="col-md-4 mb-3"><label class="form-label" for="ftp_folder">{{ t.migrate_ftp_folder }}</label><input class="form-control" id="ftp_folder" name="ftp_folder" value="/" required autocomplete="off"><span class="form-hint">{{ t.migrate_ftp_folder_hint }}</span></div>
   <div class="col-md-4 mb-3"><label class="form-label" for="ftp_kind">{{ t.migrate_ftp_kind }}</label><select class="form-select" id="ftp_kind" name="ftp_kind"><option value="php">PHP</option><option value="wordpress">WordPress</option><option value="laravel">Laravel</option><option value="symfony">Symfony</option><option value="static">{{ t.migrate_ftp_static }}</option></select></div>
+  <div class="col-12 mb-3"><label class="form-check"><input class="form-check-input" type="checkbox" name="ftp_insecure" value="yes"><span class="form-check-label">{{ t.migrate_ftp_insecure }}</span></label></div>
 </div>
 <button type="button" class="btn btn-cta" hx-post="/admin/migrate" hx-target="#progress" hx-confirm="{{ t.migrate_confirm }}">{{ t.migrate_start }}</button>
 {% else %}

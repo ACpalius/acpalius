@@ -23,8 +23,9 @@ const MAX_FAILURES: usize = 5;
 const WINDOW: Duration = Duration::from_secs(60);
 
 impl<R: CommandRunner> Dispatcher<R> {
-    /// Whether too many wrong guesses came lately. Counts only failures.
-    fn root_guessing_blocked(&self, now: Instant) -> bool {
+    /// Takes one of the window's guesses, or says there is none left. Looked at
+    /// and taken in one step, so guesses made at once are all counted.
+    fn claim_root_guess(&self, now: Instant) -> bool {
         let mut failures = self
             .root_failures
             .lock()
@@ -35,14 +36,22 @@ impl<R: CommandRunner> Dispatcher<R> {
         {
             failures.pop_front();
         }
-        failures.len() >= MAX_FAILURES
+        if failures.len() >= MAX_FAILURES {
+            return false;
+        }
+        failures.push_back(now);
+        true
     }
 
-    fn note_root_failure(&self, now: Instant) {
-        self.root_failures
+    /// Gives a guess back: it was right, or was never checked.
+    fn return_root_guess(&self, now: Instant) {
+        let mut failures = self
+            .root_failures
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .push_back(now);
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(at) = failures.iter().rposition(|taken| *taken == now) {
+            failures.remove(at);
+        }
     }
 
     pub(super) async fn verify_root_login(&self, password: &RootPassword) -> Outcome {
@@ -57,7 +66,7 @@ impl<R: CommandRunner> Dispatcher<R> {
             return Ok(DaemonResponse::RootLogin { valid: false });
         }
         let now = Instant::now();
-        if self.root_guessing_blocked(now) {
+        if !self.claim_root_guess(now) {
             tracing::warn!("root sign-in refused: too many wrong passwords lately");
             return Ok(DaemonResponse::RootLogin { valid: false });
         }
@@ -66,11 +75,12 @@ impl<R: CommandRunner> Dispatcher<R> {
             .runner
             .run_input(CHECKER, &["root"], &input)
             .await
+            .inspect_err(|_| self.return_root_guess(now))
             .map_err(|e| fail(&e))?;
         if output.success {
+            self.return_root_guess(now);
             tracing::info!("root sign-in to the panel accepted");
         } else {
-            self.note_root_failure(now);
             tracing::warn!("root sign-in to the panel: wrong password");
         }
         Ok(DaemonResponse::RootLogin {

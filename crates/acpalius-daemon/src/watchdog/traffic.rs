@@ -13,6 +13,8 @@ use crate::webserver::{ApplyError, VhostWriter};
 
 const GIB: u64 = 1_073_741_824;
 const MAX_LOG_BYTES_PER_SITE_PER_ROUND: u64 = 1_048_576;
+/// Chunks of that size read in one round, so a busy site is not counted late.
+const MAX_CHUNKS_PER_ROUND: u32 = 64;
 
 #[derive(Debug, thiserror::Error)]
 pub enum TrafficError {
@@ -162,7 +164,19 @@ async fn update_site(
     let (previous_offset, previous_identity) = previous.as_ref().map_or((0, ""), |state| {
         (state.log_offset, state.log_identity.as_str())
     });
-    let increment = read_next(&path, month, previous_offset, previous_identity)?;
+    let mut increment = read_next(&path, month, previous_offset, previous_identity)?;
+    for _ in 1..MAX_CHUNKS_PER_ROUND {
+        let read =
+            i64::try_from(increment.next_offset).map_err(|_| TrafficError::InvalidCounter)?;
+        let more = read_next(&path, month, read, &increment.identity)?;
+        if more.identity == increment.identity && more.next_offset <= increment.next_offset {
+            break;
+        }
+        increment = Increment {
+            bytes: increment.bytes.saturating_add(more.bytes),
+            ..more
+        };
+    }
     let total = old_month_bytes.saturating_add(increment.bytes);
     let bytes_used =
         i64::try_from(total.min(i64::MAX as u64)).map_err(|_| TrafficError::InvalidCounter)?;

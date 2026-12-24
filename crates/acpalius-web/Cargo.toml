@@ -13,6 +13,8 @@ axum.workspace = true
 data-encoding.workspace = true
 ring.workspace = true
 futures-util = { version = "0.3.34", default-features = false }
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["server-graceful", "service", "tokio"] }
 qrcode = { version = "0.15.0", default-features = false, features = ["std", "svg"] }
 rust-embed.workspace = true
 serde.workspace = true

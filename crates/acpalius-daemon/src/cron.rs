@@ -26,6 +26,7 @@ struct ServiceTemplate<'a> {
     site_dir: &'a str,
     project_dir: &'a str,
     exec_start: &'a str,
+    php_scan_dir: &'a str,
     memory_high_mb: u32,
     memory_limit_mb: u32,
     cpu_quota_pct: u32,
@@ -65,6 +66,8 @@ pub fn render_service(layout: &Layout, site: &Site, job: &CronJob) -> Result<Str
         site_dir: &layout.site_dir(&site.site_user),
         project_dir: &layout.site_project_dir(&site.site_user, &site.domain),
         exec_start: &exec_start,
+        // The default folder (the empty first entry) and the server's own ini.
+        php_scan_dir: &format!(":/etc/php/{}/acpalius-cron", site.php_version.as_str()),
         memory_high_mb: crate::cage::memory_high(site.limits.memory_limit_mb()),
         memory_limit_mb: site.limits.memory_limit_mb(),
         cpu_quota_pct: site.limits.cpu_quota_pct(),

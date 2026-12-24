@@ -84,6 +84,7 @@ mod imp {
         device: u64,
         report: RepairReport,
         seen: u64,
+        collected: u64,
     }
 
     impl Walk {
@@ -160,7 +161,10 @@ mod imp {
                     continue;
                 }
                 names.push(item.file_name().to_owned());
-                if names.len() as u64 > MAX_ENTRIES {
+                // One budget for every level: a level's names stay in memory
+                // while the ones below are walked.
+                self.collected += 1;
+                if self.collected > MAX_ENTRIES {
                     return Err(FileError::Refused("too many entries to repair"));
                 }
             }
@@ -196,6 +200,7 @@ mod imp {
             device,
             report: RepairReport::default(),
             seen: 0,
+            collected: 0,
         };
         for path in paths {
             let parts: Vec<&str> = path.as_str().split('/').collect();

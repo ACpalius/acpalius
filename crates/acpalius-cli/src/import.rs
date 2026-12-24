@@ -226,17 +226,8 @@ pub async fn run(
         return Ok(None);
     }
     let file = format!("{home}/tmp/new-database.txt");
-    let mut empty = Command::new("runuser");
-    empty.args([
-        "-u",
-        &user,
-        "--",
-        "install",
-        "-m",
-        "600",
-        "/dev/null",
-        &file,
-    ]);
+    let mut empty = as_user(&user);
+    empty.args(["install", "-m", "600", "/dev/null", &file]);
     check(empty, "install", None).await?;
     write_as(&user, &file, &settings).await?;
     println!("Done. The new database settings are in {file}");
@@ -248,11 +239,20 @@ pub async fn run(
     )))
 }
 
+const MAX_ENV_BYTES: usize = 256 * 1024;
+
+/// A command run as a site user, in a session of its own: without one it keeps
+/// root's terminal and could type into the operator's shell.
+fn as_user(user: &str) -> Command {
+    let mut command = Command::new("setsid");
+    command.args(["--wait", "runuser", "-u", user, "--"]);
+    command
+}
+
 /// `tee` reads the pipe it is handed; it cannot be opened as /dev/stdin.
 async fn write_as(user: &str, file: &str, text: &str) -> Result<(), ImportError> {
-    let mut save = Command::new("runuser");
-    save.args(["-u", user, "--", "tee", file])
-        .stdout(Stdio::null());
+    let mut save = as_user(user);
+    save.args(["tee", file]).stdout(Stdio::null());
     check(save, "tee", Some(text)).await
 }
 
@@ -265,14 +265,13 @@ async fn set_env(
     password: &str,
 ) -> Result<bool, ImportError> {
     let file = format!("{project}/.env");
-    let read = Command::new("runuser")
-        .args(["-u", user, "--", "cat", &file])
+    // The site controls this file: one that fills the limit is left alone.
+    let read = as_user(user)
+        .args(["head", "-c", &MAX_ENV_BYTES.to_string(), &file])
         .kill_on_drop(true)
         .output()
         .await?;
-    let Some(changed) = read
-        .status
-        .success()
+    let Some(changed) = (read.status.success() && read.stdout.len() < MAX_ENV_BYTES)
         .then(|| String::from_utf8(read.stdout).ok())
         .flatten()
         .and_then(|env| with_database(&env, name, password))
@@ -281,8 +280,8 @@ async fn set_env(
     };
     write_as(user, &file, &changed).await?;
     // Laravel reads its cached settings in place of the file.
-    let mut forget = Command::new("runuser");
-    forget.args(["-u", user, "--", "rm", "-f"]);
+    let mut forget = as_user(user);
+    forget.args(["rm", "-f"]);
     forget.arg(format!("{project}/bootstrap/cache/config.php"));
     check(forget, "rm", None).await?;
     Ok(true)
@@ -398,13 +397,13 @@ async fn copy_files(source: &Files, user: &str, project: &str) -> Result<(), Imp
         }
         restrict(&archive, 0o640)?;
         // The page a new site starts with would hide an index.html.
-        let mut clear = Command::new("runuser");
-        clear.args(["-u", user, "--", "rm", "-f"]);
+        let mut clear = as_user(user);
+        clear.args(["rm", "-f"]);
         clear.arg(format!("{project}/index.php"));
         check(clear, "rm", None).await?;
-        let mut unpack = Command::new("runuser");
+        let mut unpack = as_user(user);
         unpack
-            .args(["-u", user, "--", "tar", "--extract"])
+            .args(["tar", "--extract"])
             .args(["--no-same-permissions", "--file"])
             .arg(&archive)
             .args(["--directory", project]);
@@ -430,11 +429,12 @@ pub(crate) fn restrict(path: &Path, mode: u32) -> std::io::Result<()> {
 /// so whatever the dump holds stays inside that database.
 async fn load(sql: &Path, user: &str, database: &str, password: &str) -> Result<(), ImportError> {
     // The password goes in the environment, never on the command line.
-    let mut client = Command::new("runuser");
+    let mut client = as_user(user);
     client
-        .args(["-u", user, "--", "mariadb", "--protocol=socket"])
+        .args(["mariadb", "--protocol=socket"])
         .arg(format!("--user={database}"))
-        .args(["--local-infile=0", "--batch", database])
+        // `--sandbox`: no `\!` or `system` line of a dump runs a command.
+        .args(["--sandbox", "--local-infile=0", "--batch", database])
         .env("MYSQL_PWD", password)
         .stdin(Stdio::from(File::open(sql)?));
     check(client, "mariadb", None).await
@@ -446,9 +446,8 @@ async fn wp(
     args: &[&str],
     input: Option<&str>,
 ) -> Result<(), ImportError> {
-    let mut command = Command::new("runuser");
+    let mut command = as_user(site.site_user.as_str());
     command
-        .args(["-u", site.site_user.as_str(), "--"])
         .arg(format!("/usr/bin/php{}", site.php_version.as_str()))
         .arg(WP_CLI)
         .args(args)

@@ -2,6 +2,37 @@
 
 All notable changes. English first, Türkçe below each entry.
 
+## [1.4.15] - 2026-12-25
+
+Security release. Upgrade as soon as you can.
+Güvenlik sürümü. En kısa sürede güncelleyin.
+
+### Security · Güvenlik
+
+- **Keeping one site away from the server and from other sites**: backups, restores, site copies, server moves, application installs, the database manager, FTP, cron, archive extraction and the file manager were hardened.
+  **Bir siteyi sunucudan ve diğer sitelerden uzak tutma**: yedekleme, geri yükleme, site kopyalama, sunucu taşıma, uygulama kurulumu, veritabanı yöneticisi, FTP, cron, arşiv açma ve dosya yöneticisi sıkılaştırıldı.
+- **Panel sign-in and accounts**: tighter rate limits, reauthentication for passkeys and API keys, and access that is taken back when an account is removed, demoted or reset.
+  **Panel girişi ve hesaplar**: daha sıkı deneme sınırları, passkey ve API anahtarı için yeniden doğrulama; hesap silinince, yetkisi düşünce ya da parolası sıfırlanınca verilen erişimler geri alınıyor.
+- **Suspension and limits** now apply in every case the audit found where they did not, and a single client can no longer exhaust the panel or the daemon.
+  **Askıya alma ve sınırlar** denetimde uygulanmadığı görülen her durumda artık uygulanıyor; tek bir istemci paneli ya da daemon'u tüketemiyor.
+- **Installer**: the log is readable by root only and never holds the password or setup token; Linux Malware Detect is installed from a pinned commit.
+  **Kurulum betiği**: günlüğü yalnızca root okuyabiliyor, parola ve kurulum anahtarı içine yazılmıyor; Linux Malware Detect sabitlenmiş bir commit'ten kuruluyor.
+
+### Changed · Değişenler
+
+- Everybody signs in once again after the upgrade on a panel served over HTTPS.
+  HTTPS üzerinden sunulan panelde güncellemeden sonra herkes bir kez yeniden giriş yapar.
+- The database manager is reached over HTTPS only, and opening a database asks for one click.
+  Veritabanı yöneticisine yalnızca HTTPS ile ulaşılır; veritabanı açmak bir tıklama ister.
+- Adding or removing a passkey and creating an API key ask for your password (and two-factor code).
+  Passkey eklemek, silmek ve API anahtarı oluşturmak parolanızı (ve iki adımlı kodu) ister.
+- An FTP password you choose must be at least 12 characters. One-click WordPress sign-in needs HTTPS.
+  Kendi seçtiğiniz FTP parolası en az 12 karakter olmalı. Tek tıkla WordPress girişi HTTPS ister.
+- The page cache is skipped for any request that carries a cookie, and site code can no longer open TCP ports of its own.
+  Çerez taşıyan hiçbir istek sayfa önbelleğinden yanıtlanmaz; site kodu artık kendi TCP portunu açamaz.
+- SSH keys and FTP accounts added before this version are not tied to the account that added them: check them by hand when you remove a user.
+  Bu sürümden önce eklenen SSH anahtarları ve FTP hesapları ekleyen hesaba bağlı değildir: kullanıcı silerken elle kontrol edin.
+
 ## [1.4.14] - 2026-12-24
 
 ### Fixed · Düzeltilenler

@@ -150,6 +150,13 @@ pub async fn request_run(pool: &SqlitePool, site: SiteId, id: i64) -> Result<(),
     let key = site.get();
     let mut tx = pool.begin().await?;
     panel::ensure_site_accepts(&mut tx, site, JobKind::SyncCron).await?;
+    let status: String = sqlx::query_scalar("SELECT status FROM sites WHERE id = ?")
+        .bind(key)
+        .fetch_one(&mut *tx)
+        .await?;
+    if status == "suspended" {
+        return Err(DbError::Conflict);
+    }
     let done = sqlx::query!(
         "UPDATE site_cron_jobs SET run_requested = 1 WHERE id = ? AND site_id = ?",
         id,

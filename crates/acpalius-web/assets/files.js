@@ -676,9 +676,12 @@
   const VOID = new Set("area base br col embed hr img input link meta param source track wbr".split(" "));
 
   function scanTags(source) {
+    // The scan is not linear; a large file from a site must not freeze the tab.
+    if (source.length > 200000) return [];
     const stack = [];
     const issues = [];
-    const pattern = /<!--[\s\S]*?-->|<(\/?)([a-zA-Z][\w:-]*)((?:"[^"]*"|'[^']*'|[^'">])*)>/g;
+    // The lookahead stops the name and the attributes from splitting the same run.
+    const pattern = /<!--[\s\S]*?-->|<(\/?)([a-zA-Z][\w:-]*)(?![\w:-])((?:"[^"]*"|'[^']*'|[^'">])*)>/g;
     const lineAt = (offset) => source.slice(0, offset).split("\n").length;
     let found;
     while ((found = pattern.exec(source)) !== null) {
@@ -819,6 +822,7 @@
       return value.trim() === "" ? -1 : value.search(/\S/);
     };
     const start = indent(line);
+    if (start === -1) return null;
     let end = line;
     for (let n = line + 1; n < editor.lineCount(); n += 1) {
       const level = indent(n);
@@ -828,6 +832,18 @@
     }
     if (end === line) return null;
     return { from: { line, ch: editor.getLine(line).length }, to: { line: end, ch: editor.getLine(end).length } };
+  }
+
+  // Whether the next line with text is indented further. Looks only a little
+  // ahead, so a file of blank or deep lines stays cheap on every change.
+  function startsBlock(line) {
+    const value = editor.getLine(line);
+    if (value.trim() === "") return false;
+    for (let n = line + 1; n < editor.lineCount() && n <= line + 100; n += 1) {
+      const next = editor.getLine(n);
+      if (next.trim() !== "") return next.search(/\S/) > value.search(/\S/);
+    }
+    return false;
   }
 
   function toggleFold(line) {
@@ -860,7 +876,7 @@
     editor.on("changes", () => {
       // A fold arrow where a block starts.
       for (let n = 0; n < editor.lineCount() && n < 5000; n += 1) {
-        const can = foldAt(n) !== null;
+        const can = startsBlock(n);
         const has = editor.lineInfo(n).gutterMarkers?.["acp-fold"];
         if (can && !has) {
           const arrow = element("span", "acp-fold-arrow", "▾");

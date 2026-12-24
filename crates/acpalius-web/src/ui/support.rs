@@ -16,6 +16,7 @@ use serde::Deserialize;
 
 use super::{Nothing, Page, not_found, redirect, render};
 use crate::audit;
+use crate::auth::limit::address_key;
 use crate::auth::session::{Protected, open_actor_session, reauthenticate};
 use crate::auth::unix_now;
 use crate::i18n::{self, Texts};
@@ -51,7 +52,15 @@ async fn sign_in_as(
         return not_found();
     };
     let name = target.username.as_str();
-    let cookies = open_actor_session(&state, id, name, admin.username.as_str(), HOUR).await?;
+    let cookies = open_actor_session(
+        &state,
+        id,
+        name,
+        admin.username.as_str(),
+        admin.token_hash(),
+        HOUR,
+    )
+    .await?;
     audit::record(&state, admin.username.as_str(), "impersonate", name, true).await;
     signed_in(cookies)
 }
@@ -59,6 +68,8 @@ async fn sign_in_as(
 #[derive(Deserialize)]
 struct LinkForm {
     password: String,
+    #[serde(default)]
+    code: String,
     /// Empty, or the only address the link works from.
     #[serde(default)]
     ip: String,
@@ -81,7 +92,7 @@ async fn create_link(
     request: Protected<LinkForm>,
 ) -> Page {
     let (user, form) = (request.user, request.form);
-    if reauthenticate(&state, &user, form.password, None)
+    if reauthenticate(&state, &user, form.password, Some(&form.code))
         .await?
         .is_err()
     {
@@ -93,7 +104,15 @@ async fn create_link(
     }
     let token = random_token()?;
     let expires = unix_now() + HOUR;
-    support::create_link(&state.pool, &token_digest(&token), user.id, ip, expires).await?;
+    support::create_link(
+        &state.pool,
+        &token_digest(&token),
+        user.id,
+        ip,
+        expires,
+        None,
+    )
+    .await?;
     audit::record(&state, user.username.as_str(), "support.link", ip, true).await;
     let host = headers
         .get(header::HOST)
@@ -129,8 +148,13 @@ async fn enter(
     Form(_): Form<Empty>,
 ) -> Page {
     let peer = peer.ip().to_string();
+    // Anyone may post here: unlimited, they would push the log's entries out.
+    let limit = format!("support:{}", address_key(&peer));
+    if !state.auth.logins.try_acquire(&limit) {
+        return redirect("/login");
+    }
     let taken = support::take_link(&state.pool, &token_digest(&token), &peer, unix_now()).await?;
-    let Some(id) = taken else {
+    let Some((id, api_key_id)) = taken else {
         audit::record(&state, "support", "login", &peer, false).await;
         return redirect("/login");
     };
@@ -138,7 +162,19 @@ async fn enter(
     let Some(user) = users.into_iter().find(|user| user.id == id) else {
         return redirect("/login");
     };
-    let cookies = open_actor_session(&state, id, user.username.as_str(), "support", HOUR).await?;
+    // Not a name anyone can have, so no account is taken for the guest.
+    let cookies =
+        open_actor_session(&state, id, user.username.as_str(), "@support", "", HOUR).await?;
+    if let Some(key) = api_key_id {
+        // Deleting the key then ends the session it gave out.
+        let digest = cookies[0]
+            .split_once('=')
+            .and_then(|(_, rest)| rest.split(';').next())
+            .map(token_digest);
+        if let Some(digest) = digest {
+            support::set_session_key(&state.pool, &digest, key).await?;
+        }
+    }
     audit::record(&state, "support", "login", &peer, true).await;
     signed_in(cookies)
 }

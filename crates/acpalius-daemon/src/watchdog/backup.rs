@@ -100,11 +100,13 @@ fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
 pub async fn recover(database: &Path, dir: &Path, now: u64) -> Result<Recovery, BackupError> {
     let backup = dir.join(FILE);
     let there = database.try_exists()?;
-    if there && sound(database).await? {
+    // SQLite calls an empty file sound; it is what a half-done write leaves.
+    let empty = there && database.metadata()?.len() == 0;
+    if there && !empty && sound(database).await? {
         return Ok(Recovery::NotNeeded);
     }
-    let usable = backup.try_exists()? && sound(&backup).await?;
-    if !there && !usable {
+    let usable = backup.try_exists()? && backup.metadata()?.len() > 0 && sound(&backup).await?;
+    if (!there || empty) && !usable {
         return Ok(Recovery::NotNeeded);
     }
     if !usable {
@@ -120,13 +122,17 @@ pub async fn recover(database: &Path, dir: &Path, now: u64) -> Result<Recovery, 
     // They belong to the file that is gone.
     remove_if_there(&with_suffix(database, "-wal"))?;
     remove_if_there(&with_suffix(database, "-shm"))?;
+    // Copied beside and renamed: a stop halfway leaves no half database.
+    let staged = with_suffix(database, ".restoring");
+    remove_if_there(&staged)?;
     // Never through a link somebody put there in the meantime.
     let mut target = fs::OpenOptions::new()
         .write(true)
         .create_new(true)
-        .open(database)?;
+        .open(&staged)?;
     io::copy(&mut fs::File::open(&backup)?, &mut target)?;
     target.sync_all()?;
+    fs::rename(&staged, database)?;
     Ok(Recovery::Restored { aside })
 }
 

@@ -59,6 +59,8 @@ fn the_service_carries_the_same_cage_as_the_site() {
         "Group=site_1",
         "WorkingDirectory=/home/site_1/htdocs/app.example.com",
         "ExecStart=/usr/bin/php8.3 jobs/run.php --fast x=1",
+        "Environment=PHP_INI_SCAN_DIR=:/etc/php/8.3/acpalius-cron",
+        "SocketBindDeny=any",
         "TimeoutStartSec=300",
         "ProtectSystem=strict",
         "PrivateTmp=true",
@@ -77,7 +79,13 @@ fn the_service_carries_the_same_cage_as_the_site() {
         has_line(&text, line);
     }
     // Nothing that starts a shell, and no way to run as someone else.
-    for forbidden in ["sh -c", "bash", "User=root", "ExecStartPre", "Environment"] {
+    for forbidden in [
+        "sh -c",
+        "bash",
+        "User=root",
+        "ExecStartPre",
+        "EnvironmentFile",
+    ] {
         assert!(!text.contains(forbidden), "{forbidden}");
     }
 }

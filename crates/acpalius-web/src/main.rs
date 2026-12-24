@@ -1,6 +1,6 @@
 //! `acpalius-web`: the panel, run as the unprivileged user `acpalius-web`.
 
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -9,12 +9,12 @@ use acpalius_core::statefile::STATE_DB;
 use acpalius_web::config::{ConfigError, DEFAULT_LISTEN, parse_listen, runs_as_root};
 use acpalius_web::installed::Installed;
 use acpalius_web::ipc_client::DEFAULT_SOCKET;
-use acpalius_web::peer::refuse_site_users;
+use acpalius_web::peer::{Guard, refuse_site_users};
 use acpalius_web::security::DirectTls;
+use acpalius_web::serve::serve;
 use acpalius_web::state::AppState;
 use acpalius_web::tls::{self, TlsListener};
 use axum::middleware;
-use axum::serve::ListenerExt;
 use axum::{Extension, Router};
 use tokio_rustls::TlsAcceptor;
 
@@ -78,12 +78,25 @@ async fn shutdown() {
 }
 
 /// Only Linux can tell who owns a connection, and only Linux hosts sites.
-fn restrict(router: Router, listen: SocketAddr) -> Router {
-    if cfg!(target_os = "linux") {
-        router.layer(middleware::from_fn_with_state(listen, refuse_site_users))
-    } else {
-        router
+fn restrict(router: Router, guard: Option<&Guard>) -> Router {
+    match guard {
+        Some(guard) => router.layer(middleware::from_fn_with_state(
+            guard.clone(),
+            refuse_site_users,
+        )),
+        None => router,
     }
+}
+
+/// The addresses the administrator gave the server, for a server behind NAT.
+async fn public_addresses(pool: &sqlx::SqlitePool) -> Result<Vec<IpAddr>, db::DbError> {
+    let set = db::config::setting(pool, "server_ip").await?;
+    Ok(set
+        .as_deref()
+        .unwrap_or_default()
+        .split(|c: char| c.is_whitespace() || c == ',')
+        .filter_map(|part| part.parse().ok())
+        .collect())
 }
 
 #[tokio::main]
@@ -99,32 +112,27 @@ async fn run() -> Result<(), WebError> {
     let pool = db::open_existing(&database).await?;
     let installed = Installed::detect(Path::new("/"));
     tracing::info!(?installed, "optional services");
+    let public = public_addresses(&pool).await?;
     let state = AppState::new(pool, socket)?.with_installed(installed);
     tokio::spawn(acpalius_web::watch_releases(state.clone()));
     let router = acpalius_web::router(state);
     let listener = tokio::net::TcpListener::bind(listen).await?;
     // Port 0 would leave the table lookup with the wrong port.
-    let router = restrict(router, listener.local_addr()?);
+    let server = listener.local_addr()?;
+    let guard = cfg!(target_os = "linux").then(|| Guard {
+        server,
+        public: public.into(),
+    });
+    let router = restrict(router, guard.as_ref());
     let acceptor = network_tls(listen);
     tracing::info!(%listen, tls = acceptor.is_some(), "acpalius-web listening");
     let Some(acceptor) = acceptor else {
-        axum::serve(
-            listener,
-            router.into_make_service_with_connect_info::<SocketAddr>(),
-        )
-        .with_graceful_shutdown(shutdown())
-        .await?;
+        serve(listener, router, guard, shutdown()).await;
         return Ok(());
     };
     let router = router.layer(Extension(DirectTls));
-    // `tap_io` is what lets the handlers ask who connected.
-    let listener = TlsListener::new(listener, acceptor)?.tap_io(|_| {});
-    axum::serve(
-        listener,
-        router.into_make_service_with_connect_info::<SocketAddr>(),
-    )
-    .with_graceful_shutdown(shutdown())
-    .await?;
+    let listener = TlsListener::new(listener, acceptor)?;
+    serve(listener, router, guard, shutdown()).await;
     Ok(())
 }
 

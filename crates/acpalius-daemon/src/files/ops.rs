@@ -727,14 +727,83 @@ fn unzip<R: Read + Seek>(source: R, unpack: &mut Unpack<'_>) -> Result<(), FileE
     Ok(())
 }
 
+/// Room for headers and padding beyond the limit on what files may hold.
+const TAR_OVERHEAD: u64 = 1024 * 1024;
+
+/// Counts everything that comes out of a tar stream. Long names, PAX records
+/// and skipped data are read by `tar` itself and never reach [`Unpack::file`].
+struct Capped<'a, R> {
+    inner: R,
+    taken: &'a std::cell::Cell<u64>,
+    limits: Limits,
+    out: u64,
+    over: &'a std::cell::Cell<bool>,
+    /// What may still be read before the next entry is handed out.
+    /// `tar` gathers what precedes an entry in memory, without a bound of its
+    /// own (long names, PAX records, sparse maps).
+    entry: &'a std::cell::Cell<u64>,
+}
+
+impl<R: Read> Read for Capped<'_, R> {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        let count = self.inner.read(buffer)?;
+        self.out = self.out.saturating_add(count as u64);
+        let headers = (self.limits.files as u64).saturating_mul(2048) + TAR_OVERHEAD;
+        let by_ratio = self
+            .taken
+            .get()
+            .saturating_mul(self.limits.ratio)
+            .max(self.limits.ratio_floor);
+        let left = self.entry.get().checked_sub(count as u64);
+        self.entry.set(left.unwrap_or(0));
+        if left.is_none() || self.out > self.limits.bytes.min(by_ratio).saturating_add(headers) {
+            self.over.set(true);
+            return Err(io::Error::other("the archive unpacks to too much"));
+        }
+        Ok(count)
+    }
+}
+
 fn untar<R: Read>(
     source: R,
     taken: &std::cell::Cell<u64>,
     unpack: &mut Unpack<'_>,
 ) -> Result<(), FileError> {
+    let over = std::cell::Cell::new(false);
+    let entry = std::cell::Cell::new(TAR_OVERHEAD);
+    let capped = Capped {
+        inner: source,
+        taken,
+        limits: unpack.limits,
+        out: 0,
+        over: &over,
+        entry: &entry,
+    };
+    untar_entries(capped, taken, &entry, unpack).map_err(|error| {
+        if over.get() {
+            FileError::Refused("the archive unpacks to too much")
+        } else {
+            error
+        }
+    })
+}
+
+fn untar_entries<R: Read>(
+    source: R,
+    taken: &std::cell::Cell<u64>,
+    budget: &std::cell::Cell<u64>,
+    unpack: &mut Unpack<'_>,
+) -> Result<(), FileError> {
     let mut tar = tar::Archive::new(source);
     for entry in tar.entries()? {
         let mut entry = entry?;
+        // Its own data, and what may come before the one after it.
+        budget.set(
+            entry
+                .size()
+                .saturating_add(511)
+                .saturating_add(TAR_OVERHEAD),
+        );
         let kind = entry.header().entry_type();
         if !(kind.is_file() || kind.is_dir()) {
             // Metadata records carry no files; links and devices are refused.

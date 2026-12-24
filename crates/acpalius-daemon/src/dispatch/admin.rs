@@ -848,6 +848,17 @@ impl<R: CommandRunner> Dispatcher<R> {
         Ok(DaemonResponse::Done)
     }
 
+    /// The database administrator's password and the sign-in addresses kept
+    /// out of the bans do not outlive the administrator they were given to.
+    pub(super) async fn revoke_admin(&self) -> Outcome {
+        let _gate = self.gate.lock().await;
+        self.lock_db_admin().await;
+        crowdsec::forget_admins(self.runner.as_ref(), self.server.layout())
+            .await
+            .map_err(|e| internal("administrator addresses")(&e))?;
+        Ok(DaemonResponse::Done)
+    }
+
     pub(super) async fn unban(&self, address: Banned) -> Outcome {
         crowdsec::unban(self.runner.as_ref(), &address)
             .await
@@ -859,11 +870,12 @@ impl<R: CommandRunner> Dispatcher<R> {
     pub(super) async fn set_panel_access(&self, access: PanelAccess) -> Outcome {
         let _gate = self.gate.lock().await;
         let fail = internal("panel access");
-        if let Some(domain) = &access.domain {
-            let sites = panel::list_sites(&self.pool).await.map_err(|e| fail(&e))?;
-            if sites.iter().any(|site| site.domain == *domain) {
-                return Err((ErrorCode::Conflict, "a site has that name".into()));
-            }
+        if let Some(domain) = &access.domain
+            && acpalius_core::db::access::name_of_a_site(&self.pool, domain)
+                .await
+                .map_err(|e| fail(&e))?
+        {
+            return Err((ErrorCode::Conflict, "a site has that name".into()));
         }
         let current = self.panel_port().await.map_err(|e| fail(&e))?;
         let own = self.own_addresses().await;

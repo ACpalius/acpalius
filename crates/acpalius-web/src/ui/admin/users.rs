@@ -7,7 +7,7 @@ use acpalius_core::admin::{EmailAddress, Secret};
 use acpalius_core::db::accounts::{self, Account};
 use acpalius_core::db::cloudflare::{self, CloudflareAccount};
 use acpalius_core::db::{self as db, DbError, panel};
-use acpalius_core::ipc::DaemonRequest;
+use acpalius_core::ipc::{DaemonRequest, DaemonResponse};
 use acpalius_core::models::{Role, SiteCountLimit};
 use acpalius_core::validation::{SiteId, Username};
 use axum::extract::{Path, Query, State};
@@ -19,8 +19,10 @@ use super::{Frame, Outcome, page};
 use crate::audit;
 use crate::auth::session::{CurrentUser, Denied, Protected, hash_new_password, reauthenticate};
 use crate::error::AppError;
+use crate::ipc_client;
 use crate::state::AppState;
 use crate::ui::{Page, not_found, parse_site_id, redirect, render};
+use std::time::Duration;
 
 page!("web/admin/users.html" UsersTemplate {
     users: Vec<Account>,
@@ -216,6 +218,7 @@ pub(super) async fn change_access(
         }
     };
     let sites = chosen_sites(&state, &form.rest).await?;
+    let was_admin = accounts::role_of(&state.pool, id).await? == Some(Role::Admin);
     match accounts::set_access(&state.pool, id, role, &sites, max_sites).await {
         Ok(()) => {}
         Err(DbError::NotFound) => return not_found(),
@@ -226,6 +229,9 @@ pub(super) async fn change_access(
     if let Some(hash) = &hash {
         // No session is kept: whoever held the account has to log in again.
         accounts::set_password(&state.pool, id, hash, "").await?;
+    }
+    if was_admin && (role != Role::Admin || hash.is_some()) {
+        revoke_admin(&state).await;
     }
     let reset = if hash.is_some() { ", new password" } else { "" };
     let detail = format!("#{id} ({}){reset}", role.as_str());
@@ -238,6 +244,15 @@ pub(super) struct ProofForm {
     password: String,
     #[serde(default)]
     code: String,
+}
+
+/// Tells the daemon that somebody stopped being an administrator.
+async fn revoke_admin(state: &AppState) {
+    let wait = Duration::from_secs(30);
+    let done = ipc_client::request(&state.daemon_socket, DaemonRequest::RevokeAdmin, wait).await;
+    if !matches!(done, Some(DaemonResponse::Done)) {
+        tracing::warn!("the daemon did not take back the administrator's database login");
+    }
 }
 
 pub(super) async fn delete(
@@ -253,8 +268,12 @@ pub(super) async fn delete(
     if own.id == id {
         return redirect("/admin/users?error=self");
     }
+    let was_admin = accounts::role_of(&state.pool, id).await? == Some(Role::Admin);
     match accounts::delete_user(&state.pool, id).await {
         Ok(()) => {
+            if was_admin {
+                revoke_admin(&state).await;
+            }
             let detail = format!("#{id}");
             audit::record(&state, user.username.as_str(), "user.delete", &detail, true).await;
             redirect("/admin/users?done=1")

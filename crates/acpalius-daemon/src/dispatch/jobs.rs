@@ -90,7 +90,13 @@ impl<R: CommandRunner> Dispatcher<R> {
             JobKind::SyncSshKeys => self.sync_ssh_keys(payload.site_id).await,
             JobKind::SyncDatabases => self.sync_databases(payload.site_id).await,
             JobKind::SyncRedis => self.sync_redis(payload.site_id).await,
-            JobKind::ApplySite => self.apply_site(payload.site_id).await,
+            JobKind::ApplySite => {
+                // Suspending closes the site's FTP accounts, resuming opens
+                // them, whatever happens to the rest.
+                let ftp = self.sync_ftp().await;
+                self.apply_site(payload.site_id).await?;
+                ftp
+            }
             JobKind::FlushRedis => self.flush_redis(payload.site_id).await,
             JobKind::PurgeVarnish => self.purge_varnish(payload.site_id).await,
             JobKind::SyncCron => self.sync_cron(payload.site_id).await,
@@ -126,6 +132,10 @@ impl<R: CommandRunner> Dispatcher<R> {
     pub(super) async fn apply_site(&self, id: SiteId) -> Result<(), Failure> {
         let site = db::get_site(&self.pool, id).await?;
         let config = config::site_config(&self.pool, id).await?;
+        // A suspended site's tasks stop before anything that could fail.
+        if site.status == SiteStatus::Suspended {
+            self.sync_cron(id).await?;
+        }
         self.cages.apply(&site, &config.php).await?;
         // The cache knows the site before the vhost sends requests to it, and
         // forgets it only after the vhost stopped.
@@ -169,7 +179,15 @@ impl<R: CommandRunner> Dispatcher<R> {
         applying: Option<SiteId>,
         leaving: Option<SiteId>,
     ) -> Result<(), Failure> {
-        let sites = access::egress_sites(&self.pool, applying, leaving).await?;
+        let mut sites = access::egress_sites(&self.pool, applying, leaving).await?;
+        // A failed setup may have made the account. nft refuses names it does
+        // not know, so only those that are there.
+        for (user, egress) in access::failed_egress_sites(&self.pool, applying, leaving).await? {
+            let known = self.runner.run("id", &["-u", user.as_str()]).await;
+            if known.is_ok_and(|output| output.success) {
+                sites.push((user, egress));
+            }
+        }
         egress::apply(self.runner.as_ref(), self.server.layout(), &sites).await?;
         Ok(())
     }
@@ -251,7 +269,27 @@ impl<R: CommandRunner> Dispatcher<R> {
     pub(super) async fn sync_ssh_keys(&self, id: SiteId) -> Result<(), Failure> {
         let site = db::get_site(&self.pool, id).await?;
         let keys = panel::list_ssh_keys(&self.pool, id).await?;
-        ssh_keys::write(&self.layout, &site.site_user, &keys)?;
+        if ssh_keys::write(&self.layout, &site.site_user, &keys)? {
+            // An open session outlives its key. Only sshd's own processes end:
+            // PHP, cron and Redis of the site keep running.
+            let ended = self
+                .runner
+                .run(
+                    "pkill",
+                    &[
+                        "-KILL",
+                        "-u",
+                        site.site_user.as_str(),
+                        "-x",
+                        "sshd|sshd-session|sftp-server",
+                    ],
+                )
+                .await;
+            // Exit code 1 is nobody signed in.
+            if let Err(error) = ended {
+                tracing::warn!(%error, "open SSH sessions could not be ended");
+            }
+        }
         Ok(())
     }
 }

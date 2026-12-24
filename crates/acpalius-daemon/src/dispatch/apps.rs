@@ -122,6 +122,17 @@ impl<R: CommandRunner> Dispatcher<R> {
         };
 
         let built = self.assemble(&site, &paths, app).await;
+        // These have a web installer that anyone could run until the command
+        // line one has: the site answers 503 meanwhile.
+        let held = matches!(app, App::Joomla | App::Drupal);
+        if held && built.is_ok() {
+            let _gate = self.gate.lock().await;
+            let mut closed = site.clone();
+            closed.status = SiteStatus::Suspended;
+            self.reapply(&closed)
+                .await
+                .map_err(|failure| failure.public())?;
+        }
         let installed = match built {
             Ok(()) => {
                 self.place(&site, &paths, &welcome, &install, database.as_ref())
@@ -129,6 +140,15 @@ impl<R: CommandRunner> Dispatcher<R> {
             }
             Err(failure) => Err(failure),
         };
+        // A failed install has taken its files out again: the site opens.
+        if held && installed.is_err() {
+            let _gate = self.gate.lock().await;
+            if let Ok(site) = db::get_site(&self.pool, id).await
+                && let Err(error) = self.reapply(&site).await
+            {
+                tracing::error!(site_id = %id, %error, "the site stays closed");
+            }
+        }
         if let Err(error) = self
             .as_user(&site, &["rm", "-rf", &paths.staging], None)
             .await
@@ -429,6 +449,9 @@ impl<R: CommandRunner> Dispatcher<R> {
                     Some(&format!("{}\n{password}\n", install.password.expose())),
                 )
                 .await?;
+                // It would otherwise stay on the public site.
+                let installer = format!("{project}/installation");
+                self.as_user(site, &["rm", "-rf", &installer], None).await?;
             }
             App::Drupal => {
                 let settings = format!("{project}/web/sites/default/settings.php");

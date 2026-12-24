@@ -124,7 +124,7 @@ impl Helper {
         };
         // A helper that refuses early closes its input; its answer says why.
         if write_message(&mut input, &request).await.is_ok() {
-            let _ = tokio::io::copy(body, &mut input).await;
+            let _ = crate::ipc_server::copy_idle(body, &mut input).await;
         }
         drop(input);
 
@@ -198,7 +198,29 @@ fn serve_one(root: &Path, input: &mut impl BufRead, out: &mut impl Write) -> io:
 pub fn helper_main(root: &Path) -> io::Result<()> {
     let mut input = io::BufReader::new(io::stdin().lock());
     let mut out = io::stdout().lock();
+    limit_self();
     serve_one(root, &mut input, &mut out)
+}
+
+/// The most address space a helper gets.
+#[cfg(unix)]
+const HELPER_MEMORY: u64 = 2 * 1024 * 1024 * 1024;
+
+/// What a helper handles is the site's to choose, so it gets a ceiling of its
+/// own and is the first to go when memory runs out, not the daemon or a site.
+fn limit_self() {
+    #[cfg(unix)]
+    {
+        // Raising one's own score needs no privilege.
+        let _ = std::fs::write("/proc/self/oom_score_adj", "500");
+        let limit = rustix::process::Rlimit {
+            current: Some(HELPER_MEMORY),
+            maximum: Some(HELPER_MEMORY),
+        };
+        if let Err(error) = rustix::process::setrlimit(rustix::process::Resource::As, limit) {
+            tracing::warn!(%error, "the file helper has no memory limit");
+        }
+    }
 }
 
 #[cfg(test)]

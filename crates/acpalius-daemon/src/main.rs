@@ -129,6 +129,7 @@ mod daemon {
                                 .duration_since(std::time::UNIX_EPOCH)
                                 .map_or(0, |elapsed| elapsed.as_secs());
                             dispatcher.revert_firewall(now).await;
+                            dispatcher.check_ftp_homes().await;
                         }
                     }
                 }

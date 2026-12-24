@@ -67,6 +67,29 @@ fn custom_ini_path(layout: &Layout, version: PhpVersion) -> PathBuf {
     config_dir(layout, version).join("99-acpalius-custom.ini")
 }
 
+/// A copy of the server ini for the PHP that cron starts, which does not read
+/// FPM's folder. The cron unit adds this folder to PHP's scan path; the command
+/// line of root and of installers does not see it.
+pub fn cron_ini_dir(layout: &Layout, version: PhpVersion) -> PathBuf {
+    layout
+        .root
+        .join(format!("etc/php/{}/acpalius-cron", version.as_str()))
+}
+
+fn mirror_for_cron(layout: &Layout, version: PhpVersion, ini: Option<&str>) -> io::Result<()> {
+    let dir = cron_ini_dir(layout, version);
+    let target = dir.join("99-acpalius-custom.ini");
+    match ini {
+        Some(text) => {
+            fs::create_dir_all(&dir)?;
+            StagedFile::write(target.clone(), target.with_extension("ini.tmp"), text)?
+                .commit()?
+                .discard()
+        }
+        None => crate::atomic::remove_if_exists(&target),
+    }
+}
+
 fn extension_filename(extension: &PhpExtension) -> String {
     format!("{}.ini", extension.as_str())
 }
@@ -421,6 +444,7 @@ async fn restore_version<R: CommandRunner>(
     if let Some(committed) = committed.take() {
         committed.discard()?;
     }
+    mirror_for_cron(layout, version, desired_ini.as_deref())?;
     Ok(())
 }
 
@@ -467,6 +491,11 @@ pub async fn set_custom_ini<R: CommandRunner>(
         return Err(error);
     }
     committed.discard()?;
+    mirror_for_cron(
+        layout,
+        version,
+        custom_ini.as_ref().map(PhpIni::text).as_deref(),
+    )?;
     Ok(())
 }
 

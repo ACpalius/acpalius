@@ -7,7 +7,7 @@ use crate::validation::ValidationError;
 /// Most points of one chart, and most processes listed: an answer has to fit in
 /// one IPC frame.
 pub const MAX_POINTS: usize = 120;
-pub const MAX_PROCESSES: usize = 200;
+pub const MAX_PROCESSES: usize = 100;
 pub const MAX_COMMAND_BYTES: usize = 100;
 
 /// How far back a chart reaches.

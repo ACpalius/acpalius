@@ -30,7 +30,7 @@ pub async fn record(
     success: bool,
 ) -> Result<(), DbError> {
     let (actor, detail) = (clip(actor), clip(detail));
-    let inserted = sqlx::query!(
+    sqlx::query!(
         "INSERT INTO audit_log (actor, action, detail, success) VALUES (?, ?, ?, ?)",
         actor,
         action,
@@ -39,10 +39,16 @@ pub async fn record(
     )
     .execute(pool)
     .await?;
-    let cutoff = inserted.last_insert_rowid() - KEPT;
-    sqlx::query!("DELETE FROM audit_log WHERE id <= ?", cutoff)
-        .execute(pool)
-        .await?;
+    // Failures and successes are counted apart: anyone can make failures, and
+    // they must not push out the record of what was done.
+    sqlx::query(
+        "DELETE FROM audit_log WHERE success = ?1 AND id <=
+             (SELECT id FROM audit_log WHERE success = ?1 ORDER BY id DESC LIMIT 1 OFFSET ?2)",
+    )
+    .bind(success)
+    .bind(KEPT)
+    .execute(pool)
+    .await?;
     Ok(())
 }
 

@@ -17,7 +17,7 @@ use crate::webserver::ApplyError;
 
 const LONG: Duration = Duration::from_secs(4 * 60 * 60);
 
-fn refused(tool: &str, output: &str) -> Failure {
+pub(super) fn refused(tool: &str, output: &str) -> Failure {
     Failure::Apply(ApplyError::CommandFailed {
         tool: tool.to_owned(),
         output: output.chars().take(2000).collect(),
@@ -71,6 +71,8 @@ impl<R: CommandRunner> Dispatcher<R> {
         let wordpress = store::installed(&self.pool, from.id).await?;
         let project = self.layout.site_project_dir(&to.site_user, &to.domain);
         let path = format!("--path={project}");
+        // Each copied database: the source's name, the copy's, its password.
+        let mut copies = Vec::new();
         for source in services::list_databases(&self.pool, from.id).await? {
             if source.status != DatabaseStatus::Active {
                 continue;
@@ -83,22 +85,62 @@ impl<R: CommandRunner> Dispatcher<R> {
             let made = services::list_databases(&self.pool, to.id)
                 .await?
                 .into_iter()
-                .any(|database| database.name == name);
-            if !made {
-                services::create_database(&self.pool, to.id, &name, &name, &credential.verifier)
+                .find(|database| database.name == name);
+            // One left by an earlier attempt gets the new password too.
+            match made {
+                Some(database) => {
+                    services::set_database_verifier(
+                        &self.pool,
+                        to.id,
+                        database.id,
+                        &credential.verifier,
+                    )
                     .await?;
+                }
+                None => {
+                    services::create_database(
+                        &self.pool,
+                        to.id,
+                        &name,
+                        &name,
+                        &credential.verifier,
+                    )
+                    .await?;
+                }
             }
             self.sync_databases(to.id).await?;
-            self.copy_database(source.engine(), source.name.as_str(), name.as_str(), work)
+            let into = services::list_databases(&self.pool, to.id)
+                .await?
+                .into_iter()
+                .find(|database| database.name == name)
+                .ok_or_else(|| refused("copy", "the new database"))?;
+            self.copy_database(source.name.as_str(), &into, to.site_user.as_str(), work)
                 .await?;
-            // WordPress is pointed at its own database; another application's
-            // settings are its owner's to change.
-            if wordpress && suffix == "wp" && !made {
-                self.wordpress_config(to, &path, name.as_str(), &credential.password)
-                    .await?;
-            }
+            copies.push((
+                source.name.as_str().to_owned(),
+                name.as_str().to_owned(),
+                credential.password,
+            ));
         }
+        // WordPress is pointed at its own database; another application's
+        // settings are its owner's to change.
         if wordpress {
+            // Whatever its name: the copied settings still hold the source's
+            // login, and the rewrite below must never reach the source.
+            let used = self
+                .wp_read(to, &["config", "get", "DB_NAME", &path])
+                .await?;
+            let used = used.trim();
+            let Some((_, name, password)) = copies
+                .iter()
+                .find(|(source, name, _)| source == used || name == used)
+            else {
+                return Err(refused(
+                    "copy",
+                    "WordPress uses a database that was not copied",
+                ));
+            };
+            self.wordpress_config(to, &path, name, password).await?;
             let (old, new) = (from.domain.as_str(), to.domain.as_str());
             self.wp_step(
                 to,
@@ -179,12 +221,20 @@ impl<R: CommandRunner> Dispatcher<R> {
             ],
         )
         .await?;
-        // Taken back first, so the source cannot swap what root touches next.
+        // Taken back first, so the source cannot swap what root touches next;
+        // the mode too, which the source could have opened to everyone.
         self.long("chown", &[&format!("root:{target}"), &dir])
             .await?;
+        self.long("chmod", &["0750", &dir]).await?;
         if !cfg!(test) && !fs::symlink_metadata(&tar)?.is_file() {
             return Err(refused("copy", "the archive is not a file"));
         }
+        // A new file: the source may still hold the old one open for writing.
+        let kept = folder.join("kept.tar").display().to_string();
+        self.long("cp", &["--no-dereference", "--reflink=auto", &file, &kept])
+            .await?;
+        self.long("rm", &["-f", "--", &file]).await?;
+        let file = kept;
         self.long("chown", &[&format!("root:{target}"), &file])
             .await?;
         self.long("chmod", &["0640", &file]).await?;
@@ -210,11 +260,13 @@ impl<R: CommandRunner> Dispatcher<R> {
 
     async fn copy_database(
         &self,
-        engine: DbEngine,
         from: &str,
-        to: &str,
+        into: &services::Database,
+        run_as: &str,
         work: &Path,
     ) -> Result<(), Failure> {
+        let to = into.name.as_str();
+        let engine = into.engine();
         let folder = work.join(to);
         open_to(&folder, 0o700)?;
         let dir = folder.display().to_string();
@@ -260,28 +312,15 @@ impl<R: CommandRunner> Dispatcher<R> {
                     ],
                 )
                 .await?;
+                let group = format!("root:{run_as}");
+                self.long("chown", &[&group, &dir]).await?;
+                self.long("chmod", &["0750", &dir]).await?;
+                self.long("chown", &[&group, &file]).await?;
+                self.long("chmod", &["0640", &file]).await?;
                 // What is loaded belongs to the copy's own role.
-                let role = format!("SET ROLE \"{to}\"");
-                self.long(
-                    "runuser",
-                    &[
-                        "-u",
-                        "postgres",
-                        "--",
-                        "psql",
-                        "-X",
-                        "-q",
-                        "-v",
-                        "ON_ERROR_STOP=1",
-                        "-d",
-                        to,
-                        "-c",
-                        &role,
-                        "-f",
-                        &file,
-                    ],
-                )
-                .await
+                crate::database::replay(&*self.runner, into, run_as, &file, LONG)
+                    .await
+                    .map_err(|error| refused("psql", &error.to_string()))
             }
         }
     }

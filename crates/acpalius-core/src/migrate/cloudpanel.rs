@@ -63,8 +63,20 @@ pub const DATABASES: &str = "sqlite3 -readonly -separator ' ' \
     /home/clp/htdocs/app/data/db.sq3 'SELECT s.domain_name, d.name FROM \"database\" d \
     JOIN site s ON s.id = d.site_id ORDER BY d.id'";
 
-/// Adds what [`DATABASES`] printed. Those the site's settings name stay first.
+/// Adds what [`DATABASES`] printed. Those the site's settings name stay first,
+/// but only while the record gives them to this domain: a site's own settings
+/// can name anybody's database.
 pub fn add_databases(site: &mut SourceSite, listing: &str) {
+    if !listing.trim().is_empty() {
+        let domain = site.domain.to_string();
+        site.databases.retain(|name| {
+            listing.lines().any(|line| {
+                line.trim()
+                    .split_once(' ')
+                    .is_some_and(|(owner, one)| owner == domain && one == name)
+            })
+        });
+    }
     for line in listing.lines() {
         let Some((domain, name)) = line.trim().split_once(' ') else {
             continue;
@@ -140,20 +152,20 @@ pub fn database_login(
 }
 
 /// The remote command that writes one database, gzipped, to its output. As root
-/// CloudPanel's own export is used; without root the site's own login is.
-/// `name` has passed [`is_source_database`].
-pub fn dump_command(name: &str, login: Option<(&str, &str)>) -> String {
-    match login {
+/// CloudPanel's own export is used; without root the site's own login is, and
+/// the command reads its password from the first line of its input, so that it
+/// is on no command line. `name` has passed [`is_source_database`].
+pub fn dump_command(name: &str, user: Option<&str>) -> String {
+    match user {
         None => format!(
             "f=$HOME/acpalius-{name}.sql.gz; umask 077; \
              clpctl db:export --databaseName={name} --file=$f >&2 && cat $f; \
              s=$?; rm -f $f; exit $s"
         ),
-        Some((user, password)) => format!(
-            "f=$HOME/acpalius-{name}.sql; umask 077; \
-             MYSQL_PWD={} mysqldump -h 127.0.0.1 --single-transaction --no-tablespaces -u {} {name} > $f \
+        Some(user) => format!(
+            "IFS= read -r MYSQL_PWD; export MYSQL_PWD; f=$HOME/acpalius-{name}.sql; umask 077; \
+             mysqldump -h 127.0.0.1 --single-transaction --no-tablespaces -u {} {name} > $f \
              && gzip -f $f && cat $f.gz; s=$?; rm -f $f $f.gz; exit $s",
-            shell_quote(password),
             shell_quote(user),
         ),
     }
@@ -256,8 +268,9 @@ mod tests {
         let root = dump_command("shop_db", None);
         assert!(root.contains("clpctl db:export --databaseName=shop_db"));
         assert!(root.contains("rm -f $f"));
-        let site = dump_command("shop_db", Some(("u", "p'w")));
-        assert!(site.contains("MYSQL_PWD='p'\\''w'"));
+        let site = dump_command("shop_db", Some("u"));
+        assert!(site.starts_with("IFS= read -r MYSQL_PWD; export MYSQL_PWD;"));
+        assert!(!site.contains("MYSQL_PWD="));
         assert!(!site.contains("clpctl"));
     }
 
@@ -271,6 +284,10 @@ mod tests {
             "shop.example.com extra\nshop.example.com shop_db\nother.com theirs\nshop.example.com a;b\n",
         );
         assert_eq!(found.databases, ["shop_db", "extra"]);
+        // A settings file that names another site's database is not believed.
+        found.databases = vec!["theirs".into()];
+        add_databases(&mut found, "shop.example.com extra\nother.com theirs\n");
+        assert_eq!(found.databases, ["extra"]);
     }
 
     #[test]

@@ -15,11 +15,12 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use acpalius_core::migrate::{
-    MigrateJob, PROGRESS_FILE, Progress, SCAN_FILE, SKIP_FILE, ScanResult, SiteProgress,
-    SiteState, SourceKind, SourcePanel, SourceSite, cloudpanel,
+    MigrateJob, PROGRESS_FILE, Progress, SCAN_FILE, SKIP_FILE, ScanResult, SiteProgress, SiteState,
+    SourceKind, SourcePanel, SourceSite, cloudpanel,
 };
 use acpalius_core::validation::{DomainName, SiteId};
-use tokio::io::AsyncWriteExt;
+use std::io::Write as _;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::process::Command;
 
 use crate::import::{self, Files, Import, ImportError};
@@ -175,6 +176,67 @@ pub async fn fingerprint(host: &str, port: u16) -> Result<(), ImportError> {
     Ok(())
 }
 
+/// Kept free on the work volume whatever an old server sends.
+const RESERVE: u64 = 1024 * 1024 * 1024;
+
+/// Bytes a transfer may still write below `folder`.
+async fn room(folder: &Path) -> Result<u64, ImportError> {
+    let output = Command::new("df")
+        .args(["-B1", "--output=avail"])
+        .arg(folder)
+        .kill_on_drop(true)
+        .output()
+        .await?;
+    let free = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .nth(1)
+        .and_then(|line| line.trim().parse::<u64>().ok())
+        .ok_or_else(|| failed("reading the free disk space", &output.stderr))?;
+    Ok(free.saturating_sub(RESERVE))
+}
+
+/// Copies the child's output into `target`, and stops it before the work
+/// volume runs out of space.
+async fn save_capped(
+    what: &str,
+    mut child: tokio::process::Child,
+    target: &Path,
+) -> Result<(), ImportError> {
+    let mut left = room(target.parent().unwrap_or(Path::new(WORK))).await?;
+    let mut file = File::create(target)?;
+    import::restrict(target, 0o600)?;
+    let mut errors = child.stderr.take();
+    let complaints = tokio::spawn(async move {
+        let mut said = Vec::new();
+        if let Some(errors) = errors.take() {
+            // What is past the first part is read and dropped.
+            let mut errors = errors.take(8192);
+            let _ = errors.read_to_end(&mut said).await;
+            let _ = tokio::io::copy(&mut errors.into_inner(), &mut tokio::io::sink()).await;
+        }
+        said
+    });
+    if let Some(mut output) = child.stdout.take() {
+        let mut chunk = vec![0; 64 * 1024];
+        loop {
+            let read = output.read(&mut chunk).await?;
+            if read == 0 {
+                break;
+            }
+            left = left
+                .checked_sub(read as u64)
+                .ok_or_else(|| failed(what, b"not enough free disk space on this server for it"))?;
+            file.write_all(&chunk[..read])?;
+        }
+    }
+    let status = child.wait().await?;
+    let said = complaints.await.unwrap_or_default();
+    if !status.success() {
+        return Err(failed(what, &said));
+    }
+    Ok(())
+}
+
 struct Remote {
     job: MigrateJob,
     folder: PathBuf,
@@ -205,7 +267,10 @@ impl Remote {
         fs::create_dir_all(&folder)?;
         import::restrict(Path::new(WORK), 0o711)?;
         import::restrict(&folder, 0o700)?;
-        println!("The server's key is the one you confirmed ({}).", job.fingerprint);
+        println!(
+            "The server's key is the one you confirmed ({}).",
+            job.fingerprint
+        );
         fs::write(folder.join("known_hosts"), format!("{line}\n"))?;
         Ok(Self { job, folder })
     }
@@ -240,21 +305,26 @@ impl Remote {
             .then(|| String::from_utf8_lossy(&output.stdout).into_owned()))
     }
 
-    async fn save(&self, remote: &str, target: &Path) -> Result<(), ImportError> {
-        let file = File::create(target)?;
-        import::restrict(target, 0o600)?;
-        // Not `output()`: that would send what is fetched to a pipe instead.
-        let output = self
-            .command(remote)
-            .stdout(file)
-            .stderr(Stdio::piped())
-            .spawn()?
-            .wait_with_output()
-            .await?;
-        if !output.status.success() {
-            return Err(failed("copying from the old server", &output.stderr));
+    /// Writes what `remote` prints into `target`. `input` is its first line of
+    /// input, for a secret that must not be on a command line.
+    async fn save(
+        &self,
+        remote: &str,
+        target: &Path,
+        input: Option<&str>,
+    ) -> Result<(), ImportError> {
+        let mut command = self.command(remote);
+        if input.is_some() {
+            command.stdin(Stdio::piped());
         }
-        Ok(())
+        let mut child = command
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        if let (Some(text), Some(mut stdin)) = (input, child.stdin.take()) {
+            stdin.write_all(format!("{text}\n").as_bytes()).await?;
+        }
+        save_capped("copying from the old server", child, target).await
     }
 
     fn is_root(&self) -> bool {
@@ -296,6 +366,8 @@ impl Remote {
 
     async fn cloudpanel(&self) -> Result<Vec<SourceSite>, ImportError> {
         println!("Listing the sites in {} ...", cloudpanel::VHOSTS);
+        // shortcut: what the old server prints here is held in memory; the
+        // person chose that server and signed in to it.
         let listed = self.command(&format!("ls {}", cloudpanel::VHOSTS));
         let listed = { listed }.output().await?;
         if !listed.status.success() {
@@ -346,6 +418,11 @@ impl Remote {
             let own = format!("/home/{}/", self.job.login.user());
             let found = found.filter(|site| self.is_root() || site.folder.starts_with(&own));
             sites.extend(found.map(|mut site| {
+                // As root any database can be exported, so without the record
+                // of who owns which, none is taken from a settings file.
+                if self.is_root() && databases.trim().is_empty() {
+                    site.databases.clear();
+                }
                 cloudpanel::add_databases(&mut site, &databases);
                 println!(
                     "  {}: {:?}, PHP {}, folder {}, databases: {}",
@@ -402,8 +479,19 @@ impl Remote {
         board.step(&site.domain, 1);
         let archive = self.folder.join(format!("{}.tar", site.domain));
         println!("Fetching the files: tar of {} over SSH ...", site.folder);
-        self.save(&format!("tar -C {} -cf - .", site.folder), &archive)
-            .await?;
+        // As the site's own account: a link it put in place of its folder then
+        // reaches only what it could read anyway.
+        let account = site
+            .folder
+            .strip_prefix("/home/")
+            .and_then(|rest| rest.split('/').next())
+            .unwrap_or_default();
+        let tar = if self.is_root() {
+            format!("runuser -u {account} -- tar -C {} -cf - .", site.folder)
+        } else {
+            format!("tar -C {} -cf - .", site.folder)
+        };
+        self.save(&tar, &archive, None).await?;
         let size = fs::metadata(&archive).map_or(0, |meta| meta.len());
         println!("Fetched {size} bytes of files.");
         let given: Vec<&String> = self
@@ -435,23 +523,21 @@ impl Remote {
                 }
             );
             let packed = self.folder.join(format!("{}.{number}.sql.gz", site.domain));
-            let remote = cloudpanel::dump_command(
-                name,
-                login
-                    .as_ref()
-                    .map(|(user, password)| (user.as_str(), password.as_str())),
-            );
-            self.save(&remote, &packed).await?;
-            let unpacked = Command::new("gzip")
-                .args(["-d", "-f"])
-                .arg(&packed)
-                .kill_on_drop(true)
-                .output()
-                .await?;
-            if !unpacked.status.success() {
-                return Err(failed("gzip", &unpacked.stderr));
-            }
+            let remote =
+                cloudpanel::dump_command(name, login.as_ref().map(|(user, _)| user.as_str()));
+            let password = login.as_ref().map(|(_, password)| password.as_str());
+            self.save(&remote, &packed, password).await?;
             let unpacked_to = packed.with_extension("");
+            let unpack = Command::new("gzip")
+                .args(["-d", "-c"])
+                .arg(&packed)
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .kill_on_drop(true)
+                .spawn()?;
+            save_capped("gzip", unpack, &unpacked_to).await?;
+            fs::remove_file(&packed)?;
             let size = fs::metadata(&unpacked_to).map_or(0, |meta| meta.len());
             println!("Fetched the database {name}: {size} bytes of SQL.");
             sql.push(unpacked_to);
@@ -513,7 +599,9 @@ fn write_json(name: &str, text: serde_json::Result<String>) {
     };
     let path = Path::new(WORK).join(name);
     let staged = path.with_extension("tmp");
-    let written = fs::write(&staged, text).and_then(|()| fs::rename(&staged, &path));
+    let written = fs::write(&staged, text)
+        .and_then(|()| import::restrict(&staged, 0o600))
+        .and_then(|()| fs::rename(&staged, &path));
     if let Err(error) = written {
         println!("could not write {name}: {error}");
     }
@@ -735,13 +823,18 @@ async fn fetch_ftp(
     let script = folder.join("fetch.lftp");
     let text = format!(
         "set cmd:fail-exit yes\nset net:max-retries 2\nset net:timeout 20\n\
-         set ftp:ssl-allow yes\nset ftp:ssl-protect-data yes\nset ssl:verify-certificate no\n\
+         set ftp:ssl-allow yes\nset ftp:ssl-protect-data yes\n{tls}\
          open -u {} -p {} {}\nmirror --parallel=3 --no-perms {} {}\n",
         lftp_word(&format!("{},{}", login.user(), login.password())),
         login.port(),
         login.host(),
         lftp_word(&ftp.folder),
         lftp_word(&local.display().to_string()),
+        tls = if ftp.insecure {
+            "set ssl:verify-certificate no\n"
+        } else {
+            "set ssl:verify-certificate yes\nset ftp:ssl-force yes\n"
+        },
     );
     fs::write(&script, text)?;
     import::restrict(&script, 0o600)?;

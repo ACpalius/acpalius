@@ -16,6 +16,7 @@ pub mod installed;
 pub mod ipc_client;
 pub mod peer;
 pub mod security;
+pub mod serve;
 mod services;
 pub mod state;
 pub mod tls;

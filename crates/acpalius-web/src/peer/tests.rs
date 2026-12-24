@@ -121,16 +121,19 @@ fn a_listener_on_every_address_is_matched_by_its_port() {
 
 #[test]
 fn only_this_servers_own_addresses_count_as_local() {
-    assert!(is_local_address("127.0.0.1".parse().unwrap()));
-    assert!(is_local_address("::1".parse().unwrap()));
+    assert!(is_local_address(address("127.0.0.1:1")));
+    assert!(is_local_address(address("[::1]:1")));
     // Documentation addresses are nobody's.
-    assert!(!is_local_address("203.0.113.9".parse().unwrap()));
-    assert!(!is_local_address("198.51.100.1".parse().unwrap()));
+    assert!(!is_local_address(address("203.0.113.9:1")));
+    assert!(!is_local_address(address("198.51.100.1:1")));
 }
 
 #[test]
 fn a_client_from_the_network_is_let_in_without_a_table_lookup() {
-    let server = address("0.0.0.0:8870");
+    let guard = Guard {
+        server: address("0.0.0.0:8870"),
+        public: Vec::new().into(),
+    };
     let client = address("203.0.113.9:51000");
-    assert_eq!(allowed(client, server).unwrap(), Some(false));
+    assert_eq!(allowed(client, &guard).unwrap(), Some(false));
 }

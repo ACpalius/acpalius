@@ -79,16 +79,19 @@ pub enum AcmeProblem {
     NoPanelName,
     #[error("only an administrator can get the panel's certificate")]
     NotAdmin,
+    #[error("an order for this site is running or has just failed")]
+    Busy,
 }
 
 impl AcmeProblem {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::NoEmail,
         Self::Challenge,
         Self::Server,
         Self::Method,
         Self::NoPanelName,
         Self::NotAdmin,
+        Self::Busy,
     ];
 
     pub fn code(self) -> &'static str {
@@ -99,6 +102,7 @@ impl AcmeProblem {
             Self::Method => "acme_method",
             Self::NoPanelName => "acme_no_panel",
             Self::NotAdmin => "acme_not_admin",
+            Self::Busy => "acme_busy",
         }
     }
 

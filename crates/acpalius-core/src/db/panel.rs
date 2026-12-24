@@ -170,6 +170,19 @@ async fn create_site_with_owner(
     if claimed > 0 {
         return Err(DbError::Conflict);
     }
+    // Nor is the panel's own name, or the www name of a site that answers to it.
+    let used: i64 = sqlx::query_scalar(
+        "SELECT (SELECT COUNT(*) FROM settings WHERE name = ?2 AND value IN (?1, 'www.' || ?1))
+              + (SELECT COUNT(*) FROM sites
+                 WHERE (www_redirect != '' AND 'www.' || domain = ?1) OR domain = 'www.' || ?1)",
+    )
+    .bind(domain)
+    .bind(crate::admin::PANEL_DOMAIN_SETTING)
+    .fetch_one(&mut *tx)
+    .await?;
+    if used > 0 {
+        return Err(DbError::Conflict);
+    }
     let inserted = sqlx::query!(
         "INSERT INTO sites (domain, site_user, framework, kind, proxy_upstream, php_version, runtime_mode,
              memory_limit_mb, cpu_quota_pct, disk_limit_gb, monthly_transfer_gb,
@@ -311,6 +324,28 @@ pub async fn request_site_job(
     let mut tx = pool.begin().await?;
     ensure_site_accepts(&mut tx, id, kind).await?;
     if kind == JobKind::ProvisionSite {
+        // Only a setup that did not finish can be asked for again: building a
+        // suspended site would lift the suspension.
+        let status: String = sqlx::query_scalar("SELECT status FROM sites WHERE id = ?")
+            .bind(id.get())
+            .fetch_one(&mut *tx)
+            .await?;
+        if !matches!(status.as_str(), "failed" | "pending") {
+            return Err(DbError::Conflict);
+        }
+        // A setup that is running now is the one asked for.
+        let payload = serde_json::to_string(&JobPayload { site_id: id })
+            .map_err(|error| sqlx::Error::Encode(Box::new(error)))?;
+        let running: Option<i64> = sqlx::query_scalar(
+            "SELECT id FROM jobs WHERE job_type = ? AND payload_json = ? AND status = 'running'",
+        )
+        .bind(kind.as_str())
+        .bind(payload)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if let Some(job) = running {
+            return Ok(job);
+        }
         update_status(&mut tx, id, SiteStatus::Pending).await?;
     }
     let job = queue(&mut tx, id, kind).await?;
@@ -401,8 +436,17 @@ pub async fn set_site_status(
     id: SiteId,
     status: SiteStatus,
 ) -> Result<(), DbError> {
-    let mut conn = pool.acquire().await?;
-    update_status(&mut conn, id, status).await
+    // What a setup job finds never lifts a suspension made while it ran.
+    let key = id.get();
+    let status = status.as_str();
+    sqlx::query!(
+        "UPDATE sites SET status = ? WHERE id = ? AND status != 'suspended'",
+        status,
+        key
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
 }
 
 async fn update_status(
@@ -457,6 +501,9 @@ pub async fn list_ssh_keys(pool: &SqlitePool, site_id: SiteId) -> Result<Vec<Ssh
         .collect()
 }
 
+/// Largest number of SSH keys of one site.
+pub const MAX_SSH_KEYS_PER_SITE: i64 = 50;
+
 /// Stores the key and queues the job that writes the site's key file.
 /// Returns the key id and the job id.
 pub async fn add_ssh_key(
@@ -469,6 +516,13 @@ pub async fn add_ssh_key(
     let (name, line, fingerprint) = (name.as_str(), key.as_str(), key.fingerprint());
     let mut tx = pool.begin().await?;
     ensure_site_accepts(&mut tx, site_id, JobKind::SyncSshKeys).await?;
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM ssh_keys WHERE site_id = ?")
+        .bind(site)
+        .fetch_one(&mut *tx)
+        .await?;
+    if count >= MAX_SSH_KEYS_PER_SITE {
+        return Err(DbError::LimitExceeded);
+    }
     let inserted = sqlx::query!(
         "INSERT INTO ssh_keys (site_id, name, public_key, fingerprint) VALUES (?, ?, ?, ?)",
         site,

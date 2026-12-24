@@ -4,6 +4,7 @@
 
 use std::net::SocketAddr;
 
+use crate::auth::limit::address_key;
 use acpalius_core::admin::{PANEL_DOMAIN_SETTING, ServiceAction};
 use acpalius_core::db::accounts::Account;
 use acpalius_core::db::{self, DbError, accounts, config, panel};
@@ -12,6 +13,7 @@ use acpalius_core::models::{
 };
 use acpalius_core::validation::{SiteId, SiteUser};
 use askama::Template;
+use axum::Extension;
 use axum::Router;
 use axum::extract::{ConnectInfo, Form, Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
@@ -381,20 +383,9 @@ async fn manager_base(
     } else {
         server_ip(state).await?
     };
-    // Behind the panel's name and certificate the manager is served over HTTPS.
-    let panel_name = config::setting(&state.pool, acpalius_core::admin::PANEL_DOMAIN_SETTING)
-        .await?
-        .unwrap_or_default();
-    let scheme = if !panel_name.is_empty() && name.eq_ignore_ascii_case(&panel_name) {
-        "https"
-    } else {
-        "http"
-    };
+    // It is always served over HTTPS, behind the panel's login.
     Ok(Some(ManagerLink {
-        base: format!(
-            "{scheme}://{name}:{}",
-            acpalius_core::admin::DB_MANAGER_PORT
-        ),
+        base: format!("https://{name}:{}", acpalius_core::admin::DB_MANAGER_PORT),
         tool: manager_tool(state).await?,
     }))
 }
@@ -410,7 +401,11 @@ struct PageQuery {
     error: String,
 }
 
-async fn login_page(State(state): State<AppState>, headers: HeaderMap) -> Page {
+async fn login_page(
+    State(state): State<AppState>,
+    peer: Option<Extension<ConnectInfo<SocketAddr>>>,
+    headers: HeaderMap,
+) -> Page {
     // A panel nobody has an account on opens the first-run page instead.
     if !accounts::has_users(&state.pool).await? {
         return redirect("/setup");
@@ -421,7 +416,9 @@ async fn login_page(State(state): State<AppState>, headers: HeaderMap) -> Page {
         account: String::new(),
         admin: false,
         error: None,
-        challenge: state.auth.challenges.issue()?,
+        challenge: state.auth.challenges.issue(
+            &peer.map_or_else(String::new, |peer| address_key(&peer.0.0.ip().to_string())),
+        )?,
     })
 }
 
@@ -446,7 +443,10 @@ async fn login(
         account: String::new(),
         admin: false,
         error: Some(error),
-        challenge: state.auth.challenges.issue()?,
+        challenge: state
+            .auth
+            .challenges
+            .issue(&address_key(&peer.ip().to_string()))?,
     };
     Ok((status, Html(page.render()?)).into_response())
 }
@@ -798,6 +798,7 @@ fn after_change(page: &str, result: Result<(), DbError>) -> Page {
     match result {
         Ok(()) => redirect(page),
         Err(DbError::Conflict) => redirect(&format!("{page}?error=exists")),
+        Err(DbError::LimitExceeded) => redirect(&format!("{page}?error=item_limit")),
         Err(DbError::NotFound) => not_found(),
         Err(error) => Err(error.into()),
     }

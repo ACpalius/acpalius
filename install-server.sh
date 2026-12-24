@@ -151,6 +151,11 @@ if [ "$FROM_SOURCE" = 0 ] && [ "$VERIFIED" = 0 ]; then
 fi
 
 mkdir -p "$(dirname "$LOG")"
+# Root's alone. The password and the setup token go to the terminal (fd 3)
+# only, never through the log.
+touch "$LOG"
+chmod 600 "$LOG"
+exec 3>&1
 exec > >(tee -a "$LOG") 2>&1
 echo "ACpalius installation, $(date -u +%FT%TZ); log: $LOG"
 
@@ -184,17 +189,24 @@ else
   git_auth=()
   if [ -n "${GITHUB_TOKEN:-}" ]; then
     basic="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
-    git_auth=(-c "http.extraheader=Authorization: Basic $basic")
+    # In the environment: a command line is readable by every user.
+    git_auth=(GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraheader
+      "GIT_CONFIG_VALUE_0=Authorization: Basic $basic")
   fi
   if [ -d "$SRC/.git" ]; then
     git -C "$SRC" remote set-url origin "$REPO"
-    git -C "$SRC" "${git_auth[@]}" fetch --depth 1 origin "$BRANCH"
+    (
+      [ "${#git_auth[@]}" -eq 0 ] || export "${git_auth[@]}"
+      git -C "$SRC" fetch --depth 1 origin "$BRANCH"
+    )
     git -C "$SRC" checkout -q -B "$BRANCH" FETCH_HEAD
   else
     # What a release left behind is not a clone.
     rm -rf "$SRC"
-    git "${git_auth[@]}" clone --depth 1 --branch "$BRANCH" "$REPO" "$SRC" ||
-      die "could not fetch $REPO; if it is private, run with GITHUB_TOKEN=<token that can read it>"
+    (
+      [ "${#git_auth[@]}" -eq 0 ] || export "${git_auth[@]}"
+      git clone --depth 1 --branch "$BRANCH" "$REPO" "$SRC"
+    ) || die "could not fetch $REPO; if it is private, run with GITHUB_TOKEN=<token that can read it>"
   fi
   cd "$SRC"
   echo "version: $(git rev-parse --short HEAD)"
@@ -234,8 +246,14 @@ if [ "$VERIFIED" = 0 ]; then
   swap_mb="$(awk '/SwapTotal/ {print int($2/1024)}' /proc/meminfo)"
   if [ $((mem_mb + swap_mb)) -lt 3500 ]; then
     step "Temporary swap file for the build (${mem_mb} MB memory)"
-    swapfile=/var/tmp/acpalius-build.swap
-    fallocate -l 3G "$swapfile" 2>/dev/null || dd if=/dev/zero of="$swapfile" bs=1M count=3072 status=none
+    # A folder only root enters, and the file is private from its first byte.
+    install -d -m 0700 -o root -g root /var/lib/acpalius-build
+    swapfile=/var/lib/acpalius-build/build.swap
+    rm -f "$swapfile"
+    (
+      umask 077
+      fallocate -l 3G "$swapfile" 2>/dev/null || dd if=/dev/zero of="$swapfile" bs=1M count=3072 status=none
+    )
     chmod 600 "$swapfile"
     mkswap "$swapfile" >/dev/null
     swapon "$swapfile"
@@ -458,7 +476,7 @@ else
  name and password there. The address above holds a one-time token and only
  it opens that page; the page closes for good once the account exists."
 fi
-cat <<DONE
+cat >&3 <<DONE
 
 ===================================================================
  ACpalius is installed and ready.

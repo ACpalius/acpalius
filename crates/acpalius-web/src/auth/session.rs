@@ -22,14 +22,22 @@ use axum::response::{IntoResponse, Redirect, Response};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
+use super::limit::address_key;
 use super::unix_now;
 use crate::audit;
 use crate::error::AppError;
 use crate::ipc_client;
+use crate::peer::Proxied;
+use crate::security::DirectTls;
 use crate::state::AppState;
 
 const COOKIE: &str = "acp_session";
+/// The name over TLS: a browser takes such a cookie only from this host, so a
+/// neighbouring name cannot plant a session.
+const SECURE_COOKIE: &str = "__Host-acp_session";
 const LIFETIME_SECS: i64 = 12 * 60 * 60;
+/// How many times the strict limit a name gets from all addresses together.
+const NAME_LIMIT_TIMES: usize = 20;
 
 /// The panel account the server's `root` login signs in as, when the
 /// administrator has allowed that.
@@ -194,7 +202,10 @@ impl FromRequestParts<AppState> for CurrentUser {
     type Rejection = Response;
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Response> {
-        let Some(token) = cookie(&parts.headers, COOKIE) else {
+        let tls = parts.extensions.get::<DirectTls>().is_some()
+            || parts.extensions.get::<Proxied>().is_some();
+        let name = if tls { SECURE_COOKIE } else { COOKIE };
+        let Some(token) = cookie(&parts.headers, name) else {
             return Err(to_login(&parts.headers));
         };
         let token_hash = token_digest(token);
@@ -360,8 +371,10 @@ pub(crate) async fn reauthenticate(
     password: String,
     code: Option<&str>,
 ) -> Result<Result<User, Denied>, AppError> {
-    // Its own key: guessing here must not lock the login page.
+    // Its own keys: guessing here must not lock the login page, and the right
+    // password must not give back the guesses at the code.
     let key = format!("password:{}", user.username);
+    let code_key = format!("code:{}", user.username);
     if !state.auth.logins.try_acquire(&key) {
         return Ok(Err(Denied::Limited));
     }
@@ -377,12 +390,16 @@ pub(crate) async fn reauthenticate(
     if !password_ok {
         return Ok(Err(Denied::Password));
     }
-    if let Some(code) = code
-        && !second_factor_ok(state, &account, code).await?
-    {
-        return Ok(Err(Denied::Code));
-    }
     state.auth.logins.clear(&key);
+    if let Some(code) = code {
+        if !state.auth.logins.try_acquire(&code_key) {
+            return Ok(Err(Denied::Limited));
+        }
+        if !second_factor_ok(state, &account, code).await? {
+            return Ok(Err(Denied::Code));
+        }
+        state.auth.logins.clear(&code_key);
+    }
     Ok(Ok(account))
 }
 
@@ -393,14 +410,25 @@ pub(crate) async fn log_in(
     credentials: Credentials,
 ) -> Result<LoginOutcome, AppError> {
     let username = Username::parse(&credentials.username).ok();
-    let by_address = format!("address:{peer}");
+    let address = address_key(peer);
+    let by_address = format!("address:{address}");
+    let by_pair = username
+        .as_ref()
+        .map(|name| format!("pair:{address}:{name}"));
     let by_user = username.as_ref().map(|name| format!("user:{name}"));
     let logins = &state.auth.logins;
     if !logins.try_acquire(&by_address) {
         return Ok(LoginOutcome::Limited);
     }
-    if let Some(key) = &by_user
+    // The strict limit holds for one address at one name. The name alone gets
+    // a far higher one, so that a stranger cannot lock its owner out.
+    if let Some(key) = &by_pair
         && !logins.try_acquire(key)
+    {
+        return Ok(LoginOutcome::Limited);
+    }
+    if let Some(key) = &by_user
+        && !logins.try_acquire_shared(key, NAME_LIMIT_TIMES)
     {
         return Ok(LoginOutcome::Limited);
     }
@@ -432,12 +460,31 @@ pub(crate) async fn log_in(
         return Ok(LoginOutcome::Refused);
     }
 
-    logins.clear(&by_address);
-    if let Some(key) = &by_user {
+    // Only this attempt is given back: one's own sign-in must not reset the
+    // count of guesses at others.
+    logins.release(&by_address);
+    if let Some(key) = &by_pair {
         logins.clear(key);
     }
-    let cookie = open_session(state, user.id, user.username.as_str(), peer).await?;
-    Ok(LoginOutcome::Success(cookie))
+    if let Some(key) = &by_user {
+        logins.release(key);
+    }
+    // Refused when the password or the second factor changed meanwhile.
+    let token = random_token()?;
+    let opened = accounts::create_login_session(
+        &state.pool,
+        &user,
+        &token_digest(&token),
+        &random_token()?,
+        unix_now(),
+        LIFETIME_SECS,
+    )
+    .await?;
+    if !opened {
+        return Ok(LoginOutcome::Refused);
+    }
+    signed_in(state, user.id, user.username.as_str(), peer).await?;
+    Ok(LoginOutcome::Success(session_cookie(&token, LIFETIME_SECS)))
 }
 
 /// The account made by signing in as root has no password of its own: it may
@@ -526,6 +573,18 @@ pub(crate) async fn open_session(
         LIFETIME_SECS,
     )
     .await?;
+    signed_in(state, user_id, username, peer).await?;
+    Ok(session_cookie(&token, LIFETIME_SECS))
+}
+
+/// What follows every new session: the record, and for an administrator the
+/// address CrowdSec then leaves alone.
+async fn signed_in(
+    state: &AppState,
+    user_id: i64,
+    username: &str,
+    peer: &str,
+) -> Result<(), AppError> {
     audit::record(state, username, "login", peer, true).await;
     let admin = accounts::role_of(&state.pool, user_id).await? == Some(Role::Admin);
     if let Ok(address) = peer.parse()
@@ -538,7 +597,7 @@ pub(crate) async fn open_session(
             ipc_client::request(&socket, request, ROOT_CHECK_WAIT).await;
         });
     }
-    Ok(session_cookie(&token, LIFETIME_SECS))
+    Ok(())
 }
 
 /// Returns the `Set-Cookie` value that clears the cookie.
@@ -553,6 +612,15 @@ pub(crate) async fn returning_admin(
     user: &CurrentUser,
 ) -> Result<Option<String>, AppError> {
     let actor = support::actor(&state.pool, &user.token_hash).await?;
+    // Only while the session this was opened from still stands: signing out
+    // everywhere or changing the password ends that way back too.
+    let origin = support::origin(&state.pool, &user.token_hash).await?;
+    if accounts::find_session(&state.pool, &origin, unix_now())
+        .await?
+        .is_none()
+    {
+        return Ok(None);
+    }
     let Some(admin) = accounts::find_user(&state.pool, &actor).await? else {
         return Ok(None);
     };
@@ -560,6 +628,7 @@ pub(crate) async fn returning_admin(
         return Ok(None);
     }
     let cookie = open_session(state, admin.id, admin.username.as_str(), "return").await?;
+    accounts::delete_session(&state.pool, &origin).await?;
     Ok(Some(cookie))
 }
 
@@ -575,12 +644,13 @@ pub(crate) async fn open_actor_session(
     user_id: i64,
     username: &str,
     actor: &str,
+    origin: &str,
     ttl: i64,
 ) -> Result<[String; 2], AppError> {
     let token = random_token()?;
     let digest = token_digest(&token);
     let csrf = random_token()?;
     accounts::create_session(&state.pool, user_id, &digest, &csrf, unix_now(), ttl).await?;
-    support::set_actor(&state.pool, &digest, actor).await?;
+    support::set_actor(&state.pool, &digest, actor, origin).await?;
     Ok([session_cookie(&token, ttl), marker_cookie(username)])
 }

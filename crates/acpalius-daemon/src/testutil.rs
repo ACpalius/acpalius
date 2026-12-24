@@ -177,6 +177,7 @@ pub fn layout() -> (tempfile::TempDir, Layout) {
         mariadb_conf: root.join("mariadb/99-acpalius.cnf"),
         postgresql_etc: root.join("postgresql"),
         panel_dir: root.join("panel"),
+        panel_tls_dir: root.join("panel-tls"),
         web_dropin: root.join("acpalius-web.service.d/listen.conf"),
         nft_conf: root.join("nftables.conf"),
         crowdsec_dir: root.join("crowdsec"),

@@ -183,6 +183,12 @@ impl<R: CommandRunner> Watchdog<R> {
                 alerts
             };
             if round.is_multiple_of(HEALTH_ROUNDS) {
+                let now = unix_now();
+                if let Err(error) =
+                    crate::crowdsec::expire_admins(self.runner.as_ref(), &self.layout, now).await
+                {
+                    tracing::warn!(%error, "old administrator addresses stay on the whitelist");
+                }
                 alerts.extend(self.check_health(unix_now()).await);
                 alerts.extend(self.check_updates(unix_now()).await);
                 self.back_up(unix_now()).await;

@@ -94,6 +94,8 @@ pub fn restart_stale() -> Result<(), PackagesError> {
             "--no-legend",
             "--state=active",
             "acpalius-fpm-*.service",
+            // The database manager runs the same PHP.
+            "acpalius-dbadmin.service",
         ])
         .output()?;
     for unit in String::from_utf8_lossy(&listed.stdout)

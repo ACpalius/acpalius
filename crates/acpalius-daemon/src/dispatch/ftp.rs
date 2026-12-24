@@ -65,6 +65,11 @@ fn options(
     ]
 }
 
+/// The folder of one line of the password file.
+fn home_of(line: &str) -> Option<&str> {
+    line.split(':').nth(5)?.strip_suffix("/./")
+}
+
 /// One line of the password file. Every field is a checked type or a number,
 /// and none of them can hold a `:` or a newline.
 fn passwd_line(name: &str, hash: &str, uid: u32, gid: u32, home: &str) -> String {
@@ -87,7 +92,7 @@ fn put(target: &Path, contents: &str, mode: u32) -> std::io::Result<()> {
     }
     let mut staged = target.as_os_str().to_owned();
     staged.push(".tmp");
-    StagedFile::write(target.to_path_buf(), staged.into(), contents)?
+    StagedFile::write_mode(target.to_path_buf(), staged.into(), contents, mode)?
         .commit()?
         .discard()?;
     #[cfg(unix)]
@@ -249,6 +254,29 @@ impl<R: CommandRunner> Dispatcher<R> {
 
     /// The accounts, if the server is on. Nothing to do while it is off: they
     /// are written when it is turned on.
+    /// The folders were checked when the password file was built. A site user
+    /// can have swapped one for a link since, which the FTP server would follow
+    /// at the next sign-in: such an account is taken out again.
+    // shortcut: looked at every few seconds, not at each sign-in; a mount only
+    // root can change per account would close the gap.
+    pub async fn check_ftp_homes(&self) {
+        let passwd = self.layout.ftp_dir.join("pureftpd.passwd");
+        let Ok(lines) = fs::read_to_string(passwd) else {
+            return;
+        };
+        let moved = lines
+            .lines()
+            .filter_map(home_of)
+            .any(|home| fs::canonicalize(home).map_or(true, |real| real != Path::new(home)));
+        if !moved {
+            return;
+        }
+        let _gate = self.gate.lock().await;
+        if let Err(error) = self.sync_ftp().await {
+            tracing::warn!(%error, "an FTP account may lead outside its site");
+        }
+    }
+
     pub(super) async fn sync_ftp(&self) -> Result<(), Failure> {
         if !self.ftp_on().await || !self.ftp_installed() {
             return Ok(());
@@ -410,6 +438,11 @@ impl<R: CommandRunner> Dispatcher<R> {
         let dir = &self.layout.ftp_dir;
         let passwd = dir.join("pureftpd.passwd");
         let pdb = dir.join("pureftpd.pdb");
+        let before = fs::read_to_string(&passwd).unwrap_or_default();
+        // An account that left, or whose password or folder changed.
+        let gone = before
+            .lines()
+            .any(|old| !lines.lines().any(|line| line == old));
         put(&passwd, &lines, 0o600)?;
         let built = self
             .runner
@@ -427,6 +460,23 @@ impl<R: CommandRunner> Dispatcher<R> {
         if !built.success {
             return Err(broken("pure-pw", built.stderr));
         }
+        if gone {
+            // Open sessions keep their rights. `kill` takes every process of
+            // the unit, however it was generated; then the server starts again.
+            let _ = self.runner.run("systemctl", &["kill", SERVICE]).await;
+            self.ftp_service("restart").await?;
+        }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod home_tests {
+    use super::{home_of, passwd_line};
+
+    #[test]
+    fn the_folder_is_read_back_from_its_line() {
+        let line = passwd_line("s1_a", "$6$x", 1001, 1001, "/home/s1/htdocs/a.example");
+        assert_eq!(home_of(line.trim_end()), Some("/home/s1/htdocs/a.example"));
     }
 }

@@ -153,7 +153,17 @@ fn cell(text: &str) -> String {
     } else {
         ""
     };
-    format!("\"{guard}{}\"", text.replace('"', "\"\""))
+    // Spreadsheets that split on `;` or tabs make new cells inside this one.
+    let mut inner = String::with_capacity(text.len());
+    let mut split = false;
+    for c in text.chars() {
+        if split && matches!(c, '=' | '+' | '-' | '@') {
+            inner.push('\'');
+        }
+        split = matches!(c, ';' | '\t' | '\r' | '\n');
+        inner.push(c);
+    }
+    format!("\"{guard}{}\"", inner.replace('"', "\"\""))
 }
 
 /// The whole audit log as a download.

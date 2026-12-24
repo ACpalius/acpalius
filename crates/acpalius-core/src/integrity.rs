@@ -52,8 +52,9 @@ pub fn snapshot(root: &Path) -> Snapshot {
         };
         for entry in entries.flatten() {
             let name = format!("{dir}/{}", entry.file_name().to_string_lossy());
-            // Its backup and temporary file too; sshd reads only `*.conf`.
-            if !name.starts_with(OWN) {
+            // Its backup and temporary file too; sshd reads only `*.conf`, so
+            // any other `.conf` with a look-alike name is watched.
+            if name != OWN && !(name.starts_with(OWN) && !name.ends_with(".conf")) {
                 add(&mut snapshot, root, name);
             }
         }

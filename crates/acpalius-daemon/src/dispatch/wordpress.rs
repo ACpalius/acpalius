@@ -6,6 +6,8 @@
 //! input, so neither shows in the process list. Root never reads the site's
 //! folders; whether WordPress is already there is asked of WP-CLI itself.
 
+use std::collections::HashSet;
+use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use acpalius_core::auth::random_token;
@@ -52,9 +54,40 @@ fn nothing_newer(stderr: &str) -> bool {
         })
 }
 
+/// Holds a site's one WordPress run; let go when dropped.
+struct Busy<'a> {
+    sites: &'a Mutex<HashSet<SiteId>>,
+    id: SiteId,
+}
+
+impl Drop for Busy<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut sites) = self.sites.lock() {
+            sites.remove(&self.id);
+        }
+    }
+}
+
 impl<R: CommandRunner> Dispatcher<R> {
+    fn wordpress_run(&self, id: SiteId) -> Result<Busy<'_>, (ErrorCode, String)> {
+        let claimed = self
+            .wordpress_busy
+            .lock()
+            .is_ok_and(|mut sites| sites.insert(id));
+        if !claimed {
+            return refuse(
+                ErrorCode::Conflict,
+                "WordPress is already busy on this site",
+            );
+        }
+        Ok(Busy {
+            sites: &self.wordpress_busy,
+            id,
+        })
+    }
+
     pub(super) async fn install_wordpress(&self, id: SiteId, install: WpInstall) -> Outcome {
-        let _gate = self.gate.lock().await;
+        let _busy = self.wordpress_run(id)?;
         let site = db::get_site(&self.pool, id)
             .await
             .map_err(|e| internal("site lookup")(&e))?;
@@ -73,7 +106,10 @@ impl<R: CommandRunner> Dispatcher<R> {
         {
             return refuse(ErrorCode::Conflict, "WordPress is already installed");
         }
-        let (name, password) = self.site_database(&site, DATABASE_SUFFIX).await?;
+        let (name, password) = {
+            let _gate = self.gate.lock().await;
+            self.site_database(&site, DATABASE_SUFFIX).await?
+        };
         let path = self.layout.site_project_dir(&site.site_user, &site.domain);
         let path_arg = format!("--path={path}");
 
@@ -117,22 +153,32 @@ impl<R: CommandRunner> Dispatcher<R> {
         } else {
             "install"
         };
-        self.wp(
-            &site,
-            &[
-                "core",
-                command,
-                &path_arg,
-                &url,
-                &title,
-                &admin,
-                &email,
-                "--prompt=admin_password",
-                "--skip-email",
-            ],
-            Some(&format!("{}\n", install.password.expose())),
-        )
-        .await?;
+        let installed = self
+            .wp(
+                &site,
+                &[
+                    "core",
+                    command,
+                    &path_arg,
+                    &url,
+                    &title,
+                    &admin,
+                    &email,
+                    "--prompt=admin_password",
+                    "--skip-email",
+                ],
+                Some(&format!("{}\n", install.password.expose())),
+            )
+            .await;
+        if let Err(failure) = installed {
+            // Settings without tables: whoever comes first would install it.
+            let config = format!("{path}/wp-config.php");
+            let remove = ["-u", site.site_user.as_str(), "--", "rm", "-f", &config];
+            if let Err(error) = self.runner.run("runuser", &remove).await {
+                tracing::warn!(site_id = %id, %error, "wp-config.php stays");
+            }
+            return Err(failure);
+        }
         store::mark_installed(&self.pool, id)
             .await
             .map_err(|e| internal("WordPress state")(&e))?;
@@ -234,7 +280,7 @@ impl<R: CommandRunner> Dispatcher<R> {
     /// Saves the database next to the site, outside its web root, then updates
     /// WordPress. Nothing is updated when the copy cannot be made.
     pub(super) async fn wordpress_update(&self, id: SiteId) -> Outcome {
-        let _gate = self.gate.lock().await;
+        let _busy = self.wordpress_run(id)?;
         let site = db::get_site(&self.pool, id)
             .await
             .map_err(|e| internal("site lookup")(&e))?;
@@ -311,6 +357,32 @@ impl<R: CommandRunner> Dispatcher<R> {
 
     /// One WP-CLI command as the site's user. A failure says which step it was;
     /// what WP-CLI wrote goes to the log, not to the page.
+    /// What a WP-CLI command that only reads prints.
+    pub(super) async fn wp_read(
+        &self,
+        site: &Site,
+        args: &[&str],
+    ) -> Result<String, super::Failure> {
+        let php = format!("/usr/bin/php{}", site.php_version.as_str());
+        let cli = self.layout.wp_cli.display().to_string();
+        let mut full = vec![
+            "-u",
+            site.site_user.as_str(),
+            "--",
+            &php,
+            "-d",
+            PHP_MEMORY,
+            &cli,
+        ];
+        full.extend_from_slice(args);
+        let output = self.runner.run("runuser", &full).await?;
+        if output.success {
+            Ok(output.stdout)
+        } else {
+            Err(super::copy::refused("wp", &output.stderr))
+        }
+    }
+
     pub(super) async fn wp(&self, site: &Site, args: &[&str], input: Option<&str>) -> Outcome {
         let php = format!("/usr/bin/php{}", site.php_version.as_str());
         let cli = self.layout.wp_cli.display().to_string();

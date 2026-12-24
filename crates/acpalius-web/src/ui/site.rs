@@ -8,6 +8,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use acpalius_core::admin::PANEL_DOMAIN_SETTING;
 use acpalius_core::db::access::{self, Access, Addresses, WwwRedirect};
+use acpalius_core::db::accounts;
 use acpalius_core::db::panel::{self, SshKey};
 use acpalius_core::db::services::{self as store, Database};
 use acpalius_core::db::{self, DbError, config, traffic};
@@ -652,11 +653,16 @@ async fn status(
 async fn retry(
     State(state): State<AppState>,
     Path(id): Path<String>,
-    _request: Protected<Nothing>,
+    request: Protected<Nothing>,
 ) -> Page {
     let Some(id) = parse_site_id(&id) else {
         return not_found();
     };
+    // A retried copy reads the source site again, which only an administrator
+    // may ask for.
+    if !request.user.is_admin() && panel::copy_source(&state.pool, id).await?.is_some() {
+        return Ok(axum::http::StatusCode::FORBIDDEN.into_response());
+    }
     let result = panel::request_site_job(&state.pool, id, JobKind::ProvisionSite).await;
     after_change(&format!("/sites/{id}"), result.map(drop))
 }
@@ -1102,6 +1108,17 @@ async fn add_key(
         return redirect(&format!("{tab}?error=invalid_key"));
     };
     let result = panel::add_ssh_key(&state.pool, id, &name, &key).await;
+    if let Ok((key_id, _)) = &result
+        && !request.user.is_admin()
+    {
+        accounts::set_added_by(
+            &state.pool,
+            accounts::Added::SshKey,
+            *key_id,
+            request.user.id,
+        )
+        .await?;
+    }
     after_change(&tab, result.map(drop))
 }
 

@@ -339,6 +339,12 @@ fn check(directive: &Directive, context: Context, rules: &VhostRules) -> Result<
                 _ => false,
             }
         }
+        "try_files" | "index" => args.iter().all(|path| fixed_path(path, false)),
+        "error_page" => args.last().is_some_and(|path| fixed_path(path, false)),
+        "rewrite" => match args[..] {
+            [pattern, path, ..] => fixed_path(path, captures_whole_segments(pattern)),
+            _ => false,
+        },
         "include" => args == ["fastcgi_params"],
         "fastcgi_pass" => args == [format!("unix:{}", rules.fpm_socket).as_str()],
         name if PLAIN.contains(&name) => true,
@@ -349,6 +355,41 @@ fn check(directive: &Directive, context: Context, rules: &VhostRules) -> Result<
     } else {
         fail(line, format!("this value of '{name}' is not allowed"))
     }
+}
+
+/// Whether the path part of an argument cannot be made to hold `..` by what
+/// its variables stand for. `$uri` is already normalised; a capture only when
+/// `captures` says it holds whole path segments.
+fn fixed_path(arg: &str, captures: bool) -> bool {
+    let path = arg.split('?').next().unwrap_or(arg);
+    // `$is_args$args` starts the query without a written `?`.
+    let path = path.split("$is_args").next().unwrap_or(path);
+    path.match_indices('$').all(|(at, _)| {
+        let rest = &path[at + 1..];
+        let name: String = rest
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+            .collect();
+        match name.as_str() {
+            "uri" | "document_uri" => true,
+            capture if captures && capture.len() == 1 && capture != "0" => {
+                let before = &path[..at];
+                let after = &rest[1..];
+                capture.bytes().all(|b| b.is_ascii_digit())
+                    && (before.is_empty() || before.ends_with('/'))
+                    && (after.is_empty() || after.starts_with('/'))
+            }
+            _ => false,
+        }
+    })
+}
+
+/// One group, running from a `/` to the end of the URI, takes whole segments.
+fn captures_whole_segments(pattern: &str) -> bool {
+    pattern.matches('(').count() == 1
+        && ["/(.*)$", "/(.*)", "(/.*)$", "(/.*)"]
+            .iter()
+            .any(|end| pattern.ends_with(end))
 }
 
 /// Accepts `server` blocks for this site's domain and nothing else.
