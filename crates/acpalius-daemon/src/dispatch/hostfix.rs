@@ -199,6 +199,7 @@ impl<R: CommandRunner> Dispatcher<R> {
             if let Err(error) = config::set_setting(&self.pool, QUOTA_TOLD, "").await {
                 tracing::warn!(%error, "cannot clear the quota notice");
             }
+            self.apply_all_quotas().await;
             return Ok(DaemonResponse::Done);
         }
         if let Err(error) = self
@@ -250,9 +251,31 @@ impl<R: CommandRunner> Dispatcher<R> {
                     tracing::warn!(%error, "cannot clear the quota notice");
                 }
                 tracing::info!(%point, "user quotas turned on");
+                self.apply_all_quotas().await;
                 Ok(DaemonResponse::Done)
             }
             Err(error) => Err(fail(&error)),
+        }
+    }
+
+    /// The sites made while quotas were off have none yet.
+    async fn apply_all_quotas(&self) {
+        let Ok(sites) = acpalius_core::db::panel::list_sites(&self.pool).await else {
+            tracing::warn!("disk limits are not applied yet: the sites could not be read");
+            return;
+        };
+        for site in sites {
+            // A site still being set up gets its limit from that.
+            if !matches!(
+                site.status,
+                acpalius_core::models::SiteStatus::Active
+                    | acpalius_core::models::SiteStatus::Suspended
+            ) {
+                continue;
+            }
+            if let Err(error) = self.cages.apply_quota(&site).await {
+                tracing::warn!(site_id = %site.id, %error, "disk limit not applied");
+            }
         }
     }
 

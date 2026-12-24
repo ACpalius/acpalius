@@ -38,7 +38,10 @@ impl<R: CommandRunner> Dispatcher<R> {
         self.cron.sync(&site, &jobs).await?;
         for job in jobs.iter().filter(|job| job.run_requested) {
             // The request is spent either way; a start that failed is logged.
-            if let Err(error) = self.cron.start(&site, job).await {
+            // A suspended site runs nothing, asked for or not.
+            if site.status == SiteStatus::Active
+                && let Err(error) = self.cron.start(&site, job).await
+            {
                 tracing::warn!(site_id = %id, task = job.id, %error, "could not start the task");
             }
             store::clear_run_request(&self.pool, id, job.id).await?;
@@ -92,8 +95,24 @@ impl<R: CommandRunner> Dispatcher<R> {
             .map_err(|error| (ErrorCode::BadRequest, error.to_string()))?;
         let project = self.layout.site_project_dir(&site.site_user, &site.domain);
         let path = std::path::Path::new(&project).join(script.as_str());
-        match tokio::fs::metadata(&path).await {
-            Ok(meta) if meta.is_file() => Ok(DaemonResponse::Done),
+        // Asked as the site user: a link the site planted shows it nothing that
+        // it could not see itself.
+        let found = self
+            .runner
+            .run(
+                "runuser",
+                &[
+                    "-u",
+                    site.site_user.as_str(),
+                    "--",
+                    "test",
+                    "-f",
+                    &path.display().to_string(),
+                ],
+            )
+            .await;
+        match found {
+            Ok(output) if output.success => Ok(DaemonResponse::Done),
             _ => Err((ErrorCode::NotFound, "no such file".into())),
         }
     }

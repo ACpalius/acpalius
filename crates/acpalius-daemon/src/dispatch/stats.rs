@@ -57,9 +57,20 @@ impl<R: CommandRunner> Dispatcher<R> {
         let site = db::get_site(&self.pool, id).await?;
         // Inside the site's own directory, so it is read as the site user.
         let home = self.layout.site_dir(&site.site_user);
-        // A walk over a big site must not slow the others down. The semaphore
-        // is never closed, so a permit always comes.
-        let permit = self.counting.acquire().await.ok();
+        // A walk over a big site must not slow the others down, and a request
+        // that waited would hold one of the daemon's connections meanwhile.
+        let Ok(permit) = self.counting.try_acquire() else {
+            let stats = self
+                .stats_cache
+                .lock()
+                .ok()
+                .and_then(|cache| cache.get(&id).map(|(_, stats)| stats.clone()))
+                .unwrap_or_else(|| SiteStats {
+                    disk_mb: None,
+                    databases: Vec::new(),
+                });
+            return Ok(DaemonResponse::SiteStats { stats });
+        };
         let user = site.site_user.as_str();
         let du = [
             "-u", user, "--", "nice", "-n", "19", "ionice", "-c", "3", "du", "-sb", &home,

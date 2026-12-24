@@ -2,6 +2,7 @@
 
 use std::net::SocketAddr;
 
+use crate::auth::limit::address_key;
 use acpalius_core::auth::{AuthError, random_token, token_digest};
 use acpalius_core::db::accounts::{self, ApiKey};
 use acpalius_core::models::ApiScope;
@@ -40,7 +41,7 @@ impl FromRequestParts<AppState> for ApiAuth {
             .get::<ConnectInfo<SocketAddr>>()
             .map(|ConnectInfo(address)| address.ip().to_canonical())
             .ok_or(ApiError::Unauthorized)?;
-        let address = peer.to_string();
+        let address = address_key(&peer.to_string());
         if state.auth.bad_keys.is_blocked(&address) {
             return Err(ApiError::TooManyRequests);
         }

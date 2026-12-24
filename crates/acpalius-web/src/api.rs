@@ -131,7 +131,15 @@ async fn single_sign_on(
         .ok_or(ApiError::Conflict)?;
     let token = random_token().map_err(|_| ApiError::Internal)?;
     let expires = unix_now() + SSO_SECS;
-    support::create_link(&state.pool, &token_digest(&token), user, "", expires).await?;
+    support::create_link(
+        &state.pool,
+        &token_digest(&token),
+        user,
+        "",
+        expires,
+        Some(key.id),
+    )
+    .await?;
     tracing::info!(api_key = %key.name, site_id = %id, "sign-in link made");
     let body = json!({ "path": format!("/support/{token}"), "expires_in": SSO_SECS });
     Ok((StatusCode::CREATED, Json(body)).into_response())
@@ -327,7 +335,7 @@ async fn list_keys(
 }
 
 async fn add_key(
-    _: ApiAuth,
+    ApiAuth(caller): ApiAuth,
     State(state): State<AppState>,
     Path(id): Path<i64>,
     input: Result<Json<AddKey>, JsonRejection>,
@@ -337,16 +345,25 @@ async fn add_key(
     let name = Label::parse(&input.name).map_err(|_| ApiError::Invalid)?;
     let key = SshPublicKey::parse(&input.public_key).map_err(|_| ApiError::Invalid)?;
     let (key_id, job) = panel::add_ssh_key(&state.pool, id, &name, &key).await?;
+    let detail = format!(
+        "site {}: {} (API key {})",
+        id.get(),
+        key.fingerprint(),
+        caller.id
+    );
+    acpalius_core::db::audit::record(&state.pool, "@api", "ssh.add", &detail, true).await?;
     let reply = Json(json!({ "key_id": key_id, "job_id": job }));
     Ok((StatusCode::ACCEPTED, reply).into_response())
 }
 
 async fn remove_key(
-    _: ApiAuth,
+    ApiAuth(caller): ApiAuth,
     State(state): State<AppState>,
     Path((id, key_id)): Path<(i64, i64)>,
 ) -> Result<Response, ApiError> {
     let job = panel::delete_ssh_key(&state.pool, site_id(id)?, key_id).await?;
+    let detail = format!("site {id}: key {key_id} (API key {})", caller.id);
+    acpalius_core::db::audit::record(&state.pool, "@api", "ssh.remove", &detail, true).await?;
     Ok((StatusCode::ACCEPTED, Json(json!({ "job_id": job }))).into_response())
 }
 

@@ -256,6 +256,8 @@ texts! {
     wp_password_once: "WordPress admin password, shown once", "WordPress yönetici parolası, bir kez gösterilir";
     error_wordpress: "WordPress could not be installed. The task log has the step that failed.",
         "WordPress kurulamadı. Görev günlüğünde hangi adımın başarısız olduğu yazıyor.";
+    error_wordpress_tls: "Get a certificate for the site first: one-click sign-in does not go over plain HTTP.",
+        "Önce site için sertifika alın: tek tıkla giriş düz HTTP üzerinden yapılmaz.";
     php_version: "PHP version", "PHP sürümü";
     memory: "Memory limit (MB)", "Bellek sınırı (MB)";
     cpu: "CPU limit (%, 100 is one core)", "İşlemci sınırı (%, 100 bir çekirdek)";
@@ -777,6 +779,7 @@ texts! {
     migrate_ftp_folder_hint: "/ for the whole FTP account, or for example /htdocs/example.com", "Tüm FTP hesabı için /, ya da örneğin /htdocs/example.com";
     migrate_ftp_kind: "What the site is", "Site türü";
     migrate_ftp_static: "Static (no PHP)", "Statik (PHP yok)";
+    migrate_ftp_insecure: "The FTP server has a self-signed certificate or no TLS. Connect anyway: the password can be read on the way.", "FTP sunucusunun sertifikası kendinden imzalı ya da TLS yok. Yine de bağlan: parola yolda okunabilir.";
     migrate_port_hint: "22 for SSH, 21 for FTP", "SSH için 22, FTP için 21";
     migrate_user_hint: "root moves every site and database. CloudPanel lets only root read its site list, so use root for a CloudPanel server (SSH must allow root to sign in with a password), or move one site's files over FTP.", "root tüm siteleri ve veritabanlarını taşır. CloudPanel site listesini yalnızca root'a açar; bu yüzden CloudPanel sunucusu için root kullanın (SSH'ın root'un parolayla girişine izin vermesi gerekir) ya da tek bir sitenin dosyalarını FTP ile taşıyın.";
     migrate_password: "Password", "Parola";
@@ -1521,8 +1524,9 @@ texts! {
     ftp_delete_confirm: "Delete this FTP account? Its files stay in the site.", "Bu FTP hesabı silinsin mi? Dosyalar sitede kalır.";
     error_ftp_name: "The user name must be lowercase letters and digits and start with a letter.", "Kullanıcı adı küçük harf ve rakamdan oluşmalı, harfle başlamalı.";
     error_ftp_folder: "That folder is not allowed. Use plain names below the project folder, without dots at the start.", "Bu klasöre izin yok. Proje klasörünün altında, başında nokta olmayan düz adlar kullanın.";
-    error_ftp_password: "The password has characters that are not allowed, or is longer than 128.", "Parolada izin verilmeyen karakterler var ya da 128 karakterden uzun.";
+    error_ftp_password: "An FTP password needs 12 to 128 characters, none of them control characters.", "FTP parolası 12 ile 128 karakter arasında olmalı ve denetim karakteri içermemeli.";
     error_ftp_limit: "A site can have at most 20 FTP accounts.", "Bir siteye en fazla 20 FTP hesabı eklenebilir.";
+    error_item_limit: "This site has reached its limit. Remove one first.", "Bu sitede sınıra ulaşıldı. Önce birini silin.";
     error_ftp_taken: "That FTP user name is taken, or the site is not set up.", "Bu FTP kullanıcı adı alınmış ya da site kurulu değil.";
     error_ftp_failed: "The password could not be made. Try again.", "Parola üretilemedi. Yeniden deneyin.";
     acme_server_title: "Let's Encrypt server", "Let's Encrypt sunucusu";
@@ -1545,6 +1549,7 @@ texts! {
     panel_le_need_cloudflare: "DNS-01 needs your own Cloudflare token (Account → Cloudflare).", "DNS-01 için kendi Cloudflare token'ınız gerekir (Hesabım → Cloudflare).";
     error_acme_no_panel: "The panel has no public name yet. Save one first.", "Panelin henüz bir genel adı yok. Önce bir ad kaydedin.";
     error_acme_not_admin: "Only an administrator can get the panel's certificate.", "Panelin sertifikasını yalnızca yönetici alabilir.";
+    error_acme_busy: "An order for this site is running or has just failed. Try again in a minute.", "Bu site için bir sipariş sürüyor ya da az önce başarısız oldu. Bir dakika sonra yeniden deneyin.";
     email_unverified: "Waiting for verification", "Doğrulama bekliyor";
     error_email_apex: "Email Routing works on a whole Cloudflare zone, so it is offered only for a domain that is a zone of its own, not for a subdomain.", "E-posta yönlendirme tüm Cloudflare bölgesi üzerinde çalışır; bu yüzden yalnızca kendi başına bir bölge olan alan adı için sunulur, alt alan adı için değil.";
     error_email_unverified: "That destination address has not been verified yet. Open the link in the message Cloudflare sent to it.", "Bu hedef adres henüz doğrulanmadı. Cloudflare'in ona gönderdiği iletideki bağlantıyı açın.";
@@ -1705,6 +1710,7 @@ impl Texts {
             "invalid" => Some(self.error_invalid),
             "invalid_key" => Some(self.error_invalid_key),
             "wordpress" => Some(self.error_wordpress),
+            "wordpress_tls" => Some(self.error_wordpress_tls),
             "app_php" => Some(self.error_app_php),
             "manager_off" => Some(self.error_manager_off),
             "manager_tool" => Some(self.error_manager_tool),
@@ -1735,6 +1741,7 @@ impl Texts {
             "ftp_folder" => Some(self.error_ftp_folder),
             "ftp_password" => Some(self.error_ftp_password),
             "ftp_limit" => Some(self.error_ftp_limit),
+            "item_limit" => Some(self.error_item_limit),
             "ftp_taken" => Some(self.error_ftp_taken),
             "ftp_failed" => Some(self.error_ftp_failed),
             "daemon" => Some(self.error_daemon),
@@ -1766,6 +1773,7 @@ impl Texts {
             "acme_method" => Some(self.error_acme_method),
             "acme_no_panel" => Some(self.error_acme_no_panel),
             "acme_not_admin" => Some(self.error_acme_not_admin),
+            "acme_busy" => Some(self.error_acme_busy),
             "php_config" => Some(self.error_php_config),
             "service_config" => Some(self.error_service_config),
             "rejected" => Some(self.error_rejected),

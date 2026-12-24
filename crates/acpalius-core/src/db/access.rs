@@ -115,6 +115,19 @@ fn domains(text: &str) -> Result<Vec<DomainName>, ValidationError> {
 
 /// Saves the addresses. A name that another site or the panel already answers
 /// to is a `Conflict`: one account must not take another's visitors.
+/// Whether a site answers to `name`: its own, its `www`, or one it redirects.
+pub async fn name_of_a_site(pool: &SqlitePool, name: &DomainName) -> Result<bool, DbError> {
+    let sites: Vec<(String, String)> = sqlx::query_as("SELECT domain, redirect_domains FROM sites")
+        .fetch_all(pool)
+        .await?;
+    let name = name.as_str();
+    Ok(sites.iter().any(|(domain, extra)| {
+        domain == name
+            || name.strip_prefix("www.") == Some(domain.as_str())
+            || extra.lines().any(|line| line == name)
+    }))
+}
+
 pub async fn set_addresses(
     pool: &SqlitePool,
     id: SiteId,
@@ -135,14 +148,13 @@ pub async fn set_addresses(
         .await?;
     let mut own = None;
     let mut taken: Vec<String> = panel.into_iter().collect();
-    for (other, domain, www, extra) in sites {
+    for (other, domain, _, extra) in sites {
         if other == id.get() {
             own = Some(domain);
             continue;
         }
-        if !www.is_empty() {
-            taken.push(format!("www.{domain}"));
-        }
+        // With or without a redirect today: the name belongs to that site.
+        taken.push(format!("www.{domain}"));
         taken.extend(extra.lines().map(str::to_owned));
         taken.push(domain);
     }
@@ -331,6 +343,31 @@ pub async fn egress_sites(
         let set_up = matches!(status.as_str(), "active" | "suspended")
             || applying.is_some_and(|site| site.get() == id);
         if set_up && leaving.is_none_or(|site| site.get() != id) {
+            sites.push((SiteUser::parse(&user)?, Egress::parse(&egress)?));
+        }
+    }
+    Ok(sites)
+}
+
+/// The limited sites whose setup failed. Some of them have an account that
+/// runs things all the same; the caller looks which.
+pub async fn failed_egress_sites(
+    pool: &SqlitePool,
+    applying: Option<SiteId>,
+    leaving: Option<SiteId>,
+) -> Result<Vec<(SiteUser, Egress)>, DbError> {
+    let rows: Vec<(i64, String, String)> = sqlx::query_as(
+        "SELECT id, site_user, egress FROM sites
+         WHERE egress != '' AND status = 'failed' ORDER BY id",
+    )
+    .fetch_all(pool)
+    .await?;
+    let mut sites = Vec::new();
+    for (id, user, egress) in rows {
+        if [applying, leaving]
+            .iter()
+            .all(|skipped| skipped.is_none_or(|site| site.get() != id))
+        {
             sites.push((SiteUser::parse(&user)?, Egress::parse(&egress)?));
         }
     }

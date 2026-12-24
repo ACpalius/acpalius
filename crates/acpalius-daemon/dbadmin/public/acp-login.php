@@ -71,11 +71,17 @@ $data = json_encode(
 <style>body{font:16px/1.5 system-ui,sans-serif;margin:3rem auto;max-width:34rem;padding:0 1rem;color:#0d1b2a}</style>
 </head>
 <body>
-<p id="state">Signing in…</p>
+<p id="state">Open the database <strong><?= htmlspecialchars($login['db'], ENT_QUOTES) ?></strong>?</p>
+<p><button id="go" type="button">Sign in</button></p>
 <script>
 (async () => {
   const login = <?= $data ?>;
   const state = document.getElementById('state');
+  // A link alone must not sign anybody in: somebody else may have made it.
+  const go = document.getElementById('go');
+  await new Promise((resolve) => go.addEventListener('click', resolve, { once: true }));
+  go.remove();
+  state.textContent = 'Signing in…';
   const fail = () => {
     state.textContent = 'The sign-in did not work. Open the database from the panel again.';
   };

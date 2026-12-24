@@ -59,14 +59,39 @@ pub struct Committed {
 impl StagedFile {
     /// `staged` must be on the same filesystem as `target`.
     pub fn write(target: PathBuf, staged: PathBuf, contents: &str) -> io::Result<Self> {
+        Self::create(target, staged, contents, None)
+    }
+
+    /// As [`write`](Self::write), for a secret: the file has `mode` from the
+    /// moment it exists, so there is no time in which others can read it.
+    pub fn write_mode(
+        target: PathBuf,
+        staged: PathBuf,
+        contents: &str,
+        mode: u32,
+    ) -> io::Result<Self> {
+        Self::create(target, staged, contents, Some(mode))
+    }
+
+    fn create(
+        target: PathBuf,
+        staged: PathBuf,
+        contents: &str,
+        mode: Option<u32>,
+    ) -> io::Result<Self> {
         match fs::remove_file(&staged) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
             _ => {}
         }
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&staged)?;
+        let mut options = OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        if let Some(mode) = mode {
+            std::os::unix::fs::OpenOptionsExt::mode(&mut options, mode);
+        }
+        #[cfg(not(unix))]
+        let _ = mode;
+        let mut file = options.open(&staged)?;
         // Armed before writing, so a failed write does not leave the file behind.
         let this = Self {
             target,

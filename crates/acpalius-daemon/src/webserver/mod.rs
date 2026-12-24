@@ -210,7 +210,13 @@ fn access_lines(layout: &Layout, site: &Site, access: &Access) -> Vec<String> {
     } else {
         lines.extend(cloudflare_real_ip());
     }
-    if access.auth_enabled {
+    // With folders that have users of their own, the map of those folders
+    // carries the site-wide sign-in too: `auth_basic` may be given only once.
+    let folders = access
+        .path_rules
+        .iter()
+        .any(|rule| rule.kind == RuleKind::Protect);
+    if access.auth_enabled && !folders {
         lines.push("auth_basic \"Restricted\";".into());
         lines.push(format!(
             "auth_basic_user_file \"{}\";",
@@ -335,9 +341,9 @@ fn page_cache_lines(site: &Site) -> Vec<String> {
         format!("if ($request_method !~ ^(GET|HEAD)$) {{ set {skip} 1; }}"),
         format!("if ($query_string != \"\") {{ set {skip} 1; }}"),
         format!("if ($http_authorization != \"\") {{ set {skip} 1; }}"),
-        format!(
-            "if ($http_cookie ~* \"sess|logged_in|wordpress_|wp-postpass|comment_author|woocommerce|cart|xsrf|remember\") {{ set {skip} 1; }}"
-        ),
+        // Any cookie may be what tells a visitor apart: a list of known names
+        // misses one, and that visitor's page goes to strangers.
+        format!("if ($http_cookie != \"\") {{ set {skip} 1; }}"),
         format!(
             "if ($request_uri ~* \"/(wp-admin|wp-login|cart|checkout|my-account|admin|login|account)\") {{ set {skip} 1; }}"
         ),
@@ -432,9 +438,20 @@ fn hardening_lines(site: &Site, config: &SiteConfig) -> Vec<String> {
     lines
 }
 
-/// The word of a folder in a `map`: the folder itself and everything below it.
+/// The word of a folder in a `map`: the folder itself and everything below it,
+/// also when asked for through the front controller (`/index.php/admin`).
 fn folder_pattern(path: &str) -> String {
-    format!("\"~^{}(/|$)\"", path.replace('.', "\\."))
+    format!("\"~^(/index\\.php)?{}(/|$)\"", path.replace('.', "\\."))
+}
+
+/// What an asset location must leave to the template's deny rules: a location
+/// with a regex that matches first wins over them.
+fn asset_exclusions(site: &Site) -> &'static str {
+    match site.framework {
+        Framework::Laravel => r"(?!.*/\.)(?!/var(?:/|$))",
+        Framework::Symfony => r"(?!.*/\.)(?!/(?:storage|var)(?:/|$))",
+        _ => r"(?!.*/\.)",
+    }
 }
 
 /// The ready-made settings. Those that need a place of their own to serve
@@ -478,16 +495,16 @@ fn option_lines(site: &Site, options: VhostOptions) -> Vec<String> {
         } else {
             ""
         };
+        let skip = asset_exclusions(site);
         if options.hotlink {
             lines.push(format!(
-                "location ~* \\.(?:jpe?g|png|gif|webp|avif|svg)$ {{ valid_referers none blocked server_names \"~\\.(google|bing|yahoo|duckduckgo|yandex)\\.\"; if ($invalid_referer) {{ return 403; }}{expires} }}"
+                "location ~* \"^{skip}.*\\.(?:jpe?g|png|gif|webp|avif|svg)$\" {{ valid_referers none blocked server_names \"~\\.(google|bing|yahoo|duckduckgo|yandex)\\.\"; if ($invalid_referer) {{ return 403; }}{expires} }}"
             ));
         }
         if options.asset_cache {
-            lines.push(
-                "location ~* \\.(?:css|js|ico|woff2?|ttf|eot|mp4|webm|jpe?g|png|gif|webp|avif|svg)$ { expires 30d; }"
-                    .to_owned(),
-            );
+            lines.push(format!(
+                "location ~* \"^{skip}.*\\.(?:css|js|ico|woff2?|ttf|eot|mp4|webm|jpe?g|png|gif|webp|avif|svg)$\" {{ expires 30d; }}"
+            ));
         }
     }
     lines
@@ -511,33 +528,45 @@ fn path_rule_lines(layout: &Layout, site: &Site, access: &Access) -> (String, Ve
         std::collections::BTreeMap::new();
     for rule in &access.path_rules {
         let path = rule.path.as_str();
+        // An application with a front controller answers the same route with
+        // `/index.php` in front of it.
+        let front = format!("/index.php{path}");
+        let spellings = [path, front.as_str()];
         match rule.kind {
             RuleKind::Hide => {
-                place(
-                    &mut lines,
-                    format!("^~{path}/"),
-                    format!("location ^~ {path}/ {{ return 404; }}"),
-                );
-                place(
-                    &mut lines,
-                    format!("={path}"),
-                    format!("location = {path} {{ return 404; }}"),
-                );
+                for path in spellings {
+                    place(
+                        &mut lines,
+                        format!("^~{path}/"),
+                        format!("location ^~ {path}/ {{ return 404; }}"),
+                    );
+                    place(
+                        &mut lines,
+                        format!("={path}"),
+                        format!("location = {path} {{ return 404; }}"),
+                    );
+                }
             }
-            RuleKind::Deny => place(
-                &mut lines,
-                format!("={path}"),
-                format!("location = {path} {{ return 403; }}"),
-            ),
+            RuleKind::Deny => {
+                for path in spellings {
+                    place(
+                        &mut lines,
+                        format!("={path}"),
+                        format!("location = {path} {{ return 403; }}"),
+                    );
+                }
+            }
             RuleKind::Redirect => {
                 let (code, target) = rule.redirect();
-                place(
-                    &mut lines,
-                    format!("={path}"),
-                    format!("location = {path} {{ return {code} \"{target}\"; }}"),
-                );
+                for path in spellings {
+                    place(
+                        &mut lines,
+                        format!("={path}"),
+                        format!("location = {path} {{ return {code} \"{target}\"; }}"),
+                    );
+                }
             }
-            RuleKind::Protect if !access.auth_enabled => {
+            RuleKind::Protect => {
                 realm.push_str(&format!("    {} \"Restricted\";\n", folder_pattern(path)));
                 files.push_str(&format!(
                     "    {} \"{}\";\n",
@@ -546,7 +575,6 @@ fn path_rule_lines(layout: &Layout, site: &Site, access: &Access) -> (String, Ve
                 ));
             }
             RuleKind::IpOnly => ip_groups.entry(path).or_default().push(&rule.value),
-            RuleKind::Protect => {}
         }
     }
     if !realm.is_empty() {
@@ -554,8 +582,16 @@ fn path_rule_lines(layout: &Layout, site: &Site, access: &Access) -> (String, Ve
             format!("$acpalius_dirauth_{}", site.id),
             format!("$acpalius_dirfile_{}", site.id),
         );
+        let (other_realm, other_file) = if access.auth_enabled {
+            (
+                "\"Restricted\"",
+                layout.password_file(site.id).display().to_string(),
+            )
+        } else {
+            ("off", String::new())
+        };
         before.push_str(&format!(
-            "map $uri {auth} {{\n    default off;\n{realm}}}\n\nmap $uri {file} {{\n    default \"\";\n{files}}}\n\n"
+            "map $uri {auth} {{\n    default {other_realm};\n{realm}}}\n\nmap $uri {file} {{\n    default \"{other_file}\";\n{files}}}\n\n"
         ));
         lines.push(format!("auth_basic {auth};"));
         lines.push(format!("auth_basic_user_file {file};"));
@@ -586,6 +622,9 @@ pub fn compose_vhost(
     config: &SiteConfig,
     base: &str,
 ) -> Result<String, ApplyError> {
+    if site.status == SiteStatus::Suspended {
+        return suspended_vhost(layout, site, config, base);
+    }
     let mut access = access_lines(layout, site, &config.access);
     let geo = if config.access.cloudflare_only {
         cloudflare_geo(site)
@@ -608,9 +647,7 @@ pub fn compose_vhost(
         String::new()
     };
     let geo = geo + &zone;
-    if site.status == SiteStatus::Suspended {
-        access.push(SUSPENDED.to_owned());
-    } else if addresses.maintenance {
+    if addresses.maintenance {
         access.extend(MAINTENANCE.map(str::to_owned));
     }
     access.insert(0, challenge_location(layout));
@@ -650,6 +687,25 @@ pub fn compose_vhost(
     real_ip.extend(server_name_line(site, addresses));
     let listen = format!("unix:{}", layout.varnish_backend_socket());
     Ok(geo + &front + &vhost::compose(base, &real_ip, Some(&listen))?)
+}
+
+/// A suspended site answers 503 and nothing else. None of the settings its
+/// managers make go in: one the server cannot load (a redirect name too long
+/// for its tables) must not keep the site serving.
+fn suspended_vhost(
+    layout: &Layout,
+    site: &Site,
+    config: &SiteConfig,
+    base: &str,
+) -> Result<String, ApplyError> {
+    let mut lines = vec![challenge_location(layout), SUSPENDED.to_owned()];
+    if let Some(tls) = config.tls {
+        lines.splice(0..0, tls_lines(layout, site, tls));
+    }
+    if config.access.addresses.www != WwwRedirect::Off {
+        lines.push(format!("server_name www.{};", site.domain.as_str()));
+    }
+    Ok(vhost::compose(base, &lines, None)?)
 }
 
 /// The main config with the vhost glob replaced by an explicit list in which
@@ -917,7 +973,7 @@ impl<R: CommandRunner> VhostWriter<R> {
     async fn write_secret_file(&self, target: PathBuf, text: &str) -> Result<(), ApplyError> {
         let mut staged = target.clone().into_os_string();
         staged.push(".tmp");
-        let staged = StagedFile::write(target, staged.into(), text)?;
+        let staged = StagedFile::write_mode(target, staged.into(), text, 0o600)?;
         let path = staged.path().display().to_string();
         let owner = format!("root:{}", self.layout.web_user);
         check(self.runner.as_ref(), "chown", &[&owner, &path]).await?;

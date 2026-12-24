@@ -3,10 +3,11 @@
 //! the installer); it is there to encrypt. A plain `http://` request on the
 //! same port is sent to `https://`.
 
+use std::collections::HashMap;
 use std::io;
 use std::net::SocketAddr;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -18,11 +19,45 @@ use tokio_rustls::rustls::pki_types::pem::PemObject;
 use tokio_rustls::rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use tokio_rustls::server::TlsStream;
 
+use crate::auth::limit::address_key;
+
 /// The first byte of a TLS handshake record.
 const HANDSHAKE: u8 = 0x16;
 const OPENING: Duration = Duration::from_secs(10);
 /// Connections still opening at one time.
 const OPENING_LIMIT: usize = 128;
+/// And of those, from one address.
+const OPENING_PER_ADDRESS: usize = 8;
+
+/// Connections still opening, by address.
+type Opening = Arc<Mutex<HashMap<String, usize>>>;
+
+/// One place among those of an address, given back when dropped.
+struct Place(Opening, String);
+
+impl Place {
+    fn take(opening: &Opening, address: String) -> Option<Self> {
+        let mut open = opening.lock().unwrap_or_else(PoisonError::into_inner);
+        let count = open.entry(address.clone()).or_default();
+        if *count >= OPENING_PER_ADDRESS {
+            return None;
+        }
+        *count += 1;
+        Some(Self(opening.clone(), address))
+    }
+}
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        let mut open = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(count) = open.get_mut(&self.1) {
+            *count -= 1;
+            if *count == 0 {
+                open.remove(&self.1);
+            }
+        }
+    }
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum TlsError {
@@ -61,6 +96,7 @@ impl TlsListener {
         let local = listener.local_addr()?;
         let (send, opened) = mpsc::channel(OPENING_LIMIT);
         let limit = Arc::new(Semaphore::new(OPENING_LIMIT));
+        let opening = Opening::default();
         tokio::spawn(async move {
             while !send.is_closed() {
                 let Ok(permit) = limit.clone().acquire_owned().await else {
@@ -68,10 +104,17 @@ impl TlsListener {
                 };
                 match listener.accept().await {
                     Ok((stream, peer)) => {
+                        let address = address_key(&peer.ip().to_string());
+                        let Some(place) = Place::take(&opening, address) else {
+                            continue;
+                        };
                         let (acceptor, send) = (acceptor.clone(), send.clone());
                         tokio::spawn(async move {
                             let _permit = permit;
-                            match tokio::time::timeout(OPENING, open(stream, acceptor)).await {
+                            let opened =
+                                tokio::time::timeout(OPENING, open(stream, acceptor)).await;
+                            drop(place);
+                            match opened {
                                 Ok(Ok(Some(stream))) => {
                                     // Nobody left to serve it when this fails.
                                     let _ = send.send((stream, peer)).await;

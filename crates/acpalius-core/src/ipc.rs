@@ -350,6 +350,9 @@ pub enum DaemonRequest {
     CrowdsecPower {
         enabled: bool,
     },
+    /// Somebody stopped being an administrator, or got a new password from
+    /// another one: takes back what was handed to them outside the panel.
+    RevokeAdmin,
     /// An administrator just signed in from here: keep it out of the bans.
     TrustAddress {
         address: std::net::IpAddr,

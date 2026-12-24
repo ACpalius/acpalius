@@ -430,7 +430,9 @@ pub(super) async fn require_budget(
 ) -> Result<(), DbError> {
     let used_and_budget: (i64, i64, i64, i64) = sqlx::query_as(
         "SELECT u.budget_memory_mb, u.budget_disk_gb,
-                COALESCE((SELECT SUM(s.memory_limit_mb) FROM sites s
+                COALESCE((SELECT SUM(s.memory_limit_mb
+                              + CASE WHEN s.redis_enabled THEN s.redis_memory_mb ELSE 0 END)
+                          FROM sites s
                           JOIN user_sites us ON us.site_id = s.id WHERE us.user_id = u.id), 0),
                 COALESCE((SELECT SUM(s.disk_limit_gb) FROM sites s
                           JOIN user_sites us ON us.site_id = s.id WHERE us.user_id = u.id), 0)
@@ -449,7 +451,10 @@ pub(super) async fn require_budget(
 }
 
 /// The ceilings of every account the site is assigned to.
-async fn require_budgets_of_site(conn: &mut SqliteConnection, site: SiteId) -> Result<(), DbError> {
+pub(super) async fn require_budgets_of_site(
+    conn: &mut SqliteConnection,
+    site: SiteId,
+) -> Result<(), DbError> {
     let owners: Vec<i64> = sqlx::query_scalar("SELECT user_id FROM user_sites WHERE site_id = ?")
         .bind(site.get())
         .fetch_all(&mut *conn)

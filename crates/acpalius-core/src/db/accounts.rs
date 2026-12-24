@@ -5,8 +5,8 @@ use std::net::IpAddr;
 
 use sqlx::sqlite::{SqliteConnection, SqlitePool};
 
-use super::{DbError, conflict_on_duplicate};
-use crate::models::{ApiScope, Role, SiteCountLimit};
+use super::{DbError, conflict_on_duplicate, panel};
+use crate::models::{ApiScope, JobKind, Role, SiteCountLimit};
 use crate::validation::{Label, SiteId, Username, ValidationError};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -321,6 +321,10 @@ pub async fn set_access(
     let role_text = role.as_str();
     let max_sites_db = i64::from(max_sites.get());
     let mut tx = pool.begin().await?;
+    let before: Option<String> = sqlx::query_scalar("SELECT role FROM users WHERE id = ?")
+        .bind(user_id)
+        .fetch_optional(&mut *tx)
+        .await?;
     let changed = sqlx::query!(
         "UPDATE users SET role = ?1, max_sites = ?3 WHERE id = ?2
          AND (?1 = 'admin'
@@ -344,9 +348,102 @@ pub async fn set_access(
             DbError::Conflict
         });
     }
+    let held: Vec<i64> = sqlx::query_scalar("SELECT site_id FROM user_sites WHERE user_id = ?")
+        .bind(user_id)
+        .fetch_all(&mut *tx)
+        .await?;
     replace_sites(&mut tx, user_id, sites).await?;
     require_site_quota(&mut tx, user_id, role, max_sites_db).await?;
+    // Ends the database manager's sign-ins of the sites that are lost.
+    for site in held {
+        if sites.iter().all(|kept| kept.get() != site) {
+            panel::queue(&mut tx, SiteId::new(site)?, JobKind::SyncDatabases).await?;
+        }
+    }
+    if role != Role::Admin {
+        remove_added_access(&mut tx, user_id).await?;
+    }
+    if before.as_deref() != Some(role_text) {
+        // What was handed out under the old role does not carry over.
+        for statement in [
+            "DELETE FROM sessions WHERE user_id = ?",
+            "DELETE FROM sessions WHERE actor = (SELECT username FROM users WHERE id = ?)",
+            "DELETE FROM support_links WHERE user_id = ?",
+        ] {
+            sqlx::query(statement)
+                .bind(user_id)
+                .execute(&mut *tx)
+                .await?;
+        }
+        if role == Role::Admin {
+            sqlx::query("DELETE FROM user_roles WHERE user_id = ?")
+                .bind(user_id)
+                .execute(&mut *tx)
+                .await?;
+        } else {
+            sqlx::query("DELETE FROM api_keys WHERE added_by = ?")
+                .bind(user_id)
+                .execute(&mut *tx)
+                .await?;
+        }
+    }
     tx.commit().await?;
+    Ok(())
+}
+
+/// Removes the SSH keys and FTP accounts the account added to sites it no
+/// longer manages, and queues the daemon to rewrite their login files.
+async fn remove_added_access(conn: &mut SqliteConnection, user_id: i64) -> Result<(), DbError> {
+    for (table, kind) in [
+        ("ssh_keys", JobKind::SyncSshKeys),
+        ("site_ftp_accounts", JobKind::SyncFtp),
+    ] {
+        let lost = "added_by = ?1 AND site_id NOT IN \
+             (SELECT site_id FROM user_sites WHERE user_id = ?1)";
+        let sites: Vec<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT DISTINCT site_id FROM {table} WHERE {lost}"
+        )))
+        .bind(user_id)
+        .fetch_all(&mut *conn)
+        .await?;
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DELETE FROM {table} WHERE {lost}"
+        )))
+        .bind(user_id)
+        .execute(&mut *conn)
+        .await?;
+        for site in sites {
+            panel::queue(conn, SiteId::new(site)?, kind).await?;
+        }
+    }
+    Ok(())
+}
+
+/// The records that carry who added them.
+#[derive(Debug, Clone, Copy)]
+pub enum Added {
+    SshKey,
+    Ftp,
+    ApiKey,
+}
+
+/// Remembers which account added a record, so it goes with that account.
+pub async fn set_added_by(
+    pool: &SqlitePool,
+    what: Added,
+    id: i64,
+    user_id: i64,
+) -> Result<(), DbError> {
+    let statement = match what {
+        Added::SshKey => "UPDATE ssh_keys SET added_by = ? WHERE id = ?",
+        Added::Ftp => "UPDATE site_ftp_accounts SET added_by = ? WHERE id = ?",
+        Added::ApiKey => "UPDATE api_keys SET added_by = ? WHERE id = ?",
+    };
+    sqlx::query(statement)
+        .bind(user_id)
+        .bind(id)
+        .execute(pool)
+        .await?;
     Ok(())
 }
 
@@ -386,17 +483,41 @@ pub async fn user_exists(pool: &SqlitePool, id: i64) -> Result<bool, DbError> {
 /// Removes an account and its sessions. The last administrator stays, so the
 /// panel can always be administered.
 pub async fn delete_user(pool: &SqlitePool, id: i64) -> Result<(), DbError> {
+    let mut tx = pool.begin().await?;
+    let username: Option<String> = sqlx::query_scalar("SELECT username FROM users WHERE id = ?")
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?;
+    let held: Vec<i64> = sqlx::query_scalar("SELECT site_id FROM user_sites WHERE user_id = ?")
+        .bind(id)
+        .fetch_all(&mut *tx)
+        .await?;
     let result = sqlx::query!(
         "DELETE FROM users WHERE id = ?1
          AND (role != 'admin'
               OR EXISTS (SELECT 1 FROM users WHERE role = 'admin' AND id != ?1))",
         id
     )
-    .execute(pool)
+    .execute(&mut *tx)
     .await?;
     if result.rows_affected() == 1 {
+        // `user_sites` went with the row, so every added login is now lost.
+        remove_added_access(&mut tx, id).await?;
+        for site in held {
+            panel::queue(&mut tx, SiteId::new(site)?, JobKind::SyncDatabases).await?;
+        }
+        sqlx::query("DELETE FROM api_keys WHERE added_by = ?")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("DELETE FROM sessions WHERE actor = ?")
+            .bind(username)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
         return Ok(());
     }
+    drop(tx);
     let exists = sqlx::query_scalar!(
         r#"SELECT COUNT(*) AS "n!: i64" FROM users WHERE id = ?"#,
         id
@@ -435,6 +556,25 @@ pub async fn set_password(
     )
     .execute(&mut *tx)
     .await?;
+    sqlx::query(
+        "DELETE FROM sessions WHERE actor = (SELECT username FROM users WHERE id = ?) \
+         AND token_hash != ?",
+    )
+    .bind(user_id)
+    .bind(keep_token_hash)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query("DELETE FROM support_links WHERE user_id = ?")
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+    // Somebody else set it: whoever held the account may have added a passkey.
+    if keep_token_hash.is_empty() {
+        sqlx::query("DELETE FROM passkeys WHERE user_id = ?")
+            .bind(user_id)
+            .execute(&mut *tx)
+            .await?;
+    }
     tx.commit().await?;
     Ok(())
 }
@@ -534,6 +674,10 @@ pub async fn enable_totp(
     )
     .execute(&mut *tx)
     .await?;
+    sqlx::query("DELETE FROM support_links WHERE user_id = ?")
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
     tx.commit().await?;
     Ok(())
 }
@@ -566,6 +710,12 @@ pub async fn reset_totp(pool: &SqlitePool, username: &Username) -> Result<(), Db
         "DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE username = ?)",
         username
     )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "DELETE FROM support_links WHERE user_id = (SELECT id FROM users WHERE username = ?)",
+    )
+    .bind(username)
     .execute(&mut *tx)
     .await?;
     // A second factor that is reset takes the passkeys with it.
@@ -606,6 +756,35 @@ pub async fn create_session(
     .execute(pool)
     .await?;
     Ok(())
+}
+
+/// Like [`create_session`] for a sign-in: nothing is opened, and `false` is
+/// answered, when the password or the second factor changed since they were
+/// checked.
+pub async fn create_login_session(
+    pool: &SqlitePool,
+    user: &User,
+    token_hash: &str,
+    csrf_token: &str,
+    now: i64,
+    ttl: i64,
+) -> Result<bool, DbError> {
+    sqlx::query!("DELETE FROM sessions WHERE expires_at <= ?", now)
+        .execute(pool)
+        .await?;
+    let inserted = sqlx::query(
+        "INSERT INTO sessions (token_hash, user_id, csrf_token, expires_at) \
+         SELECT ?, id, ?, ? FROM users WHERE id = ? AND password_hash = ? AND totp_secret = ?",
+    )
+    .bind(token_hash)
+    .bind(csrf_token)
+    .bind(now.saturating_add(ttl))
+    .bind(user.id)
+    .bind(&user.password_hash)
+    .bind(user.totp_secret.as_deref().unwrap_or_default())
+    .execute(pool)
+    .await?;
+    Ok(inserted.rows_affected() == 1)
 }
 
 pub async fn find_session(
@@ -747,14 +926,22 @@ pub async fn touch_api_key(pool: &SqlitePool, id: i64) -> Result<(), DbError> {
 }
 
 pub async fn delete_api_key(pool: &SqlitePool, id: i64) -> Result<(), DbError> {
+    let mut tx = pool.begin().await?;
     let result = sqlx::query!("DELETE FROM api_keys WHERE id = ?", id)
-        .execute(pool)
+        .execute(&mut *tx)
         .await?;
-    if result.rows_affected() == 1 {
-        Ok(())
-    } else {
-        Err(DbError::NotFound)
+    if result.rows_affected() != 1 {
+        return Err(DbError::NotFound);
     }
+    // The sign-ins this key handed out end with it.
+    for statement in [
+        "DELETE FROM sessions WHERE api_key_id = ?",
+        "DELETE FROM support_links WHERE api_key_id = ?",
+    ] {
+        sqlx::query(statement).bind(id).execute(&mut *tx).await?;
+    }
+    tx.commit().await?;
+    Ok(())
 }
 
 #[cfg(test)]

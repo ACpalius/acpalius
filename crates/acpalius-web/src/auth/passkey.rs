@@ -19,22 +19,31 @@ const CHALLENGES_KEPT: usize = 1000;
 /// Flags of the authenticator data: somebody was there, and was verified.
 const PRESENT_AND_VERIFIED: u8 = 0b0000_0101;
 
-/// The challenges handed out and not yet answered.
+/// And what one address may make us remember, so that it cannot push out the
+/// challenges of everybody else.
+const CHALLENGES_PER_OWNER: usize = 20;
+
+/// The challenges handed out and not yet answered: when, and for whom.
 #[derive(Default)]
-pub(crate) struct Challenges(Mutex<HashMap<String, Instant>>);
+pub(crate) struct Challenges(Mutex<HashMap<String, (Instant, String)>>);
 
 impl Challenges {
-    pub fn issue(&self) -> Result<String, AuthError> {
+    pub fn issue(&self, owner: &str) -> Result<String, AuthError> {
         let challenge = random_token()?;
         let mut open = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        open.retain(|_, made| made.elapsed() < CHALLENGE_LIFE);
-        if open.len() >= CHALLENGES_KEPT
-            && let Some(oldest) = open.iter().min_by_key(|(_, made)| **made)
+        open.retain(|_, (made, _)| made.elapsed() < CHALLENGE_LIFE);
+        let own = open.values().filter(|(_, by)| by == owner).count();
+        let full = own >= CHALLENGES_PER_OWNER;
+        if (full || open.len() >= CHALLENGES_KEPT)
+            && let Some(oldest) = open
+                .iter()
+                .filter(|(_, (_, by))| !full || by == owner)
+                .min_by_key(|(_, (made, _))| *made)
+                .map(|(challenge, _)| challenge.clone())
         {
-            let oldest = oldest.0.clone();
             open.remove(&oldest);
         }
-        open.insert(challenge.clone(), Instant::now());
+        open.insert(challenge.clone(), (Instant::now(), owner.to_owned()));
         Ok(challenge)
     }
 
@@ -42,7 +51,7 @@ impl Challenges {
     fn take(&self, challenge: &str) -> bool {
         let mut open = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         open.remove(challenge)
-            .is_some_and(|made| made.elapsed() < CHALLENGE_LIFE)
+            .is_some_and(|(made, _)| made.elapsed() < CHALLENGE_LIFE)
     }
 }
 
@@ -205,20 +214,24 @@ mod tests {
         };
 
         let origin = "https://panel.example.com";
-        let (client, auth) = answer(&challenges.issue().unwrap(), origin, 0x05);
+        let (client, auth) = answer(&challenges.issue("t").unwrap(), origin, 0x05);
         let signed = sign(&client, &auth);
         assert!(check(&client, &auth, &signed));
         // The same answer again: its challenge is spent.
         assert!(!check(&client, &auth, &signed));
 
         // A page that only looks like the panel.
-        let (client, auth) = answer(&challenges.issue().unwrap(), "https://evil.example", 0x05);
+        let (client, auth) = answer(
+            &challenges.issue("t").unwrap(),
+            "https://evil.example",
+            0x05,
+        );
         assert!(!check(&client, &auth, &sign(&client, &auth)));
         // A device that did not ask for a PIN or a finger.
-        let (client, auth) = answer(&challenges.issue().unwrap(), origin, 0x01);
+        let (client, auth) = answer(&challenges.issue("t").unwrap(), origin, 0x01);
         assert!(!check(&client, &auth, &sign(&client, &auth)));
         // Somebody else's signature.
-        let (client, auth) = answer(&challenges.issue().unwrap(), origin, 0x05);
+        let (client, auth) = answer(&challenges.issue("t").unwrap(), origin, 0x05);
         assert!(!check(&client, &auth, &[0; 70]));
     }
 }

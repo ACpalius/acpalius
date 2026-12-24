@@ -99,6 +99,9 @@ pub(super) struct MoveForm {
     ftp_folder: String,
     #[serde(default)]
     ftp_kind: String,
+    /// Ticked to accept an unchecked certificate or plain FTP.
+    #[serde(default)]
+    ftp_insecure: String,
     /// The ticked sites, one `move:<domain>` field each.
     #[serde(flatten)]
     rest: HashMap<String, String>,
@@ -160,6 +163,7 @@ impl MoveForm {
                     format!("/{folder}")
                 },
                 kind,
+                insecure: self.ftp_insecure == "yes",
             }
         });
         let job = MigrateJob {
@@ -185,12 +189,7 @@ async fn step(
         Ok(found) => (found, None),
         Err(reason) => (ImportState::default(), Some(reason)),
     };
-    render(&StepTemplate::of(
-        frame,
-        "tools",
-        found.fingerprint,
-        reason,
-    ))
+    render(&StepTemplate::of(frame, "tools", found.fingerprint, reason))
 }
 
 pub(super) async fn fingerprint(

@@ -19,7 +19,11 @@ pub struct PasskeyOwner {
     pub public_key: Vec<u8>,
 }
 
-/// `Conflict` when that authenticator is already registered.
+const MAX_PER_ACCOUNT: i64 = 10;
+const MAX_PUBLIC_KEY: usize = 600;
+
+/// `Conflict` when that authenticator is already registered, or the account
+/// holds as many as it may.
 pub async fn add(
     pool: &SqlitePool,
     user_id: i64,
@@ -27,14 +31,20 @@ pub async fn add(
     credential_id: &str,
     public_key: &[u8],
 ) -> Result<(), DbError> {
+    // A 4096-bit RSA key is about 550 bytes; nothing real is larger.
+    if public_key.len() > MAX_PUBLIC_KEY {
+        return Err(DbError::LimitExceeded);
+    }
     let added = sqlx::query(
         "INSERT OR IGNORE INTO passkeys (user_id, name, credential_id, public_key)
-         VALUES (?, ?, ?, ?)",
+         SELECT ?1, ?2, ?3, ?4
+         WHERE (SELECT COUNT(*) FROM passkeys WHERE user_id = ?1) < ?5",
     )
     .bind(user_id)
     .bind(name)
     .bind(credential_id)
     .bind(public_key)
+    .bind(MAX_PER_ACCOUNT)
     .execute(pool)
     .await?;
     match added.rows_affected() {

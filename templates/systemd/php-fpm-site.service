@@ -29,6 +29,8 @@ PrivateDevices=true
 ReadWritePaths={{ site_dir }}/htdocs {{ site_dir }}/tmp {{ site_dir }}/logs
 SystemCallFilter=@system-service
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+# A site listens on nothing: the panel's loopback port stays the panel's.
+SocketBindDeny=any
 # What a site has no business with: other people's processes, the kernel's
 # knobs and logs, the clock, new namespaces, privileges of any kind.
 ProtectProc=invisible

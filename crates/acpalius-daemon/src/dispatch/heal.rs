@@ -27,7 +27,7 @@ impl<R: CommandRunner> Dispatcher<R> {
             && self.certificate_is_current(id).await?
             && self.cron_is_current(id).await?
             // A static site and a proxy have no pool to compare.
-            && (!site.kind.runs_php() || self.cages.is_current(&site, &config.php)?)
+            && (!site.kind.runs_php() || self.cages.is_current(&site, &config.php).await?)
             && self.vhosts.is_current(&site, &config)?)
     }
 

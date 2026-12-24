@@ -252,7 +252,12 @@ impl<R: CommandRunner> CageProvisioner<R> {
     }
 
     /// Whether the installed pool and unit are what would be written now.
-    pub fn is_current(&self, site: &Site, php: &PhpSettings) -> Result<bool, ApplyError> {
+    pub async fn is_current(&self, site: &Site, php: &PhpSettings) -> Result<bool, ApplyError> {
+        let device = if site.limits.isolation().limits_disk_speed() {
+            self.io_device().await
+        } else {
+            None
+        };
         let same = |path: std::path::PathBuf, text: String| {
             fs::read_to_string(path).is_ok_and(|found| found == text)
         };
@@ -264,9 +269,48 @@ impl<R: CommandRunner> CageProvisioner<R> {
             self.layout.unit_dir.join(unit_name(&site.site_user)),
             render_unit(&self.layout, site)?,
         ) && same(
-            quota_marker(&self.layout, &site.site_user),
-            quota_marker_text(site),
-        ))
+            self.layout.unit_dir.join(slice_name(site.id)),
+            render_slice(site, device.as_deref())?,
+        ) && (!quotas_active(&self.layout)
+            || same(
+                quota_marker(&self.layout, &site.site_user),
+                quota_marker_text(site),
+            )))
+    }
+
+    /// Sets the disk quota of the site's account. The marker says it was set,
+    /// so it is written only then.
+    pub async fn apply_quota(&self, site: &Site) -> Result<(), ApplyError> {
+        let user = site.site_user.as_str();
+        let blocks = (u64::from(site.limits.disk_limit_gb()) * 1_048_576).to_string();
+        let files = site.limits.isolation().inodes().to_string();
+        let applied = if quotas_active(&self.layout) {
+            self.set_quota(&[
+                "-u",
+                user,
+                &blocks,
+                &blocks,
+                &files,
+                &files,
+                &self.layout.sites_root,
+            ])
+            .await?
+        } else {
+            // The watchdog tells the administrator.
+            tracing::warn!(site_id = %site.id, "no user quotas; the disk limit is not enforced");
+            false
+        };
+        let marker = quota_marker(&self.layout, &site.site_user);
+        if !applied {
+            return Ok(crate::atomic::remove_if_exists(&marker)?);
+        }
+        fs::create_dir_all(&self.layout.quota_dir)?;
+        let mut marker_tmp = marker.clone().into_os_string();
+        marker_tmp.push(".tmp");
+        StagedFile::write(marker, marker_tmp.into(), &quota_marker_text(site))?
+            .commit()?
+            .discard()?;
+        Ok(())
     }
 
     /// Ensures account and directories, installs pool and unit, then enables
@@ -296,7 +340,6 @@ impl<R: CommandRunner> CageProvisioner<R> {
         let _guard = self.lock.lock().await;
         account::ensure(self.runner.as_ref(), &self.layout, &self.pool, site).await?;
 
-        let user = site.site_user.as_str();
         let unit = unit_name(&site.site_user);
         let staged = match &php_text {
             Some((pool_text, unit_text, slice_text)) => Some(
@@ -306,30 +349,7 @@ impl<R: CommandRunner> CageProvisioner<R> {
             None => None,
         };
 
-        let blocks = (u64::from(site.limits.disk_limit_gb()) * 1_048_576).to_string();
-        let files = site.limits.isolation().inodes().to_string();
-        if quotas_active(&self.layout) {
-            self.set_quota(&[
-                "-u",
-                user,
-                &blocks,
-                &blocks,
-                &files,
-                &files,
-                &self.layout.sites_root,
-            ])
-            .await?;
-        } else {
-            // The watchdog tells the administrator.
-            tracing::warn!(site_id = %site.id, "no user quotas; the disk limit is not enforced");
-        }
-        fs::create_dir_all(&self.layout.quota_dir)?;
-        let marker = quota_marker(&self.layout, &site.site_user);
-        let mut marker_tmp = marker.clone().into_os_string();
-        marker_tmp.push(".tmp");
-        StagedFile::write(marker, marker_tmp.into(), &quota_marker_text(site))?
-            .commit()?
-            .discard()?;
+        self.apply_quota(site).await?;
 
         match staged {
             Some((staged_pool, staged_unit, staged_slice)) => {
@@ -411,15 +431,15 @@ impl<R: CommandRunner> CageProvisioner<R> {
     /// `setquota`. The disk can be mounted with `usrquota` while the kernel has
     /// the quotas switched off (their file format missing from the kernel, say):
     /// that is the same as having no quotas, not a reason to fail the site.
-    async fn set_quota(&self, args: &[&str]) -> Result<(), ApplyError> {
+    async fn set_quota(&self, args: &[&str]) -> Result<bool, ApplyError> {
         let output = self.runner.run("setquota", args).await?;
         if output.success {
-            return Ok(());
+            return Ok(true);
         }
         let text = output.stderr.to_lowercase();
         if text.contains("no quota enabled") || text.contains("quota not enabled") {
             tracing::warn!("user quotas are not switched on; the disk limit is not enforced");
-            return Ok(());
+            return Ok(false);
         }
         Err(ApplyError::Rejected {
             tool: "setquota".to_owned(),

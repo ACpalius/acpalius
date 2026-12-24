@@ -11,8 +11,11 @@ use crate::layout::Layout;
 
 /// Replaces the key file with exactly `keys`. Their names are not written, so
 /// no free text ever reaches a file sshd reads.
-pub fn write(layout: &Layout, site_user: &SiteUser, keys: &[SshKey]) -> io::Result<()> {
+///
+/// Returns whether a key that could sign in before no longer can.
+pub fn write(layout: &Layout, site_user: &SiteUser, keys: &[SshKey]) -> io::Result<bool> {
     let user = site_user.as_str();
+    let before = fs::read_to_string(layout.ssh_keys_dir.join(user)).unwrap_or_default();
     let mut text = String::from("# Managed by ACpalius. Manual changes are overwritten.\n");
     for key in keys {
         text.push_str(key.key.as_str());
@@ -30,7 +33,10 @@ pub fn write(layout: &Layout, site_user: &SiteUser, keys: &[SshKey]) -> io::Resu
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(staged.path(), fs::Permissions::from_mode(0o644))?;
     }
-    staged.commit()?.discard()
+    staged.commit()?.discard()?;
+    Ok(before
+        .lines()
+        .any(|old| !text.lines().any(|line| line == old)))
 }
 
 pub fn remove(layout: &Layout, site_user: &SiteUser) -> io::Result<()> {

@@ -13,7 +13,7 @@ use acpalius_core::admin::{Certificate, PanelAccess};
 use acpalius_core::certificate::{ChainPem, PrivateKeyPem};
 use acpalius_core::db::acme as store;
 use acpalius_core::db::events::Severity;
-use acpalius_core::db::{self, accounts, audit, cloudflare, config};
+use acpalius_core::db::{self, DbError, accounts, audit, cloudflare, config, roles};
 use acpalius_core::dns::{DnsProblem, DnsRecordInput, DnsType, Zone};
 use acpalius_core::ipc::{DaemonResponse, ErrorCode};
 use acpalius_core::models::{Role, Site};
@@ -39,6 +39,8 @@ const RENEW_DAYS: i64 = 30;
 /// A failed renewal is tried again after this many hours.
 const RETRY_HOURS: i64 = 12;
 const CHECK_EVERY: Duration = Duration::from_secs(3600);
+/// Least time between an order Let's Encrypt refused and the next for a site.
+const COOLDOWN: Duration = Duration::from_secs(60);
 
 fn refused(problem: AcmeProblem) -> Refusal {
     tracing::warn!(%problem, "Let's Encrypt request refused");
@@ -293,7 +295,12 @@ impl<R: CommandRunner> Dispatcher<R> {
             // The vhost must have the challenge location before Let's Encrypt asks.
             let _gate = self.gate.lock().await;
             match target {
-                Target::Site(site) => self.reapply(site).await.map_err(|e| internal(&e))?,
+                // Read again under the gate: the site may have changed, or been
+                // suspended, while this order waited for it.
+                Target::Site(site) => {
+                    let site = self.serving(site.id).await?;
+                    self.reapply(&site).await.map_err(|e| internal(&e))?;
+                }
                 Target::Panel => self.restore_panel_vhost_checked().await?,
             }
         }
@@ -377,13 +384,65 @@ impl<R: CommandRunner> Dispatcher<R> {
         site_id: SiteId,
         plan: AcmePlan,
     ) -> Outcome {
-        self.note(Some(site_id), AcmeStage::Preparing);
+        if !self.claim_order(site_id) {
+            return Err(refused(AcmeProblem::Busy));
+        }
         let done = self.order_letsencrypt(user_id, site_id, plan).await;
         match &done {
             Ok(_) => self.note(Some(site_id), AcmeStage::Done),
-            Err((_, message)) => self.note_failed(site_id, message),
+            Err((_, message)) => {
+                self.note_failed(site_id, message);
+                // Only what cost an order at Let's Encrypt.
+                if [AcmeProblem::Challenge, AcmeProblem::Server]
+                    .iter()
+                    .any(|problem| problem.code() == message)
+                    && let Ok(mut failed) = self.acme_failed.lock()
+                {
+                    failed.insert(site_id, std::time::Instant::now());
+                }
+            }
         }
         done
+    }
+
+    /// Marks the order of `site_id` as running, unless one already is or the
+    /// last one was refused a moment ago.
+    fn claim_order(&self, site_id: SiteId) -> bool {
+        let cooling = self.acme_failed.lock().is_ok_and(|failed| {
+            failed
+                .get(&site_id)
+                .is_some_and(|at| at.elapsed() < COOLDOWN)
+        });
+        let Ok(mut all) = self.acme_progress.lock() else {
+            return false;
+        };
+        if cooling || all.get(&site_id).is_some_and(|order| order.running) {
+            return false;
+        }
+        all.insert(
+            site_id,
+            AcmeProgress {
+                running: true,
+                stage: AcmeStage::Preparing,
+                error: String::new(),
+            },
+        );
+        true
+    }
+
+    /// Whether `user_id` may still act on the site: a renewal runs under the
+    /// account that ordered it, long after the order.
+    async fn still_has_access(&self, user_id: i64, site_id: SiteId) -> Result<bool, DbError> {
+        Ok(match accounts::role_of(&self.pool, user_id).await? {
+            None => false,
+            Some(Role::Admin) => true,
+            Some(_) => {
+                accounts::manages_site(&self.pool, user_id, site_id).await?
+                    || roles::permissions_of(&self.pool, user_id)
+                        .await?
+                        .edits_sites()
+            }
+        })
     }
 
     async fn order_letsencrypt(&self, user_id: i64, site_id: SiteId, plan: AcmePlan) -> Outcome {
@@ -716,6 +775,28 @@ impl<R: CommandRunner> Dispatcher<R> {
                 return;
             }
         };
+        match self.still_has_access(renewal.user_id, site_id).await {
+            Ok(true) => {}
+            Ok(false) => {
+                if let Err(error) = store::clear_renewal(&self.pool, site_id).await {
+                    tracing::error!(%error, %site_id, "renewal could not be cleared");
+                }
+                let text = format!(
+                    "Automatic renewal of site {site_id} is off: who set it up may no longer manage the site"
+                );
+                if let Err(error) =
+                    db::events::record(&self.pool, Severity::Warning, "letsencrypt", &text, true)
+                        .await
+                {
+                    tracing::error!(%error, "renewal event could not be saved");
+                }
+                return;
+            }
+            Err(error) => {
+                tracing::error!(%error, %site_id, "the renewal's account could not be checked");
+                return;
+            }
+        }
         let reply = match self
             .issue_letsencrypt(renewal.user_id, site_id, renewal.plan)
             .await

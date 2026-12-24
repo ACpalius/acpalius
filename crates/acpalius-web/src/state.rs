@@ -11,7 +11,7 @@ use acpalius_core::validation::SiteId;
 use sqlx::sqlite::SqlitePool;
 use tokio::sync::Semaphore;
 
-use crate::auth::limit::RateLimiter;
+use crate::auth::limit::{Enrolments, RateLimiter};
 use crate::auth::passkey::Challenges;
 use crate::installed::Installed;
 
@@ -40,6 +40,8 @@ pub(crate) struct Guards {
     pub logins: RateLimiter,
     /// Passkey challenges waiting for an answer.
     pub challenges: Challenges,
+    /// Sessions that are setting up two-factor login.
+    pub(crate) enrolments: Enrolments,
     /// Failed API keys, per address.
     pub bad_keys: RateLimiter,
     /// API requests, per key.
@@ -63,6 +65,7 @@ impl AppState {
             auth: Arc::new(Guards {
                 logins: RateLimiter::new(5, Duration::from_secs(15 * 60)),
                 challenges: Challenges::default(),
+                enrolments: Enrolments::default(),
                 bad_keys: RateLimiter::new(10, Duration::from_secs(5 * 60)),
                 api_calls: RateLimiter::new(300, Duration::from_secs(60)),
                 dummy_hash: hash_password(&random_token()?)?,

@@ -43,11 +43,29 @@ pub fn prepare(path: &std::path::Path, gid: u32) -> std::io::Result<()> {
         Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
         _ => {}
     }
-    let file = OpenOptions::new()
+    // The directory's owner can swap the path between the check above and here.
+    // `create_new` never follows a link; an existing file is opened and then
+    // compared with what the path itself names, before anything is changed.
+    let created = OpenOptions::new()
         .append(true)
-        .create(true)
+        .create_new(true)
         .mode(0o660)
-        .open(path)?;
+        .open(path);
+    let file = match created {
+        Ok(file) => file,
+        Err(error) if error.kind() == ErrorKind::AlreadyExists => {
+            let file = OpenOptions::new().append(true).open(path)?;
+            let (opened, named) = (file.metadata()?, fs::symlink_metadata(path)?);
+            if !named.is_file() || (opened.dev(), opened.ino()) != (named.dev(), named.ino()) {
+                return Err(Error::other(format!(
+                    "{} was replaced while it was opened",
+                    path.display()
+                )));
+            }
+            file
+        }
+        Err(error) => return Err(error),
+    };
     fchown(&file, None, Some(gid))?;
     // The umask may have narrowed the mode at creation.
     file.set_permissions(Permissions::from_mode(0o660))

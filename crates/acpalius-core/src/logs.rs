@@ -160,7 +160,9 @@ fn clean(line: &str) -> String {
             out.push('…');
             break;
         }
-        out.push(if ch.is_control() && ch != '\t' {
+        // Direction marks and separators can reorder or hide the line.
+        let hidden = matches!(ch, '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
+        out.push(if hidden || (ch.is_control() && ch != '\t') {
             '\u{fffd}'
         } else {
             ch

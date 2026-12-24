@@ -251,6 +251,11 @@ async fn an_api_key_is_shown_once_and_stored_hashed() {
                 ("name", "whmcs"),
                 ("scope", "write"),
                 ("allowed_ips", "10.0.0.5, ::1"),
+                ("password", common::PASSWORD),
+                (
+                    "code",
+                    &acpalius_core::auth::totp_code(&app.secret, common::now() + 30).unwrap(),
+                ),
             ],
         )
         .await;

@@ -20,7 +20,7 @@ use acpalius_core::admin::{
     DB_MANAGER_SETTING, DB_MANAGER_TOOL_SETTING, DbTool,
 };
 use acpalius_core::auth::random_token;
-use acpalius_core::db::services;
+use acpalius_core::db::{panel, services};
 use acpalius_core::dbauth::new_credential;
 use acpalius_core::ipc::{DaemonResponse, ErrorCode};
 use acpalius_core::models::{DatabaseStatus, DbEngine};
@@ -65,6 +65,10 @@ struct UnitTemplate<'a> {
     prepend: &'a str,
 }
 
+/// Written into the front and into a file only the manager's service reads.
+/// The loopback port answers no request that does not carry it.
+const FRONT_SECRET: &str = "front-secret";
+
 /// The manager behind the panel's HTTPS address and login.
 #[derive(Template)]
 #[template(path = "openresty/dbmanager.conf", escape = "none")]
@@ -77,6 +81,10 @@ struct ProxyTemplate<'a> {
     port: u16,
     backend_port: u16,
     panel_port: u16,
+    /// Without a name of the panel's own: its self-signed certificate, and the
+    /// panel itself speaks TLS on the loopback address.
+    named: bool,
+    secret: &'a str,
 }
 
 /// What phpMyAdmin is told: this server's MariaDB, a cookie secret of its own,
@@ -99,7 +107,7 @@ fn refused(what: &str, error: impl std::fmt::Display) -> (ErrorCode, String) {
 fn put_mode(target: &Path, contents: &str, mode: u32) -> std::io::Result<()> {
     let mut staged = target.as_os_str().to_owned();
     staged.push(".tmp");
-    StagedFile::write(target.to_path_buf(), staged.into(), contents)?
+    StagedFile::write_mode(target.to_path_buf(), staged.into(), contents, mode)?
         .commit()?
         .discard()?;
     #[cfg(unix)]
@@ -177,6 +185,8 @@ impl<R: CommandRunner> Dispatcher<R> {
             if let Err((_, message)) = self.apply_db_manager_front(false).await {
                 tracing::warn!(%message, "the manager's HTTPS front stays");
             }
+            self.drop_manager_users().await;
+            self.lock_db_admin().await;
         }
         self.store(DB_MANAGER_SETTING, if enabled { "on" } else { "off" })
             .await
@@ -187,11 +197,66 @@ impl<R: CommandRunner> Dispatcher<R> {
         Ok(DaemonResponse::Done)
     }
 
-    /// Whether the manager can sit behind the panel's HTTPS address: the panel
-    /// needs a name and a certificate. Without them it stays on its own port.
-    async fn db_manager_proxied(&self) -> bool {
+    /// Takes the database administrator's login away on every engine. Asking
+    /// for it again makes it anew.
+    pub(super) async fn lock_db_admin(&self) {
+        for engine in [DbEngine::Mariadb, DbEngine::Postgresql] {
+            // An engine that is not installed has no such login.
+            if let Err(error) = database::lock_admin(self.runner.as_ref(), engine).await {
+                tracing::debug!(%error, engine = engine.as_str(), "no administrator login to lock");
+            }
+        }
+    }
+
+    /// A sign-in of the manager lives only while the manager is on.
+    async fn drop_manager_users(&self) {
+        let Ok(sites) = panel::list_sites(&self.pool).await else {
+            tracing::warn!("the manager's sign-ins stay: the sites could not be read");
+            return;
+        };
+        for site in sites {
+            for database in services::list_databases(&self.pool, site.id)
+                .await
+                .unwrap_or_default()
+            {
+                if let Err(error) =
+                    database::drop_manager_user(self.runner.as_ref(), &database).await
+                {
+                    tracing::warn!(%error, "a sign-in of the manager stays");
+                }
+            }
+        }
+    }
+
+    /// Whether the panel has a name and a certificate for it.
+    async fn db_manager_named(&self) -> bool {
         let named = matches!(self.panel_domain().await, Ok(Some(_)));
         named && self.layout.panel_dir.join("fullchain.pem").is_file()
+    }
+
+    /// The secret the front sends with each request, made once.
+    async fn front_secret(&self) -> Result<String, (ErrorCode, String)> {
+        let file = self.layout.dbadmin_dir.join(FRONT_SECRET);
+        if let Ok(secret) = fs::read_to_string(&file)
+            && !secret.is_empty()
+        {
+            return Ok(secret);
+        }
+        let secret = random_token().map_err(|e| refused("making its secret", e))?;
+        fs::create_dir_all(&self.layout.dbadmin_dir)
+            .map_err(|e| refused("creating its folder", e))?;
+        put_mode(&file, &secret, 0o640).map_err(|e| refused("writing its secret", e))?;
+        let group = format!("root:{USER}");
+        let done = self
+            .runner
+            .as_ref()
+            .run("chown", &[&group, &file.display().to_string()])
+            .await
+            .map_err(|e| refused("setting its owner", e))?;
+        if !done.success {
+            return Err(refused("setting its owner", done.stderr));
+        }
+        Ok(secret)
     }
 
     /// Writes or removes the HTTPS front of the manager and reloads OpenResty.
@@ -208,39 +273,44 @@ impl<R: CommandRunner> Dispatcher<R> {
             }
             return Ok(());
         }
-        let Ok(Some(domain)) = self.panel_domain().await else {
-            return Ok(());
+        let named = self.db_manager_named().await;
+        let certificates = if named {
+            &self.layout.panel_dir
+        } else {
+            &self.layout.panel_tls_dir
         };
+        if !certificates.join("fullchain.pem").is_file() {
+            tracing::warn!("no certificate: the database manager is reachable on loopback only");
+            return Ok(());
+        }
+        let domain = match self.panel_domain().await {
+            Ok(Some(domain)) if named => domain.as_str().to_owned(),
+            _ => "_".to_owned(),
+        };
+        let secret = self.front_secret().await?;
         let own = self.own_addresses().await;
         let panel_port = self
             .panel_port()
             .await
             .map_err(|e| internal("panel port")(&e))?;
         let text = ProxyTemplate {
-            domain: domain.as_str(),
-            certificate: self
-                .layout
-                .panel_dir
-                .join("fullchain.pem")
-                .display()
-                .to_string(),
-            key: self
-                .layout
-                .panel_dir
-                .join("privkey.pem")
-                .display()
-                .to_string(),
+            domain: &domain,
+            certificate: certificates.join("fullchain.pem").display().to_string(),
+            key: certificates.join("privkey.pem").display().to_string(),
             log_root: &self.layout.log_root,
             own_addresses: &own,
             port: DB_MANAGER_PORT,
             backend_port: DB_MANAGER_BACKEND_PORT,
             panel_port,
+            named,
+            secret: &secret,
         }
         .render()
         .map_err(|e| refused("rendering its HTTPS front", e))?;
         fs::create_dir_all(&self.layout.panel_dir)
             .map_err(|e| refused("creating its folder", e))?;
-        put(&target, &text).map_err(|e| refused("writing its HTTPS front", e))?;
+        // It holds the secret; OpenResty's master reads it as root.
+        put_mode(&target, &text, 0o600).map_err(|e| refused("writing its HTTPS front", e))?;
         let tested = match runner.run("openresty", &["-t"]).await {
             Ok(output) if output.success => Ok(()),
             Ok(output) => Err(output.stderr),
@@ -399,10 +469,11 @@ impl<R: CommandRunner> Dispatcher<R> {
         put_mode(&file, &login.to_string(), 0o600)
             .map_err(|e| refused("leaving the sign-in", e))?;
         let owner = format!("{USER}:{USER}");
+        // `-h`: the service owns the folder and could put a link there.
         let done = self
             .runner
             .as_ref()
-            .run("chown", &[&owner, &file.display().to_string()])
+            .run("chown", &["-h", &owner, &file.display().to_string()])
             .await
             .map_err(|e| refused("handing over the sign-in", e))?;
         if !done.success {
@@ -470,12 +541,8 @@ impl<R: CommandRunner> Dispatcher<R> {
                 )
             }
         };
-        let proxied = self.db_manager_proxied().await;
-        let (bind, port) = if proxied {
-            ("127.0.0.1", DB_MANAGER_BACKEND_PORT)
-        } else {
-            ("0.0.0.0", DB_MANAGER_PORT)
-        };
+        // Only OpenResty, with TLS and the panel login, faces the network.
+        let (bind, port) = ("127.0.0.1", DB_MANAGER_BACKEND_PORT);
         let prepend = self.layout.dbadmin_dir.join("touch.php");
         fs::create_dir_all(&self.layout.dbadmin_dir)
             .map_err(|e| refused("creating its folder", e))?;
@@ -508,7 +575,8 @@ impl<R: CommandRunner> Dispatcher<R> {
                 return Err(refused("starting it", done.stderr));
             }
         }
-        self.apply_db_manager_front(proxied).await?;
+        self.front_secret().await?;
+        self.apply_db_manager_front(true).await?;
         Ok(())
     }
 
@@ -640,7 +708,7 @@ mod tests {
         for line in [
             "User=acpalius-dbadmin",
             "/usr/bin/php8.3 ",
-            "-S 0.0.0.0:8871",
+            "-S 127.0.0.1:18871",
             "ProtectSystem=strict",
             "NoNewPrivileges=true",
             "CapabilityBoundingSet=",

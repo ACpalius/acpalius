@@ -386,7 +386,16 @@ impl Sampler {
                 // Gone between listing and reading: left out.
                 let stat = parse::stat(&self.read(&format!("{dir}/stat")))?;
                 let status = parse::status(&self.read(&format!("{dir}/status")));
-                let cmdline = fs::read(self.root.join(&dir).join("cmdline")).unwrap_or_default();
+                // A process chooses how long its command line is: only the
+                // start of it is read.
+                let mut cmdline = Vec::new();
+                if let Ok(file) = fs::File::open(self.root.join(&dir).join("cmdline")) {
+                    let most = MAX_COMMAND_BYTES as u64 * 4;
+                    let _ = std::io::Read::read_to_end(
+                        &mut std::io::Read::take(file, most),
+                        &mut cmdline,
+                    );
+                }
                 // Kernel threads have no command line and no memory of their own.
                 if cmdline.is_empty() && status.rss_kb == 0 {
                     return None;

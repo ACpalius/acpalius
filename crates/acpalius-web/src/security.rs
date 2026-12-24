@@ -78,7 +78,13 @@ fn secure_cookies(response: &mut Response) {
         .get_all(header::SET_COOKIE)
         .iter()
         .filter_map(|value| {
-            HeaderValue::from_str(&format!("{}; Secure", value.to_str().ok()?)).ok()
+            let value = value.to_str().ok()?;
+            // The session cookie takes the name that only this host can set.
+            let value = match value.strip_prefix("acp_session=") {
+                Some(rest) => format!("__Host-acp_session={rest}; Secure"),
+                None => format!("{value}; Secure"),
+            };
+            HeaderValue::from_str(&value).ok()
         })
         .collect();
     if !secured.is_empty() {

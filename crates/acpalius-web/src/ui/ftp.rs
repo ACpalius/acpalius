@@ -18,6 +18,7 @@ use super::{AppError, Nothing, Page, find_site, not_found, redirect, render};
 use crate::audit;
 use crate::auth::session::{CurrentUser, Protected};
 use crate::state::AppState;
+use acpalius_core::db::accounts;
 
 /// A generated password's length.
 const GENERATED_LENGTH: usize = 20;
@@ -101,6 +102,9 @@ pub(super) async fn load(
     })
 }
 
+/// The shortest password a person may choose.
+const MIN_CHOSEN: usize = 12;
+
 /// The password the person chose, or a random one, and its hash.
 fn secret(chosen: &str) -> Result<(String, FtpHash), &'static str> {
     let password = if chosen.is_empty() {
@@ -108,6 +112,8 @@ fn secret(chosen: &str) -> Result<(String, FtpHash), &'static str> {
         generated.truncate(GENERATED_LENGTH);
         generated
     } else if CHOSEN_LENGTH.contains(&chosen.chars().count())
+        // FTP is open to the network: a short password is guessed.
+        && chosen.chars().count() >= MIN_CHOSEN
         && !chosen.chars().any(char::is_control)
     {
         chosen.to_owned()
@@ -195,7 +201,11 @@ async fn create(
             let created = store::create(&state.pool, site.id, &name, &folder, &hash).await;
             audit::record(&state, &actor, "ftp.create", &detail, created.is_ok()).await;
             match created {
-                Ok(_) => {
+                Ok(account) => {
+                    if !user.is_admin() {
+                        accounts::set_added_by(&state.pool, accounts::Added::Ftp, account, user.id)
+                            .await?;
+                    }
                     let fresh = Fresh {
                         name: name.as_str().to_owned(),
                         password,

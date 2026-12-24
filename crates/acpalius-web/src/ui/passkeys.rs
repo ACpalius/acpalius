@@ -12,8 +12,9 @@ use axum::routing::{get, post};
 use data_encoding::BASE64URL_NOPAD;
 use serde::Deserialize;
 
-use super::{Nothing, Page, PageQuery, redirect, render};
+use super::{Page, PageQuery, redirect, render};
 use crate::audit;
+use crate::auth::limit::address_key;
 use crate::auth::passkey::{self, Relying};
 use crate::auth::session::{CurrentUser, Protected, open_session, passkey_allowed, reauthenticate};
 use crate::i18n::{self, Texts};
@@ -53,7 +54,7 @@ async fn page(
         csrf: Some(user.csrf),
         error: t.error(&query.error),
         passkeys,
-        challenge: state.auth.challenges.issue()?,
+        challenge: state.auth.challenges.issue(&format!("user:{}", user.id))?,
     })
 }
 
@@ -61,6 +62,8 @@ async fn page(
 struct AddForm {
     name: String,
     password: String,
+    #[serde(default)]
+    code: String,
     #[serde(default)]
     credential_id: String,
     #[serde(default)]
@@ -82,7 +85,8 @@ async fn add(
 ) -> Page {
     let (user, form) = (request.user, request.form);
     let back = "/account/passkeys";
-    if reauthenticate(&state, &user, form.password, None)
+    // A passkey signs in on its own, so adding one takes both factors.
+    if reauthenticate(&state, &user, form.password, Some(&form.code))
         .await?
         .is_err()
     {
@@ -114,12 +118,26 @@ async fn add(
 async fn remove(
     State(state): State<AppState>,
     Path(id): Path<i64>,
-    request: Protected<Nothing>,
+    request: Protected<RemoveForm>,
 ) -> Page {
-    passkeys::delete(&state.pool, request.user.id, id).await?;
-    let user = request.user.username.as_str();
-    audit::record(&state, user, "passkey.remove", "", true).await;
+    let (user, form) = (request.user, request.form);
+    if reauthenticate(&state, &user, form.password, Some(&form.code))
+        .await?
+        .is_err()
+    {
+        return redirect("/account/passkeys?error=password");
+    }
+    passkeys::delete(&state.pool, user.id, id).await?;
+    audit::record(&state, user.username.as_str(), "passkey.remove", "", true).await;
     redirect("/account/passkeys")
+}
+
+#[derive(Deserialize)]
+struct RemoveForm {
+    #[serde(default)]
+    password: String,
+    #[serde(default)]
+    code: String,
 }
 
 #[derive(Deserialize)]
@@ -141,7 +159,7 @@ async fn sign_in(
     Form(form): Form<SignInForm>,
 ) -> Page {
     let peer = peer.ip().to_string();
-    let limit = format!("passkey:{peer}");
+    let limit = format!("passkey:{}", address_key(&peer));
     if !state.auth.logins.try_acquire(&limit) {
         return redirect("/login");
     }

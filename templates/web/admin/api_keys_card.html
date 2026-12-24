@@ -53,6 +53,14 @@
         <input class="form-control" id="allowed_ips" name="allowed_ips" spellcheck="false">
         
       </div>
+      <div class="col-md-4">
+        <label class="form-label" for="key_password">{{ t.current_password }}</label>
+        <input class="form-control" type="password" id="key_password" name="password" autocomplete="current-password" required>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label" for="key_code">{{ t.code }}</label>
+        <input class="form-control" id="key_code" name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="2FA">
+      </div>
       <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.create_key }}</button></div>
     </form>
   </div>

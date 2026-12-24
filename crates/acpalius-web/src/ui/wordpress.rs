@@ -51,6 +51,12 @@ async fn login(
     let Some(site) = find_site(&state, &id).await? else {
         return not_found();
     };
+    // Without a certificate the administrator's cookie would cross the network
+    // in the clear.
+    let tls = config::site_config(&state.pool, site.id).await?.tls;
+    if tls.is_none() {
+        return redirect(&format!("/sites/{}?error=wordpress_tls", site.id));
+    }
     let order = DaemonRequest::WordpressLogin { site_id: site.id };
     let reply = ipc_client::request(&state.daemon_socket, order, LOGIN_WAIT).await;
     let file = match reply {
@@ -75,11 +81,9 @@ async fn login(
     let Some(file) = file else {
         return redirect(&format!("/sites/{}?error=wordpress", site.id));
     };
-    let tls = config::site_config(&state.pool, site.id).await?.tls;
-    let scheme = if tls.is_some() { "https" } else { "http" };
     render(&Leave {
         t: i18n::from_request(&headers),
-        url: format!("{scheme}://{}/{file}", site.domain.as_str()),
+        url: format!("https://{}/{file}", site.domain.as_str()),
     })
 }
 

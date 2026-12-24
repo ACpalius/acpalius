@@ -322,6 +322,10 @@ pub struct FtpSite {
     /// A plain folder path on the FTP server, `/` for its root.
     pub folder: String,
     pub kind: SourceKind,
+    /// The person accepted a server whose certificate cannot be checked, or
+    /// that has no TLS at all.
+    #[serde(default)]
+    pub insecure: bool,
 }
 
 impl FtpSite {
@@ -416,6 +420,7 @@ mod tests {
         let site = |folder: &str| FtpSite {
             folder: folder.into(),
             kind: SourceKind::Php,
+            insecure: false,
         };
         assert!(site("/").validate().is_ok());
         assert!(site("/htdocs/my site").validate().is_ok());

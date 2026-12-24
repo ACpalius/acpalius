@@ -751,7 +751,8 @@ fn ready_made_settings_and_path_rules_end_up_in_the_vhost() {
         "auth_basic $acpalius_dirauth_1;",
         "auth_basic_user_file $acpalius_dirfile_1;",
         "map $uri $acpalius_dirauth_1 {",
-        "\"~^/admin(/|$)\" \"Restricted\";",
+        "\"~^(/index\\.php)?/admin(/|$)\" \"Restricted\";",
+        "location = /index.php/private { return 404; }",
         "_1_r3.htpasswd",
         "geo $remote_addr $acpalius_ipok_1_0 {",
         "if (\"$acpalius_ipneed_1_0$acpalius_ipok_1_0\" = \"10\") { return 403; }",
@@ -761,10 +762,13 @@ fn ready_made_settings_and_path_rules_end_up_in_the_vhost() {
     ] {
         position(&text, wanted);
     }
-    // Sitewide Basic Auth already covers every folder: no second `auth_basic`.
+    // With sitewide Basic Auth the folder keeps its own users, and everything
+    // else falls to the site's: still one `auth_basic`.
     config.access.auth_enabled = true;
     let text = compose_vhost(&layout, &site, &config, &base).unwrap();
-    assert!(!text.contains("auth_basic $acpalius") && text.contains("auth_basic \"Restricted\";"));
+    position(&text, "default \"Restricted\";");
+    position(&text, "auth_basic $acpalius_dirauth_1;");
+    assert!(!text.contains("auth_basic \"Restricted\";"));
     // Nothing chosen, nothing added.
     config.access.path_rules.clear();
     config.access.options = VhostOptions::default();

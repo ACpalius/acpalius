@@ -15,6 +15,33 @@ use tokio::time::timeout;
 /// Largest upload, and the longest one file operation may take.
 pub const MAX_BODY_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 const FILES_TIMEOUT: Duration = Duration::from_secs(60 * 60);
+/// A transfer that moves nothing for this long is over.
+const TRANSFER_IDLE: Duration = Duration::from_secs(60);
+
+/// Held while one file transfer runs; gives its place back when dropped.
+pub type Slot = Box<dyn std::any::Any + Send>;
+
+/// `tokio::io::copy` that gives up on a peer that stops sending or reading, so
+/// a stalled transfer does not keep a connection for the whole hour.
+pub async fn copy_idle<R, W>(from: &mut R, to: &mut W) -> std::io::Result<()>
+where
+    R: AsyncRead + Unpin + ?Sized,
+    W: AsyncWrite + Unpin + ?Sized,
+{
+    let stalled = |_| std::io::Error::from(std::io::ErrorKind::TimedOut);
+    let mut buffer = vec![0; 64 * 1024];
+    loop {
+        let count = timeout(TRANSFER_IDLE, from.read(&mut buffer))
+            .await
+            .map_err(stalled)??;
+        if count == 0 {
+            return Ok(());
+        }
+        timeout(TRANSFER_IDLE, to.write_all(&buffer[..count]))
+            .await
+            .map_err(stalled)??;
+    }
+}
 
 #[cfg(unix)]
 mod unix;
@@ -31,6 +58,12 @@ pub enum FileReply {
 
 pub trait Handler: Send + Sync + 'static {
     fn handle(&self, request: DaemonRequest) -> impl Future<Output = DaemonResponse> + Send;
+
+    /// A place for one file transfer of `_site_id`; `None` when it has its
+    /// share, or all of them together have.
+    fn transfer_slot(&self, _site_id: SiteId) -> Option<Slot> {
+        Some(Box::new(()))
+    }
 
     fn files(
         &self,
@@ -69,14 +102,22 @@ where
         };
         return write_message(write, &response).await;
     }
+    // Transfers never take every connection the daemon has.
+    let Some(_slot) = handler.transfer_slot(site_id) else {
+        let response = DaemonResponse::Error {
+            code: ErrorCode::Conflict,
+            message: "too many file transfers at once; try again".into(),
+        };
+        return write_message(write, &response).await;
+    };
     let mut body = reader.take(body_len);
     let reply = handler.files(site_id, action, &mut body, body_len).await;
     // What a refused operation did not read, so the peer can finish sending.
-    tokio::io::copy(&mut body, &mut tokio::io::sink()).await?;
+    copy_idle(&mut body, &mut tokio::io::sink()).await?;
     match reply {
         FileReply::Done { len, mut body } => {
             write_message(write, &DaemonResponse::Files { body_len: len }).await?;
-            tokio::io::copy(&mut (&mut body).take(len), write).await?;
+            copy_idle(&mut (&mut body).take(len), write).await?;
             write.flush().await?;
             Ok(())
         }

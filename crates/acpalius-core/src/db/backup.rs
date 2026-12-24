@@ -226,7 +226,8 @@ pub async fn count_runs(pool: &SqlitePool) -> Result<i64, DbError> {
 }
 
 /// The backups of a site in one place that are past what is to be kept, oldest
-/// first. Safety copies are counted apart, so they never push a real backup out.
+/// first. Safety copies and backups started by hand are counted apart, so
+/// neither pushes the scheduled ones out.
 pub async fn surplus(
     pool: &SqlitePool,
     site: SiteId,
@@ -240,15 +241,16 @@ pub async fn surplus(
     .bind(target.as_str())
     .fetch_all(pool)
     .await?;
-    let mut real = 0;
+    let mut scheduled = 0;
+    let mut manual = 0;
     let mut safety = 0;
     let mut out = Vec::new();
     for row in &rows {
         let run = run_of(row)?;
-        let (seen, limit) = if run.origin == BackupOrigin::Safety {
-            (&mut safety, SAFETY_KEEP)
-        } else {
-            (&mut real, keep)
+        let (seen, limit) = match run.origin {
+            BackupOrigin::Safety => (&mut safety, SAFETY_KEEP),
+            BackupOrigin::Manual => (&mut manual, keep),
+            BackupOrigin::Scheduled => (&mut scheduled, keep),
         };
         *seen += 1;
         if *seen > limit {
@@ -315,11 +317,14 @@ async fn queue(pool: &SqlitePool, site: SiteId, work: &Work<'_>) -> Result<i64, 
         item,
     } = *work;
     accepts(pool, site).await?;
+    // The write lock first, so the limit and the duplicate check hold until
+    // the task is stored.
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     let pending: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM backup_tasks WHERE site_id = ? AND status IN ('pending', 'running')",
     )
     .bind(site.get())
-    .fetch_one(pool)
+    .fetch_one(&mut *tx)
     .await?;
     if pending >= MAX_PENDING_PER_SITE {
         return Err(DbError::Conflict);
@@ -338,7 +343,7 @@ async fn queue(pool: &SqlitePool, site: SiteId, work: &Work<'_>) -> Result<i64, 
     .bind(origin.as_str())
     .bind(run_id)
     .bind(item)
-    .fetch_optional(pool)
+    .fetch_optional(&mut *tx)
     .await?;
     if let Some(id) = same {
         return Ok(id);
@@ -354,8 +359,9 @@ async fn queue(pool: &SqlitePool, site: SiteId, work: &Work<'_>) -> Result<i64, 
     .bind(origin.as_str())
     .bind(run_id)
     .bind(item)
-    .execute(pool)
+    .execute(&mut *tx)
     .await?;
+    tx.commit().await?;
     Ok(result.last_insert_rowid())
 }
 
@@ -425,6 +431,23 @@ pub async fn queue_download(
     let run = run(pool, site, run_id).await?;
     if !run.items.iter().any(|candidate| candidate.name == item) {
         return Err(DbError::NotFound);
+    }
+    // A copy that is still there is handed out again, not made again. An
+    // expired one has no result left.
+    let ready: Option<i64> = sqlx::query_scalar(
+        "SELECT id FROM backup_tasks
+         WHERE site_id = ? AND action = ? AND run_id = ? AND item = ?
+           AND status = 'done' AND result != ''
+         ORDER BY id DESC LIMIT 1",
+    )
+    .bind(site.get())
+    .bind(TaskAction::Download.as_str())
+    .bind(run_id)
+    .bind(item)
+    .fetch_optional(pool)
+    .await?;
+    if let Some(ready) = ready {
+        return Ok(ready);
     }
     queue(
         pool,

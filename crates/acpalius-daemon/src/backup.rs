@@ -341,6 +341,21 @@ impl<R: CommandRunner> Backups<R> {
             &file,
             "--",
         ];
+        // restic holds the keys of the repository in its environment; a command
+        // that drops to another user must not take them along.
+        if command.first() == Some(&"runuser") {
+            args.extend_from_slice(&[
+                "env",
+                "-u",
+                "RESTIC_PASSWORD",
+                "-u",
+                "AWS_ACCESS_KEY_ID",
+                "-u",
+                "AWS_SECRET_ACCESS_KEY",
+                "-u",
+                "AWS_DEFAULT_REGION",
+            ]);
+        }
         args.extend_from_slice(command);
         let output = self.restic(place, &args, LONG).await?;
         let (snapshot, bytes) = summary(&output.stdout)?;
@@ -414,6 +429,8 @@ impl<R: CommandRunner> Backups<R> {
                         "pg_dump",
                         "--clean",
                         "--if-exists",
+                        "--no-owner",
+                        "--no-privileges",
                         name,
                     ],
                 };
@@ -582,38 +599,29 @@ impl<R: CommandRunner> Backups<R> {
 
     async fn put_back_database(
         &self,
-        engine: DbEngine,
-        database: &str,
+        site_user: &str,
+        database: &services::Database,
         file: &str,
     ) -> Result<(), BackupError> {
-        match engine {
+        match database.engine() {
             DbEngine::Mariadb => {
                 let command = format!("source {file}");
                 self.plain(
                     "mariadb",
-                    &["--protocol=socket", "--batch", database, "-e", &command],
+                    &[
+                        "--protocol=socket",
+                        "--batch",
+                        database.name.as_str(),
+                        "-e",
+                        &command,
+                    ],
                 )
                 .await
             }
             DbEngine::Postgresql => {
-                self.plain(
-                    "runuser",
-                    &[
-                        "-u",
-                        "postgres",
-                        "--",
-                        "psql",
-                        "-X",
-                        "-q",
-                        "-v",
-                        "ON_ERROR_STOP=1",
-                        "-d",
-                        database,
-                        "-f",
-                        file,
-                    ],
-                )
-                .await
+                crate::database::replay(&*self.runner, database, site_user, file, LONG)
+                    .await
+                    .map_err(|error| BackupError::Failed(error.to_string()))
             }
         }
     }
@@ -683,17 +691,19 @@ impl<R: CommandRunner> Backups<R> {
                 continue;
             };
             let engine = database.engine();
+            let group = format!("root:{}", site.site_user.as_str());
             if engine == DbEngine::Postgresql {
-                // PostgreSQL's own user reads the dump.
-                self.plain("chown", &["root:postgres", &folder.display().to_string()])
+                // The site's user reads the dump and replays it.
+                self.plain("chown", &[&group, &folder.display().to_string()])
                     .await?;
             }
             let file = self.take_out(place, item, &folder).await?;
             if engine == DbEngine::Postgresql {
                 self.plain("chmod", &["0640", &file]).await?;
-                self.plain("chown", &["root:postgres", &file]).await?;
+                self.plain("chown", &[&group, &file]).await?;
             }
-            self.put_back_database(engine, wanted, &file).await?;
+            self.put_back_database(site.site_user.as_str(), database, &file)
+                .await?;
         }
         let message = if skipped.is_empty() {
             String::new()

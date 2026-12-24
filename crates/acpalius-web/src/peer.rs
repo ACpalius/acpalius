@@ -4,7 +4,8 @@
 //! A client that is not on this server is not looked up: it has no socket here.
 
 use std::fmt::Write as _;
-use std::net::{IpAddr, SocketAddr};
+use std::net::{IpAddr, SocketAddr, UdpSocket};
+use std::sync::Arc;
 
 use acpalius_core::validation::SiteUser;
 use axum::extract::{ConnectInfo, Request, State};
@@ -97,15 +98,41 @@ pub fn is_proxy_user(passwd: &str, uid: u32) -> bool {
 
 /// Whether `address` belongs to this server. Binding to an address that is not
 /// one of its own fails, which tells without reading any table.
-pub fn is_local_address(address: IpAddr) -> bool {
-    let address = address.to_canonical();
-    address.is_loopback() || std::net::UdpSocket::bind((address, 0)).is_ok()
+pub fn is_local_address(client: SocketAddr) -> bool {
+    let address = client.ip().to_canonical();
+    if address.is_loopback() {
+        return true;
+    }
+    let mut own = SocketAddr::new(address, 0);
+    // A link-local address binds only with the interface it belongs to.
+    if let (SocketAddr::V6(own), SocketAddr::V6(client)) = (&mut own, client) {
+        own.set_scope_id(client.scope_id());
+    }
+    UdpSocket::bind(own).is_ok()
+}
+
+/// What the check needs to know about this server.
+#[derive(Debug, Clone)]
+pub struct Guard {
+    /// The listening socket.
+    pub server: SocketAddr,
+    /// Public addresses of the server that no interface carries (NAT). A
+    /// connection from one may be a local one that was rewritten.
+    pub public: Arc<[IpAddr]>,
+}
+
+impl Guard {
+    /// Whether a connection from `client` is served at all.
+    pub fn admits(&self, client: SocketAddr) -> bool {
+        matches!(allowed(client, self), Ok(Some(_)))
+    }
 }
 
 /// `None` refuses; otherwise whether the proxy opened the connection.
-fn allowed(client: SocketAddr, server: SocketAddr) -> std::io::Result<Option<bool>> {
+fn allowed(client: SocketAddr, guard: &Guard) -> std::io::Result<Option<bool>> {
+    let server = guard.server;
     // Somebody on the network: the site users are all on this server.
-    if !is_local_address(client.ip()) {
+    if !is_local_address(client) && !guard.public.contains(&client.ip().to_canonical()) {
         return Ok(Some(false));
     }
     let tcp = std::fs::read_to_string("/proc/net/tcp")?;
@@ -120,12 +147,12 @@ fn allowed(client: SocketAddr, server: SocketAddr) -> std::io::Result<Option<boo
 
 /// Middleware for the listening socket at `server`.
 pub async fn refuse_site_users(
-    State(server): State<SocketAddr>,
+    State(guard): State<Guard>,
     ConnectInfo(client): ConnectInfo<SocketAddr>,
     mut request: Request,
     next: Next,
 ) -> Response {
-    match allowed(client, server) {
+    match allowed(client, &guard) {
         Ok(Some(proxied)) => {
             if proxied {
                 request.extensions_mut().insert(Proxied);

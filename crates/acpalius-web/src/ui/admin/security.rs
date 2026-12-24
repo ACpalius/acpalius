@@ -276,6 +276,10 @@ pub(super) struct ApiKeyForm {
     scope: String,
     #[serde(default)]
     allowed_ips: String,
+    #[serde(default)]
+    password: String,
+    #[serde(default)]
+    code: String,
 }
 
 pub(super) async fn create_api_key(
@@ -291,9 +295,17 @@ pub(super) async fn create_api_key(
     ) else {
         return redirect("/admin/security/api-keys?error=invalid");
     };
+    // A key lasts and needs no sign-in: a borrowed session must not make one.
+    let password = form.password;
+    if let Err(reason) = reauthenticate(&state, &request.user, password, Some(&form.code)).await? {
+        return denied("/admin/security/api-keys", &reason);
+    }
     let token = new_token()?;
     match accounts::create_api_key(&state.pool, &name, &token_digest(&token), scope, &ips).await {
-        Ok(_) => {}
+        Ok(key) => {
+            accounts::set_added_by(&state.pool, accounts::Added::ApiKey, key, request.user.id)
+                .await?;
+        }
         Err(DbError::Conflict) => return redirect("/admin/security/api-keys?error=exists"),
         Err(error) => return Err(error.into()),
     }
@@ -358,6 +370,7 @@ pub(super) async fn start(
     }
     let secret = new_totp_secret()?;
     accounts::set_pending_totp(&state.pool, found.id, &secret).await?;
+    state.auth.enrolments.start(user.token_hash());
     let enrolment = Enrolment::new(&secret, found.username.as_str())?;
     let outcome = Outcome::default();
     show(
@@ -387,6 +400,10 @@ pub(super) async fn confirm(
     let Some(secret) = found.totp_pending else {
         return redirect(security_path(&user));
     };
+    // Only the session that gave the password sees the secret or turns it on.
+    if !state.auth.enrolments.is_open(user.token_hash()) {
+        return redirect(security_path(&user));
+    }
     let now = u64::try_from(unix_now()).unwrap_or(0);
     let Some(step) = verify_totp(&secret, &request.form.code, now) else {
         let enrolment = Enrolment::new(&secret, found.username.as_str())?;

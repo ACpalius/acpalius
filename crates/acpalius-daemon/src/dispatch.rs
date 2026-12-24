@@ -110,6 +110,36 @@ pub struct Dispatcher<R> {
     /// How the newest Let's Encrypt order of each site is going.
     acme_progress:
         std::sync::Mutex<std::collections::HashMap<SiteId, acpalius_core::acme::AcmeProgress>>,
+    /// When Let's Encrypt last refused a site: its limits are shared by the
+    /// whole server, so the next order waits.
+    acme_failed: std::sync::Mutex<std::collections::HashMap<SiteId, Instant>>,
+    /// Sites a WordPress install or update is running for. Site code runs in
+    /// those, so they hold no lock the rest of the server waits on.
+    wordpress_busy: std::sync::Mutex<std::collections::HashSet<SiteId>>,
+    /// File transfers running now, by site.
+    transfers: Transfers,
+}
+
+type Transfers = Arc<std::sync::Mutex<std::collections::HashMap<SiteId, usize>>>;
+
+/// Fewer than the socket's connections, so requests still get through.
+const MAX_TRANSFERS: usize = 20;
+const MAX_SITE_TRANSFERS: usize = 8;
+
+/// One running transfer of a site.
+struct Transfer {
+    running: Transfers,
+    site: SiteId,
+}
+
+impl Drop for Transfer {
+    fn drop(&mut self) {
+        if let Ok(mut running) = self.running.lock()
+            && let Some(count) = running.get_mut(&self.site)
+        {
+            *count = count.saturating_sub(1);
+        }
+    }
 }
 
 impl<R: CommandRunner> Dispatcher<R> {
@@ -140,6 +170,9 @@ impl<R: CommandRunner> Dispatcher<R> {
             server: ServerConfigurator::new(layout, runner),
             helper: Helper::default(),
             acme_progress: std::sync::Mutex::default(),
+            acme_failed: std::sync::Mutex::default(),
+            wordpress_busy: std::sync::Mutex::default(),
+            transfers: Transfers::default(),
             cloudflare: Arc::new(crate::dns::Http),
             acme: Arc::new(crate::acme::Network),
         }
@@ -259,6 +292,9 @@ impl<R: CommandRunner> Dispatcher<R> {
             }
             Err(error) => {
                 tracing::error!(%error, "server configuration failed");
+                // The rules do not survive a restart, whatever else failed.
+                self.restore_firewall().await;
+                self.restore_egress().await;
                 let (code, message) = Failure::from(error).public();
                 DaemonResponse::Error { code, message }
             }
@@ -507,6 +543,7 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
             DaemonRequest::Reboot { hard } => answer(self.reboot(hard).await),
             DaemonRequest::CrowdsecPower { enabled } => answer(self.crowdsec_power(enabled).await),
             DaemonRequest::TrustAddress { address } => answer(self.trust_address(address).await),
+            DaemonRequest::RevokeAdmin => answer(self.revoke_admin().await),
             DaemonRequest::SetPanelAccess { access } => answer(self.set_panel_access(access).await),
             DaemonRequest::SetCloudflareToken { user_id, token } => {
                 answer(self.set_cloudflare_token(user_id, token).await)
@@ -526,6 +563,20 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
                 message: "invalid request".into(),
             },
         }
+    }
+
+    fn transfer_slot(&self, site_id: SiteId) -> Option<crate::ipc_server::Slot> {
+        let mut running = self.transfers.lock().ok()?;
+        let all: usize = running.values().sum();
+        let count = running.entry(site_id).or_insert(0);
+        if all >= MAX_TRANSFERS || *count >= MAX_SITE_TRANSFERS {
+            return None;
+        }
+        *count += 1;
+        Some(Box::new(Transfer {
+            running: self.transfers.clone(),
+            site: site_id,
+        }))
     }
 
     async fn files(

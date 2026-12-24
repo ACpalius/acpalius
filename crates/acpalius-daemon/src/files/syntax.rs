@@ -111,11 +111,17 @@ fn toml(text: &str) -> SyntaxReport {
 }
 
 fn yaml(text: &str) -> SyntaxReport {
-    let issues = match yaml_rust2::YamlLoader::load_from_str(text) {
-        Ok(_) => Vec::new(),
-        Err(error) => {
-            let marker = error.marker();
-            vec![issue(marker.line(), marker.col() + 1, error.info())]
+    // Event by event: building the tree would copy what every alias names, and
+    // a few lines of aliases of aliases fill any memory.
+    let mut parser = yaml_rust2::parser::Parser::new_from_str(text);
+    let issues = loop {
+        match parser.next_token() {
+            Ok((yaml_rust2::parser::Event::StreamEnd, _)) => break Vec::new(),
+            Ok(_) => {}
+            Err(error) => {
+                let marker = error.marker();
+                break vec![issue(marker.line(), marker.col() + 1, error.info())];
+            }
         }
     };
     report("yaml", issues)
@@ -141,6 +147,9 @@ fn xml(text: &str) -> SyntaxReport {
 fn ini(text: &str) -> SyntaxReport {
     let mut issues = Vec::new();
     for (index, raw) in text.lines().enumerate() {
+        if issues.len() >= MAX_ISSUES {
+            break;
+        }
         let line = raw.trim();
         let number = index + 1;
         if line.is_empty() || line.starts_with([';', '#']) {
@@ -169,9 +178,6 @@ fn ini(text: &str) -> SyntaxReport {
                     issues.push(issue(number, 1, "expected name = value"));
                 }
             }
-        }
-        if issues.len() >= MAX_ISSUES {
-            break;
         }
     }
     report("ini", issues)
@@ -206,6 +212,9 @@ fn env(text: &str) -> SyntaxReport {
     let mut issues = Vec::new();
     let mut quote: Option<(char, usize)> = None;
     for (index, raw) in text.lines().enumerate() {
+        if issues.len() >= MAX_ISSUES {
+            break;
+        }
         let number = index + 1;
         if let Some((mark, _)) = quote {
             if raw.contains(mark) {
@@ -242,9 +251,6 @@ fn env(text: &str) -> SyntaxReport {
             if !closed {
                 quote = Some((mark, number));
             }
-        }
-        if issues.len() >= MAX_ISSUES {
-            break;
         }
     }
     if let Some((mark, line)) = quote {

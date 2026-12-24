@@ -53,7 +53,7 @@ step "OpenResty APT repository"
 # Wait for the package lock a fresh server holds during its first-boot updates.
 printf 'DPkg::Lock::Timeout "900";\n' >/etc/apt/apt.conf.d/99acpalius-lock-wait
 apt-get update
-apt-get install -y --no-install-recommends wget curl gnupg ca-certificates lsb-release
+apt-get install -y --no-install-recommends wget curl git gnupg ca-certificates lsb-release
 wget -qO - https://openresty.org/package/pubkey.gpg |
   gpg --dearmor --yes -o /usr/share/keyrings/openresty.gpg
 arch="$(dpkg --print-architecture)"
@@ -123,10 +123,13 @@ fi
 if [ "$WITH_MALDET" -eq 1 ] && [ ! -x /usr/local/sbin/maldet ]; then
   step "Linux Malware Detect"
   maldet_tmp="$(mktemp -d)"
-  if curl --proto '=https' --tlsv1.2 -fsSL https://www.rfxn.com/downloads/maldetect-current.tar.gz \
-       -o "$maldet_tmp/maldet.tar.gz" &&
-     tar -xzf "$maldet_tmp/maldet.tar.gz" -C "$maldet_tmp" &&
-     (cd "$maldet_tmp"/maldetect-* && ./install.sh); then
+  # A fixed release, held to its commit: nothing else is run as root.
+  maldet_tag=1.6.6.1
+  maldet_commit=77d2712c48bf91735ce6d9633e2e90723300b52d
+  if git clone -q --depth 1 --branch "$maldet_tag" \
+       https://github.com/rfxn/linux-malware-detect "$maldet_tmp/maldet" &&
+     [ "$(git -C "$maldet_tmp/maldet" rev-parse HEAD)" = "$maldet_commit" ] &&
+     (cd "$maldet_tmp/maldet" && ./install.sh); then
     echo "Linux Malware Detect is installed"
   else
     echo "WARNING: Linux Malware Detect could not be installed; malware scans stay unavailable" >&2
