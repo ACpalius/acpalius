@@ -289,7 +289,15 @@ async fn carry_htaccess(
     let found = htaccess::convert(&String::from_utf8_lossy(&read.stdout));
     let mut left = found.left;
     let mut made = 0;
+    let existing = db::config::site_config(pool, id).await?.access.path_rules;
     for rule in found.rules {
+        // Already there from an earlier go.
+        if existing
+            .iter()
+            .any(|one| one.kind == rule.kind && one.path == rule.path && one.value == rule.value)
+        {
+            continue;
+        }
         let text = format!(
             "{} {} {}",
             rule.kind.as_str(),
@@ -298,8 +306,7 @@ async fn carry_htaccess(
         );
         match db::access::add_path_rule(pool, id, rule).await {
             Ok(_) => made += 1,
-            // Already there from an earlier go.
-            Err(DbError::Conflict) => {}
+            // Twice in the file, or no room for another rule.
             Err(_) => left.push(text),
         }
     }
@@ -319,8 +326,6 @@ async fn carry_htaccess(
 
 const MAX_ENV_BYTES: usize = 256 * 1024;
 
-/// A command run as a site user, in a session of its own: without one it keeps
-/// root's terminal and could type into the operator's shell.
 /// Writes `text` where only the site's user can read it; the path is returned.
 pub(crate) async fn keep_private(
     user: &SiteUser,
@@ -335,6 +340,8 @@ pub(crate) async fn keep_private(
     Ok(file)
 }
 
+/// A command run as a site user, in a session of its own: without one it keeps
+/// root's terminal and could type into the operator's shell.
 fn as_user(user: &str) -> Command {
     let mut command = Command::new("setsid");
     command.args(["--wait", "runuser", "-u", user, "--"]);

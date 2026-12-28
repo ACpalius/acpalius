@@ -86,6 +86,20 @@ fn rewrite(words: &[&str], conditions: &[&str]) -> Result<Option<NewRule>, ()> {
         .ok_or(())
 }
 
+/// A line as it may be shown: these set values, which can be passwords.
+fn shown(line: &str) -> String {
+    let words: Vec<&str> = line.split_whitespace().collect();
+    let keep = match words.first().map(|w| w.to_ascii_lowercase()).as_deref() {
+        Some("setenv") => 2,
+        Some("requestheader" | "header") => 3,
+        _ => return line.to_owned(),
+    };
+    if words.len() <= keep {
+        return line.to_owned();
+    }
+    format!("{} ...", words[..keep].join(" "))
+}
+
 pub fn convert(text: &str) -> Converted {
     let mut out = Converted::default();
     let mut conditions: Vec<&str> = Vec::new();
@@ -109,7 +123,7 @@ pub fn convert(text: &str) -> Converted {
             } else if name.starts_with('<') {
                 skipping += 1;
             }
-            out.left.push(line.to_owned());
+            out.left.push(shown(line));
             continue;
         }
         // Its contents are read as if the module were there.
@@ -135,9 +149,14 @@ pub fn convert(text: &str) -> Converted {
         let denies = lower == "deny from all" || lower == "require all denied";
         if let Some(file) = &file {
             match NewRule::from_parts(RuleKind::Deny, file, "") {
-                Ok(rule) if denies => out.rules.push(rule),
+                Ok(rule) if denies => {
+                    out.left.push(format!(
+                        "<Files {file}>: only /{file} is closed, not files of that name in subfolders"
+                    ));
+                    out.rules.push(rule);
+                }
                 _ if IGNORED.contains(&name.as_str()) => {}
-                _ => out.left.push(format!("<Files {file}> {line}")),
+                _ => out.left.push(format!("<Files {file}> {}", shown(line))),
             }
             continue;
         }
@@ -162,10 +181,25 @@ pub fn convert(text: &str) -> Converted {
             _ => Err(()),
         };
         match rule {
-            Ok(rule) => out.rules.extend(rule),
+            Ok(rule) => {
+                // Apache's `Redirect` takes everything below the path along.
+                if let ("redirect" | "redirectpermanent", Some(rule)) = (name.as_str(), &rule) {
+                    let path = rule.path.as_str();
+                    if !path
+                        .rsplit('/')
+                        .next()
+                        .is_some_and(|last| last.contains('.'))
+                    {
+                        out.left.push(format!(
+                            "{line}: only {path} itself is redirected, not what is below"
+                        ));
+                    }
+                }
+                out.rules.extend(rule);
+            }
             Err(()) => {
                 out.left.extend(conditions.iter().map(|&c| c.to_owned()));
-                out.left.push(line.to_owned());
+                out.left.push(shown(line));
             }
         }
         conditions.clear();
@@ -200,7 +234,13 @@ mod tests {
                 (RuleKind::Deny, "/secret.txt", ""),
             ]
         );
-        assert!(found.left.is_empty(), "{:?}", found.left);
+        assert_eq!(found.left.len(), 1, "{:?}", found.left);
+        assert!(found.left[0].contains("subfolders"));
+        assert_eq!(convert("Redirect 301 /blog /news").left.len(), 1);
+        assert_eq!(
+            convert("SetEnv DB_PASS hunter2").left,
+            ["SetEnv DB_PASS ..."]
+        );
     }
 
     #[test]

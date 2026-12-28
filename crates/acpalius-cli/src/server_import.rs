@@ -651,7 +651,13 @@ impl Remote {
             .iter()
             .find(|user| used.as_deref() == Some(user.as_str()))
             .or_else(|| users.first().filter(|_| users.len() == 1 && used.is_none()));
-        let Some(command) = user.and_then(|user| plesk::database_hash_command(user)) else {
+        let cpanel = self.job.login.panel == SourcePanel::Cpanel;
+        let ask = if cpanel {
+            cpanel::database_hash_command
+        } else {
+            plesk::database_hash_command
+        };
+        let Some(command) = user.and_then(|user| ask(user)) else {
             return Ok(None);
         };
         // MySQL 8 has no `Password` column, old MariaDB an empty new one.
@@ -672,11 +678,12 @@ impl Remote {
     async fn old_logins(
         &self,
         pool: &SqlitePool,
-        domain: &DomainName,
+        source: &SourceSite,
         system_user: &str,
         id: SiteId,
     ) -> Result<Vec<String>, ImportError> {
         let mut notes = Vec::new();
+        let domain = &source.domain;
         let site = acpalius_core::db::get_site(pool, id).await?;
 
         let shadow = self
@@ -697,7 +704,13 @@ impl Remote {
             Err(_) => notes.push("FTP: the old password hash cannot be used here".to_owned()),
         }
         let cpanel = self.job.login.panel == SourcePanel::Cpanel;
-        let folders = self.folders_of(system_user).await?;
+        let mut folders = self.folders_of(system_user).await?;
+        // For this site the folder is known: it is the one that was copied.
+        for (name, folder) in &mut folders {
+            if name == domain.as_str() {
+                folder.clone_from(&source.folder);
+            }
+        }
         notes.extend(
             self.extra_ftp(pool, domain, system_user, &site, &folders)
                 .await?,
@@ -800,13 +813,7 @@ impl Remote {
         let mut by_hand = Vec::new();
         for one in old {
             let Some((number, folder)) = logins::place(&one.folder, &paths) else {
-                // Said once, with the account's first site.
-                if folders
-                    .first()
-                    .is_some_and(|(first, _)| first == domain.as_str())
-                {
-                    by_hand.push(one.login);
-                }
+                by_hand.push(one.login);
                 continue;
             };
             // Another site's account is made when that site is moved.
@@ -887,11 +894,8 @@ impl Remote {
         if moved > 0 {
             notes.push(format!("{moved} scheduled tasks were moved"));
         }
-        let first = folders
-            .first()
-            .is_some_and(|(first, _)| first == domain.as_str());
         // They may hold passwords, so they are never printed.
-        if first && !left.is_empty() {
+        if !left.is_empty() {
             let file =
                 import::keep_private(&site.site_user, "old-crontab.txt", &left.join("\n")).await?;
             notes.push(format!(
@@ -1101,7 +1105,7 @@ impl Remote {
         }
         let made = made.into_inner().ok().flatten();
         if let Some(id) = made.filter(|_| carries) {
-            let carried = self.old_logins(pool, &site.domain, &account, id).await?;
+            let carried = self.old_logins(pool, site, &account, id).await?;
             for note in &carried {
                 println!("  {note}");
             }

@@ -131,6 +131,12 @@ pub fn assign_databases(sites: &mut [(bool, SourceSite)], owned: &[(String, Vec<
     }
 }
 
+/// The hash MariaDB or MySQL keeps for one of its users, asked as root.
+pub fn database_hash_command(user: &str) -> Option<String> {
+    super::plesk::database_hash_command(user)
+        .map(|command| command.replacen("plesk db", "mysql", 1))
+}
+
 pub fn dump_command(database: &str) -> String {
     format!(
         "bash -o pipefail -c 'mysqldump --single-transaction --no-tablespaces {database} | gzip -c'"
@@ -170,6 +176,13 @@ evil.com: a;id==root==main==evil.com==/home/a;id/public_html==1.2.3.4:80";
         let domain = DomainName::parse("main.com").expect("domain");
         let php = r#"{"result":{"status":1,"data":[{"vhost":"main.com","version":"ea-php81"}]}}"#;
         assert_eq!(php_version(php, &domain).as_deref(), Some("8.1"));
+    }
+
+    #[test]
+    fn a_hash_is_asked_of_the_database_itself() {
+        let command = database_hash_command("ann_u").expect("command");
+        assert!(command.starts_with("mysql -N -B -r -e "), "{command}");
+        assert_eq!(database_hash_command("a'b"), None);
     }
 
     #[test]
