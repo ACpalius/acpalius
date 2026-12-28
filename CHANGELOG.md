@@ -2,6 +2,20 @@
 
 All notable changes. English first, Türkçe below each entry.
 
+## [1.4.17] - 2026-12-28
+
+### Added · Eklenenler
+
+- **Site owners are e-mailed about their own sites**: a certificate that could not be renewed or ends within 14 days, a disk or monthly transfer limit at 90% or reached, and files the nightly scan flags. It is sent in Turkish and English through the SMTP account set under notifications, to the site managers of that site. A site with no owner address is reported to the administrator as before. Server news still goes to the administrator only.
+  **Site sahiplerine kendi siteleriyle ilgili e-posta gider**: yenilenemeyen veya 14 gün içinde bitecek sertifika, %90'a ulaşan ya da dolan disk veya aylık trafik kotası, gece taramasının işaretlediği dosyalar. Türkçe ve İngilizce olarak, bildirimlerde tanımlı SMTP hesabından o sitenin site yöneticilerine gönderilir. Sahibinin adresi olmayan site eskisi gibi yöneticiye bildirilir. Sunucu haberleri yalnızca yöneticiye gider.
+- Each of these warnings is told once, not every round.
+  Bu uyarıların her biri bir kez bildirilir, tekrar tekrar gönderilmez.
+
+### Fixed · Düzeltilenler
+
+- After an update, rebuilding the site configuration is a note on the Events page instead of a warning mail.
+  Güncellemeden sonra site ayarlarının yeniden yazılması artık uyarı e-postası değil, Olaylar sayfasında bir bilgi notu.
+
 ## [1.4.16] - 2026-12-28
 
 ### Added · Eklenenler

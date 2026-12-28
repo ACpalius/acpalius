@@ -11,6 +11,9 @@ use super::{Dispatcher, Failure};
 use crate::system::CommandRunner;
 use crate::watchdog::notify::Alert;
 
+/// The setting that keeps the version that ran last.
+const VERSION_SEEN: &str = "daemon_version";
+
 impl<R: CommandRunner> Dispatcher<R> {
     /// The vhost, pool and units as they should be, and whether they are.
     async fn is_current(&self, id: SiteId) -> Result<bool, Failure> {
@@ -45,12 +48,14 @@ impl<R: CommandRunner> Dispatcher<R> {
     /// The panel said it would tell when its update is done: a start with
     /// another version than the last one is that moment.
     pub async fn announce_version(&self, version: &str) {
-        const SEEN: &str = "daemon_version";
-        let before = config::setting(&self.pool, SEEN).await.ok().flatten();
+        let before = config::setting(&self.pool, VERSION_SEEN)
+            .await
+            .ok()
+            .flatten();
         if before.as_deref() == Some(version) {
             return;
         }
-        if let Err(error) = config::set_setting(&self.pool, SEEN, version).await {
+        if let Err(error) = config::set_setting(&self.pool, VERSION_SEEN, version).await {
             tracing::warn!(%error, "cannot remember the version");
             return;
         }
@@ -75,6 +80,11 @@ impl<R: CommandRunner> Dispatcher<R> {
                 return 0;
             }
         };
+        // A new version writes files differently: rebuilding them is expected.
+        let updated = matches!(
+            config::setting(&self.pool, VERSION_SEEN).await,
+            Ok(Some(seen)) if seen != env!("CARGO_PKG_VERSION")
+        );
         let mut healed = 0;
         for site in sites
             .iter()
@@ -84,10 +94,18 @@ impl<R: CommandRunner> Dispatcher<R> {
                 Ok(false) => continue,
                 Ok(true) => {
                     healed += 1;
-                    (
-                        Severity::Warning,
-                        "configuration was missing or changed; rebuilt from state.db".to_owned(),
-                    )
+                    if updated {
+                        (
+                            Severity::Info,
+                            "configuration rebuilt for the new version".to_owned(),
+                        )
+                    } else {
+                        (
+                            Severity::Warning,
+                            "configuration was missing or changed; rebuilt from state.db"
+                                .to_owned(),
+                        )
+                    }
                 }
                 Err(error) => {
                     tracing::error!(site_id = %site.id, %error, "cannot rebuild the site");
@@ -101,7 +119,7 @@ impl<R: CommandRunner> Dispatcher<R> {
                 severity,
                 source: site.site_user.as_str().to_owned(),
                 message,
-                announce: true,
+                announce: severity != Severity::Info,
             };
             self.notifier().deliver(&alert).await;
         }

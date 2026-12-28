@@ -242,6 +242,17 @@ async fn a_site_manager_is_limited_to_assigned_sites_and_an_admin_remains() {
     assert!(manages_site(&pool, manager, id).await.unwrap());
     assert!(!manages_site(&pool, manager, gone).await.unwrap());
 
+    // Only a site manager of the site with an address is its owner.
+    assert!(site_owner_emails(&pool, id).await.unwrap().is_empty());
+    let email = crate::admin::EmailAddress::parse("jane@example.com").unwrap();
+    set_email(&pool, manager, &email).await.unwrap();
+    let boss = crate::admin::EmailAddress::parse("boss@example.com").unwrap();
+    set_email(&pool, admin, &boss).await.unwrap();
+    assert_eq!(
+        site_owner_emails(&pool, id).await.unwrap(),
+        ["jane@example.com"]
+    );
+
     create_session(&pool, manager, "digest", "csrf", 1000, 60)
         .await
         .unwrap();

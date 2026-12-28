@@ -781,15 +781,14 @@ impl<R: CommandRunner> Dispatcher<R> {
                 if let Err(error) = store::clear_renewal(&self.pool, site_id).await {
                     tracing::error!(%error, %site_id, "renewal could not be cleared");
                 }
-                let text = format!(
-                    "Automatic renewal of site {site_id} is off: who set it up may no longer manage the site"
-                );
-                if let Err(error) =
-                    db::events::record(&self.pool, Severity::Warning, "letsencrypt", &text, true)
-                        .await
-                {
-                    tracing::error!(%error, "renewal event could not be saved");
-                }
+                self.notifier()
+                    .deliver_to_site(
+                        site_id,
+                        Severity::Warning,
+                        "automatic certificate renewal is off: who set it up may no longer manage the site",
+                        "sertifikanın otomatik yenilemesi kapatıldı: kuran hesap artık siteyi yönetemiyor olabilir",
+                    )
+                    .await;
                 return;
             }
             Err(error) => {
@@ -817,21 +816,25 @@ impl<R: CommandRunner> Dispatcher<R> {
         if let Err(error) = audit::record(&self.pool, "system", "ssl.renew", &detail, ok).await {
             tracing::error!(%error, "renewal could not be written to the audit log");
         }
+        // Tried again every few hours; the same failure is told once.
+        let told = format!("told_renewal_{site_id}");
+        if reply.is_none() {
+            self.notifier().once(&told, "").await;
+        }
         if let Some(code) = &reply {
             tracing::warn!(%site_id, code, "certificate renewal failed");
             if let Err(error) = store::note_attempt(&self.pool, site_id, now, code).await {
                 tracing::error!(%error, "renewal result could not be saved");
             }
-            if let Err(error) = db::events::record(
-                &self.pool,
-                Severity::Warning,
-                "letsencrypt",
-                &format!("The certificate of {domain} could not be renewed ({code})"),
-                true,
-            )
-            .await
-            {
-                tracing::error!(%error, "renewal event could not be saved");
+            if self.notifier().once(&told, code).await {
+                self.notifier()
+                    .deliver_to_site(
+                        site_id,
+                        Severity::Warning,
+                        &format!("the certificate could not be renewed ({code})"),
+                        &format!("SSL sertifikası yenilenemedi ({code})"),
+                    )
+                    .await;
             }
         }
     }
