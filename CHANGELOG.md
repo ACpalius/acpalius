@@ -2,6 +2,15 @@
 
 All notable changes. English first, Türkçe below each entry.
 
+## [Unreleased]
+
+### Added · Eklenenler
+
+- **Moving from cPanel and Plesk** (not yet tried on real servers): sites, MariaDB databases, customer accounts and FTP users (additional ones too), with their passwords unchanged, and the cron jobs that run a site's PHP; other cron lines are kept in a file.
+  **cPanel ve Plesk'ten taşıma** (gerçek sunucularda henüz denenmedi): siteler, MariaDB veritabanları, müşteri hesapları ve FTP kullanıcıları (ek hesaplar dahil), parolaları değişmeden; sitenin PHP'sini çalıştıran cron görevleri de gelir, diğer satırlar bir dosyada saklanır.
+- **`.htaccess` conversion** on every move: redirects and closed files become path rules; lines that are not understood are listed, not guessed.
+  Her taşımada **`.htaccess` dönüştürme**: yönlendirme ve erişim engelleri klasör kuralı olur; anlaşılmayan satırlar tahmin edilmez, listelenir.
+
 ## [1.4.16] - 2026-12-28
 
 ### Added · Eklenenler

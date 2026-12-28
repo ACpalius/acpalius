@@ -34,11 +34,42 @@ pub fn hash_password(password: &str) -> Result<String, AuthError> {
 }
 
 pub fn verify_password(password: &str, hash: &str) -> bool {
+    if is_crypt_hash(hash) {
+        use sha_crypt::{PasswordVerifier as _, ShaCrypt};
+        return ShaCrypt::default()
+            .verify_password(password.as_bytes(), hash)
+            .is_ok();
+    }
     PasswordHash::new(hash).is_ok_and(|hash| {
         Argon2::default()
             .verify_password(password.as_bytes(), &hash)
             .is_ok()
     })
+}
+
+/// A SHA-256 or SHA-512 crypt string, as another panel stored a password that
+/// moved here with its account. The first password change makes it Argon2id.
+pub fn is_crypt_hash(hash: &str) -> bool {
+    let Some(rest) = hash
+        .strip_prefix("$5$")
+        .or_else(|| hash.strip_prefix("$6$"))
+    else {
+        return false;
+    };
+    // The hash came from another server: it may not ask for unbounded work.
+    let rounds = rest
+        .strip_prefix("rounds=")
+        .and_then(|rest| rest.split('$').next());
+    hash.len() <= 200 && rounds.is_none_or(|n| n.parse::<u32>().is_ok_and(|n| n <= 1_000_000))
+}
+
+/// Argon2id for a password that was already in use elsewhere, so the length
+/// asked of a new one is not asked of it.
+pub fn hash_imported_password(password: &str) -> Result<String, AuthError> {
+    Argon2::default()
+        .hash_password(password.as_bytes())
+        .map(|hash| hash.to_string())
+        .map_err(|_| AuthError::Hashing)
 }
 
 pub(crate) fn random_bytes<const N: usize>() -> Result<[u8; N], AuthError> {

@@ -1,6 +1,6 @@
 //! Moving sites in from another server's panel.
 //!
-//! Each panel has its own reader (only CloudPanel so far); every reader makes
+//! Each panel has its own reader (CloudPanel, cPanel and Plesk); every reader makes
 //! the same [`SourceSite`], and everything after that is shared. What the old
 //! server says is input, never configuration: each value passes a validator
 //! before it is used in a command or a path.
@@ -13,6 +13,11 @@ use serde::{Deserialize, Serialize};
 use crate::validation::{DomainName, ValidationError};
 
 pub mod cloudpanel;
+pub mod cpanel;
+pub mod crontab;
+pub mod htaccess;
+pub mod logins;
+pub mod plesk;
 
 fn refuse<T>(what: &'static str) -> Result<T, ValidationError> {
     Err(ValidationError::Unsupported(what))
@@ -24,16 +29,20 @@ fn refuse<T>(what: &'static str) -> Result<T, ValidationError> {
 pub enum SourcePanel {
     #[default]
     CloudPanel,
+    Plesk,
+    Cpanel,
     /// No panel: the files of one site, fetched over FTP or FTPS.
     Ftp,
 }
 
 impl SourcePanel {
-    pub const ALL: [Self; 2] = [Self::CloudPanel, Self::Ftp];
+    pub const ALL: [Self; 4] = [Self::CloudPanel, Self::Cpanel, Self::Plesk, Self::Ftp];
 
     pub fn as_str(self) -> &'static str {
         match self {
             Self::CloudPanel => "cloud_panel",
+            Self::Plesk => "plesk",
+            Self::Cpanel => "cpanel",
             Self::Ftp => "ftp",
         }
     }
@@ -41,6 +50,8 @@ impl SourcePanel {
     pub fn label(self) -> &'static str {
         match self {
             Self::CloudPanel => "CloudPanel",
+            Self::Plesk => "Plesk",
+            Self::Cpanel => "cPanel",
             Self::Ftp => "FTP / FTPS",
         }
     }

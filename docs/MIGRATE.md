@@ -20,6 +20,67 @@ yazılır (WordPress ve `.env` kullanan projeler kendiliğinden güncellenir).
 iptal edilebilir. DNS'i çevirmeden her siteyi kontrol edin.
 Root ile taşıma CloudPanel 2.5.4 / Ubuntu 24.04 üzerinde denendi (site listesi, dosyalar, tüm veritabanları). Site kullanıcısı CloudPanel'in site listesini okuyamaz: root ile bağlanın ya da dosyalar için FTP taşımayı kullanın.
 
+## From Plesk (not yet tried on a real server)
+
+*Admin Area → Move a server*, panel **Plesk**, sign in as `root`. What comes over:
+
+| From Plesk | Here |
+|---|---|
+| Sites, files, PHP version | the same; files of `httpdocs` |
+| MariaDB/MySQL databases | named `s<site>_db…`; the **password stays** when its hash can be read |
+| Customer and reseller accounts | a site manager account with the **same password** (user name in lower case) |
+| The site's system (FTP) user | FTP user `<siteuser>_ftp` with the **same password** |
+| `.htaccess` in the web root | redirects and closed files become path rules; other lines are listed in the log |
+| Additional FTP accounts | same folder, same password, named `<siteuser>_<old name>` |
+| Cron jobs | PHP scripts, `artisan schedule:run`, `bin/console` and `wget`/`curl` of the site's own `.php` become scheduled tasks |
+
+The panel runs no free command, so any other cron line is not turned into a
+task: those lines are kept in `/home/<siteuser>/tmp/old-crontab.txt` to add by
+hand. An FTP account whose folder is outside every site is listed, not made.
+FTP has to be on here (Service settings).
+
+Not moved: mail, DNS, SSL certificates (issue them here), PostgreSQL,
+two-factor login. A password
+that cannot be read is reported, never replaced silently. The reader follows
+Plesk's published database schema but has **not been run against a Plesk
+server**: try one site on a test server first.
+
+*Yönetim → Sunucu taşı*, panel **Plesk**, `root` ile bağlanın. Siteler, dosyalar,
+PHP sürümü ve MariaDB veritabanları taşınır. Müşteri hesapları, sitenin FTP
+kullanıcısı ve veritabanı parolaları **değişmeden** gelir. FTP ve veritabanı
+kullanıcı adları değişir. `.htaccess` içindeki yönlendirme ve erişim engelleri
+klasör kuralına çevrilir, diğer satırlar günlükte listelenir. E-posta, DNS, SSL
+sertifikaları ve PostgreSQL taşınmaz.
+
+Ek FTP hesapları aynı klasör ve parolayla `<siteuser>_<eski ad>` olarak gelir.
+PHP betiği, `artisan schedule:run`, `bin/console` ve sitenin kendi `.php`
+adresini `wget`/`curl` ile çağıran cron satırları zamanlanmış görev olur. Panel
+serbest komut çalıştırmadığı için diğer satırlar
+`/home/<siteuser>/tmp/old-crontab.txt` dosyasına yazılır; elle ekleyin. Hiçbir
+sitenin içinde olmayan FTP klasörleri yalnızca listelenir. FTP'nin bu sunucuda
+açık olması gerekir (Hizmet Ayarları).
+**Gerçek bir Plesk sunucusunda henüz denenmedi**: önce test sunucusunda tek
+siteyle deneyin.
+
+## From cPanel (not yet tried on a real server)
+
+*Admin Area → Move a server*, panel **cPanel**, sign in as `root`. Main, add-on
+and subdomains come over with their files and PHP version. A database goes with
+the site whose settings name it, the rest with the account's main domain. Each
+cPanel account becomes a site manager account, and each of its sites gets an FTP
+user `<siteuser>_ftp`; both keep the **account's password**, and databases keep
+theirs. Additional FTP accounts and cron jobs come over as in the Plesk section
+above. Not moved: mail, DNS, SSL certificates, PostgreSQL, stored procedures,
+two-factor login.
+The reader has **not been run against a cPanel server**: try one site first.
+
+*Yönetim → Sunucu taşı*, panel **cPanel**, `root` ile bağlanın. Ana, ek ve alt
+alan adları dosyaları ve PHP sürümüyle gelir. Her cPanel hesabı bir site
+yöneticisi hesabı olur; hesabın parolası, FTP parolası ve veritabanı parolaları
+**değişmez**. Ek FTP hesapları ve cron görevleri yukarıdaki Plesk bölümündeki
+gibi taşınır. E-posta, DNS, SSL, PostgreSQL ve saklı yordamlar taşınmaz. **Gerçek bir cPanel sunucusunda henüz
+denenmedi**: önce tek siteyle deneyin.
+
 ## By hand (any panel)
 
 Bring two things to the new server: the site's web folder and a dump of its

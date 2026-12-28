@@ -10,15 +10,19 @@ use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
-use acpalius_core::db::SqlitePool;
+use acpalius_core::auth::{hash_imported_password, is_crypt_hash, verify_password};
+use acpalius_core::db::{self, DbError, SqlitePool, accounts};
+use acpalius_core::dbauth::DbVerifier;
+use acpalius_core::ftp::{FTP_SETTING, FtpFolder, FtpHash, FtpName};
+use acpalius_core::models::{DbEngine, Role, Site, SiteCountLimit};
 use std::sync::Mutex;
 use std::time::Duration;
 
 use acpalius_core::migrate::{
     MigrateJob, PROGRESS_FILE, Progress, SCAN_FILE, SKIP_FILE, ScanResult, SiteProgress, SiteState,
-    SourceKind, SourcePanel, SourceSite, cloudpanel,
+    SourceKind, SourcePanel, SourceSite, cloudpanel, cpanel, crontab, logins, plesk,
 };
-use acpalius_core::validation::{DomainName, SiteId};
+use acpalius_core::validation::{DomainName, SiteId, Username};
 use std::io::Write as _;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::process::Command;
@@ -67,7 +71,7 @@ fn explain(said: &str) -> Option<&'static str> {
     } else if has(&["access denied"]) {
         "the database refused the login found in the site's settings"
     } else if has(&["no such file or directory"]) {
-        "a folder or file was not found on the old server: is it really a CloudPanel server?"
+        "a folder or file was not found on the old server: does it run the panel you picked?"
     } else {
         return None;
     })
@@ -360,6 +364,8 @@ impl Remote {
         self.check_login().await?;
         match self.job.login.panel {
             SourcePanel::CloudPanel => self.cloudpanel().await,
+            SourcePanel::Plesk => self.plesk().await,
+            SourcePanel::Cpanel => self.cpanel().await,
             SourcePanel::Ftp => Ok(Vec::new()),
         }
     }
@@ -413,10 +419,10 @@ impl Remote {
             let project = root.strip_suffix("/public").unwrap_or(&root);
             let wordpress = self.read(&format!("cat {root}/wp-config.php")).await?;
             let env = self.read(&format!("cat {project}/.env")).await?;
-            let found = cloudpanel::site(domain, &vhost, php, wordpress.as_deref(), env.as_deref());
+            let found = cloudpanel::site(domain, root, php, wordpress.as_deref(), env.as_deref());
             // A site's own user reaches only what is under its home.
             let own = format!("/home/{}/", self.job.login.user());
-            let found = found.filter(|site| self.is_root() || site.folder.starts_with(&own));
+            let found = Some(found).filter(|site| self.is_root() || site.folder.starts_with(&own));
             sites.extend(found.map(|mut site| {
                 // As root any database can be exported, so without the record
                 // of who owns which, none is taken from a settings file.
@@ -441,6 +447,527 @@ impl Remote {
         }
         println!("{} sites found.", sites.len());
         Ok(sites)
+    }
+
+    /// What a query on the old Plesk server answered; a failure is an error,
+    /// never an empty answer.
+    async fn ask(&self, remote: &str) -> Result<String, ImportError> {
+        let output = self.command(remote).output().await?;
+        if !output.status.success() {
+            return Err(failed("asking the old server", &output.stderr));
+        }
+        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    }
+
+    async fn plesk_sites(&self) -> Result<Vec<plesk::PleskSite>, ImportError> {
+        let listing = self.ask(&plesk::sites_command()).await?;
+        Ok(plesk::parse_sites(&listing, DEFAULT_PHP))
+    }
+
+    async fn plesk(&self) -> Result<Vec<SourceSite>, ImportError> {
+        if !self.is_root() {
+            return Err(failed(
+                "reading Plesk",
+                b"a Plesk server has to be read as root",
+            ));
+        }
+        println!("Asking Plesk for its sites ...");
+        let found = self.plesk_sites().await?;
+        let databases = self.ask(&plesk::databases_command()).await?;
+        let mut sites = Vec::new();
+        for one in found {
+            println!("Reading {} ...", one.domain);
+            let root = &one.root;
+            let project = root.strip_suffix("/public").unwrap_or(root);
+            // As the account: a link it made reaches only its own files.
+            let cat = |file: String| format!("runuser -u {} -- cat {file}", one.user);
+            let wordpress = self.read(&cat(format!("{root}/wp-config.php"))).await?;
+            let env = self.read(&cat(format!("{project}/.env"))).await?;
+            let mut site = cloudpanel::site(
+                one.domain,
+                one.root.clone(),
+                one.php,
+                wordpress.as_deref(),
+                env.as_deref(),
+            );
+            // With no record of who owns what, nothing a settings file names
+            // is taken: it could name any database on the server.
+            if databases.trim().is_empty() {
+                site.databases.clear();
+            }
+            cloudpanel::add_databases(&mut site, &databases);
+            println!(
+                "  {}: {:?}, PHP {}, folder {}, databases: {}",
+                site.domain,
+                site.kind,
+                site.php.as_deref().unwrap_or("none"),
+                site.folder,
+                if site.databases.is_empty() {
+                    "none".to_owned()
+                } else {
+                    site.databases.join(", ")
+                }
+            );
+            sites.push(site);
+        }
+        println!(
+            "{} sites found. PostgreSQL databases, mail and DNS are not moved.",
+            sites.len()
+        );
+        Ok(sites)
+    }
+
+    async fn cpanel_sites(&self) -> Result<Vec<cpanel::CpanelSite>, ImportError> {
+        Ok(cpanel::parse_sites(&self.ask(cpanel::DOMAINS).await?))
+    }
+
+    async fn cpanel_databases(
+        &self,
+        user: &str,
+    ) -> Result<Vec<(String, Vec<String>)>, ImportError> {
+        let answer = self
+            .ask(&cpanel::uapi(user, "Mysql list_databases"))
+            .await?;
+        cpanel::databases(&answer)
+            .ok_or_else(|| failed("listing the account's databases", answer.as_bytes()))
+    }
+
+    async fn cpanel(&self) -> Result<Vec<SourceSite>, ImportError> {
+        if !self.is_root() {
+            return Err(failed(
+                "reading cPanel",
+                b"a cPanel server has to be read as root",
+            ));
+        }
+        println!("Asking cPanel for its sites ...");
+        let found = self.cpanel_sites().await?;
+        let mut users: Vec<&str> = found.iter().map(|one| one.user.as_str()).collect();
+        users.sort_unstable();
+        users.dedup();
+        let mut sites = Vec::new();
+        for user in users {
+            println!("Reading the account {user} ...");
+            let php = self
+                .read(&cpanel::uapi(user, "LangPHP php_get_vhost_versions"))
+                .await?
+                .unwrap_or_default();
+            let mut own = Vec::new();
+            for one in found.iter().filter(|one| one.user == user) {
+                let root = &one.root;
+                let project = root.strip_suffix("/public").unwrap_or(root);
+                // As the account: a link it made reaches only its own files.
+                let cat = |file: String| format!("runuser -u {user} -- cat {file}");
+                let wordpress = self.read(&cat(format!("{root}/wp-config.php"))).await?;
+                let env = self.read(&cat(format!("{project}/.env"))).await?;
+                let version = cpanel::php_version(&php, &one.domain)
+                    .unwrap_or_else(|| DEFAULT_PHP.to_owned());
+                let site = cloudpanel::site(
+                    one.domain.clone(),
+                    root.clone(),
+                    Some(version),
+                    wordpress.as_deref(),
+                    env.as_deref(),
+                );
+                own.push((one.main, site));
+            }
+            cpanel::assign_databases(&mut own, &self.cpanel_databases(user).await?);
+            for (_, site) in own {
+                println!(
+                    "  {}: {:?}, PHP {}, folder {}, databases: {}",
+                    site.domain,
+                    site.kind,
+                    site.php.as_deref().unwrap_or("none"),
+                    site.folder,
+                    if site.databases.is_empty() {
+                        "none".to_owned()
+                    } else {
+                        site.databases.join(", ")
+                    }
+                );
+                sites.push(site);
+            }
+        }
+        println!("{} sites found. Mail and DNS are not moved.", sites.len());
+        Ok(sites)
+    }
+
+    /// The account a site's files belong to.
+    async fn account_of(&self, site: &SourceSite) -> Result<String, ImportError> {
+        let user = match self.job.login.panel {
+            SourcePanel::Plesk => self
+                .plesk_sites()
+                .await?
+                .into_iter()
+                .find(|one| one.domain == site.domain)
+                .map(|one| one.user),
+            SourcePanel::Cpanel => self
+                .cpanel_sites()
+                .await?
+                .into_iter()
+                .find(|one| one.domain == site.domain)
+                .map(|one| one.user),
+            SourcePanel::CloudPanel | SourcePanel::Ftp => site
+                .folder
+                .strip_prefix("/home/")
+                .and_then(|rest| rest.split('/').next())
+                .map(str::to_owned),
+        };
+        user.ok_or_else(|| {
+            failed(
+                "reading the site's account",
+                b"the old server no longer lists it",
+            )
+        })
+    }
+
+    /// The old hash of the password one of this site's databases is used with.
+    async fn database_hash(
+        &self,
+        site: &SourceSite,
+        database: &str,
+    ) -> Result<Option<DbVerifier>, ImportError> {
+        let users: Vec<String> = match self.job.login.panel {
+            SourcePanel::Plesk => {
+                let Some(users) = plesk::database_users_command(&site.domain, database) else {
+                    return Ok(None);
+                };
+                let users = self.ask(&users).await?;
+                users.lines().map(|user| user.trim().to_owned()).collect()
+            }
+            SourcePanel::Cpanel => {
+                let account = self.account_of(site).await?;
+                self.cpanel_databases(&account)
+                    .await?
+                    .into_iter()
+                    .find(|(name, _)| name == database)
+                    .map(|(_, users)| users)
+                    .unwrap_or_default()
+            }
+            SourcePanel::CloudPanel | SourcePanel::Ftp => return Ok(None),
+        };
+        // The one the application signs in as, when its settings say.
+        let used = self.database_login(site).await.ok().map(|(user, _)| user);
+        let user = users
+            .iter()
+            .find(|user| used.as_deref() == Some(user.as_str()))
+            .or_else(|| users.first().filter(|_| users.len() == 1 && used.is_none()));
+        let cpanel = self.job.login.panel == SourcePanel::Cpanel;
+        let ask = if cpanel {
+            cpanel::database_hash_command
+        } else {
+            plesk::database_hash_command
+        };
+        let Some(command) = user.and_then(|user| ask(user)) else {
+            return Ok(None);
+        };
+        // MySQL 8 has no `Password` column, old MariaDB an empty new one.
+        let newer = command.replace("Password", "authentication_string");
+        let mut hash = self.read(&newer).await?.unwrap_or_default();
+        if hash.trim().is_empty() {
+            hash = self.read(&command).await?.unwrap_or_default();
+        }
+        let mut hashes = hash.lines().map(str::trim);
+        Ok(match (hashes.next(), hashes.next()) {
+            (Some(hash), None) => DbVerifier::parse(DbEngine::Mariadb, hash).ok(),
+            _ => None,
+        })
+    }
+
+    /// Makes the owner's panel account and the site's FTP account, with the
+    /// passwords they had. What could not be carried is returned.
+    async fn old_logins(
+        &self,
+        pool: &SqlitePool,
+        source: &SourceSite,
+        system_user: &str,
+        id: SiteId,
+    ) -> Result<Vec<String>, ImportError> {
+        let mut notes = Vec::new();
+        let domain = &source.domain;
+        let site = acpalius_core::db::get_site(pool, id).await?;
+
+        let shadow = self
+            .ask(&format!("getent shadow {system_user} | cut -d: -f2"))
+            .await?;
+        let name = FtpName::new(&site.site_user, "ftp")?;
+        match FtpHash::parse(shadow.trim()) {
+            Ok(hash) => {
+                match db::ftp::create(pool, id, &name, &FtpFolder::default(), &hash).await {
+                    Ok(_) => notes.push(format!(
+                        "FTP: the user is now {}, the password is unchanged",
+                        name.as_str()
+                    )),
+                    Err(DbError::Conflict) => {}
+                    Err(error) => return Err(error.into()),
+                }
+            }
+            Err(_) => notes.push("FTP: the old password hash cannot be used here".to_owned()),
+        }
+        let cpanel = self.job.login.panel == SourcePanel::Cpanel;
+        let mut folders = self.folders_of(system_user).await?;
+        // For this site the folder is known: it is the one that was copied.
+        for (name, folder) in &mut folders {
+            if name == domain.as_str() {
+                folder.clone_from(&source.folder);
+            }
+        }
+        notes.extend(
+            self.extra_ftp(pool, domain, system_user, &site, &folders)
+                .await?,
+        );
+        notes.extend(
+            self.tasks(pool, domain, system_user, &site, &folders)
+                .await?,
+        );
+        let ftp_on = db::config::setting(pool, FTP_SETTING).await?;
+        if ftp_on.as_deref() != Some("on") {
+            notes.push("turn FTP on in Service settings for these accounts to work".to_owned());
+        }
+
+        // A cPanel account signs in with its system password; a locked one
+        // (`!!`) is no password and must not be read as one.
+        let client = if cpanel {
+            let hash = shadow.trim();
+            let hash = if is_crypt_hash(hash) { hash } else { "" };
+            format!("{system_user}\t{hash}")
+        } else {
+            self.ask(&plesk::client_command(domain)).await?
+        };
+        if let Some((login, stored)) = client.lines().next().and_then(|line| line.split_once('\t'))
+        {
+            notes.extend(self.panel_account(pool, login, stored, id).await?);
+        }
+        Ok(notes)
+    }
+
+    /// The sites of one account on the old server: domain and project folder.
+    async fn folders_of(&self, account: &str) -> Result<Vec<(String, String)>, ImportError> {
+        let found: Vec<(String, String)> = match self.job.login.panel {
+            SourcePanel::Plesk => self
+                .plesk_sites()
+                .await?
+                .into_iter()
+                .filter(|one| one.user == account)
+                .map(|one| (one.domain.as_str().to_owned(), one.root))
+                .collect(),
+            _ => self
+                .cpanel_sites()
+                .await?
+                .into_iter()
+                .filter(|one| one.user == account)
+                .map(|one| (one.domain.as_str().to_owned(), one.root))
+                .collect(),
+        };
+        // Laravel and Symfony serve `public`; the project around it is what moved.
+        Ok(found
+            .into_iter()
+            .map(|(domain, root)| match root.strip_suffix("/public") {
+                Some(project) => (domain, project.to_owned()),
+                None => (domain, root),
+            })
+            .collect())
+    }
+
+    /// The accounts someone added, with their passwords, where their folder is
+    /// inside this site.
+    async fn extra_ftp(
+        &self,
+        pool: &SqlitePool,
+        domain: &DomainName,
+        system_user: &str,
+        site: &Site,
+        folders: &[(String, String)],
+    ) -> Result<Vec<String>, ImportError> {
+        let cpanel = self.job.login.panel == SourcePanel::Cpanel;
+        let old: Vec<logins::OldFtp> = if cpanel {
+            let file = self
+                .read(&format!("cat /etc/proftpd/{system_user}"))
+                .await?
+                .unwrap_or_default();
+            logins::proftpd_accounts(&file, system_user)
+        } else {
+            let answer = self.ask(&plesk::ftp_users_command(domain)).await?;
+            let mut old = Vec::new();
+            for line in answer.lines() {
+                let Some((login, folder)) = line.trim_end().split_once('\t') else {
+                    continue;
+                };
+                if login == system_user {
+                    continue;
+                }
+                let hash = match plesk::shadow_command(login) {
+                    Some(command) => self.read(&command).await?,
+                    None => None,
+                };
+                old.push(logins::OldFtp {
+                    login: login.to_owned(),
+                    folder: folder.to_owned(),
+                    hash: hash.and_then(|hash| FtpHash::parse(hash.trim()).ok()),
+                });
+            }
+            old
+        };
+        let paths: Vec<String> = folders.iter().map(|(_, folder)| folder.clone()).collect();
+        let mut taken = vec!["ftp".to_owned()];
+        let mut notes = Vec::new();
+        let mut by_hand = Vec::new();
+        for one in old {
+            let Some((number, folder)) = logins::place(&one.folder, &paths) else {
+                by_hand.push(one.login);
+                continue;
+            };
+            // Another site's account is made when that site is moved.
+            if folders[number].0 != domain.as_str() {
+                continue;
+            }
+            let Some(hash) = one.hash else {
+                by_hand.push(one.login);
+                continue;
+            };
+            let suffix = logins::suffix(&one.login, &taken);
+            let name = FtpName::new(&site.site_user, &suffix)?;
+            taken.push(suffix);
+            match db::ftp::create(pool, site.id, &name, &folder, &hash).await {
+                Ok(_) => notes.push(format!("FTP: {} is now {name}", one.login)),
+                Err(DbError::Conflict) => {}
+                Err(DbError::LimitExceeded) => by_hand.push(one.login),
+                Err(error) => return Err(error.into()),
+            }
+        }
+        if !by_hand.is_empty() {
+            notes.push(format!(
+                "make these FTP accounts by hand: {}",
+                by_hand.join(", ")
+            ));
+        }
+        Ok(notes)
+    }
+
+    /// The account's scheduled tasks that belong to this site. Lines that are
+    /// none of the panel's tasks are kept in a file only the site's user reads.
+    async fn tasks(
+        &self,
+        pool: &SqlitePool,
+        domain: &DomainName,
+        system_user: &str,
+        site: &Site,
+        folders: &[(String, String)],
+    ) -> Result<Vec<String>, ImportError> {
+        // `crontab -l` fails for an account that has none.
+        let Some(text) = self.read(&format!("crontab -l -u {system_user}")).await? else {
+            return Ok(Vec::new());
+        };
+        let home = self
+            .ask(&format!("getent passwd {system_user} | cut -d: -f6"))
+            .await?;
+        let homes: Vec<crontab::Home> = folders
+            .iter()
+            .map(|(domain, folder)| crontab::Home { domain, folder })
+            .collect();
+        let found = crontab::convert(&text, home.trim(), &homes);
+        let existing = db::cron::list(pool, site.id).await?;
+        let mut left = found.left;
+        let mut moved = 0;
+        for (number, task, schedule) in found.tasks {
+            if folders[number].0 != domain.as_str() {
+                continue;
+            }
+            // A retry must not make a task twice.
+            if existing
+                .iter()
+                .any(|job| job.task == task && job.schedule == schedule)
+            {
+                continue;
+            }
+            let line = format!("{schedule} {} {}", task.target(), task.args_text());
+            if !task.fits(site.framework) {
+                left.push(line);
+                continue;
+            }
+            match db::cron::create(pool, site.id, &task, &schedule).await {
+                Ok(_) => moved += 1,
+                Err(DbError::LimitExceeded) => left.push(line),
+                Err(error) => return Err(error.into()),
+            }
+        }
+        let mut notes = Vec::new();
+        if moved > 0 {
+            notes.push(format!("{moved} scheduled tasks were moved"));
+        }
+        // They may hold passwords, so they are never printed.
+        if !left.is_empty() {
+            let file =
+                import::keep_private(&site.site_user, "old-crontab.txt", &left.join("\n")).await?;
+            notes.push(format!(
+                "{} scheduled lines were not understood, add them by hand: {file}",
+                left.len()
+            ));
+        }
+        Ok(notes)
+    }
+
+    async fn panel_account(
+        &self,
+        pool: &SqlitePool,
+        login: &str,
+        stored: &str,
+        id: SiteId,
+    ) -> Result<Option<String>, ImportError> {
+        let Ok(username) = Username::parse(&login.to_ascii_lowercase()) else {
+            return Ok(Some(format!(
+                "the customer {login:?} is not a valid user name here: make the account by hand"
+            )));
+        };
+        let (hash, plain) = match plesk::stored_password(stored) {
+            plesk::Stored::Hash(hash) => (Some(hash), None),
+            plesk::Stored::Plain(plain) => (None, Some(plain)),
+            plesk::Stored::Sealed(sealed) => {
+                let key = self.ask("base64 -w0 /etc/psa/private/secret_key").await?;
+                (None, plesk::open_sealed(&sealed, &key))
+            }
+            plesk::Stored::Unknown => (None, None),
+        };
+        if hash.is_none() && plain.is_none() {
+            return Ok(Some(format!(
+                "the password of {username} could not be carried: make the account by hand"
+            )));
+        }
+        if let Some(user) = accounts::find_user(pool, username.as_str()).await? {
+            // Only the same person gets the site: a name alone proves nothing.
+            let same = match &plain {
+                Some(plain) => verify_password(plain, &user.password_hash),
+                None => hash.as_ref() == Some(&user.password_hash),
+            };
+            let found = accounts::list_users(pool)
+                .await?
+                .into_iter()
+                .find(|one| one.id == user.id);
+            let Some(found) = found.filter(|one| same && one.role == Role::SiteManager) else {
+                return Ok(Some(format!(
+                    "an account {username} is already here with another password or role: assign the site by hand"
+                )));
+            };
+            let mut sites = accounts::assigned_sites(pool, user.id).await?;
+            if !sites.contains(&id) {
+                sites.push(id);
+            }
+            let count = u32::try_from(sites.len()).unwrap_or(u32::MAX);
+            let max = SiteCountLimit::new(count.max(found.max_sites.get()))?;
+            accounts::set_access(pool, user.id, Role::SiteManager, &sites, max).await?;
+        } else {
+            let hash = match (hash, plain) {
+                (Some(hash), _) => hash,
+                (None, Some(plain)) => hash_imported_password(&plain).map_err(|error| {
+                    failed("storing the password", error.to_string().as_bytes())
+                })?,
+                (None, None) => return Ok(None),
+            };
+            let max = SiteCountLimit::new(1)?;
+            accounts::create_account(pool, &username, &hash, Role::SiteManager, &[id], max).await?;
+        }
+        Ok(Some(format!(
+            "panel account {username}, the password is unchanged"
+        )))
     }
 
     /// The database user and password in the site's own settings.
@@ -481,11 +1008,7 @@ impl Remote {
         println!("Fetching the files: tar of {} over SSH ...", site.folder);
         // As the site's own account: a link it put in place of its folder then
         // reaches only what it could read anyway.
-        let account = site
-            .folder
-            .strip_prefix("/home/")
-            .and_then(|rest| rest.split('/').next())
-            .unwrap_or_default();
+        let account = self.account_of(site).await?;
         let tar = if self.is_root() {
             format!("runuser -u {account} -- tar -C {} -cf - .", site.folder)
         } else {
@@ -506,6 +1029,10 @@ impl Remote {
         } else {
             given
         };
+        let panel = self.job.login.panel;
+        // These two hand over accounts and database passwords too.
+        let carries = matches!(panel, SourcePanel::Plesk | SourcePanel::Cpanel);
+        let mut verifiers = Vec::new();
         let login = if self.is_root() || names.is_empty() {
             None
         } else {
@@ -516,15 +1043,23 @@ impl Remote {
             board.step(&site.domain, 2);
             println!(
                 "Fetching the database {name} ({}) ...",
-                if login.is_some() {
+                if carries {
+                    "a dump made as root"
+                } else if login.is_some() {
                     "mysqldump with the site's own login"
                 } else {
                     "clpctl db:export"
                 }
             );
             let packed = self.folder.join(format!("{}.{number}.sql.gz", site.domain));
-            let remote =
-                cloudpanel::dump_command(name, login.as_ref().map(|(user, _)| user.as_str()));
+            if carries {
+                verifiers.push(self.database_hash(site, name).await?);
+            }
+            let remote = match panel {
+                SourcePanel::Plesk => plesk::dump_command(name),
+                SourcePanel::Cpanel => cpanel::dump_command(name),
+                _ => cloudpanel::dump_command(name, login.as_ref().map(|(user, _)| user.as_str())),
+            };
             let password = login.as_ref().map(|(_, password)| password.as_str());
             self.save(&remote, &packed, password).await?;
             let unpacked_to = packed.with_extension("");
@@ -549,20 +1084,35 @@ impl Remote {
             wordpress: site.kind == SourceKind::Wordpress && !sql.is_empty(),
             kind: site.kind,
             sql,
+            verifiers,
             php: site.php.clone().unwrap_or_else(|| DEFAULT_PHP.to_owned()),
             memory: 512,
             password_to_file: true,
         };
         let at = resume_at(pool, &site.domain).await;
+        let made = Mutex::new(None);
         let note = import::run(pool, what, at, &|step, id| {
             board.step(&site.domain, step);
             keep_unfinished(&site.domain, Some(id.get()));
+            if let Ok(mut made) = made.lock() {
+                *made = Some(id);
+            }
         })
         .await?;
+        let mut notes: Vec<String> = note.into_iter().collect();
+        if no_database {
+            notes.push("no database was found: only the files were moved".to_owned());
+        }
+        let made = made.into_inner().ok().flatten();
+        if let Some(id) = made.filter(|_| carries) {
+            let carried = self.old_logins(pool, site, &account, id).await?;
+            for note in &carried {
+                println!("  {note}");
+            }
+            notes.extend(carried);
+        }
         keep_unfinished(&site.domain, None);
-        Ok(note.or_else(|| {
-            no_database.then(|| "no database was found: only the files were moved".to_owned())
-        }))
+        Ok((!notes.is_empty()).then(|| notes.join("; ")))
     }
 }
 
@@ -858,6 +1408,7 @@ async fn fetch_ftp(
         wordpress: false,
         kind: ftp.kind,
         sql: Vec::new(),
+        verifiers: Vec::new(),
         php: DEFAULT_PHP.to_owned(),
         memory: 512,
         password_to_file: true,
