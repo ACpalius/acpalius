@@ -279,6 +279,19 @@ pub async fn set_email(
     }
 }
 
+/// Where to write to the owners of a site: the site managers it is assigned
+/// to who have an e-mail address.
+pub async fn site_owner_emails(pool: &SqlitePool, site: SiteId) -> Result<Vec<String>, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT u.email FROM users u JOIN user_sites s ON s.user_id = u.id
+         WHERE s.site_id = ? AND u.role = 'site_manager' AND u.email != ''
+         ORDER BY u.id",
+    )
+    .bind(site.get())
+    .fetch_all(pool)
+    .await?)
+}
+
 /// Creates an account with a role and, for a site manager, its sites.
 pub async fn create_account(
     pool: &SqlitePool,

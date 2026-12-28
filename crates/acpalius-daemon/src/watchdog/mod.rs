@@ -8,6 +8,7 @@ pub mod notify;
 pub mod tracker;
 pub mod units;
 
+mod sites;
 mod traffic;
 
 use std::collections::{BTreeSet, HashMap};
@@ -191,6 +192,7 @@ impl<R: CommandRunner> Watchdog<R> {
                 }
                 alerts.extend(self.check_health(unix_now()).await);
                 alerts.extend(self.check_updates(unix_now()).await);
+                self.check_sites(unix_now()).await;
                 self.back_up(unix_now()).await;
                 self.rotate_logs(unix_now()).await;
             }
