@@ -75,3 +75,12 @@ fn a_web_password_hash_is_one_the_system_can_check() {
     assert_eq!(fields[fields.len() - 1].len(), 86, "{hash}");
     assert_ne!(hash, crypt_password("open sesame 42").unwrap());
 }
+
+#[test]
+fn a_password_moved_as_a_crypt_hash_still_signs_in() {
+    // As `openssl passwd -5 -salt saltstring 'Hello world!'` prints it.
+    let hash = "$5$saltstring$5B8vYYiY.CVt1RlTTf8KbXBH3hsxY/GNooZaBBGWEc5";
+    assert!(verify_password("Hello world!", hash));
+    assert!(!verify_password("Hello world", hash));
+    assert!(!super::is_crypt_hash("$1$salt$x"));
+}

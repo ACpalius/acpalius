@@ -176,16 +176,15 @@ pub fn shell_quote(text: &str) -> String {
     format!("'{}'", text.replace('\'', "'\\''"))
 }
 
-/// One site, from what was read. `php` is the version whose pool directory holds
-/// the port the vhost names.
+/// One site, from what was read. `folder` is its web root; `php` is `None` for
+/// a site without PHP.
 pub fn site(
     domain: DomainName,
-    vhost: &str,
+    mut folder: String,
     php: Option<String>,
     wordpress_config: Option<&str>,
     env: Option<&str>,
-) -> Option<SourceSite> {
-    let mut folder = web_root(vhost)?;
+) -> SourceSite {
     // Laravel and Symfony serve `public`; the project around it is what moves.
     let framework = folder.strip_suffix("/public").and_then(|project| {
         let env = env?;
@@ -212,13 +211,13 @@ pub fn site(
     } else {
         SourceKind::Static
     };
-    Some(SourceSite {
+    SourceSite {
         domain,
         folder,
         php,
         kind,
         databases: database.into_iter().collect(),
-    })
+    }
 }
 
 #[cfg(test)]
@@ -235,7 +234,8 @@ mod tests {
         assert_eq!(pool_version(pool).as_deref(), Some("8.3"));
         assert_eq!(pool_version("/etc/php/x/fpm"), None);
         let wp = "<?php\ndefine( 'DB_NAME', 'shop_db' );\n";
-        let found = site(domain, VHOST, Some("8.3".into()), Some(wp), None).expect("site");
+        let root = web_root(VHOST).expect("root");
+        let found = site(domain, root, Some("8.3".into()), Some(wp), None);
         assert_eq!(found.folder, "/home/shop/htdocs/shop.example.com");
         assert_eq!(found.kind, SourceKind::Wordpress);
         assert_eq!(found.databases, ["shop_db"]);
@@ -278,7 +278,8 @@ mod tests {
     fn every_database_the_panel_records_is_found() {
         let domain = domain_of("shop.example.com.conf").expect("domain");
         let wp = "define('DB_NAME', 'shop_db');";
-        let mut found = site(domain, VHOST, None, Some(wp), None).expect("site");
+        let root = web_root(VHOST).expect("root");
+        let mut found = site(domain, root, None, Some(wp), None);
         add_databases(
             &mut found,
             "shop.example.com extra\nshop.example.com shop_db\nother.com theirs\nshop.example.com a;b\n",
@@ -295,7 +296,8 @@ mod tests {
         let vhost = VHOST.replace("shop.example.com;", "shop.example.com/public;");
         let domain = domain_of("shop.example.com.conf").expect("domain");
         let env = "APP_KEY=x\n";
-        let found = site(domain, &vhost, Some("8.3".into()), None, Some(env)).expect("site");
+        let root = web_root(&vhost).expect("root");
+        let found = site(domain, root, Some("8.3".into()), None, Some(env));
         assert_eq!(found.kind, SourceKind::Laravel);
         assert_eq!(found.folder, "/home/shop/htdocs/shop.example.com");
     }

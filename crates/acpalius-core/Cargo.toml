@@ -12,6 +12,9 @@ data-encoding.workspace = true
 getrandom.workspace = true
 sha2.workspace = true
 sha-crypt = "0.6"
+# Only to read the passwords a Plesk server keeps encrypted.
+aes = "0.8"
+cbc = "0.1"
 totp-rs.workspace = true
 serde.workspace = true
 serde_json.workspace = true

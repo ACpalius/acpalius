@@ -58,7 +58,7 @@ projects move whole, not just `public`.
 |---|---|---|
 | CloudPanel 2.5.4 | Done, tried as root on Ubuntu 24.04 | `/etc/nginx/sites-enabled/<domain>.conf` (`root`, `fastcgi_pass`), `/etc/php/*/fpm/pool.d/*.conf`, SQLite `/home/clp/htdocs/app/data/db.sq3`, `clpctl db:export` |
 | cPanel | To do | `/etc/trueuserdomains`, `/var/cpanel/userdata/<user>/<domain>` (document root, PHP), databases by the `<user>_` prefix, `mysqldump` with root's `/root/.my.cnf` |
-| Plesk | To do | `plesk bin site --list`, `plesk db` queries for document roots and databases, `/var/www/vhosts/<domain>/httpdocs`, `/etc/psa/.psa.shadow` for the admin database password |
+| Plesk | Written, **not tried on a server** | `plesk db` (published `psadb` schema), `/etc/shadow`, `mysql.user`, `/etc/psa/private/secret_key`, `plesk db dump`. To confirm: `accounts.password` formats, `php_handler_id` names |
 | DirectAdmin | To do | `/usr/local/directadmin/data/users/<user>/domains.list`, `/home/<user>/domains/<domain>/public_html`, databases by the `<user>_` prefix, `/usr/local/directadmin/conf/mysql.conf` |
 | ISPConfig | To do | Its own database `dbispconfig`: `web_domain` (document root, PHP) and `web_database` |
 | FTP / FTPS | Done, files only | no list; the person names the folder |

@@ -2,6 +2,15 @@
 
 All notable changes. English first, Türkçe below each entry.
 
+## [Unreleased]
+
+### Added · Eklenenler
+
+- **Moving from Plesk** (not yet tried on a real server): sites, MariaDB databases, customer accounts and FTP users, with their passwords unchanged.
+  **Plesk'ten taşıma** (gerçek sunucuda henüz denenmedi): siteler, MariaDB veritabanları, müşteri hesapları ve FTP kullanıcıları; parolaları değişmeden.
+- **`.htaccess` conversion** on every move: redirects and closed files become path rules; lines that are not understood are listed, not guessed.
+  Her taşımada **`.htaccess` dönüştürme**: yönlendirme ve erişim engelleri klasör kuralı olur; anlaşılmayan satırlar tahmin edilmez, listelenir.
+
 ## [1.4.16] - 2026-12-28
 
 ### Added · Eklenenler

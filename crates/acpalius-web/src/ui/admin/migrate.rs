@@ -26,7 +26,7 @@ pub(super) const PAGE: &str = "/admin/migrate";
 const ASK_WAIT: Duration = Duration::from_secs(45);
 
 page!("web/admin/migrate.html" MigrateTemplate {
-    panels: [SourcePanel; 2],
+    panels: [SourcePanel; 3],
     info: Option<ImportState>,
     refused: bool
 });

@@ -11,8 +11,9 @@ use std::process::Stdio;
 use std::time::Duration;
 
 use acpalius_core::db::{self, DbError, SqlitePool, panel, services};
-use acpalius_core::dbauth::new_credential;
+use acpalius_core::dbauth::{DbVerifier, new_credential};
 use acpalius_core::migrate::SourceKind;
+use acpalius_core::migrate::htaccess;
 use acpalius_core::models::JobKind;
 use acpalius_core::models::{
     CageLimits, DatabaseStatus, DbEngine, Framework, NewSite, PhpVersion, RuntimeMode, Site,
@@ -65,6 +66,9 @@ pub struct Import {
     pub kind: acpalius_core::migrate::SourceKind,
     /// Dumps, one database each; the first is the one the application uses.
     pub sql: Vec<PathBuf>,
+    /// For each dump, the old server's hash of its database password; the
+    /// password then stays what it was. Missing ones get a new password.
+    pub verifiers: Vec<Option<DbVerifier>>,
     pub php: String,
     pub memory: u32,
     /// Keep the new password out of the output, which is a log when the panel
@@ -151,15 +155,26 @@ pub async fn run(
     report(4, id);
     println!("Copying the files ...");
     copy_files(&import.files, &user, &project).await?;
+    let web = if matches!(import.kind, SourceKind::Laravel | SourceKind::Symfony) {
+        format!("{project}/public")
+    } else {
+        project.clone()
+    };
+    // Said again with whatever else the move has to report.
+    let rules = carry_htaccess(pool, id, &user, &web).await?;
+    let and_rules = |note: Option<String>| match (note, &rules) {
+        (Some(note), Some(rules)) => Some(format!("{note}; {rules}")),
+        (note, rules) => note.or_else(|| rules.clone()),
+    };
 
     if import.sql.is_empty() {
         println!("Done. No database was asked for.");
-        return Ok(None);
+        return Ok(and_rules(None));
     }
     report(5, id);
     println!("Loading the databases ...");
     let mut made = Vec::new();
-    for sql in &import.sql {
+    for (number, sql) in import.sql.iter().enumerate() {
         // A second go does not write into what the first one left.
         let taken = services::list_databases(pool, id).await?;
         let mut name = DbName::new(id, "db")?;
@@ -171,13 +186,23 @@ pub async fn run(
         }
         let credential = new_credential(DbEngine::Mariadb)
             .map_err(|error| ImportError::Credential(error.to_string()))?;
-        services::create_database(pool, id, &name, &name, &credential.verifier).await?;
+        let (row, _) =
+            services::create_database(pool, id, &name, &name, &credential.verifier).await?;
         wait_for_database(pool, &site, &name).await?;
         load(sql, &user, name.as_str(), &credential.password).await?;
-        made.push((name, credential.password));
+        // The temporary password was only for loading; the old one goes back.
+        let password = match import.verifiers.get(number).and_then(Option::as_ref) {
+            Some(kept) => {
+                services::set_database_verifier(pool, id, row, kept).await?;
+                wait_for_database(pool, &site, &name).await?;
+                None
+            }
+            None => Some(credential.password),
+        };
+        made.push((name, password));
     }
     let Some((name, password)) = made.first() else {
-        return Ok(None);
+        return Ok(and_rules(None));
     };
 
     if wordpress {
@@ -190,13 +215,15 @@ pub async fn run(
             )
             .await?;
         }
-        wp(
-            &site,
-            &project,
-            &["config", "set", "DB_PASSWORD", "--prompt=value"],
-            Some(password),
-        )
-        .await?;
+        if let Some(password) = password {
+            wp(
+                &site,
+                &project,
+                &["config", "set", "DB_PASSWORD", "--prompt=value"],
+                Some(password),
+            )
+            .await?;
+        }
         wp(
             &site,
             &project,
@@ -207,7 +234,7 @@ pub async fn run(
         acpalius_core::db::wordpress::mark_installed(pool, id).await?;
         println!("Done. WordPress now uses its new database.");
         if made.len() == 1 {
-            return Ok(None);
+            return Ok(and_rules(None));
         }
     }
     let settings: Vec<String> = made
@@ -215,7 +242,8 @@ pub async fn run(
         .map(|(name, password)| {
             format!(
                 "database={name}\nuser={name}\npassword={password}\nhost=localhost",
-                name = name.as_str()
+                name = name.as_str(),
+                password = password.as_deref().unwrap_or("(the same as before)")
             )
         })
         .collect();
@@ -223,7 +251,7 @@ pub async fn run(
     if !import.password_to_file {
         println!("Done. Put these into the application's settings (shown once):");
         println!("{settings}");
-        return Ok(None);
+        return Ok(and_rules(None));
     }
     let file = format!("{home}/tmp/new-database.txt");
     let mut empty = as_user(&user);
@@ -231,11 +259,61 @@ pub async fn run(
     check(empty, "install", None).await?;
     write_as(&user, &file, &settings).await?;
     println!("Done. The new database settings are in {file}");
-    if wordpress || set_env(&user, &project, name.as_str(), password).await? {
-        return Ok(Some(format!("new database settings: {file}")));
+    if wordpress || set_env(&user, &project, name.as_str(), password.as_deref()).await? {
+        return Ok(and_rules(Some(format!("new database settings: {file}"))));
+    }
+    Ok(and_rules(Some(format!(
+        "put the new database settings into the application: {file}"
+    ))))
+}
+
+const MAX_HTACCESS_BYTES: usize = 64 * 1024;
+
+/// Makes the panel's own rules from the site's `.htaccess`. What is returned
+/// says which lines were not understood.
+async fn carry_htaccess(
+    pool: &SqlitePool,
+    id: SiteId,
+    user: &str,
+    web: &str,
+) -> Result<Option<String>, ImportError> {
+    let read = as_user(user)
+        .args(["head", "-c", &MAX_HTACCESS_BYTES.to_string()])
+        .arg(format!("{web}/.htaccess"))
+        .kill_on_drop(true)
+        .output()
+        .await?;
+    if !read.status.success() {
+        return Ok(None);
+    }
+    let found = htaccess::convert(&String::from_utf8_lossy(&read.stdout));
+    let mut left = found.left;
+    let mut made = 0;
+    for rule in found.rules {
+        let text = format!(
+            "{} {} {}",
+            rule.kind.as_str(),
+            rule.path.as_str(),
+            rule.value
+        );
+        match db::access::add_path_rule(pool, id, rule).await {
+            Ok(_) => made += 1,
+            // Already there from an earlier go.
+            Err(DbError::Conflict) => {}
+            Err(_) => left.push(text),
+        }
+    }
+    println!("{made} rules of .htaccess were carried over.");
+    if left.is_empty() {
+        return Ok(None);
+    }
+    println!("Not carried over from .htaccess, to be looked at:");
+    for line in &left {
+        println!("  {line}");
     }
     Ok(Some(format!(
-        "put the new database settings into the application: {file}"
+        "{} lines of .htaccess were not carried over, see the log",
+        left.len()
     )))
 }
 
@@ -262,7 +340,7 @@ async fn set_env(
     user: &str,
     project: &str,
     name: &str,
-    password: &str,
+    password: Option<&str>,
 ) -> Result<bool, ImportError> {
     let file = format!("{project}/.env");
     // The site controls this file: one that fills the limit is left alone.
@@ -288,7 +366,8 @@ async fn set_env(
 }
 
 /// The text of a `.env` file with its database lines replaced, if it has any.
-fn with_database(env: &str, name: &str, password: &str) -> Option<String> {
+/// Without a password the one in the file stays.
+fn with_database(env: &str, name: &str, password: Option<&str>) -> Option<String> {
     let mut found = false;
     let lines: Vec<String> = env
         .lines()
@@ -299,7 +378,7 @@ fn with_database(env: &str, name: &str, password: &str) -> Option<String> {
                     name
                 }
                 Some("DB_USERNAME") => name,
-                Some("DB_PASSWORD") => password,
+                Some("DB_PASSWORD") if password.is_some() => password.unwrap_or_default(),
                 Some("DB_HOST") => "localhost",
                 _ => return line.to_owned(),
             };
@@ -467,6 +546,7 @@ mod tests {
             kind: SourceKind::Php,
             password_to_file: false,
             sql: Vec::new(),
+            verifiers: Vec::new(),
             php: php.to_owned(),
             memory,
         }
@@ -476,10 +556,12 @@ mod tests {
     fn only_the_database_lines_of_env_change() {
         let env = "APP_KEY=x\nDB_HOST=127.0.0.1\nDB_DATABASE=old\nDB_PASSWORD=\"o\"";
         assert_eq!(
-            with_database(env, "s1_db", "new").as_deref(),
+            with_database(env, "s1_db", Some("new")).as_deref(),
             Some("APP_KEY=x\nDB_HOST=localhost\nDB_DATABASE=s1_db\nDB_PASSWORD=new")
         );
-        assert_eq!(with_database("APP_KEY=x", "s1_db", "new"), None);
+        assert_eq!(with_database("APP_KEY=x", "s1_db", Some("new")), None);
+        let kept = with_database(env, "s1_db", None).expect("env");
+        assert!(kept.ends_with("DB_PASSWORD=\"o\""));
     }
 
     #[test]

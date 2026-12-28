@@ -19,7 +19,7 @@ Please try these on a test server first and [report](https://github.com/ACpalius
 
 ## Not built
 
-- Importers for cPanel, Plesk and DirectAdmin. Only CloudPanel has one. See [MIGRATE.md](MIGRATE.md).
+- Importers for cPanel and DirectAdmin. Plesk has one that is not yet tried on a real server. See [MIGRATE.md](MIGRATE.md).
 - A hosted demo. `cargo build --features demo` gives a read-only panel to host.
 
 ## Limits

@@ -20,6 +20,33 @@ yazılır (WordPress ve `.env` kullanan projeler kendiliğinden güncellenir).
 iptal edilebilir. DNS'i çevirmeden her siteyi kontrol edin.
 Root ile taşıma CloudPanel 2.5.4 / Ubuntu 24.04 üzerinde denendi (site listesi, dosyalar, tüm veritabanları). Site kullanıcısı CloudPanel'in site listesini okuyamaz: root ile bağlanın ya da dosyalar için FTP taşımayı kullanın.
 
+## From Plesk (not yet tried on a real server)
+
+*Admin Area → Move a server*, panel **Plesk**, sign in as `root`. What comes over:
+
+| From Plesk | Here |
+|---|---|
+| Sites, files, PHP version | the same; files of `httpdocs` |
+| MariaDB/MySQL databases | named `s<site>_db…`; the **password stays** when its hash can be read |
+| Customer and reseller accounts | a site manager account with the **same password** (user name in lower case) |
+| The site's system (FTP) user | FTP user `<siteuser>_ftp` with the **same password** |
+| `.htaccess` in the web root | redirects and closed files become path rules; other lines are listed in the log |
+
+Not moved: mail, DNS, SSL certificates (issue them here), cron jobs, PostgreSQL,
+additional FTP accounts (their names are listed), two-factor login. A password
+that cannot be read is reported, never replaced silently. The reader follows
+Plesk's published database schema but has **not been run against a Plesk
+server**: try one site on a test server first.
+
+*Yönetim → Sunucu taşı*, panel **Plesk**, `root` ile bağlanın. Siteler, dosyalar,
+PHP sürümü ve MariaDB veritabanları taşınır. Müşteri hesapları, sitenin FTP
+kullanıcısı ve veritabanı parolaları **değişmeden** gelir. FTP ve veritabanı
+kullanıcı adları değişir. `.htaccess` içindeki yönlendirme ve erişim engelleri
+klasör kuralına çevrilir, diğer satırlar günlükte listelenir. E-posta, DNS, SSL
+sertifikaları, zamanlanmış görevler, PostgreSQL ve ek FTP hesapları taşınmaz.
+**Gerçek bir Plesk sunucusunda henüz denenmedi**: önce test sunucusunda tek
+siteyle deneyin.
+
 ## By hand (any panel)
 
 Bring two things to the new server: the site's web folder and a dump of its
