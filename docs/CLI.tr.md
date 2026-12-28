@@ -42,6 +42,7 @@ tasarımdır. Site sahibinin yaptığı her şey panelden yapılır.
 | `acpalius-cli repair [--auto] [--all --yes]` | Bayraksız yalnızca raporlar. `--auto` hiçbir şeyi kaybettirmeyen düzeltmeleri uygular. `--all --yes` üretilen tüm dosyaları da yeniden yazar; elle yapılan değişiklikler kaybolur. |
 | `acpalius-cli rebuild-all` | Tüm sunucu ve site dosyalarını `state.db`'den yeniden yazar. |
 | `acpalius-cli update [--check] [--force] [--ref ETİKET]` | Sunucuyu son sürüme getirir ve kurucuyu yeniden çalıştırır. `--check` yalnızca daha yeni sürüm olup olmadığını söyler. `--ref v1.4.8` başka bir etiket veya dala geçer. |
+| `acpalius-cli uninstall [--keep-data]` | ACpalius'u kaldırır. **`--keep-data` verilmezse tüm siteler, tüm veritabanları, bu sunucudaki yedekler ve web sunucusu, PHP ve veritabanı paketleri silinir.** Önce sunucu adını yazmanızı ister. S3 ve R2 yedeklerine dokunulmaz. |
 | `acpalius-cli upgrade-packages BİLEŞEN` | Bir bileşenin sistem paketlerini yükseltir ve servislerini yeniden başlatır. Bileşenler: `php`, `openresty`, `mariadb`, `postgresql`, `redis`, `varnish`, `crowdsec`, `ftp`, `ssh`, `openssl`. |
 | `acpalius-cli restart-stale` | Yükseltmeyle değişmiş bir programı hâlâ çalıştıran sitelerin PHP'sini yeniden başlatır. |
 | `acpalius-cli integrity check` | Kök yetkisini belirleyen izlenen dosyalardan hangilerinin değiştiğini söyler. |

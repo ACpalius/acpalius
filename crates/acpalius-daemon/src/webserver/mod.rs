@@ -1,5 +1,7 @@
 //! OpenResty vhosts: render with Askama, test, then swap in atomically.
 
+mod pages;
+
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -650,6 +652,7 @@ pub fn compose_vhost(
     if addresses.maintenance {
         access.extend(MAINTENANCE.map(str::to_owned));
     }
+    access.extend(pages::error_lines());
     access.insert(0, challenge_location(layout));
     if let Some(tls) = config.tls {
         // With Varnish the block that faces the visitor is the one that speaks TLS.
@@ -685,6 +688,7 @@ pub fn compose_vhost(
     ];
     // The backend picks the site by name, and must know the extra ones.
     real_ip.extend(server_name_line(site, addresses));
+    real_ip.extend(pages::error_lines());
     let listen = format!("unix:{}", layout.varnish_backend_socket());
     Ok(geo + &front + &vhost::compose(base, &real_ip, Some(&listen))?)
 }
@@ -699,6 +703,8 @@ fn suspended_vhost(
     base: &str,
 ) -> Result<String, ApplyError> {
     let mut lines = vec![challenge_location(layout), SUSPENDED.to_owned()];
+    lines.extend(pages::suspended_lines());
+    lines.extend(pages::error_lines());
     if let Some(tls) = config.tls {
         lines.splice(0..0, tls_lines(layout, site, tls));
     }

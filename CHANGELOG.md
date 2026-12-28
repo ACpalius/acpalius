@@ -2,6 +2,20 @@
 
 All notable changes. English first, Türkçe below each entry.
 
+## [1.4.16] - 2026-12-28
+
+### Added · Eklenenler
+
+- **`acpalius-cli uninstall`** takes ACpalius off a server: the panel, every site and database, and the packages the installer added. `--keep-data` removes only the panel.
+  **`acpalius-cli uninstall`** ACpalius'u sunucudan kaldırır: panel, tüm siteler ve veritabanları, kurulumun eklediği paketler. `--keep-data` yalnızca paneli kaldırır.
+- **Error pages** for 400 to 509, a page for a suspended site and one for a host name the server does not know, in English and Turkish. A site's own `error_page` lines still win.
+  400 ile 509 arası **hata sayfaları**, askıdaki site sayfası ve sunucunun tanımadığı alan adı sayfası; Türkçe ve İngilizce. Sitenin kendi `error_page` satırları önceliklidir.
+
+### Fixed · Düzeltilenler
+
+- The nightly malware scan no longer reports a failure for a site with no file changed since the last one.
+  Gece zararlı taraması, son taramadan beri dosyası değişmeyen site için artık hata bildirmiyor.
+
 ## [1.4.15] - 2026-12-25
 
 Security release. Upgrade as soon as you can.

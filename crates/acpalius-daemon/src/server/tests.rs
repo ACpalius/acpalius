@@ -35,7 +35,7 @@ fn openresty_config_loads_the_vhosts_and_drops_unknown_hosts() {
         "ssl_reject_handshake on;",
         "include /etc/acpalius/openresty/site-limits.map;",
         "listen 80 default_server;",
-        "return 444;",
+        "default_type \"text/html; charset=utf-8\";",
         // Exactly the line the vhost writer looks for.
         "include /etc/acpalius/openresty/sites/*.conf;",
     ] {

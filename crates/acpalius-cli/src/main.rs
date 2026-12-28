@@ -136,6 +136,15 @@ enum Command {
         #[arg(long)]
         branch: Option<String>,
     },
+    /// Remove ACpalius, with every site and database unless --keep-data
+    Uninstall {
+        /// Remove only the panel; sites, databases and packages stay
+        #[arg(long)]
+        keep_data: bool,
+        /// The server's name, to run without the question
+        #[arg(long)]
+        confirm: Option<String>,
+    },
     /// Upgrade the system packages of one component and restart its services
     UpgradePackages {
         /// php, openresty, mariadb, postgresql, redis, varnish, crowdsec, ftp, ssh or openssl
@@ -195,6 +204,8 @@ enum CliError {
     Manage(#[from] manage::ManageError),
     #[error("the daemon answered something else than a rebuild report")]
     NotAReport,
+    #[error("ACpalius was not removed")]
+    Uninstall,
     #[error("{0} of the things to rebuild failed")]
     RebuildFailed(usize),
     #[error("the server is not healthy")]
@@ -456,9 +467,32 @@ async fn tell(database: &Path, severity: Severity, message: &str) {
     }
 }
 
+/// The script travels inside the program, so what is removed is what this
+/// version installed, also with the source folder gone.
+fn uninstall(keep_data: bool, confirm: Option<&str>) -> Result<(), CliError> {
+    let mut command = std::process::Command::new("bash");
+    command.args([
+        "-c",
+        include_str!("../../../scripts/uninstall.sh"),
+        "uninstall",
+    ]);
+    if keep_data {
+        command.arg("--keep-data");
+    }
+    if let Some(name) = confirm {
+        command.args(["--confirm", name]);
+    }
+    if command.status()?.success() {
+        Ok(())
+    } else {
+        Err(CliError::Uninstall)
+    }
+}
+
 #[tokio::main(flavor = "current_thread")]
 async fn run(cli: Cli) -> Result<(), CliError> {
     match cli.command {
+        Command::Uninstall { keep_data, confirm } => uninstall(keep_data, confirm.as_deref()),
         Command::CreateAdmin {
             username,
             password_stdin,
