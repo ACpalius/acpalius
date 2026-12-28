@@ -63,7 +63,8 @@ rm -f /usr/local/sbin/acpalius-daemon /usr/local/bin/acpalius-web \
   /etc/systemd/system/acpalius-dbadmin.service \
   /etc/apt/apt.conf.d/53acpalius-restart /etc/apt/apt.conf.d/99acpalius-lock-wait \
   /etc/logrotate.d/acpalius /etc/update-motd.d/00-acpalius /root/acpalius-admin.txt
-rm -rf /etc/systemd/system/acpalius-web.service.d /usr/share/acpalius/dbadmin /run/acpalius-dbadmin \
+rm -rf /etc/systemd/system/acpalius-web.service.d /etc/systemd/system/acpalius-daemon.service.d \
+  /usr/share/acpalius/dbadmin /run/acpalius-dbadmin \
   /opt/acpalius-src /opt/acpalius-cargo /opt/acpalius-rustup /var/lib/acpalius-previous /var/lib/acpalius-build
 # The installer silenced Ubuntu's own login notices.
 chmod a+x /etc/update-motd.d/* 2>/dev/null || true
@@ -129,7 +130,7 @@ rm -f /etc/ssl/private/pure-ftpd.pem /etc/cron.daily/maldet /etc/cron.d/maldet_p
   /etc/tmpfiles.d/acpalius-varnish.conf /etc/ssh/sshd_config.d/acpalius-sftp.conf \
   /usr/local/sbin/acpalius-cli
 rm -rf /etc/systemd/system/varnish.service.d
-rm -f /etc/systemd/system/acpalius-* /etc/systemd/system/*.wants/acpalius-*
+rm -rf /etc/systemd/system/acpalius-* /etc/systemd/system/*.wants/acpalius-*
 find /etc/systemd/system -maxdepth 2 -path '*.service.d/oom.conf' -exec grep -lq 'ACpalius' {} \; -delete
 # The package's shared Redis was masked so that it could never run.
 systemctl unmask redis-server >/dev/null 2>&1 || true

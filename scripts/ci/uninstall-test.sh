@@ -26,7 +26,8 @@ id ci_site >/dev/null 2>&1 && fail "the site account is left"
 [ ! -e /home/ci_site ] || fail "the site files are left"
 id ci_other >/dev/null 2>&1 || fail "an unrelated account was removed"
 for path in /etc/acpalius /var/lib/acpalius /usr/local/openresty /usr/local/sbin/acpalius-cli \
-  /usr/local/sbin/acpalius-daemon /usr/local/bin/acpalius-web /etc/ssh/sshd_config.d/acpalius-sftp.conf; do
+  /usr/local/sbin/acpalius-daemon /usr/local/bin/acpalius-web /etc/ssh/sshd_config.d/acpalius-sftp.conf \
+  /etc/systemd/system/acpalius-daemon.service.d /etc/systemd/system/acpalius-web.service.d; do
   [ ! -e "$path" ] || fail "$path is left"
 done
 left="$(systemctl list-unit-files --plain --no-legend 'acpalius-*')"
