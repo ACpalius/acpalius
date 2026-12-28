@@ -19,7 +19,7 @@ use acpalius_core::models::{
     CageLimits, DatabaseStatus, DbEngine, Framework, NewSite, PhpVersion, RuntimeMode, Site,
     SiteKind, SiteStatus,
 };
-use acpalius_core::validation::{DbName, DomainName, SiteId, ValidationError};
+use acpalius_core::validation::{DbName, DomainName, SiteId, SiteUser, ValidationError};
 use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 
@@ -321,6 +321,20 @@ const MAX_ENV_BYTES: usize = 256 * 1024;
 
 /// A command run as a site user, in a session of its own: without one it keeps
 /// root's terminal and could type into the operator's shell.
+/// Writes `text` where only the site's user can read it; the path is returned.
+pub(crate) async fn keep_private(
+    user: &SiteUser,
+    name: &str,
+    text: &str,
+) -> Result<String, ImportError> {
+    let file = format!("{SITES_ROOT}/{user}/tmp/{name}");
+    let mut empty = as_user(user.as_str());
+    empty.args(["install", "-m", "600", "/dev/null", &file]);
+    check(empty, "install", None).await?;
+    write_as(user.as_str(), &file, text).await?;
+    Ok(file)
+}
+
 fn as_user(user: &str) -> Command {
     let mut command = Command::new("setsid");
     command.args(["--wait", "runuser", "-u", user, "--"]);

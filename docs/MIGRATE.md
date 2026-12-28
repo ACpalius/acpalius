@@ -31,9 +31,16 @@ Root ile taşıma CloudPanel 2.5.4 / Ubuntu 24.04 üzerinde denendi (site listes
 | Customer and reseller accounts | a site manager account with the **same password** (user name in lower case) |
 | The site's system (FTP) user | FTP user `<siteuser>_ftp` with the **same password** |
 | `.htaccess` in the web root | redirects and closed files become path rules; other lines are listed in the log |
+| Additional FTP accounts | same folder, same password, named `<siteuser>_<old name>` |
+| Cron jobs | PHP scripts, `artisan schedule:run`, `bin/console` and `wget`/`curl` of the site's own `.php` become scheduled tasks |
 
-Not moved: mail, DNS, SSL certificates (issue them here), cron jobs, PostgreSQL,
-additional FTP accounts (their names are listed), two-factor login. A password
+The panel runs no free command, so any other cron line is not turned into a
+task: those lines are kept in `/home/<siteuser>/tmp/old-crontab.txt` to add by
+hand. An FTP account whose folder is outside every site is listed, not made.
+FTP has to be on here (Service settings).
+
+Not moved: mail, DNS, SSL certificates (issue them here), PostgreSQL,
+two-factor login. A password
 that cannot be read is reported, never replaced silently. The reader follows
 Plesk's published database schema but has **not been run against a Plesk
 server**: try one site on a test server first.
@@ -43,7 +50,15 @@ PHP sürümü ve MariaDB veritabanları taşınır. Müşteri hesapları, siteni
 kullanıcısı ve veritabanı parolaları **değişmeden** gelir. FTP ve veritabanı
 kullanıcı adları değişir. `.htaccess` içindeki yönlendirme ve erişim engelleri
 klasör kuralına çevrilir, diğer satırlar günlükte listelenir. E-posta, DNS, SSL
-sertifikaları, zamanlanmış görevler, PostgreSQL ve ek FTP hesapları taşınmaz.
+sertifikaları ve PostgreSQL taşınmaz.
+
+Ek FTP hesapları aynı klasör ve parolayla `<siteuser>_<eski ad>` olarak gelir.
+PHP betiği, `artisan schedule:run`, `bin/console` ve sitenin kendi `.php`
+adresini `wget`/`curl` ile çağıran cron satırları zamanlanmış görev olur. Panel
+serbest komut çalıştırmadığı için diğer satırlar
+`/home/<siteuser>/tmp/old-crontab.txt` dosyasına yazılır; elle ekleyin. Hiçbir
+sitenin içinde olmayan FTP klasörleri yalnızca listelenir. FTP'nin bu sunucuda
+açık olması gerekir (Hizmet Ayarları).
 **Gerçek bir Plesk sunucusunda henüz denenmedi**: önce test sunucusunda tek
 siteyle deneyin.
 
@@ -54,15 +69,16 @@ and subdomains come over with their files and PHP version. A database goes with
 the site whose settings name it, the rest with the account's main domain. Each
 cPanel account becomes a site manager account, and each of its sites gets an FTP
 user `<siteuser>_ftp`; both keep the **account's password**, and databases keep
-theirs. Not moved: mail, DNS, SSL certificates, cron jobs, PostgreSQL, stored
-procedures, additional FTP accounts (their names are listed), two-factor login.
+theirs. Additional FTP accounts and cron jobs come over as in the Plesk section
+above. Not moved: mail, DNS, SSL certificates, PostgreSQL, stored procedures,
+two-factor login.
 The reader has **not been run against a cPanel server**: try one site first.
 
 *Yönetim → Sunucu taşı*, panel **cPanel**, `root` ile bağlanın. Ana, ek ve alt
 alan adları dosyaları ve PHP sürümüyle gelir. Her cPanel hesabı bir site
 yöneticisi hesabı olur; hesabın parolası, FTP parolası ve veritabanı parolaları
-**değişmez**. E-posta, DNS, SSL, zamanlanmış görevler, PostgreSQL, saklı
-yordamlar ve ek FTP hesapları taşınmaz. **Gerçek bir cPanel sunucusunda henüz
+**değişmez**. Ek FTP hesapları ve cron görevleri yukarıdaki Plesk bölümündeki
+gibi taşınır. E-posta, DNS, SSL, PostgreSQL ve saklı yordamlar taşınmaz. **Gerçek bir cPanel sunucusunda henüz
 denenmedi**: önce tek siteyle deneyin.
 
 ## By hand (any panel)

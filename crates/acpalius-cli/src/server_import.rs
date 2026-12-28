@@ -13,14 +13,14 @@ use std::process::Stdio;
 use acpalius_core::auth::{hash_imported_password, is_crypt_hash, verify_password};
 use acpalius_core::db::{self, DbError, SqlitePool, accounts};
 use acpalius_core::dbauth::DbVerifier;
-use acpalius_core::ftp::{FtpFolder, FtpHash, FtpName};
-use acpalius_core::models::{DbEngine, Role, SiteCountLimit};
+use acpalius_core::ftp::{FTP_SETTING, FtpFolder, FtpHash, FtpName};
+use acpalius_core::models::{DbEngine, Role, Site, SiteCountLimit};
 use std::sync::Mutex;
 use std::time::Duration;
 
 use acpalius_core::migrate::{
     MigrateJob, PROGRESS_FILE, Progress, SCAN_FILE, SKIP_FILE, ScanResult, SiteProgress, SiteState,
-    SourceKind, SourcePanel, SourceSite, cloudpanel, cpanel, plesk,
+    SourceKind, SourcePanel, SourceSite, cloudpanel, cpanel, crontab, logins, plesk,
 };
 use acpalius_core::validation::{DomainName, SiteId, Username};
 use std::io::Write as _;
@@ -697,23 +697,18 @@ impl Remote {
             Err(_) => notes.push("FTP: the old password hash cannot be used here".to_owned()),
         }
         let cpanel = self.job.login.panel == SourcePanel::Cpanel;
-        let others: Vec<String> = if cpanel {
-            let answer = self.ask(&cpanel::uapi(system_user, "Ftp list_ftp")).await?;
-            cpanel::extra_ftp(&answer)
-        } else {
-            let answer = self.ask(&plesk::ftp_users_command(domain)).await?;
-            answer
-                .lines()
-                .map(str::trim)
-                .filter(|user| !user.is_empty() && *user != system_user)
-                .map(str::to_owned)
-                .collect()
-        };
-        if !others.is_empty() {
-            notes.push(format!(
-                "make these extra FTP accounts by hand: {}",
-                others.join(", ")
-            ));
+        let folders = self.folders_of(system_user).await?;
+        notes.extend(
+            self.extra_ftp(pool, domain, system_user, &site, &folders)
+                .await?,
+        );
+        notes.extend(
+            self.tasks(pool, domain, system_user, &site, &folders)
+                .await?,
+        );
+        let ftp_on = db::config::setting(pool, FTP_SETTING).await?;
+        if ftp_on.as_deref() != Some("on") {
+            notes.push("turn FTP on in Service settings for these accounts to work".to_owned());
         }
 
         // A cPanel account signs in with its system password; a locked one
@@ -728,6 +723,181 @@ impl Remote {
         if let Some((login, stored)) = client.lines().next().and_then(|line| line.split_once('\t'))
         {
             notes.extend(self.panel_account(pool, login, stored, id).await?);
+        }
+        Ok(notes)
+    }
+
+    /// The sites of one account on the old server: domain and project folder.
+    async fn folders_of(&self, account: &str) -> Result<Vec<(String, String)>, ImportError> {
+        let found: Vec<(String, String)> = match self.job.login.panel {
+            SourcePanel::Plesk => self
+                .plesk_sites()
+                .await?
+                .into_iter()
+                .filter(|one| one.user == account)
+                .map(|one| (one.domain.as_str().to_owned(), one.root))
+                .collect(),
+            _ => self
+                .cpanel_sites()
+                .await?
+                .into_iter()
+                .filter(|one| one.user == account)
+                .map(|one| (one.domain.as_str().to_owned(), one.root))
+                .collect(),
+        };
+        // Laravel and Symfony serve `public`; the project around it is what moved.
+        Ok(found
+            .into_iter()
+            .map(|(domain, root)| match root.strip_suffix("/public") {
+                Some(project) => (domain, project.to_owned()),
+                None => (domain, root),
+            })
+            .collect())
+    }
+
+    /// The accounts someone added, with their passwords, where their folder is
+    /// inside this site.
+    async fn extra_ftp(
+        &self,
+        pool: &SqlitePool,
+        domain: &DomainName,
+        system_user: &str,
+        site: &Site,
+        folders: &[(String, String)],
+    ) -> Result<Vec<String>, ImportError> {
+        let cpanel = self.job.login.panel == SourcePanel::Cpanel;
+        let old: Vec<logins::OldFtp> = if cpanel {
+            let file = self
+                .read(&format!("cat /etc/proftpd/{system_user}"))
+                .await?
+                .unwrap_or_default();
+            logins::proftpd_accounts(&file, system_user)
+        } else {
+            let answer = self.ask(&plesk::ftp_users_command(domain)).await?;
+            let mut old = Vec::new();
+            for line in answer.lines() {
+                let Some((login, folder)) = line.trim_end().split_once('\t') else {
+                    continue;
+                };
+                if login == system_user {
+                    continue;
+                }
+                let hash = match plesk::shadow_command(login) {
+                    Some(command) => self.read(&command).await?,
+                    None => None,
+                };
+                old.push(logins::OldFtp {
+                    login: login.to_owned(),
+                    folder: folder.to_owned(),
+                    hash: hash.and_then(|hash| FtpHash::parse(hash.trim()).ok()),
+                });
+            }
+            old
+        };
+        let paths: Vec<String> = folders.iter().map(|(_, folder)| folder.clone()).collect();
+        let mut taken = vec!["ftp".to_owned()];
+        let mut notes = Vec::new();
+        let mut by_hand = Vec::new();
+        for one in old {
+            let Some((number, folder)) = logins::place(&one.folder, &paths) else {
+                // Said once, with the account's first site.
+                if folders
+                    .first()
+                    .is_some_and(|(first, _)| first == domain.as_str())
+                {
+                    by_hand.push(one.login);
+                }
+                continue;
+            };
+            // Another site's account is made when that site is moved.
+            if folders[number].0 != domain.as_str() {
+                continue;
+            }
+            let Some(hash) = one.hash else {
+                by_hand.push(one.login);
+                continue;
+            };
+            let suffix = logins::suffix(&one.login, &taken);
+            let name = FtpName::new(&site.site_user, &suffix)?;
+            taken.push(suffix);
+            match db::ftp::create(pool, site.id, &name, &folder, &hash).await {
+                Ok(_) => notes.push(format!("FTP: {} is now {name}", one.login)),
+                Err(DbError::Conflict) => {}
+                Err(DbError::LimitExceeded) => by_hand.push(one.login),
+                Err(error) => return Err(error.into()),
+            }
+        }
+        if !by_hand.is_empty() {
+            notes.push(format!(
+                "make these FTP accounts by hand: {}",
+                by_hand.join(", ")
+            ));
+        }
+        Ok(notes)
+    }
+
+    /// The account's scheduled tasks that belong to this site. Lines that are
+    /// none of the panel's tasks are kept in a file only the site's user reads.
+    async fn tasks(
+        &self,
+        pool: &SqlitePool,
+        domain: &DomainName,
+        system_user: &str,
+        site: &Site,
+        folders: &[(String, String)],
+    ) -> Result<Vec<String>, ImportError> {
+        // `crontab -l` fails for an account that has none.
+        let Some(text) = self.read(&format!("crontab -l -u {system_user}")).await? else {
+            return Ok(Vec::new());
+        };
+        let home = self
+            .ask(&format!("getent passwd {system_user} | cut -d: -f6"))
+            .await?;
+        let homes: Vec<crontab::Home> = folders
+            .iter()
+            .map(|(domain, folder)| crontab::Home { domain, folder })
+            .collect();
+        let found = crontab::convert(&text, home.trim(), &homes);
+        let existing = db::cron::list(pool, site.id).await?;
+        let mut left = found.left;
+        let mut moved = 0;
+        for (number, task, schedule) in found.tasks {
+            if folders[number].0 != domain.as_str() {
+                continue;
+            }
+            // A retry must not make a task twice.
+            if existing
+                .iter()
+                .any(|job| job.task == task && job.schedule == schedule)
+            {
+                continue;
+            }
+            let line = format!("{schedule} {} {}", task.target(), task.args_text());
+            if !task.fits(site.framework) {
+                left.push(line);
+                continue;
+            }
+            match db::cron::create(pool, site.id, &task, &schedule).await {
+                Ok(_) => moved += 1,
+                Err(DbError::LimitExceeded) => left.push(line),
+                Err(error) => return Err(error.into()),
+            }
+        }
+        let mut notes = Vec::new();
+        if moved > 0 {
+            notes.push(format!("{moved} scheduled tasks were moved"));
+        }
+        let first = folders
+            .first()
+            .is_some_and(|(first, _)| first == domain.as_str());
+        // They may hold passwords, so they are never printed.
+        if first && !left.is_empty() {
+            let file =
+                import::keep_private(&site.site_user, "old-crontab.txt", &left.join("\n")).await?;
+            notes.push(format!(
+                "{} scheduled lines were not understood, add them by hand: {file}",
+                left.len()
+            ));
         }
         Ok(notes)
     }

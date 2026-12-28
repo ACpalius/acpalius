@@ -71,12 +71,18 @@ pub fn database_hash_command(user: &str) -> Option<String> {
     })
 }
 
-/// The names of a site's additional FTP accounts, to be made again by hand.
+/// A site's additional FTP accounts: login and folder.
 pub fn ftp_users_command(domain: &DomainName) -> String {
     query(&format!(
-        "SELECT s.login FROM ftp_users f JOIN sys_users s ON s.id=f.sys_user_id \
+        "SELECT s.login, s.home FROM ftp_users f JOIN sys_users s ON s.id=f.sys_user_id \
          JOIN domains d ON d.id=f.dom_id WHERE d.name='{domain}'"
     ))
+}
+
+/// The stored password of an account on the old server, when its name is one
+/// that can go into a command.
+pub fn shadow_command(user: &str) -> Option<String> {
+    is_system_user(user).then(|| format!("getent shadow {user} | cut -d: -f2"))
 }
 
 pub fn dump_command(database: &str) -> String {

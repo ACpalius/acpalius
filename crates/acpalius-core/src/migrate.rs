@@ -14,7 +14,9 @@ use crate::validation::{DomainName, ValidationError};
 
 pub mod cloudpanel;
 pub mod cpanel;
+pub mod crontab;
 pub mod htaccess;
+pub mod logins;
 pub mod plesk;
 
 fn refuse<T>(what: &'static str) -> Result<T, ValidationError> {

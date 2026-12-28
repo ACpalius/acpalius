@@ -112,16 +112,6 @@ pub fn php_version(answer: &str, domain: &DomainName) -> Option<String> {
     (number(major) && number(minor)).then(|| format!("{major}.{minor}"))
 }
 
-/// From `Ftp list_ftp`: the accounts someone added, to be made again by hand.
-pub fn extra_ftp(answer: &str) -> Vec<String> {
-    data(answer)
-        .unwrap_or_default()
-        .iter()
-        .filter(|one| one.get("type").and_then(Value::as_str) == Some("sub"))
-        .filter_map(|one| one.get("login")?.as_str().map(str::to_owned))
-        .collect()
-}
-
 /// Databases belong to an account here, not to a site. A site gets the one its
 /// settings name, if the account owns it; the main domain gets those no site
 /// named. `sites` are one account's, with the database their settings name.
