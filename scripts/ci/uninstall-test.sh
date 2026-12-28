@@ -30,7 +30,8 @@ for path in /etc/acpalius /var/lib/acpalius /usr/local/openresty /usr/local/sbin
   /etc/systemd/system/acpalius-daemon.service.d /etc/systemd/system/acpalius-web.service.d; do
   [ ! -e "$path" ] || fail "$path is left"
 done
-left="$(systemctl list-unit-files --plain --no-legend 'acpalius-*')"
+# It ends with 1 when nothing matches, which is what is wanted here.
+left="$(systemctl list-unit-files --plain --no-legend 'acpalius-*' || true)"
 [ -z "$left" ] || fail "units are left: $left"
 ! command -v openresty >/dev/null 2>&1 || fail "openresty is left"
 sshd -t || fail "sshd settings are broken"
