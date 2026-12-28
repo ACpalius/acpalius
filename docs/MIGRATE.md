@@ -47,6 +47,24 @@ sertifikaları, zamanlanmış görevler, PostgreSQL ve ek FTP hesapları taşın
 **Gerçek bir Plesk sunucusunda henüz denenmedi**: önce test sunucusunda tek
 siteyle deneyin.
 
+## From cPanel (not yet tried on a real server)
+
+*Admin Area → Move a server*, panel **cPanel**, sign in as `root`. Main, add-on
+and subdomains come over with their files and PHP version. A database goes with
+the site whose settings name it, the rest with the account's main domain. Each
+cPanel account becomes a site manager account, and each of its sites gets an FTP
+user `<siteuser>_ftp`; both keep the **account's password**, and databases keep
+theirs. Not moved: mail, DNS, SSL certificates, cron jobs, PostgreSQL, stored
+procedures, additional FTP accounts (their names are listed), two-factor login.
+The reader has **not been run against a cPanel server**: try one site first.
+
+*Yönetim → Sunucu taşı*, panel **cPanel**, `root` ile bağlanın. Ana, ek ve alt
+alan adları dosyaları ve PHP sürümüyle gelir. Her cPanel hesabı bir site
+yöneticisi hesabı olur; hesabın parolası, FTP parolası ve veritabanı parolaları
+**değişmez**. E-posta, DNS, SSL, zamanlanmış görevler, PostgreSQL, saklı
+yordamlar ve ek FTP hesapları taşınmaz. **Gerçek bir cPanel sunucusunda henüz
+denenmedi**: önce tek siteyle deneyin.
+
 ## By hand (any panel)
 
 Bring two things to the new server: the site's web folder and a dump of its

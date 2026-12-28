@@ -57,7 +57,7 @@ projects move whole, not just `public`.
 | Panel | Status | What is known to read (from vendor documentation, not tried) |
 |---|---|---|
 | CloudPanel 2.5.4 | Done, tried as root on Ubuntu 24.04 | `/etc/nginx/sites-enabled/<domain>.conf` (`root`, `fastcgi_pass`), `/etc/php/*/fpm/pool.d/*.conf`, SQLite `/home/clp/htdocs/app/data/db.sq3`, `clpctl db:export` |
-| cPanel | To do | `/etc/trueuserdomains`, `/var/cpanel/userdata/<user>/<domain>` (document root, PHP), databases by the `<user>_` prefix, `mysqldump` with root's `/root/.my.cnf` |
+| cPanel | Written, **not tried on a server** | `/etc/userdatadomains`, `uapi` (`Mysql list_databases`, `LangPHP php_get_vhost_versions`, `Ftp list_ftp`), `/etc/shadow`, `mysql.user`, `mysqldump` |
 | Plesk | Written, **not tried on a server** | `plesk db` (published `psadb` schema), `/etc/shadow`, `mysql.user`, `/etc/psa/private/secret_key`, `plesk db dump`. To confirm: `accounts.password` formats, `php_handler_id` names |
 | DirectAdmin | To do | `/usr/local/directadmin/data/users/<user>/domains.list`, `/home/<user>/domains/<domain>/public_html`, databases by the `<user>_` prefix, `/usr/local/directadmin/conf/mysql.conf` |
 | ISPConfig | To do | Its own database `dbispconfig`: `web_domain` (document root, PHP) and `web_database` |
