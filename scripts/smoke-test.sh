@@ -184,8 +184,8 @@ expect_status site1.acpalius.test /storage/hello.txt 200
 expect_body "static file"
 expect_status site1.acpalius.test /storage/evil.php 404
 expect_status site1.acpalius.test /.env 404
-# An unclaimed host name is dropped without a response (nginx 444).
-expect_status nobody.acpalius.test / 000
+# An unclaimed host name gets the "not set up here" page.
+expect_status nobody.acpalius.test / 404
 
 step "Isolation: kernel permissions"
 # Positive controls, so that a refusal below cannot be caused by a dead socket.

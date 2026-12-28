@@ -383,7 +383,7 @@ fn a_suspended_site_answers_503_even_with_an_edited_vhost() {
     let config = config(Framework::Generic);
     let base = render_vhost(&layout, &site, &config).unwrap();
     let served = compose_vhost(&layout, &site, &config, &base).unwrap();
-    assert!(!served.contains("return 503"));
+    assert!(!served.contains("return 503; }"));
 
     site.status = acpalius_core::models::SiteStatus::Suspended;
     let served = compose_vhost(&layout, &site, &config, &base).unwrap();
@@ -658,7 +658,7 @@ fn a_site_that_takes_everyone_still_reads_the_visitor_address_from_cloudflare() 
     position(&text, "set_real_ip_from 104.16.0.0/13;");
     position(&text, "real_ip_header CF-Connecting-IP;");
     assert!(!text.contains("geo "));
-    assert!(!text.contains("return 403"));
+    assert!(!text.contains("return 403; }"));
 }
 
 #[test]

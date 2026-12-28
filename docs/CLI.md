@@ -42,6 +42,7 @@ panel.
 | `acpalius-cli repair [--auto] [--all --yes]` | Without a flag it only reports. `--auto` applies the fixes that cannot lose anything. `--all --yes` also writes every generated file again; hand edits are lost. |
 | `acpalius-cli rebuild-all` | Writes every server and site file again from `state.db`. |
 | `acpalius-cli update [--check] [--force] [--ref TAG]` | Brings the server to the newest version and runs the installer again. `--check` only says whether a newer version exists. `--ref v1.4.8` picks another tag or branch. |
+| `acpalius-cli uninstall [--keep-data]` | Removes ACpalius. **Without `--keep-data` every site, every database, the backups stored on this server and the web server, PHP and database packages are deleted.** Asks for the server's name first. S3 and R2 backups are not touched. |
 | `acpalius-cli upgrade-packages COMPONENT` | Upgrades the system packages of one component and restarts its services. Components: `php`, `openresty`, `mariadb`, `postgresql`, `redis`, `varnish`, `crowdsec`, `ftp`, `ssh`, `openssl`. |
 | `acpalius-cli restart-stale` | Restarts the PHP of sites that still run a program an upgrade replaced. |
 | `acpalius-cli integrity check` | Says which of the watched files that decide who has root changed. |
