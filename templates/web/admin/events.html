@@ -107,7 +107,7 @@
       {% call ui::csrf_field(csrf) %}{% endcall %}
       <input type="hidden" name="id" value="{{ event_id }}">
       <button class="btn btn-sm btn-white">{{ t.event_mark_solved }}</button>
-      <span class="text-secondary">{{ t.event_mark_solved_hint }}</span>
+      {% call ui::help("help-event-" ~ event_id, t.help_title, t.close) %}{{ t.event_mark_solved_hint }}{% endcall %}
     </form>
     {% endif %}
   </div>

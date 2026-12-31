@@ -83,7 +83,7 @@
   {% endcall %}
   {% if let Some(wall) = firewall %}
   {% if wall.available %}
-  <div class="card-body text-secondary py-2">{{ t.firewall_hint }}</div>
+  <span class="acp-cardhelp">{% call ui::help("help-firewall-ports", t.help_title, t.close) %}{{ t.firewall_hint }}{% endcall %}</span>
   <div class="table-responsive">
     <table class="table table-vcenter card-table">
       <thead><tr><th>{{ t.port }}</th><th>{{ t.protocol }}</th><th class="text-end">{{ t.actions }}</th></tr></thead>
@@ -153,9 +153,7 @@
           <h3 class="h4">
             {% if preset.as_str() == "basic" %}{{ t.fw_preset_basic }}{% elif preset.as_str() == "medium" %}{{ t.fw_preset_medium }}{% else %}{{ t.fw_preset_maximum }}{% endif %}
           </h3>
-          <p class="text-secondary flex-grow-1">
-            {% if preset.as_str() == "basic" %}{{ t.fw_preset_basic_hint }}{% elif preset.as_str() == "medium" %}{{ t.fw_preset_medium_hint }}{% else %}{{ t.fw_preset_maximum_hint }}{% endif %}
-          </p>
+          <div class="flex-grow-1">{% call ui::help("help-preset-" ~ preset.as_str(), t.help_title, t.close) %}{% if preset.as_str() == "basic" %}{{ t.fw_preset_basic_hint }}{% elif preset.as_str() == "medium" %}{{ t.fw_preset_medium_hint }}{% else %}{{ t.fw_preset_maximum_hint }}{% endif %}{% endcall %}</div>
           {% if policy.current_preset() == Some(*preset) %}
           <button class="btn btn-white" disabled>{{ t.fw_preset_current }}</button>
           {% else %}
@@ -208,7 +206,7 @@
 
 <div class="card" id="firewall-rules">
   {% call ui::card_header(t.fw_rules_title) %}{% endcall %}
-  <div class="card-body text-secondary py-2">{{ t.fw_rules_hint }}</div>
+  <span class="acp-cardhelp">{% call ui::help("help-firewall-rules", t.help_title, t.close) %}<p>{{ t.fw_rules_hint }}</p><p>{{ t.fw_ports_hint }}</p><p>{{ t.fw_source_hint }}</p>{% endcall %}</span>
   {% if policy.rules().is_empty() %}
   <div class="card-body text-secondary">{{ t.fw_no_rules }}</div>
   {% else %}
@@ -264,7 +262,6 @@
         <label class="form-label" for="fw-note">{{ t.fw_note }}</label>
         <input class="form-control" id="fw-note" name="note" maxlength="40">
       </div>
-      <div class="col-12"><span class="form-hint">{{ t.fw_ports_hint }} · {{ t.fw_source_hint }}</span></div>
       <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.fw_add_rule }}</button></div>
     </form>
   </div>
@@ -399,10 +396,9 @@
           {% endfor %}
         </div>
         <div class="col-12 acp-field">
-          <label class="form-label" for="cs-whitelist">{{ t.cs_whitelist }}</label>
+          <span class="acp-labelrow"><label class="form-label" for="cs-whitelist">{{ t.cs_whitelist }}</label>{% call ui::help("help-cs-whitelist", t.help_title, t.close) %}{{ t.cs_whitelist_hint }}{% endcall %}</span>
           <textarea class="form-control" id="cs-whitelist" name="whitelist" rows="4" maxlength="4000">{% for net in guard.settings.whitelist() %}{{ net }}
 {% endfor %}</textarea>
-          <span class="form-hint">{{ t.cs_whitelist_hint }}</span>
         </div>
       </div>
       <div class="acp-actions mt-3"><button class="btn btn-primary">{{ t.cs_save }}</button></div>
@@ -421,8 +417,7 @@
     {% if root_login %}{% call ui::badge("warn", t.on) %}{% endcall %}{% else %}{% call ui::badge("off", t.off) %}{% endcall %}{% endif %}
   {% endcall %}
   <div class="card-body">
-    <p>{{ t.root_login_text }}</p>
-    <div class="alert alert-warning">{{ t.root_login_warning }}</div>
+    <span class="acp-cardhelp">{% call ui::help("help-root-login", t.help_title, t.close) %}<p>{{ t.root_login_text }}</p><p>{{ t.root_login_warning }}</p>{% endcall %}</span>
     <form method="post" action="/admin/security/root-login" class="row g-2 align-items-end">
       {% call ui::csrf_field(csrf) %}{% endcall %}
       <input type="hidden" name="enable" value="{% if root_login %}no{% else %}yes{% endif %}">

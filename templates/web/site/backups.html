@@ -11,7 +11,7 @@
   {% call ui::card_header(t.bk_list) %}
     <div class="acp-card-meta">{{ t.bk_total }}: {{ bk.rows.len() }}</div>
   {% endcall %}
-  <div class="card-body pb-0 text-secondary">{{ t.bk_intro }} {{ t.bk_download_note }}</div>
+  <span class="acp-cardhelp">{% call ui::help("help-site-backups", t.help_title, t.close) %}<p>{{ t.bk_intro }}</p><p>{{ t.bk_download_note }}</p><p>{{ t.bk_disk_note }}</p>{% endcall %}</span>
   <div class="table-responsive">
     <table class="table table-vcenter card-table">
       <thead><tr><th>{{ t.bk_when }}</th><th>{{ t.bk_where }}</th><th>{{ t.bk_what }}</th><th>{{ t.bk_size }}</th><th>{{ t.bk_origin }}</th><th class="text-end">{{ t.actions }}</th></tr></thead>
@@ -114,7 +114,7 @@
       </div>
       <div class="col-md-2 d-flex align-items-end"><button class="btn btn-lg btn-primary w-100">{{ t.bk_start }}</button></div>
     </form>
-    <p class="text-secondary mt-3 mb-0">{{ t.bk_queued }} {{ t.bk_disk_note }}</p>
+    <p class="text-secondary mt-3 mb-0">{{ t.bk_queued }}</p>
   </div>
 </div>
 {% endif %}

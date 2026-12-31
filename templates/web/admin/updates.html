@@ -72,14 +72,14 @@
   </form>
   {% endif %}
   {% endcall %}
-  <div class="card-body pb-0"><p class="text-secondary mb-2">{{ t.packages_hint }} {{ t.updates_daily }}</p></div>
+  <span class="acp-cardhelp">{% call ui::help("help-packages", t.help_title, t.close) %}<p>{{ t.packages_hint }}</p><p>{{ t.updates_daily }}</p><p>{{ t.updates_os_hint }}</p>{% endcall %}</span>
   <div class="table-responsive">
     <table class="table table-vcenter card-table">
       <thead><tr><th>{{ t.service }}</th><th>{{ t.installed_version }}</th><th>{{ t.process_state }}</th><th class="text-end">{{ t.actions }}</th></tr></thead>
       <tbody>
         {% for state in report.components.iter() %}
         <tr>
-          <td><strong>{{ state.component.label() }}</strong>{% if state.component.is_os() %}<div class="text-secondary small">{{ t.updates_os_hint }}</div>{% endif %}</td>
+          <td><strong>{{ state.component.label() }}</strong></td>
           <td class="text-secondary small">{% for version in state.installed.iter().take(1) %}{{ version }}{% endfor %}</td>
           <td>
             {% if state.upgrades.is_empty() %}{% call ui::badge("ok", t.up_to_date) %}{% endcall %}

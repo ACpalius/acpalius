@@ -4,7 +4,8 @@
 {% else %}
 {% if info.scanning %}
 <div hx-get="/admin/migrate/scan/status" hx-trigger="every 1s" hx-target="#found">
-  <p>{% call ui::badge("info", t.migrate_scanning) %}{% endcall %}</p>
+  <p class="mb-2">{% call ui::badge("info", t.migrate_scanning) %}{% endcall %}</p>
+  <div class="acp-meter acp-busy mb-2"><span></span></div>
   <div class="acp-log"><pre>{{ info.log }}</pre></div>
 </div>
 {% else %}

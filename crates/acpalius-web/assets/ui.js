@@ -275,3 +275,36 @@
   document.addEventListener("DOMContentLoaded", () => run(document.body));
   document.addEventListener("htmx:afterSettle", (event) => run(event.target));
 })();
+
+// Seconds on a progress bar, so a slow request does not look like a dead one.
+(() => {
+  const timers = new WeakMap();
+  document.addEventListener("htmx:beforeSend", (event) => {
+    const selector = event.detail.elt.closest("[hx-indicator]")?.getAttribute("hx-indicator");
+    const shown = selector && document.querySelector(`${selector} [data-elapsed]`);
+    if (!shown) return;
+    let seconds = 0;
+    shown.textContent = "0 s";
+    clearInterval(timers.get(shown));
+    timers.set(shown, setInterval(() => { shown.textContent = `${++seconds} s`; }, 1000));
+    event.detail.xhr.addEventListener("loadend", () => clearInterval(timers.get(shown)));
+  });
+})();
+
+// htmx leaves the page as it was when a request fails, which reads as a button
+// that does nothing. Say what happened.
+(() => {
+  const say = (text) => {
+    const alert = document.createElement("div");
+    alert.className = "alert alert-danger";
+    alert.setAttribute("role", "alert");
+    alert.textContent = text;
+    (document.querySelector(".acp-toasts") || document.querySelector("main") || document.body).prepend(alert);
+  };
+  const where = (detail) => `${detail.requestConfig.verb.toUpperCase()} ${detail.requestConfig.path}`;
+  document.addEventListener("htmx:responseError", (event) => {
+    const { xhr } = event.detail;
+    say(`HTTP ${xhr.status} ${xhr.statusText}: ${where(event.detail)}`);
+  });
+  document.addEventListener("htmx:sendError", (event) => say(`No answer from the panel: ${where(event.detail)}`));
+})();

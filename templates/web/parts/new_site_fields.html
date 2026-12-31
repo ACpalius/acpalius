@@ -97,7 +97,6 @@
             </div>
             {% endif %}
             <div class="col-12">
-              <label class="form-check"><input class="form-check-input" type="checkbox" name="backup_auto" value="1" checked><span class="form-check-label">{{ t.new_site_backup }}</span></label>
-              <div class="form-hint text-secondary">{{ t.new_site_backup_hint }}</div>
+              <label class="form-check"><input class="form-check-input" type="checkbox" name="backup_auto" value="1" checked><span class="form-check-label">{{ t.new_site_backup }}</span></label>{% call ui::help("help-new-site-backup", t.help_title, t.close) %}{{ t.new_site_backup_hint }}{% endcall %}
             </div>
           </div>

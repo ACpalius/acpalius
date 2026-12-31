@@ -6,8 +6,7 @@
 <div class="card">
   {% call ui::card_header(t.roles_title) %}{% endcall %}
   <div class="card-body">
-    <p class="mb-2">{{ t.roles_intro }}</p>
-    <span class="acp-cardhelp">{% call ui::help("help-roles-1", t.help_title, t.close) %}{{ t.roles_limits }}{% endcall %}</span>
+    <span class="acp-cardhelp">{% call ui::help("help-roles-1", t.help_title, t.close) %}<p>{{ t.roles_intro }}</p><p>{{ t.roles_limits }}</p><p>{{ t.perm_sites_view_hint }}</p><p>{{ t.perm_sites_edit_hint }}</p>{% endcall %}</span>
   </div>
 </div>
 
@@ -25,8 +24,8 @@
       <input class="form-control" id="name-{{ role.id }}" name="name" value="{{ role.name.as_str() }}" maxlength="64" required>
     </div>
     <div class="col-md-6">
-      <label class="form-check d-block"><input class="form-check-input" type="checkbox" name="sites_view"{% if role.permissions.sites_view %} checked{% endif %}> <strong>{{ t.perm_sites_view }}</strong><small class="d-block text-secondary">{{ t.perm_sites_view_hint }}</small></label>
-      <label class="form-check d-block mt-2"><input class="form-check-input" type="checkbox" name="sites_edit"{% if role.permissions.sites_edit %} checked{% endif %}> <strong>{{ t.perm_sites_edit }}</strong><small class="d-block text-secondary">{{ t.perm_sites_edit_hint }}</small></label>
+      <label class="form-check d-block"><input class="form-check-input" type="checkbox" name="sites_view"{% if role.permissions.sites_view %} checked{% endif %}> <strong>{{ t.perm_sites_view }}</strong></label>
+      <label class="form-check d-block mt-2"><input class="form-check-input" type="checkbox" name="sites_edit"{% if role.permissions.sites_edit %} checked{% endif %}> <strong>{{ t.perm_sites_edit }}</strong></label>
     </div>
     <div class="col-12">
       <div class="form-label">{{ t.role_members }}</div>
@@ -63,8 +62,8 @@
       {% endcall %}
     </div>
     <div class="col-md-6">
-      <label class="form-check d-block"><input class="form-check-input" type="checkbox" name="sites_view" checked> <strong>{{ t.perm_sites_view }}</strong><small class="d-block text-secondary">{{ t.perm_sites_view_hint }}</small></label>
-      <label class="form-check d-block mt-2"><input class="form-check-input" type="checkbox" name="sites_edit"> <strong>{{ t.perm_sites_edit }}</strong><small class="d-block text-secondary">{{ t.perm_sites_edit_hint }}</small></label>
+      <label class="form-check d-block"><input class="form-check-input" type="checkbox" name="sites_view" checked> <strong>{{ t.perm_sites_view }}</strong></label>
+      <label class="form-check d-block mt-2"><input class="form-check-input" type="checkbox" name="sites_edit"> <strong>{{ t.perm_sites_edit }}</strong></label>
     </div>
     <div class="col-md-4"><input class="form-control" type="password" name="password" autocomplete="current-password" placeholder="{{ t.current_password }}" aria-label="{{ t.current_password }}" required></div>
     <div class="col-md-3"><input class="form-control" name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="2FA" aria-label="2FA"></div>

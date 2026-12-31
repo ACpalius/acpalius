@@ -26,7 +26,7 @@ pub(super) const PAGE: &str = "/admin/migrate";
 const ASK_WAIT: Duration = Duration::from_secs(45);
 
 page!("web/admin/migrate.html" MigrateTemplate {
-    panels: [SourcePanel; 2],
+    panels: [SourcePanel; 4],
     info: Option<ImportState>,
     refused: bool
 });
@@ -242,7 +242,11 @@ pub(super) async fn scan(
     // The reading itself is not waited for: the log is read while it runs.
     let found = match started {
         Ok(_) => call(&state, ImportAction::ScanStatus, ASK_WAIT).await,
-        Err(reason) => Err(reason),
+        // Refused because a reading already runs: show that one, not a bare no.
+        Err(reason) => match call(&state, ImportAction::ScanStatus, ASK_WAIT).await {
+            Ok(running) if running.scanning => Ok(running),
+            _ => Err(reason),
+        },
     };
     scan_view(&state, request.user, &headers, found).await
 }

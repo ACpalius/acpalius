@@ -16,7 +16,7 @@
   {% if databases.is_empty() %}
   <div class="card-body text-secondary">{{ t.no_databases }}</div>
   {% else %}
-  <div class="card-body pb-0 text-secondary">{{ t.db_login_hint }}</div>
+  <span class="acp-cardhelp">{% call ui::help("help-site-db", t.help_title, t.close) %}{{ t.db_login_hint }}{% endcall %}</span>
   <div class="table-responsive">
     <table class="table table-vcenter card-table">
       <thead><tr><th>{{ t.database_name }}</th><th>{{ t.database_user }}</th><th>{{ t.database_engine }}</th><th>{{ t.host }}</th><th>{{ t.process_state }}</th><th class="text-end">{{ t.actions }}</th></tr></thead>

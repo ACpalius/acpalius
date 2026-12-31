@@ -204,7 +204,7 @@
 
 <div class="card" id="notifications">
   {% call ui::card_header(t.notifications) %}{% endcall %}
-  <div class="card-body text-secondary py-2">{{ t.notifications_hint }}</div>
+  <span class="acp-cardhelp">{% call ui::help("help-notifications", t.help_title, t.close) %}{{ t.notifications_hint }}{% endcall %}</span>
   <div class="list-group list-group-flush">
     {% for entry in channels %}
     <div class="list-group-item">
@@ -253,11 +253,10 @@
     <form method="post" action="/admin/settings" class="row g-2 align-items-end">
       {% call ui::csrf_field(csrf) %}{% endcall %}
       <div class="col-sm-8">
-        <label class="form-label" for="server_ip">{{ t.server_ip }}</label>
+        <span class="acp-labelrow"><label class="form-label" for="server_ip">{{ t.server_ip }}</label>{% call ui::help("help-server-ip", t.help_title, t.close) %}{{ t.server_ip_hint }}{% endcall %}</span>
         <textarea class="form-control font-monospace" id="server_ip" name="server_ip" rows="4" placeholder="{{ detected_ip }}" autocomplete="off" spellcheck="false">{{ server_ip }}</textarea>
       </div>
       <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.save }}</button></div>
-      <div class="col-12 form-hint">{{ t.server_ip_hint }}</div>
     </form>
   </div>
 </div>

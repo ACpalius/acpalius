@@ -95,13 +95,13 @@
     <div class="card mb-3">
       {% call ui::card_header(t.php_presets) %}{% endcall %}
       <div class="card-body">
-        <span class="acp-cardhelp">{% call ui::help("help-php-3", t.help_title, t.close) %}{{ t.php_presets_hint }}{% endcall %}</span>
+        <span class="acp-cardhelp">{% call ui::help("help-php-3", t.help_title, t.close) %}<p>{{ t.php_presets_hint }}</p><p><strong>{{ t.php_preset_security }}:</strong> {{ t.php_preset_security_hint }}</p><p><strong>{{ t.php_preset_balanced }}:</strong> {{ t.php_preset_balanced_hint }}</p><p><strong>{{ t.php_preset_performance }}:</strong> {{ t.php_preset_performance_hint }}</p>{% endcall %}</span>
         <form method="post" action="/admin/instance/settings/php/preset" class="row g-3">
           {% call ui::csrf_field(csrf) %}{% endcall %}
           <input type="hidden" name="version" value="{{ selected_version.as_str() }}">
-          <div class="col-md-4"><button class="btn btn-primary w-100" name="preset" value="security">{{ t.php_preset_security }}</button><p class="form-hint">{{ t.php_preset_security_hint }}</p></div>
-          <div class="col-md-4"><button class="btn btn-primary w-100" name="preset" value="balanced">{{ t.php_preset_balanced }}</button><p class="form-hint">{{ t.php_preset_balanced_hint }}</p></div>
-          <div class="col-md-4"><button class="btn btn-primary w-100" name="preset" value="performance">{{ t.php_preset_performance }}</button><p class="form-hint">{{ t.php_preset_performance_hint }}</p></div>
+          <div class="col-md-4"><button class="btn btn-primary w-100" name="preset" value="security">{{ t.php_preset_security }}</button></div>
+          <div class="col-md-4"><button class="btn btn-primary w-100" name="preset" value="balanced">{{ t.php_preset_balanced }}</button></div>
+          <div class="col-md-4"><button class="btn btn-primary w-100" name="preset" value="performance">{{ t.php_preset_performance }}</button></div>
         </form>
       </div>
     </div>
@@ -118,7 +118,7 @@
               {% for module in configuration.extensions %}
               <tr>
                 <td>
-                  {% if module.extension.is_ioncube() %}<strong>ionCube Loader</strong><div class="text-secondary small">{{ t.php_ioncube_hint }}</div>
+                  {% if module.extension.is_ioncube() %}<strong>ionCube Loader</strong> {% call ui::help("help-php-ioncube", t.help_title, t.close) %}{{ t.php_ioncube_hint }}{% endcall %}
                   {% else %}<strong>{{ module.extension.as_str() }}</strong>{% endif %}
                 </td>
                 <td>
@@ -155,9 +155,8 @@
           {% call ui::csrf_field(csrf) %}{% endcall %}
           <input type="hidden" name="version" value="{{ selected_version.as_str() }}">
           <div class="acp-field">
-            <label class="form-label" for="custom-php-ini">PHP {{ selected_version.as_str() }} · php.ini override</label>
-            <textarea class="form-control font-monospace" id="custom-php-ini" name="custom_ini" rows="15" maxlength="16384" aria-describedby="php-ini-hint">{{ custom_ini }}</textarea>
-            <span class="form-hint" id="php-ini-hint">{{ t.php_ini_editor_hint }}</span>
+            <span class="acp-labelrow"><label class="form-label" for="custom-php-ini">PHP {{ selected_version.as_str() }} · php.ini override</label>{% call ui::help("help-php-ini", t.help_title, t.close) %}{{ t.php_ini_editor_hint }}{% endcall %}</span>
+            <textarea class="form-control font-monospace" id="custom-php-ini" name="custom_ini" rows="15" maxlength="16384">{{ custom_ini }}</textarea>
             <details class="mt-2">
               <summary>{{ t.php_supported_directives }}</summary>
               <p class="small text-secondary mt-2 mb-0">{{ acpalius_core::php::SERVER_DIRECTIVES.join(" · ") }}</p>

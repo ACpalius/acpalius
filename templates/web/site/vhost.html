@@ -3,7 +3,7 @@
 <div class="card mb-3">
   {% call ui::card_header(t.vh_presets) %}{% endcall %}
   <div class="card-body">
-    <p class="text-secondary">{{ t.vh_presets_intro }}</p>
+    <span class="acp-cardhelp">{% call ui::help("help-vh-presets", t.help_title, t.close) %}{{ t.vh_presets_intro }}{% endcall %}</span>
     <form method="post" action="/sites/{{ site.id }}/vhost/options" class="row g-3">
       {% call ui::csrf_field(csrf) %}{% endcall %}
       <div class="col-12"><h3 class="h6 mb-0">{{ t.vh_group_security }}</h3></div>
@@ -51,7 +51,7 @@
 <div class="card mb-3" id="rules">
   {% call ui::card_header(t.vh_rules) %}{% endcall %}
   <div class="card-body">
-    <p class="text-secondary">{{ t.vh_rules_intro }}</p>
+    <span class="acp-cardhelp">{% call ui::help("help-vh-rules", t.help_title, t.close) %}{{ t.vh_rules_intro }}{% endcall %}</span>
     {% if vh.rules.is_empty() %}
     <p class="text-secondary">{{ t.vh_rules_none }}</p>
     {% else %}
@@ -132,8 +132,7 @@
     {% if vhost.custom %}{% call ui::badge("warn", t.vhost_custom) %}{% endcall %}{% else %}{% call ui::badge("ok", t.vhost_generated) %}{% endcall %}{% endif %}
   {% endcall %}
   <div class="card-body">
-    <span class="acp-cardhelp">{% call ui::help("help-vhost-1", t.help_title, t.close) %}{{ t.vhost_intro }}{% endcall %}</span>
-    <p class="text-secondary">{{ t.vh_raw_hint }}</p>
+    <span class="acp-cardhelp">{% call ui::help("help-vhost-1", t.help_title, t.close) %}<p>{{ t.vhost_intro }}</p><p>{{ t.vh_raw_hint }}</p>{% endcall %}</span>
     {% if vhost.custom %}<p class="text-secondary">{{ t.vhost_custom_notice }}</p>{% endif %}
     {% if vhost.missing %}
     <p class="mb-0">{{ t.vhost_missing }}</p>

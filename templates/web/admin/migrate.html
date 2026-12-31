@@ -6,7 +6,7 @@
   {% call ui::card_header(t.migrate_title) %}{% endcall %}
   <div class="card-body">
     <span class="acp-cardhelp">{% call ui::help("help-migrate-1", t.help_title, t.close) %}{{ t.migrate_hint }}{% endcall %}</span>
-    <form id="move" method="post" action="/admin/migrate/fingerprint" hx-post="/admin/migrate/fingerprint" hx-target="#step">
+    <form id="move" method="post" action="/admin/migrate/fingerprint" hx-post="/admin/migrate/fingerprint" hx-target="#step" hx-indicator="#busy-connect">
       {% call ui::csrf_field(csrf) %}{% endcall %}
       <div class="row">
         <div class="col-md-4 mb-3">
@@ -20,21 +20,20 @@
           <input class="form-control" id="host" name="host" required autocomplete="off">
         </div>
         <div class="col-md-2 mb-3">
-          <label class="form-label" for="port">{{ t.migrate_port }}</label>
+          <span class="acp-labelrow"><label class="form-label" for="port">{{ t.migrate_port }}</label>{% call ui::help("help-migrate-port", t.help_title, t.close) %}{{ t.migrate_port_hint }}{% endcall %}</span>
           <input class="form-control" id="port" name="port" type="number" min="1" max="65535" value="22" required>
-          <span class="form-hint">{{ t.migrate_port_hint }}</span>
         </div>
         <div class="col-md-6 mb-3">
-          <label class="form-label" for="username">{{ t.migrate_user }}</label>
+          <span class="acp-labelrow"><label class="form-label" for="username">{{ t.migrate_user }}</label>{% call ui::help("help-migrate-user", t.help_title, t.close) %}{{ t.migrate_user_hint }}{% endcall %}</span>
           <input class="form-control" id="username" name="username" value="root" required autocomplete="off">
-          <span class="form-hint">{{ t.migrate_user_hint }}</span>
         </div>
         <div class="col-md-6 mb-3">
           <label class="form-label" for="password">{{ t.migrate_password }}</label>
           <input class="form-control" id="password" name="password" type="password" required autocomplete="new-password">
         </div>
       </div>
-      <button type="button" class="btn btn-primary" hx-post="/admin/migrate/fingerprint" hx-target="#step">{{ t.migrate_connect }}</button>
+      <button type="button" class="btn btn-primary" hx-post="/admin/migrate/fingerprint" hx-target="#step" hx-indicator="#busy-connect" hx-disabled-elt="this">{{ t.migrate_connect }}</button>
+      <div id="busy-connect" class="htmx-indicator mt-3" role="status"><p class="mb-2">{{ t.migrate_connecting }} <span data-elapsed></span></p><div class="acp-meter acp-busy"><span></span></div></div>
       <div id="step" class="mt-3"></div>
     </form>
   </div>

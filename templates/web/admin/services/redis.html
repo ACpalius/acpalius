@@ -12,18 +12,17 @@
       {% call ui::csrf_field(csrf) %}{% endcall %}
       <div class="row g-3">
         <div class="col-sm-6 col-lg-4 acp-field">
-          <label class="form-label" for="redis-policy">{{ t.redis_policy }}</label>
-          <select class="form-select" id="redis-policy" name="policy" aria-describedby="redis-policy-hint">
+          <span class="acp-labelrow"><label class="form-label" for="redis-policy">{{ t.redis_policy }}</label>{% call ui::help("help-redis-policy", t.help_title, t.close) %}{{ t.redis_policy_hint }}{% endcall %}</span>
+          <select class="form-select" id="redis-policy" name="policy">
             {% for policy in acpalius_core::service_settings::RedisPolicy::ALL %}
             <option value="{{ policy.as_str() }}"{% if policy == settings.policy() %} selected{% endif %}>{{ policy.as_str() }}</option>
             {% endfor %}
           </select>
-          <span class="form-hint" id="redis-policy-hint">{{ t.redis_policy_hint }}</span>
         </div>
         <div class="col-sm-6 col-lg-4 acp-field">
-          <label class="form-label" for="redis-timeout">{{ t.redis_idle_timeout }}</label>
+          <span class="acp-labelrow"><label class="form-label" for="redis-timeout">{{ t.redis_idle_timeout }}</label>{% call ui::help("help-redis-timeout", t.help_title, t.close) %}{{ t.redis_idle_timeout_hint }}{% endcall %}</span>
           <input class="form-control" id="redis-timeout" name="idle_timeout_s" inputmode="numeric" pattern="[0-9]*" required value="{{ settings.idle_timeout_s() }}" aria-describedby="redis-timeout-hint">
-          <span class="form-hint" id="redis-timeout-hint">{{ acpalius_core::service_settings::RedisSettings::IDLE_TIMEOUT_S.0 }}–{{ acpalius_core::service_settings::RedisSettings::IDLE_TIMEOUT_S.1 }} · {{ t.redis_idle_timeout_hint }}</span>
+          <span class="form-hint" id="redis-timeout-hint">{{ acpalius_core::service_settings::RedisSettings::IDLE_TIMEOUT_S.0 }}–{{ acpalius_core::service_settings::RedisSettings::IDLE_TIMEOUT_S.1 }}</span>
         </div>
         <div class="col-sm-6 col-lg-4 acp-field">
           <label class="form-label" for="redis-clients">{{ t.redis_max_clients }}</label>

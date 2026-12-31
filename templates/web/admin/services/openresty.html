@@ -10,14 +10,14 @@
       {% call ui::csrf_field(csrf) %}{% endcall %}
       <div class="row g-3">
         <div class="col-sm-6 col-lg-3 acp-field">
-          <label class="form-label" for="openresty-body">{{ t.openresty_body }}</label>
+          <span class="acp-labelrow"><label class="form-label" for="openresty-body">{{ t.openresty_body }}</label>{% call ui::help("help-openresty-body", t.help_title, t.close) %}{{ t.openresty_body_hint }}{% endcall %}</span>
           <input class="form-control" id="openresty-body" name="client_max_body_mb" inputmode="numeric" pattern="[0-9]*" required value="{{ settings.client_max_body_mb() }}" aria-describedby="openresty-body-hint">
-          <span class="form-hint" id="openresty-body-hint">{{ acpalius_core::service_settings::OpenrestySettings::BODY_MB.0 }}–{{ acpalius_core::service_settings::OpenrestySettings::BODY_MB.1 }} · {{ t.openresty_body_hint }}</span>
+          <span class="form-hint" id="openresty-body-hint">{{ acpalius_core::service_settings::OpenrestySettings::BODY_MB.0 }}–{{ acpalius_core::service_settings::OpenrestySettings::BODY_MB.1 }}</span>
         </div>
         <div class="col-sm-6 col-lg-3 acp-field">
-          <label class="form-label" for="openresty-keepalive">{{ t.openresty_keepalive }}</label>
+          <span class="acp-labelrow"><label class="form-label" for="openresty-keepalive">{{ t.openresty_keepalive }}</label>{% call ui::help("help-openresty-keepalive", t.help_title, t.close) %}{{ t.openresty_keepalive_hint }}{% endcall %}</span>
           <input class="form-control" id="openresty-keepalive" name="keepalive_timeout_s" inputmode="numeric" pattern="[0-9]*" required value="{{ settings.keepalive_timeout_s() }}" aria-describedby="openresty-keepalive-hint">
-          <span class="form-hint" id="openresty-keepalive-hint">{{ acpalius_core::service_settings::OpenrestySettings::KEEPALIVE_S.0 }}–{{ acpalius_core::service_settings::OpenrestySettings::KEEPALIVE_S.1 }} · {{ t.openresty_keepalive_hint }}</span>
+          <span class="form-hint" id="openresty-keepalive-hint">{{ acpalius_core::service_settings::OpenrestySettings::KEEPALIVE_S.0 }}–{{ acpalius_core::service_settings::OpenrestySettings::KEEPALIVE_S.1 }}</span>
         </div>
         <div class="col-sm-6 col-lg-3 acp-field">
           <label class="form-label" for="openresty-workers">{{ t.openresty_workers }}</label>

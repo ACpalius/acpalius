@@ -97,8 +97,7 @@
     {% elif cf.state != "ok" %}
     <p class="mb-0 text-secondary">{{ t.dns_unavailable }}</p>
     {% else %}
-    <span class="acp-cardhelp">{% call ui::help("help-ssl-3", t.help_title, t.close) %}{{ t.ssl_cf_intro }}{% endcall %}</span>
-    <p class="text-secondary">{{ t.ssl_cf_edge }}</p>
+    <span class="acp-cardhelp">{% call ui::help("help-ssl-3", t.help_title, t.close) %}<p>{{ t.ssl_cf_intro }}</p><p>{{ t.ssl_cf_edge }}</p>{% endcall %}</span>
     <form method="post" action="/sites/{{ site.id }}/ssl/cf-mode" class="row g-3 align-items-end">
       {% call ui::csrf_field(csrf) %}{% endcall %}
       <div class="col-md-6">

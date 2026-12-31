@@ -11,14 +11,14 @@
       <form method="post" action="/admin/instance/reboot" class="mb-3">
         {% call ui::csrf_field(csrf) %}{% endcall %}
         <input type="hidden" name="mode" value="graceful">
-        <p class="text-secondary mb-2">{{ t.reboot_graceful_hint }}</p>
         <button class="btn btn-primary" data-confirm="{{ t.reboot_confirm }}" data-title="{{ t.reboot_graceful }}">{{ t.reboot_graceful }}</button>
+        {% call ui::help("help-reboot-graceful", t.help_title, t.close) %}{{ t.reboot_graceful_hint }}{% endcall %}
       </form>
       <form method="post" action="/admin/instance/reboot">
         {% call ui::csrf_field(csrf) %}{% endcall %}
         <input type="hidden" name="mode" value="hard">
-        <p class="text-secondary mb-2">{{ t.reboot_hard_hint }}</p>
         <button class="btn btn-danger" data-confirm="{{ t.reboot_confirm }}" data-title="{{ t.reboot_hard }}">{{ t.reboot_hard }}</button>
+        {% call ui::help("help-reboot-hard", t.help_title, t.close) %}{{ t.reboot_hard_hint }}{% endcall %}
       </form>
     </div>
   </div>

@@ -47,7 +47,7 @@
     <dt class="col-sm-3">{{ t.username }}</dt><dd class="col-sm-9"><code>{{ login.user }}</code></dd>
     <dt class="col-sm-3">{{ t.password }}</dt><dd class="col-sm-9 mb-0"><button type="button" class="acp-copy" data-copy="{{ login.password }}" data-copied="{{ t.copied }}"><code class="text-break" data-password="{{ login.password }}">{{ login.password }}</code></button></dd>
   </dl>
-  <p class="mb-0 text-secondary">{{ t.db_admin_warning }}</p>
+  <div class="mb-0">{% call ui::help("help-databases-admin", t.help_title, t.close) %}{{ t.db_admin_warning }}{% endcall %}</div>
 </div>
 {% endif %}
 
@@ -56,8 +56,7 @@
     {% if manager.is_some() %}{% call ui::badge("ok", t.on) %}{% endcall %}{% else %}{% call ui::badge("off", t.off) %}{% endcall %}{% endif %}
   {% endcall %}
   <div class="card-body">
-    <p class="mb-2">{% if tool.as_str() == "phpmyadmin" %}{{ t.db_manager_text_pma }}{% else %}{{ t.db_manager_text }}{% endif %}</p>
-    <span class="acp-cardhelp">{% call ui::help("help-databases-1", t.help_title, t.close) %}{{ t.db_manager_warning }}{% endcall %}</span>
+    <span class="acp-cardhelp">{% call ui::help("help-databases-1", t.help_title, t.close) %}<p>{% if tool.as_str() == "phpmyadmin" %}{{ t.db_manager_text_pma }}{% else %}{{ t.db_manager_text }}{% endif %}</p><p>{{ t.db_manager_warning }}</p>{% endcall %}</span>
     <form method="post" action="/admin/databases/manager" class="row g-3 align-items-end">
       {% call ui::csrf_field(csrf) %}{% endcall %}
       <div class="col-md-6">
@@ -99,7 +98,7 @@
     {% if profiles.is_empty() %}
     <span class="acp-cardhelp">{% call ui::help("help-databases-3", t.help_title, t.close) %}{{ t.daemon_silent }}{% endcall %}</span>
     {% else %}
-    <p class="text-secondary">{{ t.profile_hint }} ({{ ram_mb }} MB RAM, {{ cores }} {{ t.cores }})</p>
+    <div class="text-secondary">{{ ram_mb }} MB RAM, {{ cores }} {{ t.cores }} {% call ui::help("help-databases-profile", t.help_title, t.close) %}{{ t.profile_hint }}{% endcall %}</div>
     <div class="row g-3">
       {% for proposal in profiles %}
       <div class="col-lg-4">

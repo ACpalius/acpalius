@@ -122,8 +122,7 @@
     </div>
   </div>
 
-  <div class="alert alert-warning" role="note">{{ t.bk_key_note }}</div>
-  <span class="acp-cardhelp">{% call ui::help("help-backups-3", t.help_title, t.close) %}{{ t.bk_remote_note }}{% endcall %}</span>
+  <span class="acp-cardhelp">{% call ui::help("help-backups-3", t.help_title, t.close) %}<p>{{ t.bk_key_note }}</p><p>{{ t.bk_remote_note }}</p>{% endcall %}</span>
   <div class="acp-actions"><button class="btn btn-lg btn-primary">{{ t.bk_save }}</button></div>
 </form>
 

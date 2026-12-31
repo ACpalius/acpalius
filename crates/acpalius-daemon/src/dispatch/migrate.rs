@@ -22,17 +22,31 @@ const UNIT: &str = "acpalius-migrate";
 const SCAN_UNIT: &str = "acpalius-migrate-scan";
 const LOG_LINES: &str = "300";
 
-/// What the command said went wrong, for the person to read: its `error:` line.
+/// The end of a log that still fits, with the site list, in one IPC frame.
+const LOG_BYTES: usize = 32 * 1024;
+
+fn tail(mut log: String) -> String {
+    let mut start = log.len().saturating_sub(LOG_BYTES);
+    while !log.is_char_boundary(start) {
+        start += 1;
+    }
+    log.split_off(start)
+}
+
+/// Everything the command said went wrong, for the person to read.
 fn reason(stderr: &str, fallback: &str) -> String {
-    let line = stderr
+    let said: Vec<&str> = stderr
         .lines()
         .map(str::trim)
-        .rfind(|line| !line.is_empty())
-        .map(|line| line.strip_prefix("error: ").unwrap_or(line));
-    line.map_or_else(
-        || fallback.to_owned(),
-        |line| line.chars().take(600).collect(),
-    )
+        .filter(|line| !line.is_empty())
+        .collect();
+    let said = said.join(" ");
+    let said = said.strip_prefix("error: ").unwrap_or(&said);
+    if said.is_empty() {
+        fallback.to_owned()
+    } else {
+        said.chars().take(600).collect()
+    }
 }
 
 fn refuse<T>(code: ErrorCode, message: &str) -> Result<T, (ErrorCode, String)> {
@@ -203,7 +217,7 @@ impl<R: CommandRunner> Dispatcher<R> {
                     )
                     .await
                     .map_err(|e| failed(&e))?;
-                state.log = log.stdout;
+                state.log = tail(log.stdout);
                 if !state.scanning {
                     let result: Option<ScanResult> =
                         std::fs::read_to_string(self.work_folder().join(SCAN_FILE))
@@ -267,7 +281,7 @@ impl<R: CommandRunner> Dispatcher<R> {
             )
             .await
             .map_err(|e| failed(&e))?;
-        state.log = log.stdout;
+        state.log = tail(log.stdout);
         state.progress = self.progress(state.running);
         Ok(DaemonResponse::ServerImport { state })
     }
@@ -283,6 +297,14 @@ mod tests {
     use crate::dispatch::tests::dispatcher_for_tests;
     use crate::ipc_server::Handler;
     use crate::testutil::MockRunner;
+
+    #[test]
+    fn a_long_log_keeps_its_end_and_an_error_all_its_lines() {
+        let log = tail(format!("{}end", "ş".repeat(LOG_BYTES)));
+        assert!(log.len() <= LOG_BYTES && log.ends_with("end"));
+        assert_eq!(reason("error: first\r\nsecond\n", "x"), "first second");
+        assert_eq!(reason("\n", "x"), "x");
+    }
 
     #[tokio::test]
     async fn the_password_reaches_the_command_only_through_the_job_file() {

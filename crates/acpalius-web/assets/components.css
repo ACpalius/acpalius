@@ -819,6 +819,16 @@ select.form-select-sm { background-position: calc(100% - 16px) 12px, calc(100% -
 .form-check + .acp-help { vertical-align: middle; margin-left: 6px; }
 .acp-tool { position: relative; }
 .acp-tool > .acp-cardhelp { top: 12px; right: 12px; }
+.acp-tool-wrap { position: relative; display: grid; }
+.acp-tool-wrap > .acp-cardhelp { top: 12px; right: 12px; }
+.acp-tool-wrap .acp-tool-head { padding-right: 2rem; }
+.acp-tools-wide .acp-tool-wrap > .acp-tool { min-height: 0; }
+
+/* ---------- A request that takes a while ---------- */
+.htmx-indicator { display: none; }
+.htmx-indicator.htmx-request { display: block; }
+.acp-meter.acp-busy span { display: block; width: 30%; height: 100%; background: var(--ac-brand); animation: acp-busy 1.2s ease-in-out infinite alternate; }
+@keyframes acp-busy { to { transform: translateX(233%); } }
 
 /* Sizes that were written as style="" in pages, which the panel's policy refuses. */
 .acp-wrap-pre { white-space: pre-wrap; }

@@ -2,6 +2,37 @@
 
 All notable changes. English first, Türkçe below each entry.
 
+## [1.4.18] - 2027-01-01
+
+### Added · Eklenenler
+
+- **Moving from cPanel and Plesk** (not yet tried on real servers): sites, MariaDB databases, customer accounts and FTP users (additional ones too), with their passwords unchanged, and the cron jobs that run a site's PHP; other cron lines are kept in a file.
+  **cPanel ve Plesk'ten taşıma** (gerçek sunucularda henüz denenmedi): siteler, MariaDB veritabanları, müşteri hesapları ve FTP kullanıcıları (ek hesaplar dahil), parolaları değişmeden; sitenin PHP'sini çalıştıran cron görevleri de gelir, diğer satırlar bir dosyada saklanır.
+- **`.htaccess` conversion** on every move: redirects and closed files become path rules; lines that are not understood are listed, not guessed.
+  Her taşımada **`.htaccess` dönüştürme**: yönlendirme ve erişim engelleri klasör kuralı olur; anlaşılmayan satırlar tahmin edilmez, listelenir.
+
+### Changed · Değişenler
+
+- Move a server shows a progress bar while it connects and reads the old server.
+  Sunucu taşıma, eski sunucuya bağlanırken ve okurken ilerleme çubuğu gösterir.
+- Explanations across the panel sit behind a `?` button instead of on the page.
+  Paneldeki açıklamalar sayfada değil, `?` düğmesinin arkasında.
+
+### Fixed · Düzeltilenler
+
+- A system update no longer raises a critical integrity alert about the temporary files `dpkg` leaves while it upgrades a package.
+  Sistem güncellemesi, `dpkg`'nin paket yükseltirken bıraktığı geçici dosyalar için artık kritik bütünlük uyarısı vermiyor.
+- Asking for the site list while the old server is still being read shows that reading instead of an error.
+  Eski sunucu hâlâ okunurken site listesi istenirse hata yerine süren okuma gösterilir.
+- Reading and moving a server signs in once over SSH instead of once for every file, so listing the sites is much faster.
+  Sunucu okuma ve taşıma, her dosya için ayrı ayrı yerine SSH'ta bir kez giriş yapar; site listeleme çok daha hızlı.
+- Move a server writes failed and slow commands into its log, shows the whole error, and a request the panel refuses is said on the page.
+  Sunucu taşıma, başarısız ve yavaş komutları loga yazar, hatanın tamamını gösterir; panelin reddettiği istek sayfada söylenir.
+- A long move log no longer outgrows the message between the panel and the daemon.
+  Uzun taşıma logu artık panel ile daemon arasındaki mesaj sınırını aşmıyor.
+- When the old server sends no SSH key, Move a server says why instead of showing a `debug1:` line.
+  Eski sunucudan SSH anahtarı gelmediğinde sunucu taşıma, `debug1:` satırı yerine nedenini söylüyor.
+
 ## [1.4.17] - 2026-12-28
 
 ### Added · Eklenenler

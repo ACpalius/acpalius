@@ -1,7 +1,7 @@
 {% import "web/components/ui.html" as ui %}
 <div class="card" id="cache">
   {% call ui::card_header(t.cache_title) %}{% endcall %}
-  <div class="card-body pb-0"><p class="text-secondary mb-0">{{ t.cache_text }}</p></div>
+  <span class="acp-cardhelp">{% call ui::help("help-cache", t.help_title, t.close) %}{{ t.cache_text }}{% endcall %}</span>
 
   <div class="card-body border-top mt-3">
     <div class="d-flex flex-wrap align-items-center gap-2 mb-2">

@@ -25,6 +25,10 @@ const FILES: [&str; 10] = [
 
 const DIRS: [&str; 3] = ["etc/ssh/sshd_config.d", "etc/sudoers.d", "etc/cron.d"];
 
+/// What `dpkg` leaves while it upgrades a package. `sudo`, `cron` and `sshd`
+/// read none of these names.
+const PACKAGING: [&str; 4] = [".dpkg-new", ".dpkg-old", ".dpkg-dist", ".dpkg-tmp"];
+
 /// The panel rewrites this one with every site.
 const OWN: &str = "etc/ssh/sshd_config.d/acpalius-sftp.conf";
 
@@ -54,7 +58,8 @@ pub fn snapshot(root: &Path) -> Snapshot {
             let name = format!("{dir}/{}", entry.file_name().to_string_lossy());
             // Its backup and temporary file too; sshd reads only `*.conf`, so
             // any other `.conf` with a look-alike name is watched.
-            if name != OWN && !(name.starts_with(OWN) && !name.ends_with(".conf")) {
+            let packaging = PACKAGING.iter().any(|suffix| name.ends_with(suffix));
+            if !packaging && name != OWN && !(name.starts_with(OWN) && !name.ends_with(".conf")) {
                 add(&mut snapshot, root, name);
             }
         }
@@ -122,6 +127,8 @@ mod tests {
         std::fs::write(root.join(format!("{OWN}.bak")), "old").expect("write");
         std::fs::write(root.join("etc/sudoers"), "b").expect("write");
         std::fs::write(root.join("etc/sudoers.d/extra"), "x").expect("write");
+        // A check in the middle of a `sudo` upgrade.
+        std::fs::write(root.join("etc/sudoers.d/README.dpkg-new"), "x").expect("write");
         std::fs::remove_file(root.join("etc/ssh/sshd_config")).expect("remove");
         assert_eq!(
             changed(root).expect("baseline"),

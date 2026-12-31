@@ -769,7 +769,7 @@ texts! {
     update_timed_out: "The update took too long and was stopped. Check the log, then try again.", "Güncelleme çok uzun sürdü ve durduruldu. Günlüğe bakıp yeniden deneyin.";
     update_failed: "The update failed. The reason is in the log below.", "Güncelleme başarısız oldu. Nedeni aşağıdaki günlükte.";
     migrate_title: "Move a server", "Sunucu taşı";
-    migrate_hint: "Sign in to the old server over SSH (root, or a site's own user) and bring its sites and databases here, or over FTP/FTPS to bring the files of one site. The old server is only read. The password is not stored.", "Eski sunucuya SSH ile (root veya bir sitenin kendi kullanıcısı) bağlanıp sitelerini ve veritabanlarını buraya alın; ya da FTP/FTPS ile tek bir sitenin dosyalarını alın. Eski sunucudan yalnızca okunur. Parola saklanmaz.";
+    migrate_hint: "Sign in to the old server over SSH (root, or a site's own user) and bring its sites and databases here, or over FTP/FTPS to bring the files of one site. The old server is only read. The password is not stored. From cPanel or Plesk, read as root, the customers' panel accounts, FTP users, database passwords and PHP cron jobs come along; mail and DNS do not.", "Eski sunucuya SSH ile (root veya bir sitenin kendi kullanıcısı) bağlanıp sitelerini ve veritabanlarını buraya alın; ya da FTP/FTPS ile tek bir sitenin dosyalarını alın. Eski sunucudan yalnızca okunur. Parola saklanmaz. cPanel veya Plesk'ten (root ile okunur) müşterilerin panel hesapları, FTP kullanıcıları, veritabanı parolaları ve PHP cron görevleri gelir; e-posta ve DNS taşınmaz.";
     migrate_panel: "Old panel", "Kaynak panel";
     migrate_host: "Server IP or host name", "Sunucu IP'si veya adı";
     migrate_port: "SSH port", "SSH portu";
@@ -781,7 +781,9 @@ texts! {
     migrate_ftp_static: "Static (no PHP)", "Statik (PHP yok)";
     migrate_ftp_insecure: "The FTP server has a self-signed certificate or no TLS. Connect anyway: the password can be read on the way.", "FTP sunucusunun sertifikası kendinden imzalı ya da TLS yok. Yine de bağlan: parola yolda okunabilir.";
     migrate_port_hint: "22 for SSH, 21 for FTP", "SSH için 22, FTP için 21";
-    migrate_user_hint: "root moves every site and database. CloudPanel lets only root read its site list, so use root for a CloudPanel server (SSH must allow root to sign in with a password), or move one site's files over FTP.", "root tüm siteleri ve veritabanlarını taşır. CloudPanel site listesini yalnızca root'a açar; bu yüzden CloudPanel sunucusu için root kullanın (SSH'ın root'un parolayla girişine izin vermesi gerekir) ya da tek bir sitenin dosyalarını FTP ile taşıyın.";
+    migrate_connecting: "Connecting to the old server and asking for its SSH key (up to 15 seconds) ...", "Eski sunucuya bağlanılıyor, SSH anahtarı isteniyor (en fazla 15 saniye) ...";
+    migrate_listing: "Signing in and starting to read the sites ...", "Giriş yapılıyor, siteler okunmaya başlıyor ...";
+    migrate_user_hint: "root moves every site and database. CloudPanel lets only root read its site list, and cPanel and Plesk are read only as root, so use root for them (SSH must allow root to sign in with a password), or move one site's files over FTP.", "root tüm siteleri ve veritabanlarını taşır. CloudPanel site listesini yalnızca root'a açar; cPanel ve Plesk de yalnızca root ile okunur; bu yüzden bu sunucularda root kullanın (SSH'ın root'un parolayla girişine izin vermesi gerekir) ya da tek bir sitenin dosyalarını FTP ile taşıyın.";
     migrate_password: "Password", "Parola";
     migrate_connect: "Connect", "Bağlan";
     migrate_key: "The server's key:", "Sunucunun anahtarı:";
