@@ -2,6 +2,21 @@
 
 All notable changes. English first, Türkçe below each entry.
 
+## [1.4.19] - 2027-01-01
+
+### Fixed · Düzeltilenler
+
+- Moving from CloudPanel: when CloudPanel's database is busy it is waited for, and a failed read stops with an error instead of listing every site as having no database.
+  CloudPanel'den taşıma: CloudPanel veritabanı meşgulse beklenir; okunamazsa her site veritabanısız görünmek yerine hata verilir.
+- A Symfony site's `DATABASE_URL` (`.env.local`, `.env`) is pointed at its new database.
+  Symfony sitelerinde `DATABASE_URL` (`.env.local`, `.env`) yeni veritabanına yönlendirilir.
+- A CloudPanel move no longer reads `.htaccess`, which nginx never applied there.
+  CloudPanel taşıması artık `.htaccess` okumuyor; orada nginx bu dosyayı hiç uygulamıyordu.
+- A CloudPanel move reads only the ticked sites again, not all of them.
+  CloudPanel taşıması, tüm siteleri değil yalnızca seçilenleri yeniden okur.
+- `pam_unix` and systemd housekeeping lines are left out of the move log.
+  `pam_unix` ve systemd iç satırları taşıma logunda gösterilmez.
+
 ## [1.4.18] - 2027-01-01
 
 ### Added · Eklenenler

@@ -412,9 +412,9 @@ impl Remote {
             }
             return Err(failed("listing the old server's sites", &listed.stderr));
         }
-        // Without it, only the databases a settings file names are found.
+        // A failure is an error: an empty answer would move sites without data.
         println!("Reading CloudPanel's own record of the databases ...");
-        let databases = self.read(cloudpanel::DATABASES).await?.unwrap_or_default();
+        let databases = self.ask(cloudpanel::DATABASES).await?;
         println!("{} database records.", databases.lines().count());
         let mut sites = Vec::new();
         for file in String::from_utf8_lossy(&listed.stdout).lines() {
@@ -422,6 +422,10 @@ impl Remote {
                 println!("Skipping {file}: not a site's vhost.");
                 continue;
             };
+            // A move reads only what was ticked; a reading names none.
+            if !self.job.domains.is_empty() && !self.job.domains.contains(&domain) {
+                continue;
+            }
             println!("Reading {domain} ...");
             let path = format!("{}/{domain}.conf", cloudpanel::VHOSTS);
             let Some(vhost) = self.read(&format!("cat {path}")).await? else {
@@ -1112,6 +1116,8 @@ impl Remote {
             php: site.php.clone().unwrap_or_else(|| DEFAULT_PHP.to_owned()),
             memory: 512,
             password_to_file: true,
+            // CloudPanel is nginx alone: its sites' .htaccess never applied.
+            htaccess: panel != SourcePanel::CloudPanel,
         };
         let at = resume_at(pool, &site.domain).await;
         let made = Mutex::new(None);
@@ -1436,6 +1442,7 @@ async fn fetch_ftp(
         php: DEFAULT_PHP.to_owned(),
         memory: 512,
         password_to_file: true,
+        htaccess: true,
     };
     let at = resume_at(pool, domain).await;
     import::run(pool, what, at, &|step, id| {

@@ -25,7 +25,14 @@ const LOG_LINES: &str = "300";
 /// The end of a log that still fits, with the site list, in one IPC frame.
 const LOG_BYTES: usize = 32 * 1024;
 
-fn tail(mut log: String) -> String {
+fn tail(log: String) -> String {
+    // What PAM and systemd say about their own housekeeping is not the move's.
+    let mut log: String = log
+        .split_inclusive('\n')
+        .filter(|line| {
+            !line.starts_with("pam_unix(") && !line.contains("Failed to open /run/systemd/")
+        })
+        .collect();
     let mut start = log.len().saturating_sub(LOG_BYTES);
     while !log.is_char_boundary(start) {
         start += 1;
@@ -302,6 +309,10 @@ mod tests {
     fn a_long_log_keeps_its_end_and_an_error_all_its_lines() {
         let log = tail(format!("{}end", "ş".repeat(LOG_BYTES)));
         assert!(log.len() <= LOG_BYTES && log.ends_with("end"));
+        assert_eq!(
+            tail("a\npam_unix(runuser:session): x\nb".to_owned()),
+            "a\nb"
+        );
         assert_eq!(reason("error: first\r\nsecond\n", "x"), "first second");
         assert_eq!(reason("\n", "x"), "x");
     }

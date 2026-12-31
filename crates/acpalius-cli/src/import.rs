@@ -74,6 +74,8 @@ pub struct Import {
     /// Keep the new password out of the output, which is a log when the panel
     /// started the move.
     pub password_to_file: bool,
+    /// Whether the old server obeyed `.htaccess`, so its rules are worth carrying.
+    pub htaccess: bool,
 }
 
 fn new_site(import: &Import, kind: SiteKind, domain: DomainName) -> Result<NewSite, ImportError> {
@@ -161,7 +163,11 @@ pub async fn run(
         project.clone()
     };
     // Said again with whatever else the move has to report.
-    let rules = carry_htaccess(pool, id, &user, &web).await?;
+    let rules = if import.htaccess {
+        carry_htaccess(pool, id, &user, &web).await?
+    } else {
+        None
+    };
     let and_rules = |note: Option<String>| match (note, &rules) {
         (Some(note), Some(rules)) => Some(format!("{note}; {rules}")),
         (note, rules) => note.or_else(|| rules.clone()),
@@ -355,35 +361,87 @@ async fn write_as(user: &str, file: &str, text: &str) -> Result<(), ImportError>
     check(save, "tee", Some(text)).await
 }
 
-/// Points a project that keeps its settings in `.env` at the new database.
-/// Whether there was such a file to change.
+/// Points a project that keeps its settings in `.env` files at the new
+/// database. Whether there was something to change.
 async fn set_env(
     user: &str,
     project: &str,
     name: &str,
     password: Option<&str>,
 ) -> Result<bool, ImportError> {
-    let file = format!("{project}/.env");
-    // The site controls this file: one that fills the limit is left alone.
-    let read = as_user(user)
-        .args(["head", "-c", &MAX_ENV_BYTES.to_string(), &file])
+    // A dumped Symfony environment is read in place of the files.
+    let dumped = as_user(user)
+        .args(["test", "-e", &format!("{project}/.env.local.php")])
         .kill_on_drop(true)
-        .output()
+        .status()
         .await?;
-    let Some(changed) = (read.status.success() && read.stdout.len() < MAX_ENV_BYTES)
-        .then(|| String::from_utf8(read.stdout).ok())
-        .flatten()
-        .and_then(|env| with_database(&env, name, password))
-    else {
+    let mut found = false;
+    // Symfony lets `.env.local` override `.env`.
+    for file in [".env.local", ".env"] {
+        let file = format!("{project}/{file}");
+        // The site controls this file: one that fills the limit is left alone.
+        let read = as_user(user)
+            .args(["head", "-c", &MAX_ENV_BYTES.to_string(), &file])
+            .kill_on_drop(true)
+            .output()
+            .await?;
+        let Some(changed) = (read.status.success() && read.stdout.len() < MAX_ENV_BYTES)
+            .then(|| String::from_utf8(read.stdout).ok())
+            .flatten()
+            .and_then(|env| with_database(&env, name, password))
+        else {
+            continue;
+        };
+        write_as(user, &file, &changed).await?;
+        found = true;
+    }
+    if !found {
         return Ok(false);
-    };
-    write_as(user, &file, &changed).await?;
+    }
     // Laravel reads its cached settings in place of the file.
     let mut forget = as_user(user);
     forget.args(["rm", "-f"]);
     forget.arg(format!("{project}/bootstrap/cache/config.php"));
     check(forget, "rm", None).await?;
-    Ok(true)
+    Ok(!dumped.success())
+}
+
+/// A MariaDB `DATABASE_URL` value pointed at the new database; anything else
+/// is not ours to change.
+fn with_url(value: &str, name: &str, password: Option<&str>) -> Option<String> {
+    let value = value.trim();
+    let quote = value.chars().next().filter(|c| matches!(c, '"' | '\''));
+    let url = match quote {
+        Some(quote) => value.get(1..)?.split(quote).next()?,
+        None => value,
+    };
+    let (scheme, rest) = url.split_once("://")?;
+    if !matches!(scheme, "mysql" | "mysql2" | "mariadb" | "pdo-mysql") {
+        return None;
+    }
+    let (authority, path) = rest.split_once('/')?;
+    let old = authority
+        .rsplit_once('@')
+        .and_then(|(login, _)| login.split_once(':'))
+        .map_or("", |(_, password)| password);
+    let password = match password {
+        Some(new) => new
+            .bytes()
+            .map(|b| {
+                if b.is_ascii_alphanumeric() || b"-._~".contains(&b) {
+                    char::from(b).to_string()
+                } else {
+                    format!("%{b:02X}")
+                }
+            })
+            .collect(),
+        None => old.to_owned(),
+    };
+    let query = path.find('?').map_or("", |at| &path[at..]);
+    let quote = quote.map(String::from).unwrap_or_default();
+    Some(format!(
+        "{quote}{scheme}://{name}:{password}@localhost/{name}{query}{quote}"
+    ))
 }
 
 /// The text of a `.env` file with its database lines replaced, if it has any.
@@ -393,6 +451,13 @@ fn with_database(env: &str, name: &str, password: Option<&str>) -> Option<String
     let lines: Vec<String> = env
         .lines()
         .map(|line| {
+            if let Some(url) = line
+                .strip_prefix("DATABASE_URL=")
+                .and_then(|value| with_url(value, name, password))
+            {
+                found = true;
+                return format!("DATABASE_URL={url}");
+            }
             let value = match line.split_once('=').map(|(key, _)| key.trim()) {
                 Some("DB_DATABASE") => {
                     found = true;
@@ -566,6 +631,7 @@ mod tests {
             wordpress: false,
             kind: SourceKind::Php,
             password_to_file: false,
+            htaccess: true,
             sql: Vec::new(),
             verifiers: Vec::new(),
             php: php.to_owned(),
@@ -583,6 +649,21 @@ mod tests {
         assert_eq!(with_database("APP_KEY=x", "s1_db", Some("new")), None);
         let kept = with_database(env, "s1_db", None).expect("env");
         assert!(kept.ends_with("DB_PASSWORD=\"o\""));
+    }
+
+    #[test]
+    fn a_symfony_database_url_is_pointed_at_the_new_database() {
+        let env = "A=1\nDATABASE_URL=\"mysql://old:p%40@127.0.0.1:3306/shop?serverVersion=8.0\"";
+        assert_eq!(
+            with_database(env, "s1_db", Some("a$b")).as_deref(),
+            Some("A=1\nDATABASE_URL=\"mysql://s1_db:a%24b@localhost/s1_db?serverVersion=8.0\"")
+        );
+        assert_eq!(
+            with_url("mysql://old:p%40@db/shop", "s1_db", None).as_deref(),
+            Some("mysql://s1_db:p%40@localhost/s1_db")
+        );
+        let other = "DATABASE_URL=postgresql://u:p@localhost/x";
+        assert_eq!(with_database(other, "s1_db", Some("new")), None);
     }
 
     #[test]

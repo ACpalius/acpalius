@@ -59,7 +59,8 @@ pub fn pool_version(path: &str) -> Option<String> {
 }
 
 /// CloudPanel's own record of which database belongs to which site.
-pub const DATABASES: &str = "sqlite3 -readonly -separator ' ' \
+/// CloudPanel writes to the same file, so a locked database is waited for.
+pub const DATABASES: &str = "sqlite3 -readonly -cmd '.timeout 20000' -separator ' ' \
     /home/clp/htdocs/app/data/db.sq3 'SELECT s.domain_name, d.name FROM \"database\" d \
     JOIN site s ON s.id = d.site_id ORDER BY d.id'";
 

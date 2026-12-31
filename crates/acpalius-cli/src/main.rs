@@ -535,6 +535,7 @@ async fn run(cli: Cli) -> Result<(), CliError> {
                 verifiers: Vec::new(),
                 php,
                 memory,
+                htaccess: true,
             };
             let result = import::run(&pool, what, None, &|_, _| {}).await.map(drop);
             pool.close().await;
