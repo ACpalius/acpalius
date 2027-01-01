@@ -253,3 +253,13 @@ fn access_log_off_cannot_disable_managed_logging() {
         "{kept}"
     );
 }
+
+#[test]
+fn only_a_two_letter_prefix_may_be_reused_mid_path() {
+    accepted(&with(
+        "location / { rewrite ^/([a-z][a-z])(/|$) /pages/$1/anon$uri/index.html last; }",
+    ));
+    refused(&with(
+        "location / { rewrite ^/(..)(/|$) /pages/$1/index.html last; }",
+    ));
+}

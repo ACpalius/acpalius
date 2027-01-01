@@ -124,6 +124,9 @@ vhost_template!(SymfonyVhost, "openresty/symfony.conf");
 vhost_template!(WordpressVhost, "openresty/wordpress.conf");
 vhost_template!(StaticVhost, "openresty/static.conf");
 vhost_template!(ProxyVhost, "openresty/proxy.conf");
+vhost_template!(CpaliusVhost, "openresty/cpalius.conf");
+vhost_template!(WhmcsVhost, "openresty/whmcs.conf");
+vhost_template!(OpencartVhost, "openresty/opencart.conf");
 
 /// What an edited vhost of `site` is held to.
 pub fn vhost_rules(layout: &Layout, site: &Site) -> VhostRules {
@@ -188,6 +191,9 @@ pub fn render_vhost(
         (SiteKind::Php, Framework::Generic) => render!(GenericVhost),
         (SiteKind::Php, Framework::Laravel) => render!(LaravelVhost),
         (SiteKind::Php, Framework::Symfony) => render!(SymfonyVhost),
+        (SiteKind::Php, Framework::Cpalius) => render!(CpaliusVhost),
+        (SiteKind::Php, Framework::Whmcs) => render!(WhmcsVhost),
+        (SiteKind::Php, Framework::Opencart) => render!(OpencartVhost),
     }?)
 }
 
@@ -516,7 +522,11 @@ fn folder_pattern(path: &str) -> String {
 fn asset_exclusions(site: &Site) -> &'static str {
     match site.framework {
         Framework::Laravel => r"(?!.*/\.)(?!/var(?:/|$))",
-        Framework::Symfony => r"(?!.*/\.)(?!/(?:storage|var)(?:/|$))",
+        Framework::Symfony | Framework::Cpalius => r"(?!.*/\.)(?!/(?:storage|var)(?:/|$))",
+        Framework::Whmcs => {
+            r"(?!.*/\.)(?!/(?:attachments|downloads|templates_c|vendor|crons)(?:/|$))"
+        }
+        Framework::Opencart => r"(?!.*/\.)(?!/system/storage(?:/|$))",
         _ => r"(?!.*/\.)",
     }
 }

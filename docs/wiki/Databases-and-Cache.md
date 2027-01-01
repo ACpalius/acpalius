@@ -11,7 +11,7 @@ The tab is managed by user. **Add database user** gives a database another user 
 Copying a site does not copy the extra users.
 
 ## Database manager
-Choose Adminer or phpMyAdmin under **Admin Area → Database engines**. **"Open the database manager"** on a site signs in to that database only, without a password. It is reached over HTTPS only (8871), by signed-in administrators; without a panel domain it uses the panel's own certificate. It switches itself off after 30 minutes without a visit.
+Choose Adminer or phpMyAdmin under **Admin Area → Database engines**. **"Open the database manager"** on a site signs in to that database only, without a password. It is reached over HTTPS only (8871), by signed-in administrators; without a panel domain it uses the panel's own certificate. It switches itself off after 30 minutes without a visit; the button on a site starts it again with the same tool. If it was closed by hand, an administrator’s click on that button turns it back on.
 
 ## Redis
 **Cache** tab → "Run Redis for this site". Two private sockets, no TCP port:

@@ -28,6 +28,11 @@
       <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.scan_now }}</button></div>
     </form>
   </div>
+  <form method="post" action="/sites/{{ site.id }}/security/scan/daily" class="card-body border-top acp-actions">
+    {% call ui::csrf_field(csrf) %}{% endcall %}
+    <label class="form-check mb-0 me-auto"><input class="form-check-input" type="checkbox" name="daily" value="yes"{% if scans.daily %} checked{% endif %}><span class="form-check-label">{{ t.scan_daily }}</span></label>
+    <button class="btn btn-white">{{ t.save }}</button>
+  </form>
   <div id="scan-live"{% if scans.open %} hx-get="/sites/{{ site.id }}/security" hx-trigger="every 3s" hx-select="#scan-live" hx-target="#scan-live" hx-swap="outerHTML"{% endif %} class="border-top">
     {% call sc::scan_list(t, &scans.rows, false) %}{% endcall %}
   </div>

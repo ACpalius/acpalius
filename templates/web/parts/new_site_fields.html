@@ -27,7 +27,7 @@
             {% endif %}
             <div class="col-12">
               <span class="acp-labelrow"><label class="form-label" for="new-site-user">{{ t.site_user }}</label>{% call ui::help("help-new-site-fields-3", t.help_title, t.close) %}{{ t.site_user_hint }}{% endcall %}</span>
-              <input class="form-control" id="new-site-user" name="site_user" placeholder="cayci"
+              <input class="form-control" id="new-site-user" name="site_user" placeholder="example"
                      pattern="[a-z][a-z0-9_\-]{1,31}" maxlength="32"
                      autocapitalize="none" spellcheck="false">
               
@@ -45,7 +45,7 @@
             </div>
             {% endif %}
             <div class="col-sm-6" data-for="php">
-              <label class="form-label" for="new-site-framework">{{ t.framework }}</label>
+              <span class="acp-labelrow"><label class="form-label" for="new-site-framework">{{ t.framework }}</label>{% call ui::help("help-new-site-framework", t.help_title, t.close) %}{{ t.framework_hint }}{% endcall %}</span>
               <select class="form-select" id="new-site-framework" name="framework">
                 {% for framework in frameworks %}
                 <option value="{{ framework.as_str() }}">{{ t.framework_name(framework) }}</option>
@@ -98,5 +98,6 @@
             {% endif %}
             <div class="col-12">
               <label class="form-check"><input class="form-check-input" type="checkbox" name="backup_auto" value="1" checked><span class="form-check-label">{{ t.new_site_backup }}</span></label>{% call ui::help("help-new-site-backup", t.help_title, t.close) %}{{ t.new_site_backup_hint }}{% endcall %}
+              <label class="form-check"><input class="form-check-input" type="checkbox" name="scan_daily" value="1"><span class="form-check-label">{{ t.new_site_scan }}</span></label>
             </div>
           </div>

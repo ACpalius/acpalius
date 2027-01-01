@@ -62,6 +62,29 @@ fn framework_vhosts_lock_sensitive_paths_before_php() {
     }
 }
 
+#[test]
+fn templates_keep_their_own_paths_closed() {
+    let render =
+        |framework| render_vhost(&Layout::default(), &site(framework), &config(framework)).unwrap();
+    let cpalius = render(Framework::Cpalius);
+    position(&cpalius, "root /home/site_1/htdocs/app.example.com/public;");
+    // A rewrite above `location /` would run before the site's access rules.
+    assert!(
+        position(&cpalius, "/page-cache/_ctx/$1/anon$uri/index.html last;")
+            > position(&cpalius, "location / {")
+    );
+    assert_eq!(cpalius.matches("fastcgi_pass").count(), 1);
+    let whmcs = render(Framework::Whmcs);
+    let closed = position(&whmcs, "(attachments|downloads|templates_c|vendor|crons)");
+    assert!(closed < position(&whmcs, r"location ~ \.php$"));
+    let opencart = render(Framework::Opencart);
+    position(
+        &opencart,
+        "location ~* ^/system/storage(/|$) { return 404; }",
+    );
+    position(&opencart, "_route_=$1");
+}
+
 /// `try_files` reads a refused symlink as "no such file" and answers with the
 /// front controller. The static handler answers 403, so only a real 404 (or a
 /// method static files do not take) may fall through to PHP.

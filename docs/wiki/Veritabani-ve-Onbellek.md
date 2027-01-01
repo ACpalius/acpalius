@@ -11,7 +11,7 @@ Sekme kullanıcı bazında yönetilir. **Kullanıcı ekle** ile bir veritabanın
 Site kopyalanırken ek kullanıcılar kopyaya gelmez.
 
 ## Veritabanı yöneticisi
-**Yönetim Alanı → Veritabanı motorları**'ndan Adminer ya da phpMyAdmin seçilip açılır. Sitede **"Veritabanı yöneticisini aç"** parola sormadan yalnızca o veritabanına girer. Yalnızca HTTPS üzerinden (8871) ve panele giriş yapmış yöneticilere açıktır; panelin alan adı yoksa panelin kendi sertifikasını kullanır. 30 dakika hiç ziyaret edilmezse kendiliğinden kapanır.
+**Yönetim Alanı → Veritabanı motorları**'ndan Adminer ya da phpMyAdmin seçilip açılır. Sitede **"Veritabanı yöneticisini aç"** parola sormadan yalnızca o veritabanına girer. Yalnızca HTTPS üzerinden (8871) ve panele giriş yapmış yöneticilere açıktır; panelin alan adı yoksa panelin kendi sertifikasını kullanır. 30 dakika hiç ziyaret edilmezse kendiliğinden kapanır; sitedeki düğme aynı araçla yeniden açar. Elle kapatıldıysa yöneticinin o düğmeye basması yeniden açar.
 
 ## Redis
 **Önbellek** sekmesi → "Bu site için Redis çalıştır". Siteye özel, TCP portu olmayan iki soket açılır:

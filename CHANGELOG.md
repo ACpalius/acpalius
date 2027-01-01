@@ -2,6 +2,27 @@
 
 All notable changes. English first, Türkçe below each entry.
 
+## [1.4.23] - 2027-01-01
+
+### Added · Eklenenler
+
+- Application choices CPalius, WHMCS and OpenCart, each with its own web server rules (not installers).
+  Uygulama seçeneklerine CPalius, WHMCS ve OpenCart eklendi; her birinin kendi web sunucusu kuralı var (kurulum aracı değil).
+- A daily malware scan can be switched on for one site, in the new-site window or on its Security tab.
+  Tek bir site için günlük zararlı yazılım taraması, yeni site penceresinden ya da Güvenlik sekmesinden açılabilir.
+
+### Changed · Değişenler
+
+- "Plain PHP" is now "Pure PHP". The site user is filled in from the domain without `www.`.
+  "Düz PHP" artık "Saf PHP". Site kullanıcısı alan adından `www.` atılarak doldurulur.
+
+### Fixed · Düzeltilenler
+
+- "Open the database manager" no longer sends you to the admin page after the manager has switched itself off; it starts again with the chosen tool.
+  Veritabanı yöneticisi kendiliğinden kapandıktan sonra "Veritabanı yöneticisini aç" artık yönetim sayfasına atmıyor; seçili araçla yeniden açılıyor.
+- The values under the charts stay on one line.
+  Grafiklerin altındaki değerler tek satırda duruyor.
+
 ## [1.4.22] - 2027-01-01
 
 ### Changed · Değişenler

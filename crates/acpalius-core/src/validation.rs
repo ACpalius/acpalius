@@ -382,7 +382,9 @@ impl SiteUser {
     /// replaces `-` with `_`, drops other non-alphanumeric chars.
     /// Falls back to `"site"` if the result would be too short.
     pub fn suggest(domain: &DomainName) -> Self {
-        let raw = domain.as_str().split('.').next().unwrap_or("");
+        let name = domain.as_str();
+        let name = name.strip_prefix("www.").unwrap_or(name);
+        let raw = name.split('.').next().unwrap_or("");
         let slug: String = raw
             .chars()
             .filter_map(|c| {

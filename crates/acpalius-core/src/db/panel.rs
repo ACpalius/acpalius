@@ -21,7 +21,7 @@ pub struct SshKey {
 pub async fn list_sites(pool: &SqlitePool) -> Result<Vec<Site>, DbError> {
     let rows = sqlx::query_as!(
         SiteRow,
-        r#"SELECT id, domain, site_user, framework, kind, proxy_upstream, php_version, runtime_mode, memory_limit_mb,
+        r#"SELECT id AS "id!: i64", domain, site_user, COALESCE(NULLIF(template, ''), framework) AS "framework!: String", kind, proxy_upstream, php_version, runtime_mode, memory_limit_mb,
                   cpu_quota_pct, disk_limit_gb, monthly_transfer_gb,
                   tasks_max, io_weight, io_read_mbps, io_write_mbps, inodes, php_workers,
                   db_connections, db_queries_per_hour,
@@ -150,7 +150,7 @@ async fn create_site_with_owner(
 ) -> Result<(SiteId, i64), DbError> {
     let domain = site.domain.as_str();
     let site_user = site.site_user.as_str();
-    let framework = site.framework.as_str();
+    let (framework, template) = site.framework.columns();
     let kind = site.kind.name();
     let upstream = site.kind.upstream().map(ProxyUpstream::as_str);
     let php_version = site.php_version.as_str();
@@ -188,8 +188,8 @@ async fn create_site_with_owner(
     let inserted = sqlx::query!(
         "INSERT INTO sites (domain, site_user, framework, kind, proxy_upstream, php_version, runtime_mode,
              memory_limit_mb, cpu_quota_pct, disk_limit_gb, monthly_transfer_gb,
-             redis_enabled, varnish_enabled)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             redis_enabled, varnish_enabled, template)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         domain,
         site_user,
         framework,
@@ -203,6 +203,7 @@ async fn create_site_with_owner(
         transfer,
         site.redis_enabled,
         site.varnish_enabled,
+        template,
     )
     .execute(&mut *tx)
     .await

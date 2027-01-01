@@ -28,7 +28,7 @@ pub async fn mark_installed(pool: &SqlitePool, site: SiteId, app: App) -> Result
         .bind(app.name())
         .execute(&mut *transaction)
         .await?;
-    sqlx::query("UPDATE sites SET framework = ? WHERE id = ?")
+    sqlx::query("UPDATE sites SET framework = ?, template = '' WHERE id = ?")
         .bind(framework)
         .bind(site.get())
         .execute(&mut *transaction)

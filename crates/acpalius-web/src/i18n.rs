@@ -135,11 +135,14 @@ texts! {
     new_site_backup_hint: "Kept on this server, the last five. Change it later on the site's Backups tab; add S3 or R2 under Admin Area > Backups.", "Bu sunucuda saklanır, son beş yedek. Sonra sitenin Yedekler sekmesinden değiştirebilirsiniz; S3 veya R2 için Yönetim Alanı > Yedekler.";
     domain_pattern_hint: "Type a domain name such as example.com: lowercase letters, digits and '-', at least two parts.", "example.com gibi bir alan adı yazın: küçük harf, rakam ve '-', en az iki bölüm.";
     framework: "Application", "Uygulama";
-    framework_generic: "Plain PHP", "Düz PHP";
+    framework_generic: "Pure PHP", "Saf PHP";
+    framework_hint: "The web folder, closed paths and addresses the program expects. Use it when you bring the files yourself. WHMCS also needs ionCube Loader, which the panel does not install.", "Programın beklediği web klasörü, kapalı yollar ve adres kuralları. Dosyaları kendiniz getireceğiniz zaman seçin. WHMCS ayrıca ionCube Loader ister, panel onu kurmaz.";
+    new_site_scan: "Scan this site for malware every day", "Bu siteyi her gün zararlı yazılıma karşı tara";
+    scan_daily: "Scan this site every day", "Bu siteyi her gün tara";
     site_type: "Site type", "Site türü";
     site_type_php: "PHP site", "PHP sitesi";
     site_type_wordpress: "WordPress site", "WordPress sitesi";
-    site_type_static: "Static HTML site", "Statik HTML sitesi";
+    site_type_static: "Static HTML (brochure site)", "Statik HTML (tanıtım sitesi)";
     site_type_proxy: "Reverse proxy", "Ters vekil (reverse proxy)";
     site_type_hint: "WordPress is installed from the site's dashboard after it is created. A static site and a reverse proxy run no PHP.",
         "WordPress, site oluşturulduktan sonra sitenin gösterge panelinden kurulur. Statik site ve ters vekil PHP çalıştırmaz.";
@@ -980,7 +983,6 @@ texts! {
     db_login_hint: "Sign in to the database with the user shown next to it. The password is shown once, when it is made; set a new one below if you lose it.", "Veritabanına yanındaki kullanıcıyla girin. Parola oluşturulurken bir kez gösterilir; kaybederseniz aşağıdan yenisini verin.";
     db_user_hint: "The name the application signs in with. Leave empty to use the database name.", "Uygulamanın giriş yaptığı ad. Boş bırakırsanız veritabanı adı kullanılır.";
     db_user_placeholder: "same as the database", "veritabanıyla aynı";
-    db_manager_off_admin: "The database manager is off. Open the page to turn it on.", "Veritabanı yöneticisi kapalı. Açmak için sayfaya gidin.";
     db_manager_off_ask: "The database manager is off. Ask an administrator to turn it on.", "Veritabanı yöneticisi kapalı. Bir yöneticiden açmasını isteyin.";
     db_password_hint: "Any password you like. Leave empty to make a strong one. The bar only shows how strong it is.", "Dilediğiniz parolayı yazabilirsiniz. Boş bırakırsanız güçlü bir parola üretilir. Çubuk yalnızca ne kadar güçlü olduğunu gösterir.";
     strength_labels: "Weak|Fair|Good|Strong", "Zayıf|Orta|İyi|Güçlü";
@@ -1728,6 +1730,9 @@ impl Texts {
     pub fn framework_name(&self, framework: &Framework) -> &'static str {
         match framework {
             Framework::Generic => self.framework_generic,
+            Framework::Cpalius => "CPalius",
+            Framework::Whmcs => "WHMCS",
+            Framework::Opencart => "OpenCart",
             Framework::Laravel => "Laravel",
             Framework::Symfony => "Symfony",
         }

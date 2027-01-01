@@ -20,6 +20,6 @@ sudo acpalius-cli secret-key import     # on a new server
 ```
 
 ## Malware scan
-Linux Malware Detect: every file, what changed lately, or one folder. Administrators can set a nightly scan. It only reports; nothing is deleted.
+Linux Malware Detect: every file, what changed lately, or one folder. Administrators can set a nightly scan. One site can also be scanned every day on its own: tick **Scan this site every day** when adding it or on its **Security** tab; it runs at the server’s scan hour (03:00 unless changed). It only reports; nothing is deleted.
 
 A failed nightly scan writes an event, sends a notification and warns on Server health. Flagged files are also e-mailed to the site's owner.

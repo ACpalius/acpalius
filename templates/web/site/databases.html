@@ -195,8 +195,6 @@
             {% else %}
             <span class="text-secondary" title="{{ t.db_manager_pma_only }}">{{ t.db_manager_open }}</span>
             {% endif %}
-            {% elif admin %}
-            <a href="/admin/databases#manager" title="{{ t.db_manager_off_admin }}">{{ t.db_manager_open }}</a>
             {% else %}
             <span class="text-secondary" title="{{ t.db_manager_off_ask }}">{{ t.db_manager_open }}</span>
             {% endif %}

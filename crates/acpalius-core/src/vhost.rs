@@ -386,6 +386,10 @@ fn fixed_path(arg: &str, captures: bool) -> bool {
 
 /// One group, running from a `/` to the end of the URI, takes whole segments.
 fn captures_whole_segments(pattern: &str) -> bool {
+    // A language prefix: two lower-case letters cannot spell `..`.
+    if pattern == "^/([a-z][a-z])(/|$)" {
+        return true;
+    }
     pattern.matches('(').count() == 1
         && ["/(.*)$", "/(.*)", "(/.*)$", "(/.*)"]
             .iter()

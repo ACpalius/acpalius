@@ -225,15 +225,17 @@ document.addEventListener("ui:modal-show", (event) => {
 // A new site's user name follows the domain until somebody types their own.
 document.addEventListener("input", (event) => {
   if (event.target.id === "new-site-user") {
-    event.target.dataset.edited = "1";
+    // Emptied again: it follows the domain once more.
+    event.target.dataset.edited = event.target.value ? "1" : "";
     return;
   }
   if (event.target.id !== "new-site-domain") return;
   const user = document.getElementById("new-site-user");
   if (!user || user.dataset.edited) return;
   const name = event.target.value
-    .split(".")[0]
     .toLowerCase()
+    .replace(/^www\./, "")
+    .split(".")[0]
     .replace(/-/g, "_")
     .replace(/[^a-z0-9_]/g, "")
     .slice(0, 32);

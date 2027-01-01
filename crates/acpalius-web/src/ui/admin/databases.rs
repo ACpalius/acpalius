@@ -94,7 +94,7 @@ async fn show(
             .collect();
         (cores, ram_mb) = (info.cores, info.ram_mb);
     }
-    let manager = crate::ui::manager_base(state, headers).await?;
+    let manager = crate::ui::manager_base(state, headers, None).await?;
     let tool = manager.as_ref().map_or(DbTool::Adminer, |link| link.tool);
     render(&DatabasesTemplate::of(
         frame,

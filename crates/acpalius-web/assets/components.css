@@ -558,7 +558,7 @@ body.modal-open { overflow: hidden; }
 /* uPlot: sharp lines, monospace numbers. */
 .uplot, .uplot * { font-family: var(--cp-font-mono); }
 .u-legend { font-size: var(--fs-sm); color: var(--cp-text-secondary); text-align: left; }
-.u-legend .u-series { padding: 2px 8px; }
+.u-legend .u-series { padding: 2px 5px; }
 .u-legend .u-marker { border-radius: 0; }
 .u-select { background: var(--ac-brand-soft); }
 .u-cursor-x, .u-cursor-y { border-color: var(--cp-steel); }
@@ -885,9 +885,10 @@ select.form-select-sm { background-position: calc(100% - 16px) 12px, calc(100% -
 .card:has(.acp-titlehelp) > .card-header { padding-right: 0; }
 
 /* Chart legends: the time keeps its own line, so nothing jumps on hover. */
-.u-legend .u-series { white-space: nowrap; }
-.u-legend .u-series:first-child { display: block; }
-.u-legend .u-value { font-variant-numeric: tabular-nums; }
+/* Time and every series on one line, each value keeping its place. */
+.u-legend { white-space: nowrap; overflow-x: auto; }
+.u-legend .u-series { display: inline-block; white-space: nowrap; }
+.u-legend .u-value { display: inline-block; min-width: 5ch; font-variant-numeric: tabular-nums; }
 
 :is(h1, h2, h3, h4) .modal { font-weight: 400; font-size: var(--fs-base); text-align: left; white-space: normal; }
 

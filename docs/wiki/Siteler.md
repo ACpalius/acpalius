@@ -10,13 +10,24 @@
 |---|---|
 | Alan adı | `ornek.com` |
 | Site türü | PHP sitesi, WordPress sitesi, Statik HTML sitesi, Ters vekil |
-| Uygulama | Düz PHP ya da hazır kurulum: WordPress, Joomla, Drupal, Laravel, Symfony |
+| Uygulama | Kendi yükleyeceğiniz uygulama için web sunucusu kuralları: Saf PHP, Laravel, Symfony, CPalius, WHMCS, OpenCart |
 | Hedef adres | Yalnızca ters vekilde; yalnızca yönetici seçebilir |
-| Site kullanıcısı | Boş bırakılırsa alan adından üretilir |
+| Site kullanıcısı | Alan adından kendiliğinden dolar (`google.com` → `google`); değiştirebilirsiniz |
 | Atanan kullanıcı | Siteyi yönetecek site yöneticisi (isteğe bağlı) |
 | PHP sürümü | Kurulu ve açık sürümlerden |
 | İzlediği profil | Kaynak sınırları bir [izolasyon profilinden](Izolasyon) gelir; site yöneticisinin siteleri hesabın profilini alır |
 | Her gün otomatik yedekle | İşaretli gelir: günlük yedek, son beşi, bu sunucuda |
+| Bu siteyi her gün tara | İşaretsiz gelir: siteye günlük [zararlı yazılım taraması](Yedekleme-ve-Tarama) |
+
+**Uygulama** hiçbir şey kurmaz (kurulumlar Site türü’nde ve [Hazır uygulamalar](#hazır-uygulamalar) bölümünde):
+
+| Seçim | Kuralların yaptığı |
+|---|---|
+| CPalius | `public` klasörünü sunar; CMS sayfa önbelleğini PHP çalıştırmadan verir |
+| WHMCS | `vendor`, `crons`, `attachments`, `downloads`, `templates_c` ve `configuration.php` kapalıdır; temiz adresler. WHMCS ayrıca ionCube Loader ister, panel bunu kurmaz |
+| OpenCart | `system/storage` ve şablon dosyaları kapalıdır; SEO adresleri |
+
+CPalius, WHMCS ve OpenCart **gerçek uygulamalarla henüz denenmedi**.
 
 Her site için otomatik olarak Linux kullanıcısı, PHP-FPM servisi, systemd kafesi ve web sunucusu ayarı oluşur. Dosyalar: `/home/<kullanıcı>/htdocs/<alan adı>/`.
 

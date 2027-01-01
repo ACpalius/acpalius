@@ -22,6 +22,6 @@ sudo acpalius-cli secret-key import     # yeni sunucuda
 ```
 
 ## Zararlı yazılım taraması
-Linux Malware Detect: tüm dosyalar, son zamanda değişenler ya da tek klasör. Yönetici **gece taraması** kurabilir. Yalnızca rapor verir; hiçbir dosyayı silmez.
+Linux Malware Detect: tüm dosyalar, son zamanda değişenler ya da tek klasör. Yönetici **gece taraması** kurabilir. Tek bir site de her gün taranabilir: eklerken ya da **Güvenlik** sekmesinde **Bu siteyi her gün tara** kutusunu işaretleyin; sunucunun tarama saatinde çalışır (değiştirilmediyse 03:00). Yalnızca rapor verir; hiçbir dosyayı silmez.
 
 Başarısız gece taraması Olaylar'a yazılır, bildirim gönderir ve Sunucu sağlığında uyarı verir. İşaretlenen dosyalar site sahibine de e-postayla bildirilir.

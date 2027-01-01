@@ -10,13 +10,24 @@ On **Sites** you can search by domain or site user and filter by status, applica
 |---|---|
 | Domain | `example.com` |
 | Site type | PHP, WordPress, static HTML, reverse proxy |
-| Application | Plain PHP, or a ready installation: WordPress, Joomla, Drupal, Laravel, Symfony |
+| Application | Web server rules for an application you upload yourself: Pure PHP, Laravel, Symfony, CPalius, WHMCS, OpenCart |
 | Upstream address | Reverse proxy only; administrators only |
-| Site user | Derived from the domain when empty |
+| Site user | Filled in from the domain (`google.com` → `google`); you can change it |
 | Assigned user | The site manager who looks after it (optional) |
 | PHP version | From the installed and enabled versions |
 | Follows | Resource limits come from an [isolation profile](Isolation); a site manager's sites take the account's profile |
 | Back up automatically every day | Ticked by default: daily backup, last five, on this server |
+| Scan this site every day | Off by default: daily [malware scan](Backups-and-Scans) of this site |
+
+**Application** does not install anything (installers are listed under Site type and on the [Applications](#applications) section):
+
+| Choice | What the rules do |
+|---|---|
+| CPalius | Serves `public`, and serves the CMS page cache without running PHP |
+| WHMCS | Closes `vendor`, `crons`, `attachments`, `downloads`, `templates_c` and `configuration.php`; friendly URLs. WHMCS also needs the ionCube Loader, which the panel does not install |
+| OpenCart | Closes `system/storage` and template files; SEO URLs |
+
+CPalius, WHMCS and OpenCart have **not yet been tried with the real applications**.
 
 Each site gets its own Linux user, PHP-FPM service, systemd sandbox and web server configuration. Files live in `/home/<user>/htdocs/<domain>/`. A failed setup shows a **"Try setup again"** button.
 

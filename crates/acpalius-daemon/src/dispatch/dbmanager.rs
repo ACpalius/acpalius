@@ -350,10 +350,16 @@ impl<R: CommandRunner> Dispatcher<R> {
         }
         let tool = self.db_manager_tool().await;
         match self.set_db_manager(false, tool).await {
-            Ok(_) => tracing::info!(
-                minutes = DB_MANAGER_IDLE_MINUTES,
-                "database manager switched off: nobody used it"
-            ),
+            Ok(_) => {
+                // Not the same as "off": whoever opens a database wakes it.
+                if let Err(error) = self.store(DB_MANAGER_SETTING, "idle").await {
+                    tracing::warn!(%error, "the idle manager reads as switched off");
+                }
+                tracing::info!(
+                    minutes = DB_MANAGER_IDLE_MINUTES,
+                    "database manager switched off: nobody used it"
+                );
+            }
             Err((_, message)) => tracing::error!(%message, "the idle database manager stays on"),
         }
     }
@@ -415,6 +421,12 @@ impl<R: CommandRunner> Dispatcher<R> {
     /// database only, with a password that is new every time, leaves it for
     /// the manager's sign-in page and answers with the token that names it.
     pub(super) async fn open_db_manager(&self, site_id: SiteId, database_id: i64) -> Outcome {
+        let asleep =
+            matches!(self.setting(DB_MANAGER_SETTING).await, Ok(Some(ref s)) if s == "idle");
+        if asleep {
+            let tool = self.db_manager_tool().await;
+            self.set_db_manager(true, tool).await?;
+        }
         let _gate = self.gate.lock().await;
         if !self.db_manager_on().await {
             return Err((

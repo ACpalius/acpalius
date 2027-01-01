@@ -551,16 +551,16 @@ impl WebRoot {
 
     pub fn default_for(framework: Framework) -> Self {
         match framework {
-            Framework::Generic => Self::default(),
-            Framework::Laravel | Framework::Symfony => Self("public".into()),
+            Framework::Generic | Framework::Whmcs | Framework::Opencart => Self::default(),
+            Framework::Laravel | Framework::Symfony | Framework::Cpalius => Self("public".into()),
         }
     }
 
     /// The initial document root for a new site.
     pub fn for_new_site(framework: Framework) -> Option<Self> {
         match framework {
-            Framework::Generic => Some(Self::default()),
-            Framework::Laravel | Framework::Symfony => None,
+            Framework::Generic | Framework::Whmcs | Framework::Opencart => Some(Self::default()),
+            Framework::Laravel | Framework::Symfony | Framework::Cpalius => None,
         }
     }
 

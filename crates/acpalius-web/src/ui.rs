@@ -358,12 +358,20 @@ async fn manager_tool(state: &AppState) -> Result<acpalius_core::admin::DbTool, 
 /// Where the database manager is, when it is on: the name the browser used
 /// for the panel, on the manager's own port. Only a plain host name or
 /// address from the request is let into the link.
+/// `opening`: a button that opens a database also shows while the manager
+/// sleeps after standing unused, and to an administrator while it is off.
 async fn manager_base(
     state: &AppState,
     headers: &HeaderMap,
+    opening: Option<bool>,
 ) -> Result<Option<ManagerLink>, AppError> {
     let on = config::setting(&state.pool, acpalius_core::admin::DB_MANAGER_SETTING).await?;
-    if on.as_deref() != Some("on") {
+    let shown = match (on.as_deref(), opening) {
+        (Some("on"), _) | (Some("idle"), Some(_)) => true,
+        (_, Some(admin)) => admin,
+        _ => false,
+    };
+    if !shown {
         return Ok(None);
     }
     let host = headers
@@ -594,6 +602,9 @@ struct SiteForm {
     /// Ticked in the form: the new site starts with its daily backup on.
     #[serde(default)]
     backup_auto: String,
+    /// Ticked in the form: the new site is scanned for malware every day.
+    #[serde(default)]
+    scan_daily: String,
 }
 
 fn default_kind() -> String {
@@ -705,6 +716,10 @@ async fn create_site(State(state): State<AppState>, request: Protected<SiteForm>
         site.site_user = panel::free_site_user(&state.pool, &site.domain).await?;
     } else {
         match SiteUser::parse(form.site_user.trim()) {
+            // The form's own suggestion may be taken (example.com, example.net).
+            Ok(chosen) if chosen == SiteUser::suggest(&site.domain) => {
+                site.site_user = panel::free_site_user(&state.pool, &site.domain).await?;
+            }
             Ok(chosen) => site.site_user = chosen,
             Err(_) => return redirect("/sites?error=invalid"),
         }
@@ -781,6 +796,12 @@ async fn create_site(State(state): State<AppState>, request: Protected<SiteForm>
                 {
                     tracing::warn!(%error, "the automatic backup of the new site was not turned on");
                 }
+            }
+            if !form.scan_daily.is_empty()
+                && let Err(error) =
+                    acpalius_core::db::malware::set_daily(&state.pool, id, true).await
+            {
+                tracing::warn!(%error, "the daily scan of the new site was not turned on");
             }
             if let Some(order) = order {
                 apps::queue(

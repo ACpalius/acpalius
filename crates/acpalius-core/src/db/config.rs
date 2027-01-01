@@ -41,10 +41,10 @@ fn number(value: i64) -> u32 {
 pub async fn site_config(pool: &SqlitePool, id: SiteId) -> Result<SiteConfig, DbError> {
     let key = id.get();
     let row = sqlx::query!(
-        "SELECT framework, root_dir, php_memory_limit_mb, php_max_execution_time,
+        r#"SELECT COALESCE(NULLIF(template, ''), framework) AS "framework!: String", root_dir, php_memory_limit_mb, php_max_execution_time,
                 php_max_input_time, php_max_input_vars, php_post_max_size_mb,
                 php_upload_max_filesize_mb, php_directives, vhost_custom
-         FROM sites WHERE id = ?",
+         FROM sites WHERE id = ?"#,
         key
     )
     .fetch_optional(pool)

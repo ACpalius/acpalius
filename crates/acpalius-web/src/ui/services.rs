@@ -122,7 +122,7 @@ async fn show_databases_with(
     if page.shown.is_some() {
         page.keep_task();
     }
-    page.manager = super::manager_base(state, headers).await?;
+    page.manager = super::manager_base(state, headers, Some(page.admin)).await?;
     render(&page)
 }
 
@@ -313,9 +313,33 @@ async fn open_manager(
         return not_found();
     };
     let tab = format!("/sites/{}/databases", site.id);
-    let Some(link) = super::manager_base(&state, &headers).await? else {
+    let admin = request.user.is_admin();
+    let Some(link) = super::manager_base(&state, &headers, Some(admin)).await? else {
         return redirect(&format!("{tab}?error=manager_off"));
     };
+    // An administrator's click turns it on with the program chosen before.
+    let setting =
+        acpalius_core::db::config::setting(&state.pool, acpalius_core::admin::DB_MANAGER_SETTING)
+            .await?;
+    if admin && !matches!(setting.as_deref(), Some("on" | "idle")) {
+        let order = DaemonRequest::SetDbManager {
+            enabled: true,
+            tool: link.tool,
+        };
+        let reply = ipc_client::request(&state.daemon_socket, order, OPEN_WAIT).await;
+        let on = matches!(reply, Some(DaemonResponse::Done));
+        audit::record(
+            &state,
+            request.user.username.as_str(),
+            "dbmanager.on",
+            link.tool.as_str(),
+            on,
+        )
+        .await;
+        if !on {
+            return redirect(&format!("{tab}?error=manager_off"));
+        }
+    }
     let order = DaemonRequest::OpenDbManager {
         site_id: site.id,
         database_id: database,

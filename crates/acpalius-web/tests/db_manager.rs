@@ -125,7 +125,8 @@ async fn links_to_it_appear_only_while_it_is_on() {
 
     let off = app.get("/sites/1/databases", Some(&login)).await.body;
     assert!(!off.contains(&format!(":{DB_MANAGER_PORT}")));
-    assert!(!off.contains("/open"));
+    // The administrator may open it while it is off: the click turns it on.
+    assert!(off.contains("/sites/1/databases/1/open"), "{off}");
     let admin = app.get("/admin/databases", Some(&login)).await.body;
     assert!(!admin.contains(&format!(":{DB_MANAGER_PORT}")));
     assert!(admin.contains("name=\"change\" value=\"enable\""));
@@ -176,16 +177,7 @@ async fn a_postgresql_database_opens_with_the_postgresql_address() {
 async fn opening_a_database_signs_in_through_a_one_time_token() {
     let (app, login, daemon) = panel().await;
     add_site(&app, &login).await;
-    let off = app.submit("/sites/1/databases/1/open", &login, &[]).await;
-    assert_eq!(
-        off.header("location"),
-        "/sites/1/databases?error=manager_off"
-    );
-    assert!(daemon.1.lock().unwrap().is_empty());
-
-    config::set_setting(&app.pool, DB_MANAGER_SETTING, "on")
-        .await
-        .unwrap();
+    // Off: an administrator's click turns it on first, then opens.
     let reply = app.submit("/sites/1/databases/1/open", &login, &[]).await;
     let location = reply.header("location");
     assert!(
@@ -194,6 +186,7 @@ async fn opening_a_database_signs_in_through_a_one_time_token() {
         )),
         "{location}"
     );
+    assert_eq!(*daemon.0.lock().unwrap(), vec![true]);
     assert_eq!(*daemon.1.lock().unwrap(), vec![(1, 1)]);
     let entries = audit::latest(&app.pool, 20).await.unwrap();
     assert!(entries.iter().any(|entry| entry.action == "database.open"));

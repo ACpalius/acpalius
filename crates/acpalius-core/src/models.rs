@@ -96,7 +96,20 @@ text_enum!(Framework, "framework" {
     Generic => "generic",
     Laravel => "laravel",
     Symfony => "symfony",
+    Cpalius => "cpalius",
+    Whmcs => "whmcs",
+    Opencart => "opencart",
 });
+
+impl Framework {
+    /// The `framework` and `template` columns that hold this value.
+    pub fn columns(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Generic | Self::Laravel | Self::Symfony => (self.as_str(), ""),
+            Self::Cpalius | Self::Whmcs | Self::Opencart => ("generic", self.as_str()),
+        }
+    }
+}
 
 text_enum!(
     /// PHP branches a server can have. Only the newest ones are supported

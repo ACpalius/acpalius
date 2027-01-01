@@ -244,8 +244,10 @@ pub(crate) async fn ensure<R: CommandRunner>(
     if fresh {
         // The folder the first vhost serves.
         let web = match site.framework {
-            Framework::Generic => project.clone(),
-            Framework::Laravel | Framework::Symfony => format!("{project}/public"),
+            Framework::Generic | Framework::Whmcs | Framework::Opencart => project.clone(),
+            Framework::Laravel | Framework::Symfony | Framework::Cpalius => {
+                format!("{project}/public")
+            }
         };
         run_as(runner, user, &["install", "-d", "-m", "0750", &web]).await?;
         // A welcome page, written by the site user like every file of the site.
