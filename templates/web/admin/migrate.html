@@ -39,4 +39,6 @@
   </div>
 </div>
 <div id="progress">{% include "web/admin/migrate_progress.html" %}</div>
+{% let title = t.run_history_move %}{% let kind = "move" %}{% include "web/admin/run_history.html" %}
+{% include "web/admin/run_modal.html" %}
 {% endblock %}

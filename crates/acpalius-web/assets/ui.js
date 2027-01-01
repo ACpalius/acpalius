@@ -18,6 +18,23 @@
   };
 
   // A dialog that opens by itself when the page loads.
+  // A card's "?" moves next to the nearest title before it.
+  const placeHelp = () => {
+    document.querySelectorAll(".card .acp-cardhelp, .modal-body .acp-cardhelp").forEach((help) => {
+      let title = null;
+      for (let node = help.previousElementSibling; node && !title; node = node.previousElementSibling) {
+        title = node.matches(".card-title") ? node : node.querySelector(".card-title");
+      }
+      // Never a title inside a dialog the "?" is not in (its own, among others).
+      title ??= [...(help.closest(".card, .modal-content")?.querySelectorAll(".card-title, .modal-title") ?? [])]
+        .find((found) => found.closest(".modal") === help.closest(".modal"));
+      if (!title) return;
+      help.classList.replace("acp-cardhelp", "acp-titlehelp");
+      title.append(help);
+    });
+  };
+  document.addEventListener("DOMContentLoaded", placeHelp);
+  document.addEventListener("htmx:afterSettle", placeHelp);
   const autoshow = () => document.querySelectorAll("[data-ui-autoshow]").forEach((modal) => open(modal));
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", autoshow);
   else autoshow();

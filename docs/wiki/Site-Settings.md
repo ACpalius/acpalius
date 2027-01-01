@@ -30,8 +30,8 @@ Watch with "log" for a while before blocking.
 ## PHP settings
 Version, memory, execution time, upload size, input variables and additional directives from an allow-list. `php.ini` is not edited by hand.
 
-## Resource limits (admin)
-Memory, CPU, disk, monthly transfer. The disk limit needs `/home` mounted with quotas.
+## Resource limits
+Limits are set on the [Isolation](Isolation) page; the card here shows them and links there. The disk limit needs `/home` mounted with quotas.
 
 ## Reset file permissions
 Puts folders and files back to safe permissions.

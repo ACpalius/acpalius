@@ -2,6 +2,45 @@
 
 All notable changes. English first, Türkçe below each entry.
 
+## [1.4.21] - 2027-01-01
+
+### Added · Eklenenler
+
+- Static HTML cache for PHP sites: pages are kept for up to a year and served without running PHP, with excluded paths, a "warm cache" button that reads the sitemap, and visitors with a session cookie bypassing it.
+  PHP siteleri için statik HTML önbellek: sayfalar bir yıla kadar saklanır ve PHP çalışmadan sunulur; hariç tutulacak yollar, site haritasını okuyan "önbelleği ısıt" düğmesi vardır, oturum çerezi olan ziyaretçiler önbelleğe girmez.
+- File manager import: the server downloads a file from an HTTP or FTP address straight into a site folder, with progress, cancel, optional unpacking and a malware scan.
+  Dosya yöneticisinde içe aktarma: sunucu, HTTP veya FTP adresindeki dosyayı doğrudan site klasörüne indirir; ilerleme, iptal, isteğe bağlı arşiv açma ve zararlı yazılım taraması vardır.
+- Memcached per site, over a private socket, on the site's Cache tab.
+  Siteye özel Memcached, sitenin Önbellek sekmesinde, özel soket üzerinden.
+- Varnish answers status checks on `127.0.0.1:6081`; requests there never reach a site.
+  Varnish `127.0.0.1:6081` üzerinden durum denetimine yanıt verir; bu porttan gelen istek hiçbir siteye ulaşmaz.
+
+### Changed · Değişenler
+
+- Update and server-move logs are no longer shown when the page opens: they are listed as a history, each entry opens in a window and can be downloaded or deleted.
+  Güncelleme ve sunucu taşıma günlükleri sayfa açılınca gösterilmiyor: geçmiş listesinde duruyor, her kayıt pencerede açılıyor, indirilebiliyor ve silinebiliyor.
+- Caching has its own tab again on a site, instead of sitting under Settings.
+  Önbellek yine sitede kendi sekmesinde; Ayarlar'ın altından çıkarıldı.
+- Every page but the dashboard is one surface instead of separate boxes.
+  Gösterge paneli dışındaki her sayfa ayrı kutular yerine tek bir yüzeyde.
+- The side menu is grouped into Server and Management; Backups, Isolation and Updates have their own entries; "Instance" is now "Components".
+  Yan menü Sunucu ve Yönetim olarak gruplandı; Yedekler, İzolasyon ve Güncellemeler kendi bağlantılarında; "Instance" artık "Bileşenler".
+- Settings: the server name and the panel's domain and SSL are one form under Server identity, with a DNS check as you type.
+  Ayarlar: sunucu adı ile panelin alan adı ve SSL'i Sunucu kimliği altında tek formda; ad yazılınca DNS denetlenir.
+- Charts show the last reading instead of "--" and are refreshed every five minutes.
+  Grafikler "--" yerine son okunan değeri gösterir ve beş dakikada bir yenilenir.
+
+### Fixed · Düzeltilenler
+
+- Several forms, the panel update among them, ran without asking for confirmation.
+  Panel güncellemesi dahil bazı formlar onay sormadan çalışıyordu.
+- The search box on the Users page did nothing.
+  Kullanıcılar sayfasındaki arama kutusu çalışmıyordu.
+- A Let's Encrypt order with `www` failed with a 404 while the site's www setting was off; ordering now makes the site answer `www`.
+  Sitede www ayarı kapalıyken `www` içeren Let's Encrypt isteği 404 veriyordu; artık istek sırasında site `www`'yu yanıtlar.
+- The database manager's help text said plain HTTP; it is served over HTTPS.
+  Veritabanı yöneticisinin yardım metni düz HTTP diyordu; HTTPS üzerinden sunuluyor.
+
 ## [1.4.20] - 2027-01-01
 
 ### Added · Eklenenler

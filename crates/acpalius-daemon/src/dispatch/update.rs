@@ -3,16 +3,16 @@
 //! it off, and reports on it. The web process never touches the download: root
 //! fetches it and checks its signature.
 
-use acpalius_core::admin::{UpdateAction, UpdateInfo};
+use acpalius_core::admin::{RunKind, UpdateAction, UpdateInfo};
 use acpalius_core::ipc::{DaemonResponse, ErrorCode};
 
 use super::Dispatcher;
 use super::admin::{Outcome, internal};
+use super::migrate::tail;
 use crate::system::CommandRunner;
 
 const CLI: &str = "/usr/local/sbin/acpalius-cli";
 const UNIT: &str = "acpalius-update";
-const LOG_LINES: &str = "400";
 
 /// The release `update --check` names, when it is newer than the installed one.
 pub(crate) fn newer(output: &str) -> Option<String> {
@@ -51,6 +51,7 @@ impl<R: CommandRunner> Dispatcher<R> {
             }
             UpdateAction::Start => {
                 // A second start fails here: the unit's name is taken.
+                let (file, [out, err]) = self.new_run(RunKind::Update).map_err(|e| failed(&e))?;
                 let output = runner
                     .run(
                         "systemd-run",
@@ -63,6 +64,8 @@ impl<R: CommandRunner> Dispatcher<R> {
                             // Building from source on a small server is slow;
                             // anything past this is stuck.
                             "--property=RuntimeMaxSec=5400",
+                            &out,
+                            &err,
                             CLI,
                             "update",
                         ],
@@ -70,6 +73,7 @@ impl<R: CommandRunner> Dispatcher<R> {
                     .await
                     .map_err(|e| failed(&e))?;
                 if !output.success {
+                    let _ = std::fs::remove_file(file);
                     return Err((ErrorCode::Conflict, "an update is running".to_owned()));
                 }
             }
@@ -78,20 +82,13 @@ impl<R: CommandRunner> Dispatcher<R> {
             .run("systemctl", &["is-active", UNIT])
             .await
             .map_err(|e| failed(&e))?;
-        let log = runner
-            .run(
-                "journalctl",
-                &["-u", UNIT, "-n", LOG_LINES, "-o", "cat", "--no-pager"],
-            )
-            .await
-            .map_err(|e| failed(&e))?;
         Ok(DaemonResponse::Update {
             info: UpdateInfo {
                 version: env!("CARGO_PKG_VERSION").to_owned(),
                 latest,
                 checked,
                 running: matches!(active.stdout.trim(), "active" | "activating"),
-                log: log.stdout,
+                log: tail(self.latest_log(RunKind::Update)),
             },
         })
     }

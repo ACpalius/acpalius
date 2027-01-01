@@ -57,7 +57,7 @@ impl AcmePlan {
         let mut names = vec![domain.to_owned()];
         if self.wildcard {
             names.push(format!("*.{domain}"));
-        } else if self.include_www {
+        } else if self.include_www && !domain.starts_with("www.") {
             names.push(format!("www.{domain}"));
         }
         names
@@ -185,6 +185,7 @@ mod tests {
             plan.names("example.com"),
             ["example.com", "www.example.com"]
         );
+        assert_eq!(plan.names("www.example.com"), ["www.example.com"]);
         let bare = AcmePlan::new(AcmeMethod::Http, false, false).unwrap();
         assert_eq!(bare.names("example.com"), ["example.com"]);
     }

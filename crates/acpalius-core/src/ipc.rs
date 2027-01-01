@@ -328,6 +328,18 @@ pub enum DaemonRequest {
     Packages {
         action: crate::packages::PackageAction,
     },
+    /// Files brought in from another server.
+    Fetch {
+        action: crate::fetch::FetchAction,
+    },
+    /// Visits a site's pages so that they are in the cache.
+    WarmCache {
+        site_id: SiteId,
+    },
+    /// The kept logs of updates and moves.
+    Runs {
+        action: crate::admin::RunsAction,
+    },
     /// Looking at an old server's sites and moving them in.
     ServerImport {
         action: crate::migrate::ImportAction,
@@ -509,6 +521,15 @@ pub enum DaemonResponse {
     },
     ServerImport {
         state: crate::migrate::ImportState,
+    },
+    Fetch {
+        state: crate::fetch::FetchState,
+    },
+    Runs {
+        runs: Vec<crate::admin::Run>,
+        text: String,
+        /// Where the next piece starts, when there is more.
+        next: Option<u64>,
     },
     Error {
         code: ErrorCode,

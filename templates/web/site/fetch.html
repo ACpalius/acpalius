@@ -1,0 +1,21 @@
+{% import "web/components/ui.html" as ui %}
+{% if refused %}<div class="alert alert-danger m-3" role="alert">{{ t.fetch_refused }}</div>{% endif %}
+{% if state.running %}
+<div class="card-body border-bottom py-2" data-fetch-running hx-get="/sites/{{ site }}/fetch" hx-trigger="every 2s" hx-target="#fm-fetch">
+  <div class="d-flex flex-wrap gap-2 align-items-center">
+    <span class="me-auto text-break">{{ t.fetch_running }} <strong>{{ state.name }}</strong> <span class="text-secondary">{{ arrived }}{% if let Some(percent) = percent %} · {{ percent }}%{% endif %}</span></span>
+    <form hx-post="/sites/{{ site }}/fetch/cancel" hx-target="#fm-fetch">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <button class="btn btn-sm btn-outline-danger">{{ t.fm_cancel }}</button>
+    </form>
+  </div>
+  {% if let Some(percent) = percent %}<progress class="progress progress-sm" max="100" value="{{ percent }}"></progress>
+  {% else %}<progress class="progress progress-sm"></progress>{% endif %}
+</div>
+{% elif !state.name.is_empty() %}
+<div class="card-body border-bottom py-2" data-fetch-done role="status">
+  {% if let Some(error) = state.error %}<span class="text-danger text-break">{{ t.fetch_failed }} {{ state.name }}: {{ error }}</span>
+  {% else %}<span class="text-break">{{ t.fetch_done }} <strong>{{ state.name }}</strong> ({{ arrived }})</span>{% endif %}
+  {% for note in notes %}<div class="text-secondary small">{{ note }}</div>{% endfor %}
+</div>
+{% endif %}

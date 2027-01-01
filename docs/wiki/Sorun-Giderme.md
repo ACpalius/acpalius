@@ -10,6 +10,9 @@
 | Ayar dosyası bozuldu | `sudo acpalius-cli doctor`, sonra `repair --auto` |
 | "Sistem dosyaları değişti" uyarısı | `integrity check`; siz yapmadıysanız sunucuyu ele geçirilmiş sayın |
 | Site bir servise bağlanamıyor | Dışarı giden bağlantılar ayarını "kaydet"e çevirip `journalctl -k \| grep acp-egress` |
+| Sunucu taşımada bağlanamıyor | Eski sunucunun SSH portu yeni IP'ye açık mı (sağlayıcı güvenlik duvarı dahil); root parolayla girebiliyor mu; [Sunucu taşıma](Sunucu-Tasima) |
+| `README.dpkg-new` için bütünlük uyarısı | 1.4.18 öncesinin yanlış alarmı; paneli güncelleyin |
+| Yeni sürüm görünmüyor | **Güncelleme** sayfasında denetle düğmesine basın |
 | Güncelleme sorunlu | Eski sürüm kendiliğinden döner; **Güncelleme** sayfasındaki günlüğe bakın |
 
 ## Başka panelden taşıma

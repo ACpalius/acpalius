@@ -1215,7 +1215,23 @@
 
   // ---- toolbar
 
+  // The import assistant downloads on the server; the form posts through htmx.
+  const importer = get("fm-import");
+  get("fm-import-cancel").addEventListener("click", () => importer.close());
+  get("fm-import-form").addEventListener("submit", () => importer.close());
+  let fetching = false;
+  document.addEventListener("htmx:afterSettle", () => {
+    const now = root.querySelector("[data-fetch-running]") !== null;
+    if (fetching && !now) actions.refresh();
+    fetching = now;
+  });
+
   const actions = {
+    import: () => {
+      const folder = get("fm-import-folder");
+      folder.value = current || folder.defaultValue;
+      importer.showModal();
+    },
     up: () => open(parent(current)),
     refresh: () => {
       folders.clear();

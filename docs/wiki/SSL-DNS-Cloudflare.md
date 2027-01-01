@@ -5,7 +5,9 @@
 - **80. portta bir dosya (HTTP-01):** alan adı sunucuyu göstermelidir.
 - **Cloudflare DNS kaydı (DNS-01):** Cloudflare token'ı gerekir; **joker** (`*.ornek.com`) yalnızca bununla alınır.
 
-"www'yu da ekle" seçeneği vardır. Sertifika kendiliğinden yenilenir; yenileme başarısız olursa sayfada ve bildirimlerde görünür. Ardından **"HTTP isteklerini HTTPS'e yönlendir"** seçin.
+"www'yu da ekle" seçeneği işaretli gelir; `www` adı sunucuya yönlenmiyorsa ya da sitede www ayarı kapalıysa işareti kaldırın ([Sorun giderme](Sorun-Giderme)). İlerleme çubuğu yüzdeyi ve aşamayı gösterir. Başarısız olursa ekrandaki `Let's Encrypt: ...` satırı gerçek nedeni söyler.
+
+**Cloudflare proxy'si (turuncu bulut) arkasında:** Cloudflare hesabınız bağlıysa doğrulama DNS kaydıyla yapılır. Hesap yoksa sertifikasız site doğrulamayı 443'ten de yanıtlar; Cloudflare "Full (strict)" kipindeyse yine hesabı bağlamanız gerekir. Turuncu bulut açıkken ziyaretçi Cloudflare'ın sertifikasını görür. Sertifika kendiliğinden yenilenir; yenileme başarısız olursa sayfada ve bildirimlerde görünür. Ardından **"HTTP isteklerini HTTPS'e yönlendir"** seçin.
 
 ## Cloudflare Origin CA
 Siteniz Cloudflare arkasındaysa uzun süreli (15 yıl, 1 yıl, 90 gün) Origin sertifikası oluşturup yükleyin. **Şifreleme modu** aynı sekmeden değiştirilir.

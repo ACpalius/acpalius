@@ -31,8 +31,8 @@ Sitenin PHP kodu hangi portlara bağlanabilir:
 ## PHP ayarları
 Sürüm, bellek, çalışma süresi, yükleme boyutu, giriş değişkeni sayısı ve izin listesindeki ek yönergeler. `php.ini` elle düzenlenmez.
 
-## Kaynak sınırları (yönetici)
-Bellek, işlemci, disk, aylık aktarım. Disk sınırı yalnızca `/home` kotalı bağlanmışsa uygulanır.
+## Kaynak sınırları
+Sınırlar [İzolasyon](Izolasyon) sayfasında belirlenir; buradaki kart onları gösterir ve oraya götürür. Disk sınırı yalnızca `/home` kotalı bağlanmışsa uygulanır.
 
 ## Dosya izinlerini sıfırla
 Klasörleri ve dosyaları güvenli izinlere döndürür.

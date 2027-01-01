@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use acpalius_core::admin::{UpdateAction, UpdateInfo};
+use acpalius_core::admin::{RunKind, UpdateAction, UpdateInfo};
 use acpalius_core::ipc::{DaemonRequest, DaemonResponse};
 use acpalius_core::packages::{Component, PackageAction, PackageReport};
 use axum::extract::{Query, State};
@@ -15,6 +15,7 @@ mod progress;
 
 use progress::{Outcome as RunOutcome, Progress};
 
+use super::runs::{Entry, history};
 use super::{Frame, Outcome, order_within, page};
 use crate::auth::session::{CurrentUser, Protected};
 use crate::ipc_client;
@@ -138,7 +139,9 @@ page!("web/admin/updates.html" UpdatesTemplate {
     level: &'static str,
     report: Option<PackageReport>,
     live: bool,
-    started: bool
+    started: bool,
+    updates: Vec<Entry>,
+    upgrades: Vec<Entry>
 });
 
 #[derive(Deserialize)]
@@ -181,6 +184,8 @@ pub(super) async fn page(
     };
     let run = info
         .as_ref()
+        // A finished run is in the history, not on the page.
+        .filter(|info| info.running)
         .map(|info| progress::read(&info.log, info.running))
         .filter(|run| run.outcome != RunOutcome::Idle);
     let t = crate::i18n::from_request(&headers);
@@ -207,9 +212,12 @@ pub(super) async fn page(
     } else {
         Vec::new()
     };
+    let updates = history(&state, RunKind::Update).await;
+    let upgrades = history(&state, RunKind::Packages).await;
     let frame = Frame::new(&state, &headers, user, &outcome).await;
     render(&UpdatesTemplate::of(
-        frame, "tools", tab, notes, info, run, state_text, level, report, live, started,
+        frame, "updates", tab, notes, info, run, state_text, level, report, live, started, updates,
+        upgrades,
     ))
 }
 

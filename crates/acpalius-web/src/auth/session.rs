@@ -92,7 +92,7 @@ impl CurrentUser {
 
 /// Parts of a site a site manager may use. Anything not named is refused, so
 /// a new page is closed to them until it is added here.
-const MANAGER_AREAS: [&str; 24] = [
+const MANAGER_AREAS: [&str; 25] = [
     "",
     "pointing",
     "settings",
@@ -108,6 +108,7 @@ const MANAGER_AREAS: [&str; 24] = [
     "ftp",
     "files",
     "fs",
+    "fetch",
     "databases",
     "cache",
     "security",
@@ -653,4 +654,17 @@ pub(crate) async fn open_actor_session(
     accounts::create_session(&state.pool, user_id, &digest, &csrf, unix_now(), ttl).await?;
     support::set_actor(&state.pool, &digest, actor, origin).await?;
     Ok([session_cookie(&token, ttl), marker_cookie(username)])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_manager_may_download_into_their_site_and_a_viewer_may_not() {
+        for path in ["/sites/1/fetch", "/sites/1/fetch/cancel"] {
+            let found = manager_target(&Method::POST, path);
+            assert!(matches!(found, Target::Site(_, false)), "{path}");
+        }
+    }
 }

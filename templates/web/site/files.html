@@ -122,6 +122,7 @@
 
   <div class="card-body border-bottom d-flex flex-wrap gap-2 py-2" role="toolbar">
     <button type="button" class="btn btn-sm btn-primary" data-do="upload">{{ t.fm_upload }}</button>
+    <button type="button" class="btn btn-sm" data-do="import">{{ t.fetch_title }}</button>
     <button type="button" class="btn btn-sm" data-do="new-file">{{ t.fm_new_file }}</button>
     <button type="button" class="btn btn-sm" data-do="new-folder">{{ t.fm_new_folder }}</button>
     <span class="vr mx-1"></span>
@@ -145,6 +146,7 @@
     <label class="form-check form-switch mb-0 ms-auto"><input class="form-check-input" type="checkbox" id="fm-hidden"><span class="form-check-label">{{ t.fm_hidden }}</span></label>
   </div>
 
+  <div id="fm-fetch" hx-get="/sites/{{ site.id }}/fetch" hx-trigger="load"></div>
   <div class="alert alert-danger flex-column m-3 mb-0" id="fm-error" role="alert" hidden></div>
   <div class="alert alert-success flex-column m-3 mb-0" id="fm-notice" role="status" hidden></div>
   <div class="px-3 pt-2" id="fm-progress" hidden>
@@ -170,18 +172,37 @@
               <th>{{ t.fm_permissions }}</th>
               <th>{{ t.fm_owner }}</th>
               <th><button type="button" class="acp-sort" data-sort="modified">{{ t.fm_modified }}</button></th>
-              <th class="text-end">{{ t.fm_actions }}</th>
+              <th class="text-end">{{ t.fm_actions }} {% call ui::help("help-files-1", t.help_title, t.close) %}{{ t.fm_drop_hint }}{% endcall %}</th>
             </tr>
           </thead>
           <tbody id="fm-rows"></tbody>
         </table>
       </div>
       <p class="text-secondary text-center my-4" id="fm-empty" hidden>{{ t.fm_empty }}</p>
-      <span class="acp-cardhelp">{% call ui::help("help-files-1", t.help_title, t.close) %}{{ t.fm_drop_hint }}{% endcall %}</span>
     </div>
   </div>
 
   <ul class="acp-menu" id="fm-menu" role="menu" hidden></ul>
+
+  <dialog class="acp-dialog" id="fm-import">
+    <form id="fm-import-form" hx-post="/sites/{{ site.id }}/fetch" hx-target="#fm-fetch">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <div class="d-flex align-items-center gap-2 mb-3"><h2 class="h3 mb-0">{{ t.fetch_title }}</h2>{% call ui::help("help-fetch", t.help_title, t.close) %}{{ t.fetch_hint }}{% endcall %}</div>
+      <label class="form-label" for="fm-import-url">{{ t.fetch_url }}</label>
+      <input class="form-control mb-3 font-monospace" id="fm-import-url" name="url" required maxlength="2000" autocomplete="off" spellcheck="false" placeholder="https://example.com/backup.zip">
+      <label class="form-label" for="fm-import-folder">{{ t.fetch_folder }}</label>
+      <input class="form-control mb-3 font-monospace" id="fm-import-folder" name="folder" value="htdocs/{{ site.domain }}" required maxlength="4096" autocomplete="off" spellcheck="false">
+      <label class="form-label" for="fm-import-name">{{ t.fetch_name }}</label>
+      <input class="form-control mb-3 font-monospace" id="fm-import-name" name="name" maxlength="255" autocomplete="off" spellcheck="false">
+      <label class="form-check"><input class="form-check-input" type="checkbox" name="overwrite"><span class="form-check-label">{{ t.fm_overwrite }}</span></label>
+      <label class="form-check"><input class="form-check-input" type="checkbox" name="extract"><span class="form-check-label">{{ t.fetch_extract }}</span></label>
+      <label class="form-check mb-3"><input class="form-check-input" type="checkbox" name="scan"><span class="form-check-label">{{ t.fetch_scan }}</span></label>
+      <div class="d-flex justify-content-end gap-2">
+        <button type="button" class="btn" id="fm-import-cancel">{{ t.fm_cancel }}</button>
+        <button class="btn btn-primary">{{ t.fetch_start }}</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog class="acp-dialog" id="fm-ask">
     <form method="dialog">

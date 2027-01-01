@@ -5,8 +5,10 @@
 *Admin Area → Move a server*: enter the old server's address, SSH port, user
 (`root`) and password, compare the key it shows with the old server's, list the
 sites, tick them and move. Every database CloudPanel records for a site goes with
-it; the new settings are written to the site's `tmp/new-database.txt` (WordPress
-and `.env` projects are pointed at them). A progress bar shows each step; a site
+it; database names, user names and passwords stay
+as they were when the names are free here. New settings are written to the
+site's `tmp/new-database.txt` (WordPress, `.env` and Symfony `DATABASE_URL`
+are pointed at them). A progress bar shows each step; a site
 can be skipped or retried, and the move cancelled. The old server is only read, apart from a database
 dump that is removed once sent. The root move is tested against CloudPanel 2.5.4 on Ubuntu 24.04 (site list, files, every database). A site user cannot read CloudPanel's site list: sign in as root, or use the FTP move for the files. Check each site before
 pointing DNS here.
@@ -14,8 +16,9 @@ pointing DNS here.
 *Yönetim → Sunucu taşı*: eski sunucunun adresini, SSH portunu, kullanıcısını
 (`root`) ve parolasını yazın, gösterilen anahtarı karşılaştırın, siteleri
 listeleyip seçin ve taşıyın. CloudPanel'in site için kayıtlı tuttuğu her
-veritabanı taşınır; yeni bilgiler sitenin `tmp/new-database.txt` dosyasına
-yazılır (WordPress ve `.env` kullanan projeler kendiliğinden güncellenir).
+veritabanı taşınır; veritabanı adı, kullanıcı adı ve parola bu sunucuda boşta
+ise aynı kalır. Yeni bilgiler sitenin `tmp/new-database.txt` dosyasına yazılır
+(WordPress, `.env` ve Symfony `DATABASE_URL` kendiliğinden güncellenir).
 İlerleme çubuğu her adımı gösterir; site atlanabilir, yeniden denenebilir, taşıma
 iptal edilebilir. DNS'i çevirmeden her siteyi kontrol edin.
 Root ile taşıma CloudPanel 2.5.4 / Ubuntu 24.04 üzerinde denendi (site listesi, dosyalar, tüm veritabanları). Site kullanıcısı CloudPanel'in site listesini okuyamaz: root ile bağlanın ya da dosyalar için FTP taşımayı kullanın.
@@ -27,7 +30,7 @@ Root ile taşıma CloudPanel 2.5.4 / Ubuntu 24.04 üzerinde denendi (site listes
 | From Plesk | Here |
 |---|---|
 | Sites, files, PHP version | the same; files of `httpdocs` |
-| MariaDB/MySQL databases | named `s<site>_db…`; the **password stays** when its hash can be read |
+| MariaDB/MySQL databases | name, user and **password stay** when the names are free and the hash can be read; otherwise named `s<site>_db…` |
 | Customer and reseller accounts | a site manager account with the **same password** (user name in lower case) |
 | The site's system (FTP) user | FTP user `<siteuser>_ftp` with the **same password** |
 | `.htaccess` in the web root | redirects and closed files become path rules; other lines are listed in the log |
@@ -47,8 +50,8 @@ server**: try one site on a test server first.
 
 *Yönetim → Sunucu taşı*, panel **Plesk**, `root` ile bağlanın. Siteler, dosyalar,
 PHP sürümü ve MariaDB veritabanları taşınır. Müşteri hesapları, sitenin FTP
-kullanıcısı ve veritabanı parolaları **değişmeden** gelir. FTP ve veritabanı
-kullanıcı adları değişir. `.htaccess` içindeki yönlendirme ve erişim engelleri
+kullanıcısı ve veritabanı parolaları **değişmeden** gelir. Veritabanı adları ve
+kullanıcıları boşta ise korunur; FTP kullanıcı adları değişir. `.htaccess` içindeki yönlendirme ve erişim engelleri
 klasör kuralına çevrilir, diğer satırlar günlükte listelenir. E-posta, DNS, SSL
 sertifikaları ve PostgreSQL taşınmaz.
 

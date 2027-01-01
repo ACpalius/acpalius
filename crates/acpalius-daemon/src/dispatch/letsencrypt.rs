@@ -11,6 +11,7 @@ use acpalius_core::acme::{
 };
 use acpalius_core::admin::{Certificate, PanelAccess};
 use acpalius_core::certificate::{ChainPem, PrivateKeyPem};
+use acpalius_core::db::access::WwwRedirect;
 use acpalius_core::db::acme as store;
 use acpalius_core::db::events::Severity;
 use acpalius_core::db::{self, DbError, accounts, audit, cloudflare, config, roles};
@@ -504,6 +505,20 @@ impl<R: CommandRunner> Dispatcher<R> {
         let site = self.serving(site_id).await?;
         let plan = AcmePlan::new(plan.method, plan.include_www, plan.wildcard)
             .ok_or_else(|| refused(AcmeProblem::Method))?;
+        // A name in the certificate must be one the site answers, or Let's
+        // Encrypt gets a 404 for it.
+        if plan.include_www && !site.domain.as_str().starts_with("www.") {
+            let mut addresses = db::access::access(&self.pool, site_id)
+                .await
+                .map_err(|e| internal(&e))?
+                .addresses;
+            if addresses.www == WwwRedirect::Off {
+                addresses.www = WwwRedirect::ToApex;
+                db::access::set_addresses(&self.pool, site_id, &addresses)
+                    .await
+                    .map_err(|e| internal(&e))?;
+            }
+        }
         let (chain, key) = self
             .obtain(
                 user_id,

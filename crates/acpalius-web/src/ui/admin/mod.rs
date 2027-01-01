@@ -36,6 +36,7 @@ mod php_versions;
 mod postgresql;
 mod redis;
 mod roles;
+mod runs;
 mod security;
 mod settings;
 mod tools;
@@ -90,6 +91,9 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/admin/updates/packages", post(updates::upgrade))
         .route("/admin/updates/refresh", post(updates::refresh))
         .route(migrate::PAGE, get(migrate::page).post(migrate::start))
+        .route("/admin/runs/{kind}/{id}", get(runs::show))
+        .route("/admin/runs/{kind}/{id}/download", get(runs::download))
+        .route("/admin/runs/{kind}/{id}/delete", post(runs::delete))
         .route("/admin/migrate/fingerprint", post(migrate::fingerprint))
         .route("/admin/migrate/scan", post(migrate::scan))
         .route("/admin/migrate/scan/status", get(migrate::scan_status))

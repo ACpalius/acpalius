@@ -9,6 +9,8 @@
 - **Prepare download**: the file is kept for one hour.
 - **Delete**
 
+A new site has **Back this site up automatically every day** ticked (last five, on this server). This does not replace a copy off the server.
+
 ## Keep the secret key
 Backup passwords derive from the server's secret key. Store it away from the server:
 
@@ -19,3 +21,5 @@ sudo acpalius-cli secret-key import     # on a new server
 
 ## Malware scan
 Linux Malware Detect: every file, what changed lately, or one folder. Administrators can set a nightly scan. It only reports; nothing is deleted.
+
+A failed nightly scan writes an event, sends a notification and warns on Server health. Flagged files are also e-mailed to the site's owner.

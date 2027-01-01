@@ -17,6 +17,7 @@ const SERVER: Installed = Installed {
     mariadb: false,
     postgresql: false,
     redis: true,
+    memcached: true,
     varnish: false,
 };
 
@@ -56,7 +57,7 @@ async fn the_top_menu_reaches_every_area() {
     for link in [
         "href=\"/\"",
         "href=\"/sites\"",
-        "href=\"/admin\"",
+        "href=\"/admin/instance\"",
         "href=\"/lang/tr\"",
         "action=\"/logout\"",
     ] {
@@ -71,6 +72,9 @@ async fn the_top_menu_reaches_every_area() {
     for link in [
         "/admin/instance",
         "/admin/databases",
+        "/admin/backups",
+        "/admin/isolation",
+        "/admin/updates",
         "/admin/users",
         "/admin/security",
         "/admin/events",
@@ -144,6 +148,7 @@ async fn every_site_tab_opens_under_the_same_summary() {
         "/settings",
         "/vhost",
         "/databases",
+        "/cache",
         "/ssl",
         "/security",
         "/dns",
@@ -164,13 +169,14 @@ async fn every_site_tab_opens_under_the_same_summary() {
             "{tab}"
         );
     }
-    // Cache is part of Settings, not a tab of its own.
-    let settings = app
-        .get(&format!("/sites/{id}/settings"), Some(&login))
+    // The cache servers live on their own tab.
+    let cache = app
+        .get(&format!("/sites/{id}/cache"), Some(&login))
         .await
         .body;
-    assert!(!settings.contains(&format!("href=\"/sites/{id}/cache\"")));
-    assert!(settings.contains("Redis") && settings.contains("Varnish"));
+    for name in ["Redis", "Memcached", "Varnish"] {
+        assert!(cache.contains(name), "{name}");
+    }
     let page = app
         .get(&format!("/sites/{id}/ssl"), Some(&login))
         .await

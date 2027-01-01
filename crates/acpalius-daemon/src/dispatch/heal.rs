@@ -26,7 +26,12 @@ impl<R: CommandRunner> Dispatcher<R> {
             }
             false => true,
         };
+        let memcached = match services::memcached_mb(&self.pool, id).await? {
+            0 => true,
+            memory => self.redis.memcached_is_current(&site, memory)?,
+        };
         Ok(redis
+            && memcached
             && self.certificate_is_current(id).await?
             && self.cron_is_current(id).await?
             // A static site and a proxy have no pool to compare.

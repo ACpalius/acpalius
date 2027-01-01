@@ -38,6 +38,10 @@ pub struct Access {
     pub addresses: Addresses,
     /// Finished pages are kept by the web server for a while.
     pub page_cache: bool,
+    /// Above zero: the static HTML cache, keeping pages this many days.
+    pub page_cache_days: u16,
+    /// Paths the static cache never answers, one per line.
+    pub page_cache_skip: String,
     pub users: Vec<AuthUser>,
     pub rules: Vec<IpRule>,
     /// The ready-made vhost settings the person switched on.
@@ -225,10 +229,12 @@ pub async fn access(pool: &SqlitePool, id: SiteId) -> Result<Access, DbError> {
     .fetch_one(pool)
     .await?;
 
-    let page_cache: bool = sqlx::query_scalar("SELECT page_cache FROM sites WHERE id = ?")
-        .bind(key)
-        .fetch_one(pool)
-        .await?;
+    let (page_cache, page_cache_days, page_cache_skip): (bool, u16, String) = sqlx::query_as(
+        "SELECT page_cache, page_cache_days, page_cache_skip FROM sites WHERE id = ?",
+    )
+    .bind(key)
+    .fetch_one(pool)
+    .await?;
 
     let users = sqlx::query!(
         r#"SELECT id AS "id!", username, password_hash FROM site_auth_users
@@ -285,6 +291,8 @@ pub async fn access(pool: &SqlitePool, id: SiteId) -> Result<Access, DbError> {
             redirects: domains(&extra)?,
         },
         page_cache,
+        page_cache_days,
+        page_cache_skip,
         users,
         rules,
         options: VhostOptions::parse(&options),
@@ -292,14 +300,44 @@ pub async fn access(pool: &SqlitePool, id: SiteId) -> Result<Access, DbError> {
     })
 }
 
-pub async fn set_page_cache(pool: &SqlitePool, id: SiteId, enabled: bool) -> Result<i64, DbError> {
+pub const MAX_CACHE_DAYS: u16 = 365;
+
+/// The paths that stay live, as they are written into the vhost: each starts
+/// with `/` and holds only characters that mean nothing to nginx but `.`.
+pub fn cache_skip(input: &str) -> Option<String> {
+    let lines: Vec<&str> = input
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect();
+    let plain = |line: &&str| {
+        line.starts_with('/')
+            && line.len() <= 200
+            && line
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "/_-.~%".contains(c))
+    };
+    (lines.len() <= 100 && lines.iter().all(plain)).then(|| lines.join("\n"))
+}
+
+pub async fn set_page_cache(
+    pool: &SqlitePool,
+    id: SiteId,
+    enabled: bool,
+    days: u16,
+    skip: &str,
+) -> Result<i64, DbError> {
     let mut tx = pool.begin().await?;
     ensure_site_accepts(&mut tx, id, JobKind::ApplySite).await?;
-    sqlx::query("UPDATE sites SET page_cache = ? WHERE id = ?")
-        .bind(enabled)
-        .bind(id.get())
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query(
+        "UPDATE sites SET page_cache = ?, page_cache_days = ?, page_cache_skip = ? WHERE id = ?",
+    )
+    .bind(enabled)
+    .bind(days.min(MAX_CACHE_DAYS))
+    .bind(skip)
+    .bind(id.get())
+    .execute(&mut *tx)
+    .await?;
     let job = apply_site(&mut tx, id).await?;
     tx.commit().await?;
     Ok(job)

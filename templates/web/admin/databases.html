@@ -35,7 +35,7 @@
   {% else %}
   <div class="card-body text-secondary">{{ t.daemon_silent }}</div>
   {% endif %}
-  <div class="card-footer text-secondary">{{ t.databases_in_sites }}</div>
+  <span class="acp-cardhelp">{% call ui::help("help-databases-sites", t.help_title, t.close) %}{{ t.databases_in_sites }}{% endcall %}</span>
 </div>
 
 

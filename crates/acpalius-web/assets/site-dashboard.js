@@ -63,6 +63,11 @@
 
   const plots = new Map();
 
+  // With no pointer on a chart the legend shows the last reading.
+  const rest = (u) => {
+    if (u.cursor.idx == null && u.data[0].length) u.setLegend({ idx: u.data[0].length - 1 }, false);
+  };
+
   function options(container, series, width, max, unit) {
     const mono = token("--cp-font-mono");
     const axis = {
@@ -76,6 +81,7 @@
       height: HEIGHT,
       padding: [8, 8, 0, 0],
       cursor: { points: { show: false } },
+      hooks: { ready: [rest], setData: [rest], setScale: [rest], setCursor: [rest] },
       scales: {
         x: { time: true },
         y: { range: () => [0, max] },
@@ -85,13 +91,16 @@
         { ...axis, size: 48, values: (_, ticks) => ticks.map((tick) => format(tick)) },
       ],
       series: [
-        { label: document.documentElement.lang === "tr" ? "Zaman" : "Time" },
+        {
+          label: document.documentElement.lang === "tr" ? "Zaman" : "Time",
+          value: (_, raw) => (raw == null ? "" : clock(raw)),
+        },
         ...series.map((entry, index) => ({
           label: entry.name,
           stroke: token(`--series-${index + 1}`),
           width: 2,
           points: { show: false },
-          value: (_, raw) => (raw == null ? "–" : `${format(raw)}${unit}`),
+          value: (_, raw) => (raw == null ? "" : `${format(raw)}${unit}`),
         })),
       ],
     };
@@ -181,5 +190,6 @@
       if (!document.hidden) work();
     }, seconds * 1000);
   };
-  every(loadMetrics, 10);
+  // Five minutes: enough to follow a server without adding to its load.
+  every(loadMetrics, 300);
 })();

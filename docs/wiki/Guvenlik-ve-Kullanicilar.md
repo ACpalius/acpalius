@@ -21,7 +21,8 @@
 ## Sistemin kendiliğinden yaptıkları
 - Her site ayrı kullanıcı ve systemd kafesi; siteler birbirini ve paneli göremez.
 - Panel root yetkisi olmadan çalışır.
-- Tehlikeli değişikliklerde parola yeniden sorulur.
+- Tehlikeli değişikliklerde parola yeniden sorulur; passkey ekleme/kaldırma ve API anahtarı oluşturma da (iki adımlı kod ile).
+- Kullanıcı silinince, yetkisi düşürülünce ya da sıfırlanınca erişimi geri alınır. 1.4.15'ten önce eklenen SSH anahtarları ve FTP hesapları ekleyen kişiye bağlı değildir; kullanıcı silerken elle kontrol edin.
 - **Dosya bütünlüğü izleme:** panel programları, sshd, sudoers, cron ya da root anahtarları değişirse kritik uyarı. Değişiklik sizinse: `sudo acpalius-cli integrity accept`.
 - Disk %85'te uyarır, %92'de eski geçici dosyaları temizler.
 - Düşen servisler yeniden başlatılır.

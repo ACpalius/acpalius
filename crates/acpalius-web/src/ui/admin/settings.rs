@@ -482,6 +482,7 @@ pub(super) async fn remove(State(state): State<AppState>, request: Protected<Cha
 
 #[derive(Deserialize)]
 pub(super) struct SecureForm {
+    #[serde(alias = "hostname")]
     domain: String,
     #[serde(default)]
     method: String,
@@ -540,7 +541,16 @@ pub(super) async fn secure_panel(
     )
     .await;
     match failure {
-        None => redirect(&format!("https://{name}/admin/settings?done=1#panel")),
+        None => {
+            // The panel's name is the server's name too.
+            if let Ok(hostname) = Hostname::parse(&name) {
+                let change = DaemonRequest::SetHostname { hostname };
+                let done = ipc_client::request(&state.daemon_socket, change, LE_WAIT).await;
+                let ok = matches!(done, Some(DaemonResponse::Done));
+                audit::record(&state, user.username.as_str(), "server.hostname", &name, ok).await;
+            }
+            redirect(&format!("https://{name}/admin/settings?done=1#panel"))
+        }
         // The earlier address still works.
         Some(code) => redirect(&format!("/admin/settings?error={code}#panel")),
     }

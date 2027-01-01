@@ -118,6 +118,7 @@ impl Component {
                 "redis-server.service",
                 "acpalius-redis-*.service",
                 "acpalius-sessions-*.service",
+                "acpalius-memcached-*.service",
             ],
             Self::Varnish => &["varnish.service"],
             Self::Crowdsec => &["crowdsec.service"],

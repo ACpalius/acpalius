@@ -11,6 +11,8 @@ Aynı sayfada otomatik yedek zamanlaması, saat aralığı ve her yerde tutulaca
 - **İndirmeyi hazırla** — hazır dosya bir saat saklanır.
 - **Sil**
 
+Yeni sitede **Her gün otomatik yedekle** işaretli gelir (son beş yedek, bu sunucuda). Bu, sunucu dışı kopyanın yerini tutmaz.
+
 ## Gizli anahtarı saklayın
 Yedek parolaları sunucunun gizli anahtarından türetilir. Sunucu dışında bir yerde saklayın:
 
@@ -21,3 +23,5 @@ sudo acpalius-cli secret-key import     # yeni sunucuda
 
 ## Zararlı yazılım taraması
 Linux Malware Detect: tüm dosyalar, son zamanda değişenler ya da tek klasör. Yönetici **gece taraması** kurabilir. Yalnızca rapor verir; hiçbir dosyayı silmez.
+
+Başarısız gece taraması Olaylar'a yazılır, bildirim gönderir ve Sunucu sağlığında uyarı verir. İşaretlenen dosyalar site sahibine de e-postayla bildirilir.

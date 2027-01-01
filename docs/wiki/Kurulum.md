@@ -15,12 +15,14 @@ curl -fsSL https://raw.githubusercontent.com/ACpalius/acpalius/main/install-serv
 İlk kurulum 5–15 dakika sürer. Günlüğü `/var/log/acpalius-install.log` dosyasındadır. Bitince ekrana şu adres yazılır:
 
 ```text
-http://SUNUCU-IP:8870/setup?token=...
+https://SUNUCU-IP:8870/setup?token=...
 ```
+
+Panel kendi sertifikasını kullandığı için tarayıcı bir kez uyarır.
 
 ## Yönetici hesabı
 
-Adresi tarayıcıda açın, kullanıcı adını ve 12–256 karakterlik parolayı kendiniz seçin. Sayfa hesap oluşunca kapanır. Adresi kaybettiyseniz:
+Adresi tarayıcıda açın, kullanıcı adını ve 12–256 karakterlik parolayı kendiniz seçin. Sayfa hesap oluşunca kapanır; bağlantı bir saat sonra da geçersiz olur. Adresi kaybettiyseniz:
 
 ```bash
 sudo acpalius-cli setup-token      # çıkan değeri /setup?token= sonuna ekleyin
@@ -30,12 +32,13 @@ sudo acpalius-cli setup-token      # çıkan değeri /setup?token= sonuna ekleyi
 
 | Seçenek | Anlamı |
 |---|---|
+| `--public-ip A.B.C.D` | NAT arkasındaki sunucuda genel IP'yi elle verir |
 | `--minimal` | Yalnızca MariaDB ve Redis |
 | `--php 8.4` | Yeni siteler için varsayılan PHP |
 | `--admin AD` | Hazır yönetici hesabı; parola `/root/acpalius-admin.txt` içine yazılır |
 | `--without-postgresql`, `--without-varnish`, `--without-redis`, `--without-mariadb` | İlgili bileşeni kurmaz |
 | `--without-phpmyadmin`, `--without-ftp`, `--without-maldet` | İlgili aracı kurmaz |
-| `--branch v1.2.1` | Belirli bir sürüm |
+| `--branch v1.4.20` | Belirli bir sürüm |
 
 Uzaktan komutla: `... | sudo bash -s -- --minimal`
 
@@ -47,3 +50,12 @@ Uzaktan komutla: `... | sudo bash -s -- --minimal`
 | 80, 443 | Siteler |
 | 8871 | Veritabanı yöneticisi (isteğe bağlı) |
 | 21, 40000–40049 | FTP (isteğe bağlı) |
+
+## Kaldırma
+
+```bash
+sudo acpalius-cli uninstall              # panel, tüm siteler, veritabanları ve kurulan paketler
+sudo acpalius-cli uninstall --keep-data  # yalnızca panel
+```
+
+Silinen siteler geri gelmez; önce yedek alın.

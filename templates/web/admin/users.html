@@ -4,14 +4,14 @@
 {% block section %}
 {% let users_tab = "users" %}{% include "web/admin/users_tabs.html" %}
 {# ── Kullanıcı Listesi ─────────────────────────────────────────── #}
-<div class="card">
+<div class="card" data-user-list>
   {% call ui::card_header(t.users) %}
     <button class="btn btn-primary btn-sm ms-auto"
             data-ui-toggle="modal" data-ui-target="#modal-new-user">
       + {{ t.add_user }}
     </button>
   {% endcall %}
-  <div class="card-body border-bottom" data-user-list>
+  <div class="card-body border-bottom">
     <div class="row g-2 align-items-end">
       <div class="col-12 col-md-5">
         <label class="form-label" for="user-filter-search">{{ t.search_username }}</label>

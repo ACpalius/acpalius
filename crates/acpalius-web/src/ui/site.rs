@@ -186,6 +186,8 @@ pub(super) struct SiteTemplate {
     ip: String,
     pub web_root: String,
     pub page_cache: bool,
+    pub page_cache_days: u16,
+    pub page_cache_skip: String,
     pub maintenance: bool,
     /// ``, `apex` or `www`.
     pub www_redirect: &'static str,
@@ -207,6 +209,9 @@ pub(super) struct SiteTemplate {
     pub manager: Option<crate::ui::ManagerLink>,
     pub redis_memory_mb: u32,
     pub redis_socket: String,
+    /// `0` is off.
+    pub memcached_mb: u32,
+    pub memcached_socket: String,
     pub sessions_socket: String,
     pub access: Access,
     /// HSTS is on while the site does not send visitors to HTTPS by itself.
@@ -310,6 +315,8 @@ impl SiteTemplate {
             ips: server_ips(state).await?,
             web_root: String::new(),
             page_cache: false,
+            page_cache_days: 0,
+            page_cache_skip: String::new(),
             maintenance: false,
             www_redirect: "",
             redirect_domains: String::new(),
@@ -326,6 +333,8 @@ impl SiteTemplate {
             db_edit: None,
             manager: None,
             redis_memory_mb: 0,
+            memcached_mb: 0,
+            memcached_socket: site.id.memcached_socket(&site.site_user),
             redis_url: format!("unix://{}", site.id.redis_socket(&site.site_user)),
             redis_socket: site.id.redis_socket(&site.site_user),
             sessions_socket: site.id.sessions_socket(&site.site_user),
@@ -365,6 +374,7 @@ impl SiteTemplate {
         let values = config.php.values();
         self.web_root = config.web_root.as_str().to_owned();
         self.page_cache = config.access.page_cache;
+        self.page_cache_days = config.access.page_cache_days;
         self.egress = access::egress_of(&state.pool, id).await?.as_str();
         let addresses = &config.access.addresses;
         self.maintenance = addresses.maintenance;

@@ -750,6 +750,59 @@ pub enum UpdateAction {
     Start,
 }
 
+/// What a kept run log is of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RunKind {
+    Update,
+    Packages,
+    Move,
+}
+
+impl RunKind {
+    pub fn name(self) -> &'static str {
+        match self {
+            RunKind::Update => "update",
+            RunKind::Packages => "packages",
+            RunKind::Move => "move",
+        }
+    }
+
+    /// The systemd unit that does this work.
+    pub fn unit(self) -> &'static str {
+        match self {
+            RunKind::Update => "acpalius-update",
+            RunKind::Packages => "acpalius-packages",
+            RunKind::Move => "acpalius-migrate",
+        }
+    }
+}
+
+/// A run is named by its kind and the Unix second it began, never by a path.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(tag = "do", rename_all = "snake_case")]
+pub enum RunsAction {
+    List {
+        kind: RunKind,
+    },
+    /// A piece of one log, from byte `from`.
+    Read {
+        kind: RunKind,
+        id: u64,
+        from: u64,
+    },
+    Delete {
+        kind: RunKind,
+        id: u64,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Run {
+    pub id: u64,
+    pub size: u64,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct UpdateInfo {
     /// The version that is running.

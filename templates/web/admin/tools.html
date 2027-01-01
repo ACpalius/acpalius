@@ -11,27 +11,6 @@
   <span class="acp-cardhelp">{% call ui::help("help-tool-tool_health_text", t.help_title, t.close) %}{{ t.tool_health_text }}{% endcall %}</span>
   </div>
   <div class="acp-tool-wrap">
-  <a class="acp-tool" href="/admin/updates">
-    <span class="acp-tool-head">{% include "web/icons/plug.svg" %}{% if let Some(latest) = crate::ui::newer_release() %}{% call ui::badge("warn", latest) %}{% endcall %}{% endif %}</span>
-    <span class="acp-tool-name">{{ t.updates_title }}</span>
-  </a>
-  <span class="acp-cardhelp">{% call ui::help("help-tool-tool_updates_text", t.help_title, t.close) %}{{ t.tool_updates_text }}{% endcall %}</span>
-  </div>
-  <div class="acp-tool-wrap">
-  <a class="acp-tool" href="/admin/backups">
-    <span class="acp-tool-head">{% include "web/icons/archive.svg" %}</span>
-    <span class="acp-tool-name">{{ t.backups }}</span>
-  </a>
-  <span class="acp-cardhelp">{% call ui::help("help-tool-tool_backups_text", t.help_title, t.close) %}{{ t.tool_backups_text }}{% endcall %}</span>
-  </div>
-  <div class="acp-tool-wrap">
-  <a class="acp-tool" href="/admin/isolation">
-    <span class="acp-tool-head">{% include "web/icons/server.svg" %}</span>
-    <span class="acp-tool-name">{{ t.iso_title }}</span>
-  </a>
-  <span class="acp-cardhelp">{% call ui::help("help-tool-tool_isolation_text", t.help_title, t.close) %}{{ t.tool_isolation_text }}{% endcall %}</span>
-  </div>
-  <div class="acp-tool-wrap">
   <a class="acp-tool" href="/admin/cleanup">
     <span class="acp-tool-head">{% include "web/icons/broom.svg" %}</span>
     <span class="acp-tool-name">{{ t.cleanup_title }}</span>

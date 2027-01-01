@@ -21,7 +21,8 @@ Changes made either way are logged under who made them.
 ## What happens by itself
 - Each site has its own user and systemd sandbox; sites cannot see each other or the panel.
 - The web panel has no root rights.
-- Dangerous changes ask for your password again.
+- Dangerous changes ask for your password again, as do adding or removing a passkey and creating an API key (with the two-factor code).
+- Access is taken back when an account is removed, demoted or reset. SSH keys and FTP accounts added before 1.4.15 are not tied to who added them: check them by hand when removing a user.
 - **File integrity watch:** a critical alert if the panel's programs, sshd, sudoers, cron or root's keys change. If it was you: `sudo acpalius-cli integrity accept`.
 - Disk warning at 85 %, old temporary files cleared at 92 %.
 - Services that fall are restarted.

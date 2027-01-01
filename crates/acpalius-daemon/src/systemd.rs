@@ -39,6 +39,22 @@ pub(crate) async fn install<R: CommandRunner>(
     Err(ApplyError::Activation(reason))
 }
 
+/// [`install`] for a service that takes everything on its command line.
+pub(crate) async fn install_unit<R: CommandRunner>(
+    runner: &R,
+    layout: &Layout,
+    name: &str,
+    unit: StagedFile,
+) -> Result<(), ApplyError> {
+    let had_service = layout.unit_dir.join(name).try_exists()?;
+    let committed = vec![unit.commit()?];
+    let Err(reason) = enable_and_restart(runner, name).await else {
+        return Ok(());
+    };
+    restore(runner, name, had_service, committed).await?;
+    Err(ApplyError::Activation(reason))
+}
+
 async fn restore<R: CommandRunner>(
     runner: &R,
     name: &str,

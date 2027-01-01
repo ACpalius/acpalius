@@ -1,0 +1,34 @@
+# Managed by ACpalius. Generated from state.db; manual changes are overwritten.
+[Unit]
+Description=ACpalius Memcached for {{ user }}
+After=network.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+OnFailure=acpalius-notify@%n.service
+
+[Service]
+User={{ user }}
+Group={{ user }}
+# A socket only: `-s` turns TCP and UDP off.
+ExecStart=/usr/bin/memcached -m {{ memory_mb }} -c 256 -s /run/acpalius-memcached/{{ user }}/memcached.sock -a 0700
+Restart=on-failure
+RestartSec=2s
+RuntimeDirectory=acpalius-memcached/{{ user }}
+RuntimeDirectoryMode=0700
+
+ProtectSystem=strict
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectHome=true
+PrivateDevices=true
+PrivateNetwork=true
+SystemCallFilter=@system-service
+RestrictAddressFamilies=AF_UNIX
+
+MemoryHigh={{ memory_high_mb }}M
+MemoryMax={{ memory_max_mb }}M
+CPUQuota={{ cpu_quota_pct }}%
+TasksMax=32
+
+[Install]
+WantedBy=multi-user.target

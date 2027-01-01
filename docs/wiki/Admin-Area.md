@@ -2,10 +2,18 @@
 
 Administrators only.
 
-## Instance
+## Components
 - **Overview:** system services (start, stop, restart, reload). The panel's own services can only be restarted. Live graphs and processes are on the dashboard.
 - **Service settings:** PHP (ready-made profiles: maximum security, balanced, maximum performance; modules; directives; install and remove versions), MariaDB, PostgreSQL, Redis, OpenResty. Every field is range-checked; raw configuration files are not edited. "Back to defaults" is there.
-- **Update:** installed version, check, **Update now**, log of the last update. If the new version does not start, the old one returns.
+- **Restart server:** *graceful restart* (use this normally) or *hard reset* (unwritten data can be lost).
+
+## Backups, Isolation, Updates
+Each has its own menu entry: [Backups](Backups-and-Scans) · [Isolation](Isolation) · [Updates](Server-Health-and-Tools)
+
+Update and server-move logs are not shown when a page opens. They are listed as a history; click an entry to read it in a window, where you can download or delete it.
+
+## Tools
+[Server health, clean up](Server-Health-and-Tools) · [Move a server](Server-Move)
 
 ## Database engines
 Performance profile (low memory / balanced / high traffic) and the database manager.
@@ -14,19 +22,15 @@ Performance profile (low memory / balanced / high traffic) and the database mana
 See [Security and users](Security-and-Users).
 
 ## Events
-Audit log (export as CSV), background tasks, system events.
-
-## Backups
-See [Backups](Backups-and-Scans).
+Tabs on one page: system events, audit log (export as CSV), background tasks. Click a line for its details. A repeated warning is one row with a count; **Mark as solved** greys the earlier ones and a new occurrence shows as a new problem.
 
 ## Security
 - **Firewall (nftables):** protection level (basic, medium, maximum, custom), ping, SYN flood protection, SSH rate limit, rules and ports.
-- **CrowdSec:** ban duration, watched logs, detection packages, networks never banned, ban by hand / lift a ban. A signed-in administrator's address is not banned.
+- **CrowdSec:** ban duration, watched logs, detection packages, networks never banned, ban by hand / lift a ban, turn CrowdSec on and off, **search an address** (see whether it is banned, lift the ban, add it to the never-ban list). A signed-in administrator's address is not banned.
 - **Root sign-in:** off, and not recommended.
 - **Two-factor login** and **API keys**.
 
 ## Settings
-Hostname and time zone, server IP addresses, panel domain and SSL, FTP server, Let's Encrypt test mode, **notifications** (Telegram, Discord, webhook, SMTP, ntfy) with "Send test".
+**Server identity** (server name (hostname), which is also the panel's domain, its SSL, and the time zone), server IP addresses, FTP server, Let's Encrypt test mode, **notifications** (Telegram, Discord, webhook, SMTP, ntfy) with "Send test", **DNS servers** (Cloudflare, Google, Quad9 or your own; undone when nothing answers).
 
-## Move a server
-Enter an old CloudPanel server's address, SSH port, user and password, confirm its key, list the sites and move the ticked ones with their files and databases. The password is not stored. A progress bar follows each step; a site can be skipped or retried, and the move cancelled. Not yet tried against a real CloudPanel: check the sites before changing DNS.
+With SMTP set up, **site owners** are e-mailed about their own sites: a certificate that could not be renewed or ends within 14 days, a disk or transfer limit at 90% or reached, files the scan flags. Each warning is sent once; a site with no owner address is reported to the administrator.

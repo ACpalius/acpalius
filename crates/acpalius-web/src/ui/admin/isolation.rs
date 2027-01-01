@@ -256,7 +256,7 @@ pub(super) async fn page(
     let frame = Frame::new(&state, &headers, user, &outcome).await;
     render(&IsolationTemplate::of(
         frame,
-        "tools",
+        "isolation",
         profile_rows,
         site_rows,
         account_rows,

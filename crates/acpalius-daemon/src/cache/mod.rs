@@ -39,6 +39,32 @@ struct UnitTemplate<'a> {
     sessions: bool,
 }
 
+#[derive(Template)]
+#[template(path = "systemd/memcached-site.service", escape = "none")]
+struct MemcachedUnit<'a> {
+    user: &'a str,
+    memory_mb: u32,
+    memory_high_mb: u32,
+    memory_max_mb: u32,
+    cpu_quota_pct: u32,
+}
+
+pub fn memcached_unit_name(site_user: &SiteUser) -> String {
+    format!("acpalius-memcached-{}.service", site_user.as_str())
+}
+
+fn memcached_unit(site: &Site, memory_mb: u32) -> Result<String, ApplyError> {
+    let memory_max_mb = memory_mb * 3 / 2 + 32;
+    Ok(MemcachedUnit {
+        user: site.site_user.as_str(),
+        memory_mb,
+        memory_high_mb: crate::cage::memory_high(memory_max_mb),
+        memory_max_mb,
+        cpu_quota_pct: site.limits.cpu_quota_pct(),
+    }
+    .render()?)
+}
+
 /// What the second instance may hold; sessions are small.
 const SESSIONS_MB: u32 = 32;
 
@@ -219,6 +245,47 @@ impl<R: CommandRunner> RedisProvisioner<R> {
             None,
         )
         .await
+    }
+
+    /// Whether the site's Memcached unit is what would be written now.
+    pub fn memcached_is_current(&self, site: &Site, memory_mb: u32) -> Result<bool, ApplyError> {
+        let path = self
+            .layout
+            .unit_dir
+            .join(memcached_unit_name(&site.site_user));
+        let wanted = memcached_unit(site, memory_mb)?;
+        Ok(fs::read_to_string(path).is_ok_and(|found| found == wanted))
+    }
+
+    /// Memcached takes everything on its command line: the unit is the config.
+    pub async fn apply_memcached(&self, site: &Site, memory_mb: u32) -> Result<(), ApplyError> {
+        let _guard = self.lock.lock().await;
+        let unit = memcached_unit_name(&site.site_user);
+        let stage_dir = self.layout.unit_dir.join(".acpalius-stage");
+        fs::create_dir_all(&stage_dir)?;
+        let staged = StagedFile::write(
+            self.layout.unit_dir.join(&unit),
+            stage_dir.join(&unit),
+            &memcached_unit(site, memory_mb)?,
+        )?;
+        let path = staged.path().display().to_string();
+        check(
+            self.runner.as_ref(),
+            "systemd-analyze",
+            &["verify", "--recursive-errors=no", &path],
+        )
+        .await?;
+        systemd::install_unit(self.runner.as_ref(), &self.layout, &unit, staged).await
+    }
+
+    pub async fn remove_memcached(&self, site_user: &SiteUser) -> Result<(), ApplyError> {
+        let _guard = self.lock.lock().await;
+        let unit = memcached_unit_name(site_user);
+        let path = self.layout.unit_dir.join(&unit);
+        if !path.try_exists()? {
+            return Ok(());
+        }
+        systemd::uninstall(self.runner.as_ref(), &self.layout, &unit, &path).await
     }
 
     pub async fn remove(&self, site_user: &SiteUser) -> Result<(), ApplyError> {

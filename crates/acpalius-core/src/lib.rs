@@ -14,6 +14,7 @@ pub mod crowdsec_policy;
 pub mod db;
 pub mod dbauth;
 pub mod dns;
+pub mod fetch;
 pub mod files;
 pub mod firewall_policy;
 pub mod ftp;

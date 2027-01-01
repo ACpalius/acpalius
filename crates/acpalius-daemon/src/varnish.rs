@@ -17,6 +17,9 @@ use crate::webserver::{ApplyError, activate, check};
 /// Cache memory. Fixed for now; the unit's drop-in carries it.
 const MEMORY_MB: u32 = 256;
 
+/// Answers the loopback port; the template has the same line.
+const PROBE_GUARD: &str = r#"if (local.socket == "probe") { return (synth(200, "Varnish")); }"#;
+
 /// A site that uses the cache.
 pub struct Cached {
     pub domain: DomainName,
@@ -131,6 +134,15 @@ impl<R: CommandRunner> Varnish<R> {
                 .commit()?
                 .discard()?;
         }
+        // A VCL from before the probe port would pass its requests on to the
+        // sites: the guard goes in before the port is opened.
+        let current = fs::read_to_string(&layout.varnish_vcl)?;
+        if !current.contains(PROBE_GUARD) {
+            let guarded = guarded(&current).ok_or(ApplyError::Unsupported("this VCL"))?;
+            self.write(&layout.varnish_vcl, &guarded)?
+                .commit()?
+                .discard()?;
+        }
         let vcl = layout.varnish_vcl.display().to_string();
         let dropin = DropInTemplate {
             front_socket: &layout.varnish_front_socket(),
@@ -209,6 +221,15 @@ impl<R: CommandRunner> Varnish<R> {
             })
         }
     }
+}
+
+/// `vcl` with [`PROBE_GUARD`] as the first thing it does with a request;
+/// `None` when there is no `vcl_recv` to put it in.
+fn guarded(vcl: &str) -> Option<String> {
+    let at = vcl.find("sub vcl_recv {")? + "sub vcl_recv {".len();
+    let mut out = vcl.to_owned();
+    out.insert_str(at, &format!("\n    {PROBE_GUARD}"));
+    Some(out)
 }
 
 #[cfg(test)]

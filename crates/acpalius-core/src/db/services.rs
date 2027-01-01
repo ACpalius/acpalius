@@ -422,6 +422,38 @@ pub async fn redis_memory_mb(pool: &SqlitePool, site: SiteId) -> Result<RedisMem
     Ok(RedisMemory::new(u32::try_from(mb).unwrap_or(0))?)
 }
 
+/// 0 when the site runs no Memcached.
+pub async fn memcached_mb(pool: &SqlitePool, site: SiteId) -> Result<u32, DbError> {
+    let mb: i64 = sqlx::query_scalar("SELECT memcached_mb FROM sites WHERE id = ?")
+        .bind(site.get())
+        .fetch_optional(pool)
+        .await?
+        .ok_or(DbError::NotFound)?;
+    Ok(u32::try_from(mb).unwrap_or(0))
+}
+
+/// `None` turns it off. Returns the job id.
+pub async fn set_memcached(
+    pool: &SqlitePool,
+    site: SiteId,
+    memory: Option<RedisMemory>,
+) -> Result<i64, DbError> {
+    let mut tx = pool.begin().await?;
+    ensure_site_accepts(&mut tx, site, JobKind::SyncRedis).await?;
+    sqlx::query("UPDATE sites SET memcached_mb = ? WHERE id = ?")
+        .bind(memory.map_or(0, |memory| i64::from(memory.get())))
+        .bind(site.get())
+        .execute(&mut *tx)
+        .await?;
+    if memory.is_some() {
+        require_budgets_of_site(&mut tx, site).await?;
+    }
+    // The same job brings both cache servers of the site in line.
+    let job = queue(&mut tx, site, JobKind::SyncRedis).await?;
+    tx.commit().await?;
+    Ok(job)
+}
+
 /// Returns the job id.
 pub async fn set_redis(
     pool: &SqlitePool,

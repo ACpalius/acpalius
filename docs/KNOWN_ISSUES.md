@@ -10,7 +10,11 @@ What has been seen or not yet tried, so nobody is surprised.
 - Installing extra PHP versions and the ionCube Loader
 - FTP with desktop clients
 - arm64 servers
-- System updates from the panel, and the automatic PHP security updates
+- The automatic PHP security updates
+- A certificate for a site behind Cloudflare's proxy
+- Reading CloudPanel's database users and password hashes during a server move
+- Extra database users on MariaDB
+- Moving from cPanel or Plesk
 - The application store (Joomla, Drupal, Laravel, Symfony)
 - The panel's own HTTPS before it has a domain, and "Get certificate" for its name
 - The sandboxed malware scan: Linux Malware Detect may need to write somewhere the sandbox does not allow

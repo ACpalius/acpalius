@@ -448,6 +448,13 @@ impl SiteId {
     pub fn sessions_socket(self, site_user: &SiteUser) -> String {
         format!("/run/acpalius-sessions/{}/redis.sock", site_user.as_str())
     }
+
+    pub fn memcached_socket(self, site_user: &SiteUser) -> String {
+        format!(
+            "/run/acpalius-memcached/{}/memcached.sock",
+            site_user.as_str()
+        )
+    }
 }
 
 impl TryFrom<i64> for SiteId {

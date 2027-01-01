@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
+use acpalius_core::admin::RunKind;
 use acpalius_core::ipc::{DaemonRequest, DaemonResponse};
 use acpalius_core::migrate::{
     FtpSite, ImportAction, ImportState, MigrateJob, RemoteLogin, SourceKind, SourcePanel,
@@ -15,6 +16,7 @@ use axum::extract::{Query, State};
 use axum::http::HeaderMap;
 use serde::Deserialize;
 
+use super::runs::{Entry, history};
 use super::{Frame, Outcome, page};
 use crate::audit;
 use crate::auth::session::{CurrentUser, Protected};
@@ -28,7 +30,8 @@ const ASK_WAIT: Duration = Duration::from_secs(45);
 page!("web/admin/migrate.html" MigrateTemplate {
     panels: [SourcePanel; 4],
     info: Option<ImportState>,
-    refused: bool
+    refused: bool,
+    runs: Vec<Entry>
 });
 
 page!("web/admin/migrate_progress.html" ProgressTemplate {
@@ -70,7 +73,11 @@ pub(super) async fn page(
     headers: HeaderMap,
     Query(outcome): Query<Outcome>,
 ) -> Page {
-    let info = ask(&state, ImportAction::Status, ASK_WAIT).await;
+    // A finished move is in the history, not on the page.
+    let info = ask(&state, ImportAction::Status, ASK_WAIT)
+        .await
+        .filter(|info| info.running);
+    let runs = history(&state, RunKind::Move).await;
     let frame = Frame::new(&state, &headers, user, &outcome).await;
     render(&MigrateTemplate::of(
         frame,
@@ -78,6 +85,7 @@ pub(super) async fn page(
         SourcePanel::ALL,
         info,
         false,
+        runs,
     ))
 }
 

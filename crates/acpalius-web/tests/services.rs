@@ -17,6 +17,7 @@ const ALL: Installed = Installed {
     mariadb: true,
     postgresql: true,
     redis: true,
+    memcached: true,
     varnish: true,
 };
 

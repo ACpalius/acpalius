@@ -5,7 +5,9 @@
 - **A file on port 80 (HTTP-01):** the domain must point at the server.
 - **A Cloudflare DNS record (DNS-01):** needs a Cloudflare token; the only way to get a **wildcard**.
 
-"Include www" is optional. Certificates renew themselves; a failed renewal shows on the page and in notifications. Then turn on **"Redirect HTTP to HTTPS"**.
+"Include www" is ticked by default; untick it when `www` does not point at the server or the site's www setting is off ([Troubleshooting](Troubleshooting)). A progress bar shows the percent and the step. On failure the `Let's Encrypt: ...` line gives the real reason.
+
+**Behind Cloudflare's proxy (orange cloud):** with your Cloudflare account connected the domain is proven by a DNS record. Without it, a site with no certificate answers the proof on port 443 too; Cloudflare's "Full (strict)" mode still needs the account. With the orange cloud on, visitors see Cloudflare's certificate. Certificates renew themselves; a failed renewal shows on the page and in notifications. Then turn on **"Redirect HTTP to HTTPS"**.
 
 ## Cloudflare Origin CA
 Behind Cloudflare you can issue a long-lived Origin certificate (15 years, 1 year, 90 days). The **encryption mode** is changed on the same tab.

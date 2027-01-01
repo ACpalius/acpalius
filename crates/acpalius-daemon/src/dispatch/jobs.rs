@@ -256,6 +256,7 @@ impl<R: CommandRunner> Dispatcher<R> {
         // While the record exists: a failed drop can then be retried.
         self.remove_databases(id).await?;
         self.redis.remove(&site.site_user).await?;
+        self.redis.remove_memcached(&site.site_user).await?;
         self.cron.remove_all(&site.site_user).await?;
         self.cages.remove(id, &site.site_user).await?;
         match std::fs::remove_dir_all(self.layout.web_log_dir(id)) {
@@ -307,6 +308,11 @@ impl<R: CommandRunner> Dispatcher<R> {
             self.redis.apply(&site, memory).await?;
         } else {
             self.redis.remove(&site.site_user).await?;
+        }
+        match services::memcached_mb(&self.pool, id).await? {
+            0 => self.redis.remove_memcached(&site.site_user).await?,
+            _ if site.status == SiteStatus::Failed => {}
+            memory => self.redis.apply_memcached(&site, memory).await?,
         }
         Ok(())
     }

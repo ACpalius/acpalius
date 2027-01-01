@@ -1,0 +1,14 @@
+<div class="card mb-3">
+  <div class="card-header"><h3 class="card-title">{{ title }}</h3></div>
+  {% if runs.is_empty() %}<div class="card-body text-secondary">{{ t.run_none }}</div>
+  {% else %}
+  <ol class="acp-timeline">
+    {% for run in runs %}
+    <li>
+      <button type="button" class="btn btn-link p-0" data-ui-toggle="modal" data-ui-target="#modal-run" hx-get="/admin/runs/{{ kind }}/{{ run.id }}" hx-target="#run-content">{{ run.when }}</button>
+      <span class="text-secondary small">{{ run.size }}</span>
+    </li>
+    {% endfor %}
+  </ol>
+  {% endif %}
+</div>

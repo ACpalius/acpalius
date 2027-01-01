@@ -41,9 +41,11 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/sites/{id}/databases/{database}/open", post(open_manager))
         .route("/sites/{id}/cache", get(cache_tab).post(save_cache))
         .route("/sites/{id}/cache/flush", post(flush_cache))
+        .route("/sites/{id}/cache/memcached", post(save_memcached))
         .route("/sites/{id}/cache/varnish", post(save_varnish))
         .route("/sites/{id}/cache/purge", post(purge_cache))
         .route("/sites/{id}/cache/pages", post(save_page_cache))
+        .route("/sites/{id}/cache/warm", post(warm_cache))
 }
 
 impl From<NewPassword> for Shown {
@@ -399,10 +401,14 @@ async fn cache_tab(
     page.redis_memory_mb = store::redis_memory_mb(&state.pool, page.site.id)
         .await?
         .get();
+    page.memcached_mb = store::memcached_mb(&state.pool, page.site.id).await?;
     page.exclusions = access::cache_exclusions(&state.pool, page.site.id)
         .await?
         .text();
-    page.page_cache = access::access(&state.pool, page.site.id).await?.page_cache;
+    let kept = access::access(&state.pool, page.site.id).await?;
+    page.page_cache = kept.page_cache;
+    page.page_cache_days = kept.page_cache_days;
+    page.page_cache_skip = kept.page_cache_skip;
     render(&page)
 }
 
@@ -460,9 +466,12 @@ async fn purge_cache(
 
 #[derive(Deserialize)]
 struct PageCacheForm {
-    /// Absent when the box is not ticked.
+    /// `off`, `short` or `static`.
+    mode: String,
     #[serde(default)]
-    enabled: String,
+    days: String,
+    #[serde(default)]
+    skip: String,
 }
 
 async fn save_page_cache(
@@ -473,10 +482,43 @@ async fn save_page_cache(
     let Some(id) = parse_site_id(&id) else {
         return not_found();
     };
-    let enabled = request.form.enabled == "yes";
-    tracing::info!(user = %request.user.username, site_id = %id, enabled, "page cache changed");
-    let result = access::set_page_cache(&state.pool, id, enabled).await;
-    after_change(&format!("/sites/{id}/cache"), result.map(drop))
+    let form = request.form;
+    let tab = format!("/sites/{id}/cache");
+    let invalid = || redirect(&format!("{tab}?error=invalid"));
+    let days = match form.mode.as_str() {
+        "off" | "short" => 0,
+        "static" => match form.days.trim().parse::<u16>() {
+            Ok(days) if (1..=access::MAX_CACHE_DAYS).contains(&days) => days,
+            _ => return invalid(),
+        },
+        _ => return invalid(),
+    };
+    let Some(skip) = access::cache_skip(&form.skip) else {
+        return invalid();
+    };
+    let enabled = form.mode != "off";
+    tracing::info!(user = %request.user.username, site_id = %id, mode = %form.mode, "page cache changed");
+    let result = access::set_page_cache(&state.pool, id, enabled, days, &skip).await;
+    after_change(&tab, result.map(drop))
+}
+
+/// Asks the daemon to visit the site's pages, so that the first visitor
+/// already finds them kept.
+async fn warm_cache(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    request: Protected<Nothing>,
+) -> Page {
+    let Some(site) = find_site(&state, &id).await? else {
+        return not_found();
+    };
+    let tab = format!("/sites/{}/cache", site.id);
+    tracing::info!(user = %request.user.username, site_id = %site.id, "cache warming requested");
+    let order = DaemonRequest::WarmCache { site_id: site.id };
+    match ipc_client::request(&state.daemon_socket, order, Duration::from_secs(20)).await {
+        Some(DaemonResponse::Done) => redirect(&tab),
+        _ => redirect(&format!("{tab}?error=refused")),
+    }
 }
 
 #[derive(Deserialize)]
@@ -505,6 +547,35 @@ async fn save_cache(
     match services::set_redis(&state, id, enabled, memory).await {
         Ok(_) => {
             tracing::info!(user = %request.user.username, site_id = %id, enabled, "Redis changed");
+            redirect(&tab)
+        }
+        Err(reason) => refused(&tab, reason),
+    }
+}
+
+#[derive(Deserialize)]
+struct MemcachedForm {
+    /// Absent when the box is not ticked.
+    #[serde(default)]
+    enabled: String,
+    memcached_mb: String,
+}
+
+async fn save_memcached(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    request: Protected<MemcachedForm>,
+) -> Page {
+    let Some(id) = parse_site_id(&id) else {
+        return not_found();
+    };
+    let enabled = request.form.enabled == "yes";
+    // An unparsable number becomes 0, which the limits reject.
+    let memory = request.form.memcached_mb.trim().parse().unwrap_or(0);
+    let tab = format!("/sites/{id}/cache");
+    match services::set_memcached(&state, id, enabled, memory).await {
+        Ok(_) => {
+            tracing::info!(user = %request.user.username, site_id = %id, enabled, "Memcached changed");
             redirect(&tab)
         }
         Err(reason) => refused(&tab, reason),

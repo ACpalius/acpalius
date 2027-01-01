@@ -2,10 +2,18 @@
 
 Yalnızca yöneticilere açıktır.
 
-## Sunucu (Instance)
+## Bileşenler
 - **Genel bakış:** sistem servisleri (başlat, durdur, yeniden başlat, yeniden yükle). Panelin kendi servisleri yalnızca yeniden başlatılabilir. Canlı grafikler ve çalışan süreçler gösterge panelindedir.
 - **Servis ayarları:** PHP (hazır profiller: maksimum güvenlik, dengeli, maksimum performans; modüller; yönergeler; sürüm kurma/kaldırma), MariaDB, PostgreSQL, Redis, OpenResty. Her alan aralık denetimlidir; ham ayar dosyası düzenlenmez. "Varsayılanlara dön" vardır.
-- **Güncelleme:** kurulu sürüm, yeni sürüm denetimi, **Şimdi güncelle**, son güncellemenin günlüğü. Yeni sürüm açılmazsa eskisi geri gelir.
+- **Sunucuyu yeniden başlat:** *düzgün yeniden başlatma* (normalde bunu kullanın) ya da *sert sıfırlama* (yazılmamış veri kaybolabilir).
+
+## Yedekler, İzolasyon, Güncellemeler
+Her birinin menüde kendi bağlantısı vardır: [Yedekler](Yedekleme-ve-Tarama) · [İzolasyon](Izolasyon) · [Güncellemeler](Sunucu-Sagligi-ve-Araclar)
+
+Güncelleme ve sunucu taşıma günlükleri sayfa açılınca gösterilmez. Geçmiş listesinde durur; kayda tıklayınca pencerede açılır, oradan indirebilir ya da silebilirsiniz.
+
+## Araçlar
+[Sunucu sağlığı, temizlik](Sunucu-Sagligi-ve-Araclar) · [Sunucu taşı](Sunucu-Tasima)
 
 ## Veritabanı motorları
 Performans profili (düşük bellek / dengeli / yoğun trafik) ve veritabanı yöneticisi.
@@ -14,19 +22,15 @@ Performans profili (düşük bellek / dengeli / yoğun trafik) ve veritabanı y�
 [Güvenlik ve kullanıcılar](Guvenlik-ve-Kullanicilar).
 
 ## Olaylar
-Denetim kayıtları (CSV indirilebilir), arka plan işleri, sistem olayları.
-
-## Yedekler
-[Yedekleme](Yedekleme-ve-Tarama).
+Tek sayfada sekmeler: sistem olayları, denetim kayıtları (CSV indirilebilir), arka plan işleri. Satıra tıklayınca ayrıntı açılır. Aynı uyarı sayaçlı tek satırdır; **Çözüldü olarak işaretle** eskileri soluklaştırır, yeniden olursa yeni sorun olarak görünür.
 
 ## Güvenlik
 - **Güvenlik duvarı (nftables):** koruma düzeyi (temel, orta, azami, özel), ping, SYN seli koruması, SSH bağlantı sınırı, kurallar ve portlar.
-- **CrowdSec:** engel süresi, izlenecek günlükler, tespit paketleri, asla engellenmeyecek ağlar, elle engelle / engeli kaldır. Giriş yapan yöneticinin adresi engellenmez.
+- **CrowdSec:** engel süresi, izlenecek günlükler, tespit paketleri, asla engellenmeyecek ağlar, elle engelle / engeli kaldır, CrowdSec'i aç/kapat, **adres ara** (engelli mi bakın, engeli kaldırın, asla engellenmeyecekler listesine ekleyin). Giriş yapan yöneticinin adresi engellenmez.
 - **Root girişi:** kapalıdır ve açılması önerilmez.
 - **İki adımlı giriş** ve **API anahtarları**.
 
 ## Ayarlar
-Sunucu adı ve saat dilimi, sunucu IP adresleri, panel alan adı ve SSL, FTP sunucusu, Let's Encrypt deneme kipi, **bildirimler** (Telegram, Discord, webhook, SMTP, ntfy) ve "Test gönder".
+**Sunucu kimliği** (panelin alan adı da olan sunucu adı (hostname), SSL'i ve saat dilimi), sunucu IP adresleri, FTP sunucusu, Let's Encrypt deneme kipi, **bildirimler** (Telegram, Discord, webhook, SMTP, ntfy) ve "Test gönder", **DNS sunucuları** (Cloudflare, Google, Quad9 ya da kendiniz; yanıt gelmezse geri alınır).
 
-## Sunucu taşı
-Eski CloudPanel sunucusunun adresini, SSH portunu, kullanıcısını ve parolasını yazın, anahtarını onaylayın, siteleri listeleyin ve seçtiklerinizi dosya ve veritabanlarıyla taşıyın. Parola saklanmaz. İlerleme çubuğu her adımı gösterir; site atlanabilir, yeniden denenebilir, taşıma iptal edilebilir. Gerçek bir CloudPanel'de henüz denenmedi: DNS'i çevirmeden siteleri kontrol edin.
+SMTP ayarlıysa **site sahiplerine** kendi siteleri için e-posta gider: yenilenemeyen ya da 14 gün içinde bitecek sertifika, %90'a varan ya da dolan disk/aktarım sınırı, taramanın işaretlediği dosyalar. Her uyarı bir kez söylenir; sahibi olmayan sitede yöneticiye bildirilir.

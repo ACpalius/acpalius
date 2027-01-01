@@ -66,6 +66,7 @@ pub struct Installed {
     pub mariadb: bool,
     pub postgresql: bool,
     pub redis: bool,
+    pub memcached: bool,
     pub varnish: bool,
 }
 
@@ -91,6 +92,7 @@ impl Installed {
             mariadb: root.join("usr/sbin/mariadbd").is_file(),
             postgresql,
             redis: root.join("usr/bin/redis-server").is_file(),
+            memcached: root.join("usr/bin/memcached").is_file(),
             varnish: root.join("usr/sbin/varnishd").is_file(),
         }
     }

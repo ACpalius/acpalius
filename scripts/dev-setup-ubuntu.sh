@@ -80,7 +80,7 @@ apt-get install -y openresty "php${PHP}-fpm" "php${PHP}-zip" openssh-server open
 engines=()
 [ "$WITH_MARIADB" -eq 0 ] || engines+=(mariadb-server)
 [ "$WITH_POSTGRESQL" -eq 0 ] || engines+=(postgresql)
-[ "$WITH_REDIS" -eq 0 ] || engines+=(redis-server)
+[ "$WITH_REDIS" -eq 0 ] || engines+=(redis-server memcached)
 [ "$WITH_VARNISH" -eq 0 ] || engines+=(varnish)
 # The panel shows its bans; blocking them needs a CrowdSec bouncer as well.
 [ "$WITH_CROWDSEC" -eq 0 ] || engines+=(crowdsec)
@@ -91,6 +91,7 @@ extensions=()
 [ ! -x /usr/sbin/mariadbd ] || extensions+=("php${PHP}-mysql")
 ! compgen -G '/usr/lib/postgresql/*/bin/postgres' >/dev/null || extensions+=("php${PHP}-pgsql")
 [ ! -x /usr/bin/redis-server ] || extensions+=("php${PHP}-redis")
+[ ! -x /usr/bin/memcached ] || extensions+=("php${PHP}-memcached")
 [ "${#extensions[@]}" -eq 0 ] || apt-get install -y "${extensions[@]}"
 
 step "Services"
@@ -103,6 +104,11 @@ systemctl enable --now openresty
 if [ "$WITH_REDIS" -eq 1 ] && [ "$(systemctl is-enabled redis-server 2>/dev/null)" != masked ]; then
   systemctl disable --now redis-server
   systemctl mask redis-server
+fi
+# The same for Memcached: the package starts a shared one on 127.0.0.1.
+if [ "$WITH_REDIS" -eq 1 ] && [ "$(systemctl is-enabled memcached 2>/dev/null)" != masked ]; then
+  systemctl disable --now memcached
+  systemctl mask memcached
 fi
 # The package listens on a public port. The daemon gives Varnish its own unit
 # settings (Unix sockets only) and starts it.

@@ -4,6 +4,8 @@
 
 use std::time::Duration;
 
+use super::migrate::tail;
+use acpalius_core::admin::RunKind;
 use acpalius_core::ipc::{DaemonResponse, ErrorCode};
 use acpalius_core::packages::{PackageAction, PackageReport, report};
 
@@ -41,6 +43,7 @@ impl<R: CommandRunner> Dispatcher<R> {
                 if self.unit_active("acpalius-update").await? {
                     return Err((ErrorCode::Conflict, "an update is running".to_owned()));
                 }
+                let (log, [out, err]) = self.new_run(RunKind::Packages).map_err(|e| failed(&e))?;
                 let args = [
                     "--quiet",
                     "--collect",
@@ -48,6 +51,8 @@ impl<R: CommandRunner> Dispatcher<R> {
                     UNIT,
                     "--setenv=HOME=/root",
                     "--property=RuntimeMaxSec=3600",
+                    &out,
+                    &err,
                     CLI,
                     "upgrade-packages",
                     component.name(),
@@ -59,6 +64,7 @@ impl<R: CommandRunner> Dispatcher<R> {
                     .await
                     .map_err(|e| failed(&e))?;
                 if !output.success {
+                    let _ = std::fs::remove_file(log);
                     return Err((ErrorCode::Conflict, "an update is running".to_owned()));
                 }
             }
@@ -78,19 +84,11 @@ impl<R: CommandRunner> Dispatcher<R> {
             .run_with("apt", &["list", "--upgradable"], PLAIN, LOOK)
             .await
             .map_err(|e| failed(&e))?;
-        let log = self
-            .runner
-            .run(
-                "journalctl",
-                &["-u", UNIT, "-n", "200", "-o", "cat", "--no-pager"],
-            )
-            .await
-            .map_err(|e| failed(&e))?;
         Ok(DaemonResponse::Packages {
             report: PackageReport {
                 components: report(&dpkg.stdout, &list.stdout),
                 running: self.unit_active(UNIT).await?,
-                log: log.stdout,
+                log: tail(self.latest_log(RunKind::Packages)),
                 reboot_required: self.layout.root.join("var/run/reboot-required").exists(),
             },
         })

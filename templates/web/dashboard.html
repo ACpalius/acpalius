@@ -41,8 +41,8 @@
         <button type="button" class="btn-close" data-ui-dismiss="modal" aria-label="{{ t.close }}"></button>
       </div>
       <div class="modal-body">
-        <p>{{ t.wizard_intro }}</p>
         <p class="mb-2"><strong>{{ t.health_title }}: {{ health.score() }}%</strong></p>
+        <span class="acp-cardhelp">{% call ui::help("help-wizard", t.help_title, t.close) %}{{ t.wizard_intro }}{% endcall %}</span>
         <div class="acp-meter mb-3" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ health.score() }}"><span data-pct="{{ health.score() }}" data-level="{{ health.tone() }}"></span></div>
         {% include "web/parts/health_list.html" %}
       </div>

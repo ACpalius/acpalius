@@ -76,6 +76,7 @@ mod backups;
 mod cron;
 mod dashboard;
 mod dns;
+mod fetch;
 mod files;
 mod ftp;
 pub(crate) mod health;
@@ -116,6 +117,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .merge(site::routes())
         .merge(services::routes())
         .merge(files::routes())
+        .merge(fetch::routes())
         .merge(ssl::routes())
         .merge(dns::routes())
         .merge(cron::routes())

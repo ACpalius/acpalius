@@ -82,3 +82,16 @@ async fn purging_bans_one_host() {
         ["varnishadm ban req.http.host == app.example.com"]
     );
 }
+
+#[test]
+fn an_older_vcl_gets_the_probe_guard_first() {
+    for old in [
+        "sub vcl_recv {\n    return (pass);\n}\n",
+        "sub vcl_recv {\r\n}",
+    ] {
+        let new = super::guarded(old).expect("has vcl_recv");
+        assert!(new.find(super::PROBE_GUARD) < new.find('}'));
+        assert!(new.contains(super::PROBE_GUARD));
+    }
+    assert!(super::guarded("vcl 4.1;").is_none());
+}

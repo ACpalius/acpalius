@@ -100,7 +100,7 @@ pub(super) async fn site(
 
 #[derive(Deserialize)]
 pub(super) struct Name {
-    #[serde(default)]
+    #[serde(default, alias = "hostname")]
     check: String,
 }
 

@@ -1,0 +1,18 @@
+{% import "web/components/ui.html" as ui %}
+<div class="modal-header">
+  <h3 class="modal-title">{{ when }}</h3>
+  <button type="button" class="btn-close" data-ui-dismiss="modal" aria-label="{{ t.close }}"></button>
+</div>
+<div class="modal-body">
+  {% if let Some(log) = log %}<div class="acp-log"><pre>{{ log }}</pre></div>
+  {% else %}<p class="mb-0">{{ t.update_no_answer }}</p>{% endif %}
+</div>
+{% if log.is_some() %}
+<div class="modal-footer">
+  <a class="btn btn-white" href="/admin/runs/{{ kind }}/{{ id }}/download" download>{{ t.run_download }}</a>
+  <form method="post" action="/admin/runs/{{ kind }}/{{ id }}/delete" data-confirm="{{ t.run_delete_confirm }}">
+    {% call ui::csrf_field(csrf) %}{% endcall %}
+    <button class="btn btn-outline-danger">{{ t.run_delete }}</button>
+  </form>
+</div>
+{% endif %}

@@ -1,10 +1,4 @@
-
-| `users list`, `users delete NAME [--yes]` | The panel's accounts |
-| `sites list`, `sites delete DOMAIN [--yes]` | The sites |
-| `sites lets-encrypt DOMAIN [--no-www] [--dns]` | Let's Encrypt certificate |
-| `sites install-certificate DOMAIN --private-key F --certificate F` | A certificate you already have |
-
-Every command, and where each CloudPanel `clpctl` command went: [CLI.md](../CLI.md).# API and command line
+# API and command line
 
 ## API key
 **Admin Area → Security → API keys**: read only, or read and change, with allowed IP addresses. The key is shown once.
@@ -42,5 +36,12 @@ Changes are queued; follow them by the returned `job_id`. Billing systems such a
 | `update`, `update --check` | Upgrade, or only check |
 | `create-admin NAME`, `reset-password NAME`, `reset-2fa NAME` | Account recovery |
 | `setup-token` | First-run address |
+| `uninstall [--keep-data]` | Take ACpalius off the server |
+| `users list`, `users delete NAME [--yes]` | The panel's accounts |
+| `sites list`, `sites delete DOMAIN [--yes]` | The sites |
+| `sites lets-encrypt DOMAIN [--no-www] [--dns]` | Let's Encrypt certificate |
+| `sites install-certificate DOMAIN --private-key F --certificate F` | A certificate you already have |
 | `secret-key export` / `import` | The server's secret key |
 | `integrity check` / `accept` | File integrity |
+
+Every command, and where each CloudPanel `clpctl` command went: [CLI.md](../CLI.md).

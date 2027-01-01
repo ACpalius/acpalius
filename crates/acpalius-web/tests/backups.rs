@@ -23,6 +23,7 @@ const SERVER: Installed = Installed {
     mariadb: false,
     postgresql: false,
     redis: false,
+    memcached: false,
     varnish: false,
 };
 

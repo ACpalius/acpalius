@@ -1,9 +1,9 @@
 # İlk adımlar
 
-Gösterge panelindeki **"Sırada bunlar var"** kartı eksikleri size söyler. Önerilen sıra:
+İlk girişte açılan pencere ve gösterge panelindeki [sunucu sağlığı](Sunucu-Sagligi-ve-Araclar) puanı eksikleri söyler. Önerilen sıra:
 
 ## 1. Panele alan adı ve HTTPS verin
-**Yönetim Alanı → Ayarlar → Panel erişimi ve alan adı SSL**. Alan adınızın A kaydı sunucuyu gösterirken **"SSL al ve bu ada geç"** düğmesine basın. Panel HTTPS'e geçer ve 8870 portu kapanır. Elle ayar seçeneğinde port ve kendi sertifikanızı da verebilirsiniz.
+**Yönetim Alanı → Ayarlar → Sunucu kimliği**. "Sunucu adı (hostname)" alanına alan adınızı yazın; alanın altında adın bu sunucuyu gösterip göstermediği görünür. Gösteriyorsa **"SSL al ve bu ada geç"** düğmesine basın. Panel HTTPS'e geçer ve 8870 portu kapanır. Elle ayar seçeneğinde port ve kendi sertifikanızı da verebilirsiniz.
 
 > Alan adı verilene kadar panel kendi sertifikasını kullanır ve tarayıcı uyarır; bunu geciktirmeyin.
 

@@ -1,10 +1,4 @@
-
-| `users list`, `users delete AD [--yes]` | Panel hesapları |
-| `sites list`, `sites delete ALANADI [--yes]` | Siteler |
-| `sites lets-encrypt ALANADI [--no-www] [--dns]` | Let's Encrypt sertifikası |
-| `sites install-certificate ALANADI --private-key D --certificate D` | Elinizdeki sertifikayı kurar |
-
-Tüm komutlar ve CloudPanel `clpctl` komutlarının karşılıkları: [CLI.tr.md](../CLI.tr.md).# API ve komut satırı
+# API ve komut satırı
 
 ## API anahtarı
 **Yönetim Alanı → Güvenlik → API anahtarları**: yalnızca okuma ya da okuma ve değiştirme, izin verilen IP adresleri. Anahtar bir kez gösterilir.
@@ -42,5 +36,12 @@ Değişiklikler sıraya alınır; dönen `job_id` ile izlenir. WHMCS gibi sistem
 | `update`, `update --check` | Güncelle, yalnızca denetle |
 | `create-admin AD`, `reset-password AD`, `reset-2fa AD` | Hesap kurtarma |
 | `setup-token` | İlk kurulum adresi |
+| `uninstall [--keep-data]` | ACpalius'u sunucudan kaldır |
+| `users list`, `users delete AD [--yes]` | Panel hesapları |
+| `sites list`, `sites delete ALANADI [--yes]` | Siteler |
+| `sites lets-encrypt ALANADI [--no-www] [--dns]` | Let's Encrypt sertifikası |
+| `sites install-certificate ALANADI --private-key D --certificate D` | Elinizdeki sertifikayı kurar |
 | `secret-key export` / `import` | Gizli anahtar |
 | `integrity check` / `accept` | Dosya bütünlüğü |
+
+Tüm komutlar ve CloudPanel `clpctl` komutlarının karşılıkları: [CLI.tr.md](../CLI.tr.md).

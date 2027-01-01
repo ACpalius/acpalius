@@ -7,6 +7,7 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use acpalius_core::admin::RunKind;
 use acpalius_core::ipc::{DaemonResponse, ErrorCode};
 use acpalius_core::migrate::{
     ImportAction, ImportState, MigrateJob, PROGRESS_FILE, Progress, SCAN_FILE, SCAN_SINCE_FILE,
@@ -25,7 +26,7 @@ const LOG_LINES: &str = "300";
 /// The end of a log that still fits, with the site list, in one IPC frame.
 const LOG_BYTES: usize = 32 * 1024;
 
-fn tail(log: String) -> String {
+pub(super) fn tail(log: String) -> String {
     // What PAM and systemd say about their own housekeeping is not the move's.
     let mut log: String = log
         .split_inclusive('\n')
@@ -61,7 +62,7 @@ fn refuse<T>(code: ErrorCode, message: &str) -> Result<T, (ErrorCode, String)> {
 }
 
 impl<R: CommandRunner> Dispatcher<R> {
-    fn work_folder(&self) -> PathBuf {
+    pub(super) fn work_folder(&self) -> PathBuf {
         self.layout.root.join("var/lib/acpalius-backup-work")
     }
 
@@ -256,6 +257,7 @@ impl<R: CommandRunner> Dispatcher<R> {
                 let file = self.job_file(&job)?;
                 let _ = std::fs::remove_file(self.work_folder().join(SKIP_FILE));
                 let path = file.display().to_string();
+                let (log, [out, err]) = self.new_run(RunKind::Move).map_err(|e| failed(&e))?;
                 let started = runner
                     .run(
                         "systemd-run",
@@ -265,6 +267,8 @@ impl<R: CommandRunner> Dispatcher<R> {
                             "--unit",
                             UNIT,
                             "--setenv=HOME=/root",
+                            &out,
+                            &err,
                             CLI,
                             "server-import",
                             "run",
@@ -274,6 +278,7 @@ impl<R: CommandRunner> Dispatcher<R> {
                     .await;
                 if !matches!(&started, Ok(output) if output.success) {
                     let _ = std::fs::remove_file(&file);
+                    let _ = std::fs::remove_file(&log);
                     return refuse(ErrorCode::Internal, "the move could not be started");
                 }
                 tracing::info!(sites = job.domains.len(), "server move started");
@@ -281,14 +286,7 @@ impl<R: CommandRunner> Dispatcher<R> {
             }
         }
         state.running = running().await.map_err(|e| failed(&e))?;
-        let log = runner
-            .run(
-                "journalctl",
-                &["-u", UNIT, "-n", LOG_LINES, "--no-pager", "-o", "cat"],
-            )
-            .await
-            .map_err(|e| failed(&e))?;
-        state.log = tail(log.stdout);
+        state.log = tail(self.latest_log(RunKind::Move));
         state.progress = self.progress(state.running);
         Ok(DaemonResponse::ServerImport { state })
     }

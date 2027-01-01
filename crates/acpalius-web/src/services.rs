@@ -163,6 +163,21 @@ pub(crate) async fn edit_user(
 }
 
 /// Returns the job id.
+pub(crate) async fn set_memcached(
+    state: &AppState,
+    site: SiteId,
+    enabled: bool,
+    memory_mb: u32,
+) -> Result<i64, Refused> {
+    let memory = match enabled {
+        false => None,
+        true if !state.installed.memcached => return Err(Refused::NotInstalled),
+        true => Some(RedisMemory::new(memory_mb).map_err(|_| Refused::Invalid)?),
+    };
+    Ok(services::set_memcached(&state.pool, site, memory).await?)
+}
+
+/// Returns the job id.
 pub(crate) async fn set_redis(
     state: &AppState,
     site: SiteId,

@@ -328,12 +328,73 @@ fn page_cache_path(layout: &Layout, site: &Site) -> PathBuf {
 
 /// Before the server block: a store of the site's own, so that it can be
 /// emptied alone and no site reads another's pages.
-fn page_cache_zone(layout: &Layout, site: &Site) -> String {
+fn page_cache_zone(layout: &Layout, site: &Site, days: u16) -> String {
+    let (max, inactive) = if days > 0 {
+        ("1g", format!("{days}d"))
+    } else {
+        ("256m", "60m".to_owned())
+    };
     format!(
-        "fastcgi_cache_path \"{}\" levels=1:2 keys_zone={}:10m max_size=256m inactive=60m;\n\n",
+        "fastcgi_cache_path \"{}\" levels=1:2 keys_zone={}:10m max_size={max} inactive={inactive};\n\n",
         page_cache_path(layout, site).display(),
         page_cache_name(site)
     )
+}
+
+/// Query strings adverts and mail campaigns add; they do not change a page.
+const TRACKING: &str = "((utm_[a-z]+|fbclid|gclid|msclkid|yclid)=[^&]*(&|$))+$";
+
+/// The static HTML cache: every page a stranger can see is answered from the
+/// store for days, whatever the application says about caching. What it says
+/// about cookies is taken off the answer, so nobody is given somebody else's.
+fn static_cache_lines(site: &Site, days: u16, skip_paths: &str) -> Vec<String> {
+    let id = site.id.get();
+    let skip = format!("$acpalius_skip_{id}");
+    let uri = format!("$acpalius_uri_{id}");
+    let name = page_cache_name(site);
+    let mut lines = vec![
+        format!("set {skip} 0;"),
+        format!("set {uri} $request_uri;"),
+        format!("if ($query_string != \"\") {{ set {skip} 1; }}"),
+        format!("if ($args ~ \"^{TRACKING}\") {{ set {skip} 0; }}"),
+        format!("if ($request_uri ~ \"^([^?]*)\\?{TRACKING}\") {{ set {uri} $1; }}"),
+        format!("if ($request_method !~ ^(GET|HEAD)$) {{ set {skip} 1; }}"),
+        format!("if ($http_authorization != \"\") {{ set {skip} 1; }}"),
+        // Visitors carry counting cookies; only a sign-in or a cart is personal.
+        format!(
+            "if ($http_cookie ~* \"(sess|logged|auth|token|remember|comment_author|cart)\") {{ set {skip} 1; }}"
+        ),
+        format!(
+            "if ($request_uri ~* \"^/(wp-admin|wp-login|cart|checkout|my-account|admin|login|account)\") {{ set {skip} 1; }}"
+        ),
+    ];
+    let paths: Vec<String> = skip_paths
+        .lines()
+        .map(|path| path.replace('.', "\\."))
+        .collect();
+    if !paths.is_empty() {
+        let paths = paths.join("|");
+        lines.push(format!(
+            "if ($request_uri ~ \"^({paths})\") {{ set {skip} 1; }}"
+        ));
+    }
+    lines.extend([
+        format!("fastcgi_cache {name};"),
+        format!("fastcgi_cache_key \"$scheme$request_method$host{uri}\";"),
+        format!("fastcgi_cache_valid 200 301 {days}d;"),
+        "fastcgi_cache_valid 404 1m;".to_owned(),
+        "fastcgi_ignore_headers Set-Cookie Cache-Control Expires X-Accel-Expires;".to_owned(),
+        "fastcgi_cache_lock on;".to_owned(),
+        "fastcgi_cache_background_update on;".to_owned(),
+        "fastcgi_cache_use_stale error timeout updating http_500 http_503;".to_owned(),
+        format!("fastcgi_cache_bypass {skip};"),
+        format!("fastcgi_no_cache {skip};"),
+        format!(
+            "header_filter_by_lua_block {{ if ngx.var.acpalius_skip_{id} == \"0\" then ngx.header[\"Set-Cookie\"] = nil end }}"
+        ),
+        "add_header X-Cache $upstream_cache_status always;".to_owned(),
+    ]);
+    lines
 }
 
 /// Only plain visits by strangers are answered from the store: anything with a
@@ -646,9 +707,14 @@ pub fn compose_vhost(
     access.extend(address_lines(site, addresses));
     // Static sites and proxies have no PHP answers to keep.
     let cached = config.access.page_cache && site.kind.runs_php();
+    let days = config.access.page_cache_days;
     let zone = if cached {
-        access.extend(page_cache_lines(site));
-        page_cache_zone(layout, site)
+        access.extend(if days > 0 {
+            static_cache_lines(site, days, &config.access.page_cache_skip)
+        } else {
+            page_cache_lines(site)
+        });
+        page_cache_zone(layout, site, days)
     } else {
         String::new()
     };

@@ -20,7 +20,10 @@ ACpalius is an open-source web hosting control panel written in Rust that you ru
 
 ## The screen
 
-- **Top menu:** Dashboard, Sites, Users, Admin Area.
+- **Side menu:** Dashboard, Sites and Server (Components, Database engines, Backups, Isolation, Updates) and Management (Users, Security, Events, Tools, Settings). The installed version and a waiting update show at the bottom.
 - **Search:** finds any page, setting or help sentence. Shortcut: **Ctrl+K** (⌘K on a Mac).
 - **User menu:** account settings, two-factor login, language (English/Turkish), log out.
 - **Background tasks:** every change is queued as a task; the top of the page shows waiting / in progress / finished / failed.
+
+## Help text
+Longer explanations sit behind the **?** buttons.

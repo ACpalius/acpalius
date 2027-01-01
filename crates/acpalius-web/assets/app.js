@@ -13,12 +13,15 @@ document.addEventListener("alpine:init", () => {
       const dialog = this.$el;
       document.addEventListener("submit", (event) => {
         const button = event.submitter;
-        if (!button || !button.dataset.confirm || button.dataset.confirmed) return;
+        // The question may sit on the button or on its form.
+        const message = button?.dataset.confirm || event.target.dataset.confirm;
+        if (!button || !message || button.dataset.confirmed) return;
         event.preventDefault();
         this.form = event.target;
         this.button = button;
-        this.title = button.dataset.title;
-        this.message = button.dataset.confirm;
+        // The OK button is never left without a word.
+        this.title = button.dataset.title || button.textContent.trim();
+        this.message = message;
         this.expected = button.dataset.expect || "";
         this.typed = "";
         dialog.querySelector("input").value = "";

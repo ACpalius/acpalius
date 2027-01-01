@@ -305,6 +305,7 @@ async fn postgresql_settings_send_typed_requests_and_refuse_bad_numbers() {
 async fn redis_settings_send_typed_requests_and_refuse_anything_else() {
     let installed = Installed {
         redis: true,
+        memcached: true,
         ..Installed::default()
     };
     let panel = Panel::on(App::with_installed(installed).await).await;
@@ -628,6 +629,7 @@ async fn fine_settings_send_typed_requests_and_keep_the_basic_ones() {
     let installed = Installed {
         mariadb: true,
         redis: true,
+        memcached: true,
         ..Installed::default()
     };
     let panel = Panel::on(App::with_installed(installed).await).await;
@@ -1120,6 +1122,7 @@ async fn the_ssl_forms_send_one_typed_request_for_their_site() {
         mariadb: true,
         postgresql: true,
         redis: true,
+        memcached: true,
         varnish: true,
     };
     let panel = Panel::on(App::with_installed(installed).await).await;
@@ -1181,6 +1184,7 @@ async fn the_dns_forms_send_typed_records_of_their_own_site_and_account() {
         mariadb: true,
         postgresql: true,
         redis: true,
+        memcached: true,
         varnish: true,
     };
     let panel = Panel::on(App::with_installed(installed).await).await;
@@ -1307,6 +1311,7 @@ async fn the_cloudflare_encryption_forms_send_typed_requests() {
         mariadb: true,
         postgresql: true,
         redis: true,
+        memcached: true,
         varnish: true,
     };
     let panel = Panel::on(App::with_installed(installed).await).await;
@@ -1369,6 +1374,7 @@ async fn the_letsencrypt_form_sends_the_plan_of_the_person_asking() {
         mariadb: true,
         postgresql: true,
         redis: true,
+        memcached: true,
         varnish: true,
     };
     let panel = Panel::on(App::with_installed(installed).await).await;

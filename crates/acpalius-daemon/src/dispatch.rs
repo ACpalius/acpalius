@@ -118,6 +118,8 @@ pub struct Dispatcher<R> {
     wordpress_busy: std::sync::Mutex<std::collections::HashSet<SiteId>>,
     /// File transfers running now, by site.
     transfers: Transfers,
+    /// The latest download of each site into its folder.
+    fetches: fetch::Fetches,
 }
 
 type Transfers = Arc<std::sync::Mutex<std::collections::HashMap<SiteId, usize>>>;
@@ -173,6 +175,7 @@ impl<R: CommandRunner> Dispatcher<R> {
             acme_failed: std::sync::Mutex::default(),
             wordpress_busy: std::sync::Mutex::default(),
             transfers: Transfers::default(),
+            fetches: fetch::Fetches::default(),
             cloudflare: Arc::new(crate::dns::Http),
             acme: Arc::new(crate::acme::Network),
         }
@@ -501,6 +504,9 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
                 answer(self.wordpress_update(site_id).await)
             }
             DaemonRequest::ServerImport { action } => answer(self.server_import(action).await),
+            DaemonRequest::Runs { action } => answer(self.runs(action).await),
+            DaemonRequest::Fetch { action } => answer(self.fetch(action).await),
+            DaemonRequest::WarmCache { site_id } => answer(self.warm_cache(site_id).await),
             DaemonRequest::InstallApp { site_id, install } => {
                 answer(self.install_app(site_id, install).await)
             }
@@ -747,6 +753,7 @@ mod copy;
 mod cron;
 mod dbmanager;
 mod dns;
+mod fetch;
 mod ftp;
 mod heal;
 mod hostfix;
@@ -757,8 +764,10 @@ mod packages;
 mod rebuild;
 mod resolver;
 mod rootlogin;
+mod runs;
 mod stats;
 mod update;
+mod warm;
 pub(crate) use update::newer;
 mod wordpress;
 

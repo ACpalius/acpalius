@@ -58,7 +58,7 @@ macro_rules! entry {
     };
 }
 
-static ENTRIES: [Entry; 24] = [
+static ENTRIES: [Entry; 25] = [
     entry!("/", None, |t| t.dashboard, source!("dashboard.html")),
     entry!("/sites", None, |t| t.sites, source!("sites.html")),
     entry!(
@@ -147,7 +147,13 @@ static ENTRIES: [Entry; 24] = [
         "/sites/{id}/settings",
         Some("settings"),
         |t| t.settings,
-        source!("site/settings.html", "site/cache.html")
+        source!("site/settings.html")
+    ),
+    entry!(
+        "/sites/{id}/cache",
+        Some("cache"),
+        |t| t.cache,
+        source!("site/cache.html")
     ),
     entry!(
         "/sites/{id}/vhost",

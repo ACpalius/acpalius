@@ -1,8 +1,12 @@
-<a class="app-group" href="/admin">{{ t.admin_area }}</a>
+<span class="app-group">{{ t.menu_server }}</span>
 <a{% if section == "instance" %} class="active" aria-current="page"{% endif %} href="/admin/instance">{% include "web/icons/server.svg" %}<span>{{ t.instance }}</span></a>
 <a{% if section == "databases" %} class="active" aria-current="page"{% endif %} href="/admin/databases">{% include "web/icons/database.svg" %}<span>{{ t.database_engines }}</span></a>
-<a{% if section == "tools" %} class="active" aria-current="page"{% endif %} href="/admin/tools">{% include "web/icons/grid.svg" %}<span>{{ t.tools_title }}</span></a>
+<a{% if section == "backups" %} class="active" aria-current="page"{% endif %} href="/admin/backups">{% include "web/icons/archive.svg" %}<span>{{ t.backups }}</span></a>
+<a{% if section == "isolation" %} class="active" aria-current="page"{% endif %} href="/admin/isolation">{% include "web/icons/shield-lock.svg" %}<span>{{ t.iso_title }}</span></a>
+<a{% if section == "updates" %} class="active" aria-current="page"{% endif %} href="/admin/updates">{% include "web/icons/plug.svg" %}<span>{{ t.updates_title }}</span></a>
+<span class="app-group">{{ t.menu_manage }}</span>
 <a{% if section == "users" %} class="active" aria-current="page"{% endif %} href="/admin/users">{% include "web/icons/users.svg" %}<span>{{ t.users }}</span></a>
-<a{% if section == "events" %} class="active" aria-current="page"{% endif %} href="/admin/events">{% include "web/icons/bell.svg" %}<span>{{ t.events }}</span></a>
 <a{% if section == "security" %} class="active" aria-current="page"{% endif %} href="/admin/security">{% include "web/icons/shield-lock.svg" %}<span>{{ t.security }}</span></a>
+<a{% if section == "events" %} class="active" aria-current="page"{% endif %} href="/admin/events">{% include "web/icons/bell.svg" %}<span>{{ t.events }}</span></a>
+<a{% if section == "tools" %} class="active" aria-current="page"{% endif %} href="/admin/tools">{% include "web/icons/broom.svg" %}<span>{{ t.tools_title }}</span></a>
 <a{% if section == "settings" %} class="active" aria-current="page"{% endif %} href="/admin/settings">{% include "web/icons/settings.svg" %}<span>{{ t.settings }}</span></a>
