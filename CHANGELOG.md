@@ -2,6 +2,29 @@
 
 All notable changes. English first, Türkçe below each entry.
 
+## [1.4.24] - 2027-01-01
+
+### Added · Eklenenler
+
+- A Server health page: processor, memory, swap and disk now, graphs, busiest sites and system services.
+  Sunucu sağlığı sayfası: anlık işlemci, bellek, takas alanı ve disk, grafikler, en çok kaynak kullanan siteler ve sistem servisleri.
+- The bell opens the last 5 events in place.
+  Zil, son 5 olayı olduğu yerde açar.
+
+### Changed · Değişenler
+
+- The old "Server health" list of missing settings is now "Server setup"; "Database engines" is now "Databases".
+  Eksik ayar listesi olan eski "Sunucu sağlığı" artık "Sunucu kurulumu"; "Veritabanı motorları" artık "Veritabanları".
+- Updates has two tabs (ACpalius, services and packages) with release notes inside; it is reached from an icon at the bottom of the menu and from Tools.
+  Güncelleme sayfası iki sekmeli (ACpalius, servisler ve paketler), sürüm notları içinde; menünün altındaki simgeden ve Araçlar'dan açılır.
+
+### Fixed · Düzeltilenler
+
+- No "502 Bad Gateway" notice while the panel restarts during its own update (from the update after this one).
+  Panel kendini güncellerken yeniden başladığında "502 Bad Gateway" uyarısı çıkmaz (bu sürümden sonraki güncellemeden itibaren).
+- Chart values under the graphs stay on one line and no longer run out of the card.
+  Grafik altındaki değerler tek satırda kalır, kutudan taşmaz.
+
 ## [1.4.23] - 2027-01-01
 
 ### Added · Eklenenler

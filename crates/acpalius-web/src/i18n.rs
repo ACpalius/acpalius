@@ -142,7 +142,7 @@ texts! {
     site_type: "Site type", "Site türü";
     site_type_php: "PHP site", "PHP sitesi";
     site_type_wordpress: "WordPress site", "WordPress sitesi";
-    site_type_static: "Static HTML (brochure site)", "Statik HTML (tanıtım sitesi)";
+    site_type_static: "Static HTML", "Statik HTML";
     site_type_proxy: "Reverse proxy", "Ters vekil (reverse proxy)";
     site_type_hint: "WordPress is installed from the site's dashboard after it is created. A static site and a reverse proxy run no PHP.",
         "WordPress, site oluşturulduktan sonra sitenin gösterge panelinden kurulur. Statik site ve ters vekil PHP çalıştırmaz.";
@@ -616,7 +616,9 @@ texts! {
     ntfy_topic: "your-secret-topic", "gizli-konu-adiniz";
     permissions_reset: "Reset file permissions", "Dosya izinlerini sıfırla";
     permissions_reset_hint: "Gives every file in the project folder back to the site's account and sets folders to 755 and files to 644. Use it when uploads fail or the site shows permission errors.", "Proje klasöründeki her dosyayı sitenin hesabına geri verir; klasörleri 755, dosyaları 644 yapar. Yükleme başarısız olduğunda ya da site izin hatası verdiğinde kullanın.";
-    health_title: "Server health", "Sunucu sağlığı";
+    health_title: "Server setup", "Sunucu kurulumu";
+    server_health: "Server health", "Sunucu sağlığı";
+    see_all: "See all", "Hepsini gör";
     health_intro: "The server is scanned for settings that are wrong or missing. Do the open items to reach 100%.",
         "Sunucu, hatalı veya eksik ayarlar için taranır. %100'e ulaşmak için açık maddeleri tamamlayın.";
     health_scan: "Scan again", "Yeniden tara";
@@ -1087,7 +1089,7 @@ texts! {
     error_daemon: "The background service could not do it. Its log says why.",
         "Arka plan servisi bunu yapamadı. Nedeni servis günlüğünde.";
     error_short_password: "A password needs 8 to 128 characters.", "Parola 8 ile 128 karakter arasında olmalıdır.";
-    database_engines: "Database engines", "Veritabanı motorları";
+    database_engines: "Databases", "Veritabanları";
     databases_in_sites: "The databases of a site are managed in its own Databases tab.",
         "Sitelerin veritabanları her sitenin kendi Veritabanları sekmesinden yönetilir.";
     error_dns_not_here: "This name does not point to this server yet. Add an A record with this server's address at your DNS provider, wait a few minutes, and try again.", "Bu ad henüz bu sunucuyu göstermiyor. DNS sağlayıcınızda bu sunucunun adresiyle bir A kaydı ekleyin, birkaç dakika bekleyin ve yeniden deneyin.";

@@ -20,7 +20,7 @@ ACpalius, Rust ile yazılmış, kendi sunucunuza kurduğunuz açık kaynaklı bi
 
 ## Ekranın düzeni
 
-- **Sol menü:** Gösterge paneli, Siteler ve Sunucu (Bileşenler, Veritabanı motorları, Yedekler, İzolasyon, Güncellemeler) ve Yönetim (Kullanıcılar, Güvenlik, Olaylar, Araçlar, Ayarlar). Altında kurulu sürüm ve bekleyen güncelleme görünür.
+- **Sol menü:** Gösterge paneli, Siteler ve Sunucu (Sunucu sağlığı, Bileşenler, Veritabanları, Yedekler, İzolasyon) ve Yönetim (Kullanıcılar, Güvenlik, Olaylar, Araçlar, Ayarlar). Altında kurulu sürüm ve güncelleme simgesi (bekleyen sürümle) durur.
 - **Arama:** her sayfayı, ayarı ve yardım metnini bulur. Kısayol: **Ctrl+K** (Mac: ⌘K).
 - **Kullanıcı menüsü:** hesap ayarları, iki adımlı giriş, dil (Türkçe/İngilizce), çıkış.
 - **Arka plan işleri:** her değişiklik bir iş olarak sıraya girer; sayfanın üstünde "sırada / sürüyor / tamamlandı / başarısız" görünür.

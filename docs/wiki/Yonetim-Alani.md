@@ -3,25 +3,27 @@
 Yalnızca yöneticilere açıktır.
 
 ## Bileşenler
-- **Genel bakış:** sistem servisleri (başlat, durdur, yeniden başlat, yeniden yükle). Panelin kendi servisleri yalnızca yeniden başlatılabilir. Canlı grafikler ve çalışan süreçler gösterge panelindedir.
+- **Genel bakış:** sistem servisleri (başlat, durdur, yeniden başlat, yeniden yükle). Panelin kendi servisleri yalnızca yeniden başlatılabilir. Grafikler gösterge panelinde ve **Sunucu sağlığı** sayfasındadır.
 - **Servis ayarları:** PHP (hazır profiller: maksimum güvenlik, dengeli, maksimum performans; modüller; yönergeler; sürüm kurma/kaldırma), MariaDB, PostgreSQL, Redis, OpenResty. Her alan aralık denetimlidir; ham ayar dosyası düzenlenmez. "Varsayılanlara dön" vardır.
 - **Sunucuyu yeniden başlat:** *düzgün yeniden başlatma* (normalde bunu kullanın) ya da *sert sıfırlama* (yazılmamış veri kaybolabilir).
 
-## Yedekler, İzolasyon, Güncellemeler
-Her birinin menüde kendi bağlantısı vardır: [Yedekler](Yedekleme-ve-Tarama) · [İzolasyon](Izolasyon) · [Güncellemeler](Sunucu-Sagligi-ve-Araclar)
+## Sunucu sağlığı, Yedekler, İzolasyon
+Her birinin menüde kendi bağlantısı vardır: [Sunucu sağlığı](Sunucu-Sagligi-ve-Araclar) · [Yedekler](Yedekleme-ve-Tarama) · [İzolasyon](Izolasyon). [Güncellemeler](Sunucu-Sagligi-ve-Araclar) menünün altındaki fiş simgesinden açılır.
 
 Güncelleme ve sunucu taşıma günlükleri sayfa açılınca gösterilmez. Geçmiş listesinde durur; kayda tıklayınca pencerede açılır, oradan indirebilir ya da silebilirsiniz.
 
 ## Araçlar
-[Sunucu sağlığı, temizlik](Sunucu-Sagligi-ve-Araclar) · [Sunucu taşı](Sunucu-Tasima)
+[Sunucu kurulumu, temizlik](Sunucu-Sagligi-ve-Araclar) · [Sunucu taşı](Sunucu-Tasima)
 
-## Veritabanı motorları
+## Veritabanları
 Performans profili (düşük bellek / dengeli / yoğun trafik) ve veritabanı yöneticisi.
 
 ## Kullanıcılar ve roller
 [Güvenlik ve kullanıcılar](Guvenlik-ve-Kullanicilar).
 
 ## Olaylar
+Üstteki zil son 5 olayı açar; **Hepsini gör** sayfaya götürür.
+
 Tek sayfada sekmeler: sistem olayları, denetim kayıtları (CSV indirilebilir), arka plan işleri. Satıra tıklayınca ayrıntı açılır. Aynı uyarı sayaçlı tek satırdır; **Çözüldü olarak işaretle** eskileri soluklaştırır, yeniden olursa yeni sorun olarak görünür.
 
 ## Güvenlik

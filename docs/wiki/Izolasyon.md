@@ -21,4 +21,4 @@ Her sitenin bellek ve süreç sınırına ne kadar yaklaştığı, çekirdeğin 
 Her hesabın yeni siteleri için **varsayılan profili** ve **bütçesi** (toplam bellek ve disk) vardır. Site yöneticisi kendisine verilenden büyük profil seçemez. Yöneticilerde bütçe yoktur.
 
 ## Disk sınırı uygulanmıyorsa
-Sitelerin diski kotasız bağlanmışsa uyarı çıkar. [Sunucu sağlığı](Sunucu-Sagligi-ve-Araclar) sayfasındaki **Disk kotalarını aç** düğmesini kullanın.
+Sitelerin diski kotasız bağlanmışsa uyarı çıkar. [Sunucu kurulumu](Sunucu-Sagligi-ve-Araclar) sayfasındaki **Disk kotalarını aç** düğmesini kullanın.

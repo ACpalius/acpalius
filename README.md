@@ -100,7 +100,7 @@ Passkeys, TOTP and recovery codes · Argon2id · the password again before dange
 | **Malware scan** | **Linux Malware Detect**: scan every file, only what changed in the last days, or one folder. Administrators schedule a nightly scan of all sites; site users scan their own site by hand. Report only, nothing is moved or deleted |
 | **Automation** | Typed **cron jobs** as systemd timers (PHP script, Laravel `schedule:run`, Symfony console) with run-now and last exit code; read-only **log viewer** (OpenResty and PHP: tail, filter, download) |
 | **Server** | Live CPU, memory, disk and process view from cgroups, service control, nftables firewall, CrowdSec bans, performance profiles, disk watchdog (85 % warning, 92 % emergency clean-up), notifications (Telegram, Discord, webhook, SMTP) |
-| **Isolation and health** | Limit profiles (hosting plans) with per-account budgets; a server health score with fixes; clean up; updates of the panel, services and operating system |
+| **Isolation and health** | Limit profiles (hosting plans) with per-account budgets; a server health page, a setup score with fixes; clean up; updates of the panel, services and operating system |
 | **Server moves** | From CloudPanel, cPanel, Plesk (the last two not yet tried on real servers) or over FTP, with files, databases and a live log ([guide](docs/MIGRATE.md)) |
 | **People** | Admin and Site Manager roles, **custom roles with permissions** (for example a staff role that can see every site but not change it), Argon2id passwords, optional TOTP two-factor login, API keys with IP allow-lists, audit log |
 | **Interface** | Hand-written CSS, English and Turkish, **deep search** that finds any page, setting or help sentence as you type |

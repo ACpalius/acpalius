@@ -3,25 +3,27 @@
 Administrators only.
 
 ## Components
-- **Overview:** system services (start, stop, restart, reload). The panel's own services can only be restarted. Live graphs and processes are on the dashboard.
+- **Overview:** system services (start, stop, restart, reload). The panel's own services can only be restarted. Graphs are on the dashboard and on **Server health**.
 - **Service settings:** PHP (ready-made profiles: maximum security, balanced, maximum performance; modules; directives; install and remove versions), MariaDB, PostgreSQL, Redis, OpenResty. Every field is range-checked; raw configuration files are not edited. "Back to defaults" is there.
 - **Restart server:** *graceful restart* (use this normally) or *hard reset* (unwritten data can be lost).
 
-## Backups, Isolation, Updates
-Each has its own menu entry: [Backups](Backups-and-Scans) · [Isolation](Isolation) · [Updates](Server-Health-and-Tools)
+## Server health, Backups, Isolation
+Each has its own menu entry: [Server health](Server-Health-and-Tools) · [Backups](Backups-and-Scans) · [Isolation](Isolation). [Updates](Server-Health-and-Tools) open from the plug icon at the bottom of the menu.
 
 Update and server-move logs are not shown when a page opens. They are listed as a history; click an entry to read it in a window, where you can download or delete it.
 
 ## Tools
-[Server health, clean up](Server-Health-and-Tools) · [Move a server](Server-Move)
+[Server setup, clean up](Server-Health-and-Tools) · [Move a server](Server-Move)
 
-## Database engines
+## Databases
 Performance profile (low memory / balanced / high traffic) and the database manager.
 
 ## Users and roles
 See [Security and users](Security-and-Users).
 
 ## Events
+The bell at the top opens the last 5 events; **See all** goes to the page.
+
 Tabs on one page: system events, audit log (export as CSV), background tasks. Click a line for its details. A repeated warning is one row with a count; **Mark as solved** greys the earlier ones and a new occurrence shows as a new problem.
 
 ## Security

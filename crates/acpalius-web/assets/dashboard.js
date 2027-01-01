@@ -171,6 +171,21 @@
       if (container.querySelector(".acp-plot:hover")) continue;
       draw(container, last.times, last[container.dataset.chart]);
     }
+    const latest = (list) => list?.reduce((sum, s) => sum + (s.values.at(-1) ?? 0), 0) ?? 0;
+    const now = {
+      cpu: latest(last.cpu),
+      memory: latest(last.memory.slice(0, 1)),
+      swap: latest(last.memory.slice(1, 2)),
+      disk: last.disk_used_pct,
+    };
+    for (const [key, value] of Object.entries(now)) {
+      const text = document.querySelector(`[data-now="${key}"]`);
+      if (!text || !last.times.length) continue;
+      text.textContent = `${Math.round(value)}%`;
+      const bar = document.querySelector(`[data-now-bar="${key}"]`);
+      bar.style.width = `${Math.min(value, 100)}%`;
+      bar.dataset.level = value >= 92 ? "danger" : value >= 85 ? "warn" : "ok";
+    }
     bars(document.getElementById("sites-memory"), last.sites, "memory_mb");
     bars(document.getElementById("sites-cpu"), last.sites, "cpu_pct");
     document.getElementById("disk-used").textContent = `${last.disk_used_pct}%`;

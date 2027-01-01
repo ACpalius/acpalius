@@ -1,0 +1,19 @@
+<section class="acp-core" aria-label="{{ t.system_summary }}">
+  {% if let Some(server) = system %}
+  <div class="acp-core-head">
+    <div class="acp-core-name">
+      <h2><span class="acp-pulse" aria-hidden="true"></span>{{ server.info.hostname }}</h2>
+      <p>{{ server.info.os }}, {{ server.info.kernel }}</p>
+    </div>
+    <div class="acp-core-uptime"><span>{{ t.uptime }}</span><strong>{{ server.uptime }}</strong></div>
+  </div>
+  <dl class="acp-core-facts">
+    <div><dt>{{ t.processor }}</dt><dd>{{ server.info.cores }} {{ t.cores }}<small>{{ server.info.cpu_model }}</small></dd></div>
+    <div><dt>RAM</dt><dd>{{ server.ram }}<small>Swap {{ server.swap }}</small></dd></div>
+    <div><dt>Disk</dt><dd>{{ server.disk }}{% if server.info.ssd %}<small>SSD</small>{% endif %}</dd></div>
+    <div><dt>IPv4</dt><dd>{% if let Some(address) = server.info.ipv4 %}{{ address }}{% else %}–{% endif %}<small>IPv6 {% if let Some(address) = server.info.ipv6 %}{{ address }}{% else %}–{% endif %}</small></dd></div>
+  </dl>
+  {% else %}
+  <p class="mb-0">{{ t.daemon_silent }}</p>
+  {% endif %}
+</section>

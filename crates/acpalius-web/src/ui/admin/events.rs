@@ -137,6 +137,33 @@ pub(super) async fn page(
     ))
 }
 
+/// Newest notifications, for the bell in the header.
+#[derive(askama::Template)]
+#[template(path = "web/admin/recent.html")]
+struct RecentTemplate {
+    t: &'static crate::i18n::Texts,
+    recent: Vec<(events::Event, usize, bool)>,
+    more: bool,
+}
+
+const RECENT: usize = 5;
+
+pub(super) async fn recent(
+    _: CurrentUser,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Page {
+    let solved = events::resolved(&state.pool).await?;
+    let mut recent = grouped(events::latest(&state.pool, SHOWN).await?, &solved);
+    let more = recent.len() > RECENT;
+    recent.truncate(RECENT);
+    render(&RecentTemplate {
+        t: crate::i18n::from_request(&headers),
+        recent,
+        more,
+    })
+}
+
 #[derive(serde::Deserialize)]
 pub(super) struct Nothing {}
 

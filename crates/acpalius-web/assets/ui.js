@@ -319,9 +319,14 @@
     (document.querySelector(".acp-toasts") || document.querySelector("main") || document.body).prepend(alert);
   };
   const where = (detail) => `${detail.requestConfig.verb.toUpperCase()} ${detail.requestConfig.path}`;
+  // An update restarts the panel under the page that watches it.
+  const restarting = (event) => event.detail.elt?.closest?.("[data-restarts]");
   document.addEventListener("htmx:responseError", (event) => {
+    if (restarting(event)) return;
     const { xhr } = event.detail;
     say(`HTTP ${xhr.status} ${xhr.statusText}: ${where(event.detail)}`);
   });
-  document.addEventListener("htmx:sendError", (event) => say(`No answer from the panel: ${where(event.detail)}`));
+  document.addEventListener("htmx:sendError", (event) => {
+    if (!restarting(event)) say(`No answer from the panel: ${where(event.detail)}`);
+  });
 })();

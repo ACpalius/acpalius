@@ -228,13 +228,13 @@ pub(crate) async fn check(
             Area::Updates,
             !waiting(true),
             t.health_php_updates,
-            "/admin/updates",
+            "/admin/updates?tab=packages",
         );
         add(
             Area::Updates,
             !waiting(false),
             t.health_package_updates,
-            "/admin/updates",
+            "/admin/updates?tab=packages",
         );
     }
     add(

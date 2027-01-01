@@ -1,6 +1,6 @@
 # First steps
 
-The first-run window and the [server health](Server-Health-and-Tools) score on the dashboard show what is missing. Recommended order:
+The first-run window and the [server setup](Server-Health-and-Tools) score on the dashboard show what is missing. Recommended order:
 
 ## 1. Give the panel a domain and HTTPS
 **Admin Area → Settings → Server identity**. Type your domain in "Server name (hostname)"; below it the panel shows whether the name points to this server. If it does, press **"Get SSL and switch to this name"**. The panel moves to HTTPS and port 8870 closes. Manual setup lets you pick a port and your own certificate.

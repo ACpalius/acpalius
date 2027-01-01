@@ -888,7 +888,15 @@ select.form-select-sm { background-position: calc(100% - 16px) 12px, calc(100% -
 /* Time and every series on one line, each value keeping its place. */
 .u-legend { white-space: nowrap; overflow-x: auto; }
 .u-legend .u-series { display: inline-block; white-space: nowrap; }
-.u-legend .u-value { display: inline-block; min-width: 5ch; font-variant-numeric: tabular-nums; }
+.u-legend .u-value { display: inline-block; min-width: 4ch; font-variant-numeric: tabular-nums; }
+/* The legend is one line no wider than its card; uPlot would let it grow past it. */
+.acp-chart .uplot { width: 100%; }
+.acp-chart .u-legend { font-family: var(--cp-font-body); font-size: var(--fs-xs); }
+.acp-chart .u-legend .u-series { margin-right: 0; padding: 2px 4px; }
+.acp-chart .u-legend .u-series > * { padding: 2px 1px; }
+.acp-chart .u-legend .u-marker { margin-right: 3px; }
+.acp-chart .u-legend .u-series:first-child th { display: none; }
+@media (max-width: 575px) { .acp-chart .u-legend { white-space: normal; } }
 
 :is(h1, h2, h3, h4) .modal { font-weight: 400; font-size: var(--fs-base); text-align: left; white-space: normal; }
 

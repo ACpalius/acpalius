@@ -1,13 +1,18 @@
-# Sunucu sağlığı ve araçlar
+# Sunucu sağlığı, kurulumu ve araçlar
 
 **Yönetim Alanı → Araçlar** (yönetici). Buradaki işlerden hiçbiri kendiliğinden çalışmaz.
 
 ## Sunucu sağlığı
+Sol menüde kendi bağlantısı vardır. İşlemci, bellek, takas alanı ve diskin o anki durumu, çalışma süresi ve donanım, işlemci, bellek, disk okuma/yazma, ağ ve yük grafikleri (15 dakikadan 24 saate), en çok kaynak kullanan siteler ve sistem servislerinin durumu.
+
+## Sunucu kurulumu
 Sunucuyu eksik ya da yanlış ayarlar için tarar: yöneticilerin iki adımlı girişi, panel alan adı, güvenlik duvarı, zararlı yazılım taraması (başarısız son gece taraması dahil), veritabanı yöneticisi, root girişi, şifresiz FTP, Let's Encrypt deneme kipi, bildirim kanalı, yedekler ve sunucu dışı kopya, sitelerin HTTPS ve PHP sürümleri, disk kotası, sunucu adı, dolu disk, takas alanı, bekleyen yeniden başlatma ve güncellemeler.
 
 Her maddede düzeltileceği yere bağlantı vardır. Takas alanı ve disk kotası tek düğmeyle açılır. Puan gösterge panelinde görünür. İlk girişte önerilen ayarlar bir pencerede açılır; **Bir daha gösterme** ile kapatılır.
 
 ## Güncelleme
+Sol menünün altındaki küçük fiş simgesinden ya da Araçlar’dan açılır. İki sekme vardır: **ACpalius** (panel ve sürüm notları) ve **Servisler ve paketler**.
+
 Panel, kullandığı servisler (PHP, OpenResty, MariaDB, PostgreSQL, Redis, Varnish, CrowdSec, Pure-FTPd, OpenSSH, OpenSSL) ve işletim sistemi ayrı ayrı denetlenip güncellenir.
 
 - Sunucu günde bir kez yenilik arar ve bildirim verir; düğmeye basmadan hiçbir şey kurulmaz.

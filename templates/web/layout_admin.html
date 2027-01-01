@@ -1,7 +1,7 @@
 {% extends "web/layout.html" %}
 {% import "web/components/ui.html" as ui %}
 
-{% block title %}{% if section == "instance" %}{{ t.instance }}{% elif section == "databases" %}{{ t.database_engines }}{% elif section == "users" %}{{ t.users }}{% elif section == "events" %}{{ t.events }}{% elif section == "backups" %}{{ t.backups }}{% elif section == "isolation" %}{{ t.iso_title }}{% elif section == "updates" %}{{ t.updates_title }}{% elif section == "security" %}{{ t.security }}{% elif section == "settings" %}{{ t.settings }}{% elif section == "tools" %}{{ t.tools_title }}{% else %}{{ t.admin_area }}{% endif %} · {{ t.admin_area }} · ACpalius{% endblock %}
+{% block title %}{% if section == "instance" %}{{ t.instance }}{% elif section == "databases" %}{{ t.database_engines }}{% elif section == "server" %}{{ t.server_health }}{% elif section == "users" %}{{ t.users }}{% elif section == "events" %}{{ t.events }}{% elif section == "backups" %}{{ t.backups }}{% elif section == "isolation" %}{{ t.iso_title }}{% elif section == "updates" %}{{ t.updates_title }}{% elif section == "security" %}{{ t.security }}{% elif section == "settings" %}{{ t.settings }}{% elif section == "tools" %}{{ t.tools_title }}{% else %}{{ t.admin_area }}{% endif %} · {{ t.admin_area }} · ACpalius{% endblock %}
 
 {% block shell %}
 {% if let Some(token) = csrf %}
@@ -26,11 +26,16 @@
     {% endif %}
   </div>
   <div class="app-header-right">
-    <a class="app-header-item" href="/admin/events#notifications" title="{{ t.unread_notifications }}: {{ unread }} · {{ t.jobs_active }}: {{ jobs }}">
-      {% include "web/icons/bell.svg" %}<span class="visually-hidden">{{ t.unread_notifications }}</span>
-      <span class="badge {% if unread > 0 %}bg-primary{% else %}bg-secondary-lt{% endif %}" data-unread>{{ unread }}</span>
-      {% if jobs > 0 %}<span class="badge bg-secondary-lt" title="{{ t.jobs_active }}">⟳ {{ jobs }}</span>{% endif %}
-    </a>
+    {% if admin %}
+    <details class="app-user app-bell">
+      <summary class="app-header-item" title="{{ t.unread_notifications }}: {{ unread }} · {{ t.jobs_active }}: {{ jobs }}" hx-get="/admin/events/recent" hx-target="next .app-user-menu">
+        {% include "web/icons/bell.svg" %}<span class="visually-hidden">{{ t.unread_notifications }}</span>
+        <span class="badge {% if unread > 0 %}bg-primary{% else %}bg-secondary-lt{% endif %}" data-unread>{{ unread }}</span>
+        {% if jobs > 0 %}<span class="badge bg-secondary-lt" title="{{ t.jobs_active }}">⟳ {{ jobs }}</span>{% endif %}
+      </summary>
+      <div class="app-user-menu"></div>
+    </details>
+    {% endif %}
     {% include "web/parts/language.html" %}
     {% include "web/parts/user_menu.html" %}
   </div>
@@ -39,7 +44,7 @@
 <main class="app-main">
   <div class="app-container">
     <div class="acp-page-header">
-      <h1 class="app-page-title">{% if section == "instance" %}{{ t.instance }}{% elif section == "databases" %}{{ t.database_engines }}{% elif section == "users" %}{{ t.users }}{% elif section == "events" %}{{ t.events }}{% elif section == "backups" %}{{ t.backups }}{% elif section == "isolation" %}{{ t.iso_title }}{% elif section == "updates" %}{{ t.updates_title }}{% elif section == "security" %}{{ t.security }}{% elif section == "settings" %}{{ t.settings }}{% elif section == "tools" %}{{ t.tools_title }}{% endif %}</h1>
+      <h1 class="app-page-title">{% if section == "instance" %}{{ t.instance }}{% elif section == "databases" %}{{ t.database_engines }}{% elif section == "users" %}{{ t.users }}{% elif section == "events" %}{{ t.events }}{% elif section == "backups" %}{{ t.backups }}{% elif section == "isolation" %}{{ t.iso_title }}{% elif section == "updates" %}{{ t.updates_title }}{% elif section == "security" %}{{ t.security }}{% elif section == "settings" %}{{ t.settings }}{% elif section == "tools" %}{{ t.tools_title }}{% elif section == "server" %}{{ t.server_health }}{% endif %}</h1>
     </div>
     {% if let Some(message) = error %}<div class="alert alert-danger" role="alert">{{ message }}</div>{% endif %}
     {% if done %}<div class="alert alert-success" role="status">{{ t.change_done }}</div>{% endif %}

@@ -3,26 +3,12 @@
 
 {% block section %}
 <nav class="nav nav-pills mb-3" aria-label="{{ t.updates_title }}">
-  <a class="nav-link{% if tab == "updates" %} active{% endif %}" href="/admin/updates">{{ t.updates_title }}</a>
-  <a class="nav-link{% if tab == "notes" %} active{% endif %}" href="/admin/updates?tab=notes">{{ t.release_notes }}</a>
+  <a class="nav-link{% if tab == "panel" %} active{% endif %}" href="/admin/updates">ACpalius</a>
+  <a class="nav-link{% if tab == "packages" %} active{% endif %}" href="/admin/updates?tab=packages">{{ t.updates_packages }}</a>
 </nav>
-
-{% if tab == "notes" %}
-{% for note in notes %}
-<div class="card mb-3">
-  {% call ui::card_header(note.version) %}<span class="text-secondary ms-auto">{{ note.date }}</span>{% endcall %}
-  <div class="card-body">
-    {% for group in note.groups %}
-    <h3 class="h4">{{ group.title }}</h3>
-    <ul>{% for item in group.items %}<li>{{ item }}</li>{% endfor %}</ul>
-    {% endfor %}
-  </div>
-</div>
-{% endfor %}
-{% else %}
-<div id="updates-live" hx-disinherit="*"{% if live %} hx-get="/admin/updates" hx-trigger="every 3s" hx-select="#updates-live" hx-target="#updates-live" hx-swap="outerHTML"{% endif %}>
+<div id="updates-live" data-restarts hx-disinherit="*"{% if live %} hx-get="/admin/updates?tab={{ tab }}" hx-trigger="every 3s" hx-select="#updates-live" hx-target="#updates-live" hx-swap="outerHTML"{% endif %}>
 {% if started %}<div class="alert alert-success" role="status">{{ t.update_started }}</div>{% endif %}
-
+{% if tab == "panel" %}
 <div class="card mb-3">
   {% call ui::card_header(t.panel_update) %}{% endcall %}
   <div class="card-body">
@@ -61,6 +47,22 @@
   </div>
 </div>
 
+<div class="card mb-3" id="release-notes" hx-preserve="true">
+  {% call ui::card_header(t.release_notes) %}{% endcall %}
+  <div class="card-body acp-processes">
+    {% for note in notes %}
+    <details{% if loop.first %} open{% endif %}>
+      <summary class="py-1"><strong>{{ note.version }}</strong> <span class="text-secondary">{{ note.date }}</span></summary>
+      {% for group in note.groups %}
+      <h3 class="h4 mt-2">{{ group.title }}</h3>
+      <ul>{% for item in group.items %}<li>{{ item }}</li>{% endfor %}</ul>
+      {% endfor %}
+    </details>
+    {% endfor %}
+  </div>
+</div>
+{% let title = t.run_history_panel %}{% let kind = "update" %}{% let runs = &updates %}{% include "web/admin/run_history.html" %}
+{% else %}
 {% if let Some(report) = report %}
 {% if report.reboot_required %}<div class="alert alert-warning" role="status">{{ t.packages_reboot }}</div>{% endif %}
 <div class="card mb-3">
@@ -116,9 +118,8 @@
 </div>
 {% endif %}
 {% endif %}
-{% let title = t.run_history_panel %}{% let kind = "update" %}{% let runs = &updates %}{% include "web/admin/run_history.html" %}
 {% let title = t.run_history_packages %}{% let kind = "packages" %}{% let runs = &upgrades %}{% include "web/admin/run_history.html" %}
+{% endif %}
 </div>
 {% include "web/admin/run_modal.html" %}
-{% endif %}
 {% endblock %}

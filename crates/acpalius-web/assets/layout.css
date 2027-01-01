@@ -152,6 +152,9 @@ a.app-header-item:hover, button.app-header-item:hover, summary.app-header-item:h
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-md);
 }
+.app-bell .app-user-menu { width: 340px; max-width: 92vw; max-height: 70vh; overflow-y: auto; }
+.app-bell .dropdown-item { display: block; }
+@media (max-width: 575px) { .app-bell { position: static; } }
 .dropdown-header { padding: 8px 10px; color: var(--cp-text-muted); font-size: var(--fs-sm); }
 .dropdown-item {
   display: flex;

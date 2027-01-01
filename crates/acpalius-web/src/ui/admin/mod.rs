@@ -38,6 +38,7 @@ mod redis;
 mod roles;
 mod runs;
 mod security;
+mod server;
 mod settings;
 mod tools;
 mod tweaks;
@@ -238,6 +239,8 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/admin/security/crowdsec/whitelist", post(guard::whitelist))
         .route("/admin/security/unban", post(security::unban))
         .route("/admin/events", get(events::page))
+        .route("/admin/events/recent", get(events::recent))
+        .route("/admin/server", get(server::page))
         .route("/admin/events/audit.csv", get(events::audit_csv))
         .route("/admin/events/read", post(events::mark_read))
         .route("/admin/events/resolve", post(events::resolve))

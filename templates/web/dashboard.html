@@ -12,25 +12,7 @@
     + {{ t.add_new }}
   </button>
 {% endcall %}
-<section class="acp-core" aria-label="{{ t.system_summary }}">
-  {% if let Some(server) = system %}
-  <div class="acp-core-head">
-    <div class="acp-core-name">
-      <h2><span class="acp-pulse" aria-hidden="true"></span>{{ server.info.hostname }}</h2>
-      <p>{{ server.info.os }}, {{ server.info.kernel }}</p>
-    </div>
-    <div class="acp-core-uptime"><span>{{ t.uptime }}</span><strong>{{ server.uptime }}</strong></div>
-  </div>
-  <dl class="acp-core-facts">
-    <div><dt>{{ t.processor }}</dt><dd>{{ server.info.cores }} {{ t.cores }}<small>{{ server.info.cpu_model }}</small></dd></div>
-    <div><dt>RAM</dt><dd>{{ server.ram }}<small>Swap {{ server.swap }}</small></dd></div>
-    <div><dt>Disk</dt><dd>{{ server.disk }}{% if server.info.ssd %}<small>SSD</small>{% endif %}</dd></div>
-    <div><dt>IPv4</dt><dd>{% if let Some(address) = server.info.ipv4 %}{{ address }}{% else %}–{% endif %}<small>IPv6 {% if let Some(address) = server.info.ipv6 %}{{ address }}{% else %}–{% endif %}</small></dd></div>
-  </dl>
-  {% else %}
-  <p class="mb-0">{{ t.daemon_silent }}</p>
-  {% endif %}
-</section>
+{% include "web/parts/server_band.html" %}
 {% include "web/parts/totals.html" %}
 {% if wizard %}
 <div class="modal modal-blur fade" id="modal-setup" tabindex="-1" aria-labelledby="modal-setup-title" aria-hidden="true" data-ui-autoshow>
@@ -58,58 +40,7 @@
   </div>
 </div>
 {% endif %}
-<div class="d-flex flex-wrap align-items-center gap-3 mb-2">
-  <h2 class="h3 mb-0">{{ t.monitoring }}</h2>
-  <div class="btn-group ms-auto" role="group" aria-label="{{ t.time_range }}" id="ranges">
-    {% for range in ranges %}
-    <button type="button" class="btn btn-sm btn-white{% if range.as_str() == "1h" %} active{% endif %}" data-range="{{ range.as_str() }}">{{ range.as_str() }}</button>
-    {% endfor %}
-  </div>
-</div>
-
-<div class="row g-3 mb-3" id="charts" data-empty="{{ t.no_data_yet }}" data-down="{{ t.daemon_silent }}"
-     data-name-user="{{ t.series_user }}"
-     data-name-system="{{ t.series_system }}"
-     data-name-iowait="{{ t.series_iowait }}"
-     data-name-memory="{{ t.series_memory }}"
-     data-name-swap="{{ t.series_swap }}"
-     data-name-read="{{ t.series_read }}"
-     data-name-write="{{ t.series_write }}"
-     data-name-rx="{{ t.series_rx }}"
-     data-name-tx="{{ t.series_tx }}">
-  <div class="col-lg-6"><div class="card h-100"><div class="card-body">
-    <h3 class="card-title">{{ t.chart_cpu }}</h3>
-    <div class="acp-chart" data-chart="cpu" data-max="100" data-unit="%"></div>
-  </div></div></div>
-  <div class="col-lg-6"><div class="card h-100"><div class="card-body">
-    <h3 class="card-title">{{ t.chart_memory }}</h3>
-    <div class="acp-chart" data-chart="memory" data-max="100" data-unit="%"></div>
-  </div></div></div>
-  <div class="col-lg-6"><div class="card h-100"><div class="card-body">
-    <div class="d-flex flex-wrap align-items-baseline gap-2">
-      <h3 class="card-title">{{ t.chart_disk }}</h3>
-      <span class="text-secondary ms-auto">{{ t.disk_used }}: <strong id="disk-used">–</strong></span>
-    </div>
-    <div class="acp-meter" role="img" aria-label="{{ t.disk_used }}"><span id="disk-bar" data-level="ok"></span></div>
-    <div class="acp-chart" data-chart="disk_io" data-unit=" MB/s"></div>
-  </div></div></div>
-  <div class="col-lg-6"><div class="card h-100"><div class="card-body">
-    <h3 class="card-title">{{ t.chart_network }}</h3>
-    <div class="acp-chart" data-chart="network" data-unit=" MB/s"></div>
-  </div></div></div>
-  <div class="col-lg-6"><div class="card h-100"><div class="card-body">
-    <h3 class="card-title">{{ t.chart_load }}</h3>
-    <div class="acp-chart" data-chart="load" data-unit=""></div>
-  </div></div></div>
-  <div class="col-lg-6"><div class="card h-100"><div class="card-body">
-    <h3 class="card-title">{{ t.chart_sites }}</h3>
-    <div class="row g-3">
-      <div class="col-sm-6"><div class="text-secondary mb-1">RAM (MB)</div><div id="sites-memory"></div></div>
-      <div class="col-sm-6"><div class="text-secondary mb-1">CPU (%)</div><div id="sites-cpu"></div></div>
-    </div>
-  </div></div></div>
-</div>
-
+{% include "web/parts/charts.html" %}
 
 {# ── Yeni ekle: bir site ya da bir kullanıcı ───────────────────── #}
 <div class="modal modal-blur fade" id="modal-add-new" tabindex="-1" aria-labelledby="modal-add-new-title" aria-hidden="true">

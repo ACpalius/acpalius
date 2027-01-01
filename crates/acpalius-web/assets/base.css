@@ -86,7 +86,7 @@ dl, dd { margin: 0; }
   .d-lg-none { display: none !important; }
 }
 @media (min-width: 1200px) {
-  .col-xl-4 { width: 33.3333%; }
+  .col-xl-4 { width: 33.3333%; } .col-xl-6 { width: 50%; }
 }
 
 /* Display and flex */

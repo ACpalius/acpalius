@@ -1,0 +1,10 @@
+{% import "web/components/ui.html" as ui %}
+{% for (event, repeats, _) in recent %}
+<a class="dropdown-item d-block{% if event.unread %} acp-unread{% endif %}" href="/admin/events?tab=system&id={{ event.id }}#detail">
+  <span class="d-block text-wrap text-break">{% if event.severity == "critical" %}{% call ui::badge("err", t.severity_critical) %}{% endcall %} {% elif event.severity == "warning" %}{% call ui::badge("warn", t.severity_warning) %}{% endcall %} {% endif %}{{ event.message|truncate(110) }}</span>
+  <small class="text-secondary">{{ event.at }}{% if *repeats > 1 %} · ×{{ repeats }}{% endif %}</small>
+</a>
+{% else %}
+<span class="dropdown-item text-secondary">{{ t.no_events }}</span>
+{% endfor %}
+{% if more %}<div class="dropdown-divider"></div><a class="dropdown-item" href="/admin/events#notifications">{{ t.see_all }}</a>{% endif %}

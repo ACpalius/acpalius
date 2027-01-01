@@ -202,16 +202,12 @@ pub(super) async fn page(
     let live = info.as_ref().is_none_or(|info| info.running)
         || report.as_ref().is_some_and(|report| report.running);
     let started = !view.started.is_empty() && !live;
-    let tab = if view.tab == "notes" {
-        "notes"
+    let tab = if view.tab == "packages" {
+        "packages"
     } else {
-        "updates"
+        "panel"
     };
-    let notes = if tab == "notes" {
-        notes(CHANGELOG, t.code_tag == "tr")
-    } else {
-        Vec::new()
-    };
+    let notes = notes(CHANGELOG, t.code_tag == "tr");
     let updates = history(&state, RunKind::Update).await;
     let upgrades = history(&state, RunKind::Packages).await;
     let frame = Frame::new(&state, &headers, user, &outcome).await;
@@ -243,7 +239,7 @@ async fn packages_order(
     order_within(
         state,
         user,
-        PAGE,
+        "/admin/updates?tab=packages",
         "packages.update",
         what,
         request,

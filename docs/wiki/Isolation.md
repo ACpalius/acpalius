@@ -21,4 +21,4 @@ Each site shows how close it is to its memory and process limits, and how often 
 Each account has a **default profile** for new sites and a **budget** (total memory and disk). A site manager cannot pick a bigger profile than the one given. Administrators have no budget.
 
 ## When disk limits are not enforced
-A warning appears when the disk of the sites is mounted without quotas. Use **Turn on disk quotas** on [Server health](Server-Health-and-Tools).
+A warning appears when the disk of the sites is mounted without quotas. Use **Turn on disk quotas** on [Server setup](Server-Health-and-Tools).

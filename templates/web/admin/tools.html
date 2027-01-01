@@ -11,6 +11,12 @@
   <span class="acp-cardhelp">{% call ui::help("help-tool-tool_health_text", t.help_title, t.close) %}{{ t.tool_health_text }}{% endcall %}</span>
   </div>
   <div class="acp-tool-wrap">
+  <a class="acp-tool" href="/admin/updates">
+    <span class="acp-tool-head">{% include "web/icons/plug.svg" %}</span>
+    <span class="acp-tool-name">{{ t.updates_title }}</span>
+  </a>
+  </div>
+  <div class="acp-tool-wrap">
   <a class="acp-tool" href="/admin/cleanup">
     <span class="acp-tool-head">{% include "web/icons/broom.svg" %}</span>
     <span class="acp-tool-name">{{ t.cleanup_title }}</span>

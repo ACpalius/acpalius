@@ -33,12 +33,25 @@ pub(super) fn routes() -> Router<AppState> {
 }
 
 /// The summary card, with sizes already in words.
-struct System {
-    info: SystemInfo,
-    uptime: String,
-    ram: String,
-    swap: String,
-    disk: String,
+pub(super) struct System {
+    pub info: SystemInfo,
+    pub uptime: String,
+    pub ram: String,
+    pub swap: String,
+    pub disk: String,
+}
+
+pub(super) async fn system(state: &AppState, t: &Texts) -> Option<System> {
+    match ipc_client::request(&state.daemon_socket, DaemonRequest::SystemInfo, WAIT).await {
+        Some(DaemonResponse::SystemInfo { info }) => Some(System {
+            uptime: uptime(t, info.uptime_secs),
+            ram: size(info.ram_mb),
+            swap: size(info.swap_mb),
+            disk: format!("{} / {}", size(info.disk_used_mb), size(info.disk_total_mb)),
+            info,
+        }),
+        _ => None,
+    }
 }
 
 /// `1536` MB as `1.5 GB`.
@@ -87,17 +100,7 @@ async fn dashboard(user: CurrentUser, State(state): State<AppState>, headers: He
         return redirect("/sites");
     }
     let t = i18n::from_request(&headers);
-    let system =
-        match ipc_client::request(&state.daemon_socket, DaemonRequest::SystemInfo, WAIT).await {
-            Some(DaemonResponse::SystemInfo { info }) => Some(System {
-                uptime: uptime(t, info.uptime_secs),
-                ram: size(info.ram_mb),
-                swap: size(info.swap_mb),
-                disk: format!("{} / {}", size(info.disk_used_mb), size(info.disk_total_mb)),
-                info,
-            }),
-            _ => None,
-        };
+    let system = system(&state, t).await;
     let accounts = accounts::list_users(&state.pool).await?;
     let sites = panel::list_sites(&state.pool).await?;
     let totals = Some(Totals::of(&sites, Some(accounts.len())));

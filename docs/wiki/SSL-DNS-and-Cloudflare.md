@@ -7,7 +7,7 @@
 
 "Include www" is ticked by default; untick it when `www` does not point at the server or the site's www setting is off ([Troubleshooting](Troubleshooting)). A progress bar shows the percent and the step. On failure the `Let's Encrypt: ...` line gives the real reason.
 
-**Behind Cloudflare's proxy (orange cloud):** with your Cloudflare account connected the domain is proven by a DNS record. Without it, a site with no certificate answers the proof on port 443 too; Cloudflare's "Full (strict)" mode still needs the account. With the orange cloud on, visitors see Cloudflare's certificate. Certificates renew themselves; a failed renewal shows on the page and in notifications. Then turn on **"Redirect HTTP to HTTPS"**.
+**Behind Cloudflare's proxy (orange cloud):** with your Cloudflare account connected the domain is proven by a DNS record. Without it, a site with no certificate answers the proof on port 443 too; Cloudflare's "Full (strict)" mode still needs the account. With the orange cloud on, visitors see Cloudflare's certificate. Certificates the panel obtained renew themselves from 30 days before they end, retried every 12 hours; a failure shows on the page and in notifications, and you can press the button to get one yourself. Uploaded certificates are not renewed. Then turn on **"Redirect HTTP to HTTPS"**.
 
 ## Cloudflare Origin CA
 Behind Cloudflare you can issue a long-lived Origin certificate (15 years, 1 year, 90 days). The **encryption mode** is changed on the same tab.
