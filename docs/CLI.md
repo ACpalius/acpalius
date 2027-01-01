@@ -1,4 +1,4 @@
-| `db:show:master-credentials` | No command. |# Command line: `acpalius-cli`
+# Command line: `acpalius-cli`
 
 `acpalius-cli` is the shell tool of ACpalius. Run it **as root** on the server.
 It does the same things the panel does, for scripts and for the day the panel
