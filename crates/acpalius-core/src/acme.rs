@@ -159,6 +159,9 @@ pub struct AcmeProgress {
     pub running: bool,
     pub stage: AcmeStage,
     pub error: String,
+    /// What Let's Encrypt reported about a failed proof, in its own words.
+    #[serde(default)]
+    pub detail: String,
 }
 
 /// The settings row that says Let's Encrypt's test servers are used.

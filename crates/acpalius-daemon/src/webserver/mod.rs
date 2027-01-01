@@ -284,6 +284,10 @@ fn challenge_location(layout: &Layout) -> String {
     )
 }
 
+fn challenge_file(id: SiteId) -> String {
+    format!("acme-{}.conf", id.file_stem())
+}
+
 /// What serves a site over HTTPS: the certificate files only root can read
 /// and, when asked, the redirect from plain HTTP.
 fn tls_lines(layout: &Layout, site: &Site, tls: TlsSettings) -> Vec<String> {
@@ -879,6 +883,8 @@ impl<R: CommandRunner> VhostWriter<R> {
         // Before the vhost that names it.
         self.write_password_file(site.id, &config.access).await?;
         self.write_rule_files(site.id, &config.access).await?;
+        // One left by a daemon that stopped mid-order would shadow the site.
+        remove_if_exists(&self.layout.vhost_dir.join(challenge_file(site.id)))?;
         let staged = StagedFile::write(target.clone(), candidate, &text)?;
 
         // Next to the main config so its relative includes keep resolving.
@@ -990,6 +996,43 @@ impl<R: CommandRunner> VhostWriter<R> {
 
     /// Takes the vhost out of service. It is put back if OpenResty refuses
     /// the configuration without it or cannot reload.
+    /// While a domain is being proven, answers its names on 443 too, with the
+    /// certificate and key given. A proxy in front (Cloudflare "Full") asks
+    /// over HTTPS, and a site without a certificate refuses the handshake.
+    pub async fn open_challenge(
+        &self,
+        id: SiteId,
+        names: &[String],
+        cert: &Path,
+        key: &Path,
+    ) -> Result<PathBuf, ApplyError> {
+        let text = format!(
+            "server {{\n    listen 443 ssl;\n    listen [::]:443 ssl;\n    server_name {};\n    ssl_certificate \"{}\";\n    ssl_certificate_key \"{}\";\n    {}\n    location / {{ return 404; }}\n}}\n",
+            names.join(" "),
+            cert.display(),
+            key.display(),
+            challenge_location(&self.layout),
+        );
+        let _guard = self.lock.lock().await;
+        let path = self.layout.vhost_dir.join(challenge_file(id));
+        fs::write(&path, text)?;
+        if let Err(error) = self.test_and_reload().await {
+            remove_if_exists(&path)?;
+            return Err(error);
+        }
+        Ok(path)
+    }
+
+    pub async fn close_challenge(&self, id: SiteId) -> Result<(), ApplyError> {
+        let _guard = self.lock.lock().await;
+        let path = self.layout.vhost_dir.join(challenge_file(id));
+        if !path.try_exists()? {
+            return Ok(());
+        }
+        fs::remove_file(&path)?;
+        self.test_and_reload().await
+    }
+
     pub async fn remove(&self, id: SiteId) -> Result<(), ApplyError> {
         let _guard = self.lock.lock().await;
         let name = format!("{}.conf", id.file_stem());

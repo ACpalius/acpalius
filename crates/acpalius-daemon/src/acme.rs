@@ -345,19 +345,20 @@ impl<'a> Client<'a> {
     }
 
     /// Waits until the authorization is valid.
-    pub async fn wait_valid(&mut self, url: &str) -> Result<(), AcmeProblem> {
+    pub async fn wait_valid(&mut self, url: &str) -> Result<(), (AcmeProblem, String)> {
         for _ in 0..POLLS {
-            let found = json_of(&self.post(url, None).await?);
+            let reply = self.post(url, None).await.map_err(|p| (p, String::new()))?;
+            let found = json_of(&reply);
             match found["status"].as_str() {
                 Some("valid") => return Ok(()),
                 Some("pending" | "processing") => tokio::time::sleep(self.poll).await,
                 _ => {
                     tracing::warn!(detail = %found["challenges"], "the domain could not be proven");
-                    return Err(AcmeProblem::Challenge);
+                    return Err((AcmeProblem::Challenge, refusal_detail(&found)));
                 }
             }
         }
-        Err(AcmeProblem::Challenge)
+        Err((AcmeProblem::Challenge, String::new()))
     }
 
     /// Sends the request and returns the address of the certificate.
@@ -394,6 +395,22 @@ pub fn csr_der(pem: &str) -> Option<Vec<u8>> {
         .filter(|line| !line.is_empty() && !line.starts_with("-----"))
         .collect();
     BASE64.decode(body.as_bytes()).ok()
+}
+
+/// What Let's Encrypt says it saw when it refused a name, e.g. the address it
+/// asked and the status that came back.
+fn refusal_detail(authorization: &serde_json::Value) -> String {
+    let detail = authorization["challenges"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find_map(|challenge| challenge["error"]["detail"].as_str())
+        .unwrap_or_default();
+    detail
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(500)
+        .collect()
 }
 
 #[cfg(test)]

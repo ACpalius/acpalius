@@ -81,7 +81,7 @@
     <h4 class="card-title">{{ t.db_admin_title }}</h4>
     <span class="acp-cardhelp">{% call ui::help("help-databases-2", t.help_title, t.close) %}{{ t.db_admin_text }}{% endcall %}</span>
     {% for engine in installed.engines() %}
-    <form method="post" action="/admin/databases/admin-login" class="row g-2 align-items-end mb-2">
+    <form method="post" action="/admin/databases/admin-login" class="row g-2 align-items-center mb-2">
       {% call ui::csrf_field(csrf) %}{% endcall %}
       <input type="hidden" name="engine" value="{{ engine.as_str() }}">
       <div class="col-md-2"><strong>{% if engine.as_str() == "mariadb" %}MariaDB{% else %}PostgreSQL{% endif %}</strong></div>

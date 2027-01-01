@@ -472,6 +472,8 @@ struct ProgressTemplate {
     percent: u8,
     stage: &'static str,
     error: &'static str,
+    /// Let's Encrypt's own words about a failed proof.
+    detail: String,
     next: u32,
 }
 
@@ -494,6 +496,7 @@ async fn progress(
     };
     let t = i18n::from_request(&headers);
     let known = progress_of(&state, site.id).await;
+    let detail = known.as_ref().map(|k| k.detail.clone()).unwrap_or_default();
     let (view_state, percent, stage, code) = match known {
         Some(AcmeProgress {
             running: true,
@@ -525,6 +528,7 @@ async fn progress(
         percent,
         stage: t.le_stage(stage.code()),
         error: t.error(&code).unwrap_or(t.error_daemon),
+        detail,
         next: query.n + 1,
     })?;
     if view_state == "ok" {

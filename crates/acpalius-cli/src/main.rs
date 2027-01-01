@@ -532,7 +532,7 @@ async fn run(cli: Cli) -> Result<(), CliError> {
                 password_to_file: false,
                 files: import::Files::Folder(files),
                 sql: sql.into_iter().collect(),
-                verifiers: Vec::new(),
+                keep: Vec::new(),
                 php,
                 memory,
                 htaccess: true,

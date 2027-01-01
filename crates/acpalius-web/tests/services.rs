@@ -148,14 +148,56 @@ async fn a_new_password_replaces_the_hash() {
 
     let reply = app
         .submit(
-            &format!("/sites/1/databases/{}/password", before.id),
+            &format!("/sites/1/databases/{}/users/0", before.id),
             &login,
-            &[],
+            &[("generate", "yes")],
         )
         .await;
     assert_eq!(shown_password(&reply.body).len(), 32);
     let after = &services::list_databases(&app.pool, id).await.unwrap()[0];
     assert_ne!(after.verifier, before.verifier);
+}
+
+#[tokio::test]
+async fn a_database_takes_more_users_which_can_be_changed_and_removed() {
+    let (app, login, id) = with_site(ALL).await;
+    app.submit(
+        "/sites/1/databases",
+        &login,
+        &[("engine", "mariadb"), ("name", "shop")],
+    )
+    .await;
+    let database = services::list_databases(&app.pool, id).await.unwrap()[0].id;
+    let form = [
+        ("database", database.to_string()),
+        ("user", "reader".to_owned()),
+        ("access", "ro".to_owned()),
+    ];
+    let form: Vec<(&str, &str)> = form.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    let reply = app.submit("/sites/1/databases/users", &login, &form).await;
+    assert_eq!(shown_password(&reply.body).len(), 32);
+    let before = services::list_databases(&app.pool, id).await.unwrap()[0].others[0].clone();
+    assert!(before.read_only && before.user.as_str() == "s1_reader");
+
+    let page = app.get("/sites/1/databases", Some(&login)).await.body;
+    assert!(page.contains(&format!("?edit={database}-{}", before.id)));
+    let page = app
+        .get(
+            &format!("/sites/1/databases?edit={database}-{}", before.id),
+            Some(&login),
+        )
+        .await
+        .body;
+    assert!(page.contains("value=\"s1_reader\""));
+
+    // Only the permission is saved: the password stays.
+    let uri = format!("/sites/1/databases/{database}/users/{}", before.id);
+    app.submit(&uri, &login, &[("access", "rw")]).await;
+    let after = services::list_databases(&app.pool, id).await.unwrap()[0].others[0].clone();
+    assert!(!after.read_only && after.verifier == before.verifier);
+
+    app.submit(&format!("{uri}/delete"), &login, &[]).await;
+    assert!(services::list_databases(&app.pool, id).await.unwrap()[0].others[0].deleting);
 }
 
 #[tokio::test]
@@ -198,7 +240,10 @@ async fn redis_is_turned_on_with_a_memory_limit() {
 async fn the_panel_shows_only_what_the_server_has() {
     let (app, login, _) = with_site(Installed::default()).await;
     // The tabs are always there; without the server they offer nothing.
-    let page = app.get("/sites/1/databases", Some(&login)).await.body;
+    let page = app
+        .get("/sites/1/databases?add=database", Some(&login))
+        .await
+        .body;
     assert!(!page.contains("name=\"engine\""));
     let page = app.get("/sites/1/cache", Some(&login)).await.body;
     assert!(!page.contains("action=\"/sites/1/cache\""));
@@ -221,7 +266,10 @@ async fn the_panel_shows_only_what_the_server_has() {
         &[("engine", "mariadb"), ("name", "shop")],
     )
     .await;
-    let page = app.get("/sites/1/databases", Some(&login)).await.body;
+    let page = app
+        .get("/sites/1/databases?add=database", Some(&login))
+        .await
+        .body;
     assert!(page.contains("name=\"engine\""));
     let all = app.get("/admin/databases", Some(&login)).await.body;
     // The server's engines only; a site's databases stay in its own tab.

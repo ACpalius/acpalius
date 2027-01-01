@@ -112,6 +112,8 @@ fn credential(engine: DbEngine, site: i64, suffix: &str) -> (Database, String) {
         verifier: DbVerifier::parse(engine, credential.verifier.as_str()).unwrap(),
         status: DatabaseStatus::Pending,
         created_at: String::new(),
+        read_only: false,
+        others: Vec::new(),
     };
     (database, credential.password)
 }

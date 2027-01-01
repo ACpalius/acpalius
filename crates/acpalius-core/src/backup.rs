@@ -526,7 +526,9 @@ impl RunItem {
         let name = self.name == Self::FILES
             || self.name.strip_prefix("db_").is_some_and(|db| {
                 (1..=64).contains(&db.len())
-                    && db.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                    && db
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
             });
         let snapshot = (8..=64).contains(&self.snapshot.len())
             && self.snapshot.bytes().all(|b| b.is_ascii_hexdigit());

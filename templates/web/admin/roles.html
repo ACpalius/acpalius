@@ -39,8 +39,8 @@
       </div>
       {% endif %}
     </div>
-    <div class="col-md-4"><input class="form-control" type="password" name="password" autocomplete="current-password" placeholder="{{ t.current_password }}" aria-label="{{ t.current_password }}" required></div>
-    <div class="col-md-3"><input class="form-control" name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="2FA" aria-label="2FA"></div>
+    <div class="col-md-6"><input class="form-control" type="password" name="password" autocomplete="current-password" placeholder="{{ t.current_password }}" aria-label="{{ t.current_password }}" required></div>
+    <div class="col-md-6"><input class="form-control" name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="2FA" aria-label="2FA"></div>
     <div class="col-12 acp-actions"><button class="btn btn-md btn-primary">{{ t.save }}</button></div>
   </form>
   <form method="post" action="/admin/roles/{{ role.id }}/delete" class="card-footer d-flex gap-2 align-items-center">
@@ -65,8 +65,8 @@
       <label class="form-check d-block"><input class="form-check-input" type="checkbox" name="sites_view" checked> <strong>{{ t.perm_sites_view }}</strong></label>
       <label class="form-check d-block mt-2"><input class="form-check-input" type="checkbox" name="sites_edit"> <strong>{{ t.perm_sites_edit }}</strong></label>
     </div>
-    <div class="col-md-4"><input class="form-control" type="password" name="password" autocomplete="current-password" placeholder="{{ t.current_password }}" aria-label="{{ t.current_password }}" required></div>
-    <div class="col-md-3"><input class="form-control" name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="2FA" aria-label="2FA"></div>
+    <div class="col-md-6"><input class="form-control" type="password" name="password" autocomplete="current-password" placeholder="{{ t.current_password }}" aria-label="{{ t.current_password }}" required></div>
+    <div class="col-md-6"><input class="form-control" name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="2FA" aria-label="2FA"></div>
     <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.role_new }}</button></div>
   </form>
 </div>

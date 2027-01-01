@@ -31,7 +31,7 @@
           </select>
         {% endcall %}
       </div>
-      <div class="col-md-2 acp-actions align-self-end">
+      <div class="col-md-auto acp-actions align-self-end">
         <button class="btn btn-md btn-primary">{{ t.logs_refresh }}</button>
         <a class="btn btn-md btn-white" href="/sites/{{ site.id }}/logs/download?source={{ logs.source }}&amp;q={{ logs.q|urlencode }}">{{ t.logs_download }}</a>
       </div>

@@ -72,30 +72,94 @@ pub(crate) async fn add_database(
     })
 }
 
-pub(crate) async fn reset_password(
+/// A further sign-in for a MariaDB database.
+pub(crate) async fn add_user(
     state: &AppState,
     site: SiteId,
     database_id: i64,
+    suffix: &str,
     chosen: Option<&str>,
+    read_only: bool,
 ) -> Result<NewPassword, Refused> {
-    let database = services::list_databases(&state.pool, site)
-        .await?
-        .into_iter()
-        .find(|database| database.id == database_id)
-        .ok_or(DbError::NotFound)?;
+    let user = DbName::new(site, suffix).map_err(|_| Refused::Invalid)?;
+    let database = find_database(state, site, database_id).await?;
     let engine = database.engine();
+    if engine != DbEngine::Mariadb {
+        return Err(Refused::Invalid);
+    }
     let credential = credential_for(engine, chosen)?.ok_or(Refused::Invalid)?;
-    let job_id =
-        services::set_database_verifier(&state.pool, site, database_id, &credential.verifier)
-            .await?;
+    let job_id = services::add_database_user(
+        &state.pool,
+        site,
+        database_id,
+        &user,
+        &credential.verifier,
+        read_only,
+    )
+    .await?;
     Ok(NewPassword {
         database_id,
         job_id,
         engine,
         name: database.name,
-        user: database.user,
+        user,
         password: credential.password,
     })
+}
+
+async fn find_database(
+    state: &AppState,
+    site: SiteId,
+    database_id: i64,
+) -> Result<services::Database, Refused> {
+    Ok(services::list_databases(&state.pool, site)
+        .await?
+        .into_iter()
+        .find(|database| database.id == database_id)
+        .ok_or(DbError::NotFound)?)
+}
+
+/// Saves one sign-in; `user_id` 0 is the database's own. `password`: `None`
+/// keeps it, an empty one makes a new one. What is to be shown once comes back.
+pub(crate) async fn edit_user(
+    state: &AppState,
+    site: SiteId,
+    database_id: i64,
+    user_id: i64,
+    password: Option<&str>,
+    read_only: bool,
+) -> Result<Option<NewPassword>, Refused> {
+    let database = find_database(state, site, database_id).await?;
+    let engine = database.engine();
+    let user = database
+        .accounts()
+        .into_iter()
+        .find(|(id, ..)| *id == user_id)
+        .map(|(_, user, _)| user.clone())
+        .ok_or(DbError::NotFound)?;
+    // PostgreSQL's user owns its database: there is nothing to narrow.
+    let read_only = read_only && engine == DbEngine::Mariadb;
+    let credential = match password {
+        Some(chosen) => Some(credential_for(engine, Some(chosen))?.ok_or(Refused::Invalid)?),
+        None => None,
+    };
+    let job_id = services::set_database_user(
+        &state.pool,
+        site,
+        database_id,
+        user_id,
+        credential.as_ref().map(|new| &new.verifier),
+        read_only,
+    )
+    .await?;
+    Ok(credential.map(|credential| NewPassword {
+        database_id,
+        job_id,
+        engine,
+        name: database.name,
+        user,
+        password: credential.password,
+    }))
 }
 
 /// Returns the job id.

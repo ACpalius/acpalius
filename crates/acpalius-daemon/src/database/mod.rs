@@ -49,6 +49,34 @@ async fn send<R: CommandRunner>(runner: &R, engine: DbEngine, sql: &str) -> Resu
     }
 }
 
+/// The further MariaDB sign-ins: made, changed or dropped.
+fn others_sql(database: &Database, pattern: &str) -> String {
+    database
+        .others
+        .iter()
+        .map(|one| {
+            let user = one.user.as_str();
+            if one.deleting {
+                return format!("DROP USER IF EXISTS `{user}`@`localhost`;\n");
+            }
+            format!(
+                "CREATE OR REPLACE USER `{user}`@`localhost` IDENTIFIED BY PASSWORD '{secret}';\n\
+                 GRANT {what} ON `{pattern}`.* TO `{user}`@`localhost`;\n",
+                secret = one.verifier.as_str(),
+                what = privileges(one.read_only)
+            )
+        })
+        .collect()
+}
+
+fn privileges(read_only: bool) -> &'static str {
+    if read_only {
+        "SELECT, SHOW VIEW"
+    } else {
+        "ALL PRIVILEGES"
+    }
+}
+
 fn apply_sql(database: &Database) -> String {
     let name = database.name.as_str();
     let user = database.user.as_str();
@@ -60,8 +88,10 @@ fn apply_sql(database: &Database) -> String {
             format!(
                 "CREATE DATABASE IF NOT EXISTS `{name}` CHARACTER SET utf8mb4;\n\
                  CREATE OR REPLACE USER `{user}`@`localhost` IDENTIFIED BY PASSWORD '{secret}';\n\
-                 GRANT ALL PRIVILEGES ON `{pattern}`.* TO `{user}`@`localhost`;\n\
-                 DROP USER IF EXISTS `{manager}`@`localhost`;\n",
+                 GRANT {what} ON `{pattern}`.* TO `{user}`@`localhost`;\n\
+                 {others}DROP USER IF EXISTS `{manager}`@`localhost`;\n",
+                what = privileges(database.read_only),
+                others = others_sql(database, &pattern),
                 manager = manager_user(database.id)
             )
         }
@@ -88,10 +118,17 @@ fn remove_sql(database: &Database) -> String {
     let name = database.name.as_str();
     let user = database.user.as_str();
     match database.engine() {
-        DbEngine::Mariadb => format!(
-            "DROP DATABASE IF EXISTS `{name}`;\nDROP USER IF EXISTS `{user}`@`localhost`;\n\
-             DROP USER IF EXISTS `{manager}`@`localhost`;\n"
-        ),
+        DbEngine::Mariadb => {
+            let others: String = database
+                .others
+                .iter()
+                .map(|one| format!("DROP USER IF EXISTS `{}`@`localhost`;\n", one.user.as_str()))
+                .collect();
+            format!(
+                "DROP DATABASE IF EXISTS `{name}`;\nDROP USER IF EXISTS `{user}`@`localhost`;\n\
+                 {others}DROP USER IF EXISTS `{manager}`@`localhost`;\n"
+            )
+        }
         DbEngine::Postgresql => {
             // What the role left in the shared databases would keep it alive.
             let owned = format!(
@@ -116,11 +153,22 @@ fn remove_sql(database: &Database) -> String {
 fn limits_sql(database: &Database, isolation: Isolation) -> String {
     let user = database.user.as_str();
     match database.engine() {
-        DbEngine::Mariadb => format!(
-            "ALTER USER `{user}`@`localhost` WITH MAX_USER_CONNECTIONS {} MAX_QUERIES_PER_HOUR {};\n",
-            isolation.db_connections(),
-            isolation.db_queries_per_hour()
-        ),
+        DbEngine::Mariadb => std::iter::once(user)
+            .chain(
+                database
+                    .others
+                    .iter()
+                    .filter(|one| !one.deleting)
+                    .map(|one| one.user.as_str()),
+            )
+            .map(|user| {
+                format!(
+                    "ALTER USER `{user}`@`localhost` WITH MAX_USER_CONNECTIONS {} MAX_QUERIES_PER_HOUR {};\n",
+                    isolation.db_connections(),
+                    isolation.db_queries_per_hour()
+                )
+            })
+            .collect(),
         DbEngine::Postgresql => {
             let connections = match isolation.db_connections() {
                 0 => "-1".to_owned(),

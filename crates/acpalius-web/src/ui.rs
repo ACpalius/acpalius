@@ -399,6 +399,11 @@ async fn server_ip(state: &AppState) -> Result<String, AppError> {
 struct PageQuery {
     #[serde(default)]
     error: String,
+    /// The databases tab: which form is open.
+    #[serde(default)]
+    add: String,
+    #[serde(default)]
+    edit: String,
 }
 
 async fn login_page(

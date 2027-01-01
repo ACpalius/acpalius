@@ -2,6 +2,22 @@
 
 All notable changes. English first, Türkçe below each entry.
 
+## [1.4.20] - 2027-01-01
+
+### Added · Eklenenler
+
+- The Databases tab is managed by user: a database takes more users (MariaDB), each with its own password and read/write or read-only access; click a name to change them.
+  Veritabanları sekmesi kullanıcı yönetimi gibi çalışır: bir veritabanına birden çok kullanıcı eklenir (MariaDB), her birinin parolası ve okuma/yazma veya salt okunur yetkisi ayrıdır; değiştirmek için ada tıklayın.
+
+### Fixed · Düzeltilenler
+
+- Moving a server keeps database names, user names and passwords as they were, when the names are free on this server.
+  Sunucu taşımada veritabanı adları, kullanıcı adları ve parolalar, bu sunucuda boştaysa aynen korunur.
+- Let's Encrypt behind Cloudflare: a site without a certificate answers the proof on port 443 too, and a failed proof shows what Let's Encrypt reported. Cloudflare's "Full (strict)" mode still needs a connected Cloudflare account.
+  Cloudflare arkasında Let's Encrypt: sertifikasız site doğrulamayı 443 portunda da yanıtlar; başarısız doğrulamada Let's Encrypt'in bildirdiği hata gösterilir. Cloudflare "Full (strict)" modu için yine bağlı bir Cloudflare hesabı gerekir.
+- Misaligned tables, forms, tabs and empty card areas across the panel, on desktop and phone.
+  Panelde masaüstü ve telefonda kayan tablo, form, sekme ve boş kart alanları düzeltildi.
+
 ## [1.4.19] - 2027-01-01
 
 ### Fixed · Düzeltilenler

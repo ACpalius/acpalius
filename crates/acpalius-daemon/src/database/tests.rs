@@ -20,6 +20,8 @@ fn database(engine: DbEngine, verifier: &str) -> Database {
         verifier: DbVerifier::parse(engine, verifier).unwrap(),
         status: DatabaseStatus::Pending,
         created_at: String::new(),
+        read_only: false,
+        others: Vec::new(),
     }
 }
 
@@ -197,4 +199,25 @@ async fn nothing_but_digits_follows_the_limit_keywords() {
             || matches!(c, ' ' | '_' | ';' | '\n')),
         "{tail:?}"
     );
+}
+
+#[test]
+fn further_users_are_granted_what_they_may_do_and_go_with_the_database() {
+    use acpalius_core::db::services::DbUser;
+
+    let hash = "*0123456789012345678901234567890123456789";
+    let mut database = database(DbEngine::Mariadb, hash);
+    let user = |name: &str, read_only, deleting| DbUser {
+        id: 1,
+        user: DbName::kept(name).expect("name"),
+        verifier: database.verifier.clone(),
+        read_only,
+        deleting,
+    };
+    database.others = vec![user("reader", true, false), user("gone", false, true)];
+    let sql = apply_sql(&database);
+    assert!(sql.contains("GRANT SELECT, SHOW VIEW ON") && sql.contains("TO `reader`@`localhost`"));
+    assert!(sql.contains("DROP USER IF EXISTS `gone`@`localhost`"));
+    assert!(!sql.contains("TO `gone`"));
+    assert!(remove_sql(&database).contains("DROP USER IF EXISTS `reader`@`localhost`"));
 }

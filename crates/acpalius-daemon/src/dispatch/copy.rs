@@ -79,7 +79,10 @@ impl<R: CommandRunner> Dispatcher<R> {
             }
             let prefix = format!("s{}_", from.id);
             let suffix = source.name.as_str().trim_start_matches(&prefix);
-            let name = DbName::new(to.id, suffix).map_err(|_| refused("copy", "database name"))?;
+            // A name kept from another server need not make a suffix.
+            let name = DbName::new(to.id, suffix)
+                .or_else(|_| DbName::new(to.id, &format!("db{}", source.id)))
+                .map_err(|_| refused("copy", "database name"))?;
             let credential = new_credential(source.engine())
                 .map_err(|_| refused("copy", "database password"))?;
             let made = services::list_databases(&self.pool, to.id)

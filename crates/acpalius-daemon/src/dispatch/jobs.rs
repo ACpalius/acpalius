@@ -328,6 +328,9 @@ impl<R: CommandRunner> Dispatcher<R> {
                     services::delete_database_row(&self.pool, database.id).await?;
                 }
                 Ok(()) => {
+                    for gone in database.others.iter().filter(|one| one.deleting) {
+                        services::delete_database_user_row(&self.pool, gone.id).await?;
+                    }
                     let status = DatabaseStatus::Active;
                     services::set_database_status(&self.pool, database.id, status).await?;
                 }

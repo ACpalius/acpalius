@@ -156,6 +156,16 @@ async fn usage(
 }
 
 /// Every tab is this page; each handler fills what its tab shows.
+/// The database sign-in whose form is open.
+pub(super) struct UserEdit {
+    pub database_id: i64,
+    pub user_id: i64,
+    pub user: String,
+    pub database: String,
+    pub read_only: bool,
+    pub mariadb: bool,
+}
+
 #[derive(Template)]
 #[template(path = "web/site.html")]
 pub(super) struct SiteTemplate {
@@ -190,6 +200,9 @@ pub(super) struct SiteTemplate {
     pub databases: Vec<Database>,
     pub engines: Vec<DbEngine>,
     pub shown: Option<Shown>,
+    /// `''`, `database` or `user`: the form that is open.
+    pub db_add: &'static str,
+    pub db_edit: Option<UserEdit>,
     /// Where the database manager is, when it is on.
     pub manager: Option<crate::ui::ManagerLink>,
     pub redis_memory_mb: u32,
@@ -309,6 +322,8 @@ impl SiteTemplate {
             databases: Vec::new(),
             engines: Vec::new(),
             shown: None,
+            db_add: "",
+            db_edit: None,
             manager: None,
             redis_memory_mb: 0,
             redis_url: format!("unix://{}", site.id.redis_socket(&site.site_user)),

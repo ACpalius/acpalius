@@ -43,7 +43,7 @@
       </div>
       <div class="col-md-8">
         {% call ui::field(t.public_key, "public_key", "") %}
-          <textarea class="form-control font-monospace" id="public_key" name="public_key" rows="2" spellcheck="false" placeholder="ssh-ed25519 AAAA…" required></textarea>
+          <input class="form-control font-monospace" id="public_key" name="public_key" spellcheck="false" autocomplete="off" placeholder="ssh-ed25519 AAAA…" required>
         {% endcall %}
       </div>
       <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.add_key }}</button></div>

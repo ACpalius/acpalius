@@ -68,7 +68,7 @@ a.card:hover, .card.acp-hover:hover { border-color: var(--cp-steel); }
 .acp-toasts > .alert-success { border-color: var(--cp-success); }
 
 /* ---------- Key and value table, and the ? that explains ---------- */
-.acp-kv th { width: 16rem; color: var(--cp-text-secondary); font-weight: 600; white-space: nowrap; }
+.acp-kv th { padding-left: 24px; width: 16rem; text-align: left; color: var(--cp-text-secondary); font-weight: 600; white-space: nowrap; }
 .acp-kv td { word-break: break-word; }
 .acp-kv-caption { padding: 12px 24px 0; caption-side: top; color: var(--cp-dark); font-family: var(--cp-font-body); font-weight: 700; }
 .acp-block { display: block; padding: 8px 10px; background: var(--cp-code-bg); color: var(--cp-steel-light); font-family: var(--cp-font-mono); font-size: 13px; white-space: pre-wrap; word-break: break-all; }
@@ -307,9 +307,9 @@ select.form-select {
 .card-table th.text-end .acp-actions { justify-content: flex-end; }
 
 /* ---------- Tab bars: site tabs, and pills inside a modal ---------- */
-.acp-tabs { display: flex; flex-wrap: wrap; gap: 2px; margin-bottom: 20px; border-bottom: 1px solid var(--cp-border-light); scrollbar-width: thin; }
+.acp-tabs { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 2px; margin-bottom: 20px; border-bottom: 1px solid var(--cp-border-light); scrollbar-width: thin; }
 
-.acp-tabs a { flex: none; padding: 10px 14px; border-bottom: 3px solid transparent; color: var(--cp-text-secondary); font-weight: 500; white-space: nowrap; }
+.acp-tabs a { flex: none; padding: 10px; border-bottom: 3px solid transparent; color: var(--cp-text-secondary); font-weight: 500; white-space: nowrap; }
 
 .acp-tabs a:hover { color: var(--cp-dark); border-bottom-color: var(--cp-border); }
 .acp-tabs a.active { color: var(--cp-dark); border-bottom-color: var(--ac-brand); }
@@ -647,7 +647,9 @@ body.modal-open { overflow: hidden; }
 .acp-picker-chip button:hover { color: var(--cp-danger); }
 
 .acp-keys { --tblr-table-bg: transparent; }
-.acp-keys td { padding-left: 0; }
+.card-table .acp-keys tbody td { padding: 4px 16px 4px 0; border: 0; }
+.card-table .acp-keys tbody td:last-child { padding-right: 0; }
+.acp-card-header .acp-help { margin-top: 0; margin-bottom: 0; }
 
 /* ---------- Site logs: a read-only dark block with the brand line ---------- */
 .acp-log-view { border-top: 1px solid var(--cp-border-light); }
@@ -835,3 +837,18 @@ select.form-select-sm { background-position: calc(100% - 16px) 12px, calc(100% -
 .acp-pop { z-index: 5; min-width: 22rem; }
 .acp-cell-wide { min-width: 10rem; }
 .acp-scroll-pre { max-height: 24rem; overflow: auto; }
+
+/* A body left with nothing but its "?" takes no room. */
+.card-body:has(> .acp-cardhelp):not(:has(> :not(.acp-cardhelp))) { padding: 0; border: 0; }
+/* The button of a card head sits at its right end. */
+.acp-card-header > .btn { margin-left: auto; }
+.form-check:has(+ .acp-help) { margin: 0; vertical-align: middle; }
+.form-check + .acp-field, .form-check + .row { margin-top: 12px; }
+
+/* On a phone a name sits above its value, not beside it. */
+@media (max-width: 576px) {
+  .acp-kv tr, .acp-kv th, .acp-kv td { display: block; width: auto; }
+  .acp-kv th { border-bottom: 0; padding-bottom: 0; }
+  .table.acp-kv > tbody > tr > * { padding-left: 24px; padding-right: 24px; }
+  .card-table .acp-keys tbody td { padding: 2px 0; }
+}

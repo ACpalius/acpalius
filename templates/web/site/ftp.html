@@ -20,13 +20,17 @@
   {% endif %}
   <div class="card-body">
     <span class="acp-cardhelp">{% call ui::help("help-ftp-2", t.help_title, t.close) %}{{ t.ftp_hint }}{% endcall %}</span>
-    <dl class="row mb-0">
-      <dt class="col-sm-3">{{ t.host }}</dt><dd class="col-sm-9">{% for address in ips %}{% call ui::copy(address, t.copied) %}{% endcall %} {% endfor %}</dd>
-      <dt class="col-sm-3">{{ t.port }}</dt><dd class="col-sm-9"><code>{{ ftp.port }}</code></dd>
-      <dt class="col-sm-3">{{ t.ftp_encryption }}</dt><dd class="col-sm-9">{% if ftp.tls_required %}{{ t.ftp_explicit_tls }}{% else %}{{ t.ftp_tls_optional }}{% endif %}</dd>
-      <dt class="col-sm-3">{{ t.ftp_passive }}</dt><dd class="col-sm-9 mb-0"><code>{{ ftp.passive }}</code></dd>
-    </dl>
-    {% if !ftp.server_on %}<div class="alert alert-warning mt-3 mb-0">{{ t.ftp_server_off }}</div>{% endif %}
+    </div>
+  <div class="table-responsive">
+    <table class="table card-table acp-kv">
+      <tbody>
+        <tr><th scope="row">{{ t.host }}</th><td>{% for address in ips %}{% call ui::copy(address, t.copied) %}{% endcall %} {% endfor %}</td></tr>
+        <tr><th scope="row">{{ t.port }}</th><td><code>{{ ftp.port }}</code></td></tr>
+        <tr><th scope="row">{{ t.ftp_encryption }}</th><td>{% if ftp.tls_required %}{{ t.ftp_explicit_tls }}{% else %}{{ t.ftp_tls_optional }}{% endif %}</td></tr>
+        <tr><th scope="row">{{ t.ftp_passive }}</th><td><code>{{ ftp.passive }}</code></td></tr>
+      </tbody>
+    </table>
+    {% if !ftp.server_on %}<div class="alert alert-warning m-3">{{ t.ftp_server_off }}</div>{% endif %}
   </div>
   {% if !ftp.rows.is_empty() %}
   <div class="table-responsive border-top">

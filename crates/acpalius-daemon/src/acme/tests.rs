@@ -247,3 +247,15 @@ fn keys_survive_a_round_trip() {
     assert_eq!(key.verifying_key(), again.verifying_key());
     assert!(key_from_bytes(&[0; 3]).is_err());
 }
+
+#[test]
+fn a_refusal_carries_what_lets_encrypt_saw() {
+    let found = serde_json::json!({"status": "invalid", "challenges": [
+        {"type": "dns-01"},
+        {"type": "http-01", "error": {"detail": "1.2.3.4: Invalid response: 526\n"}},
+    ]});
+    assert_eq!(
+        super::refusal_detail(&found),
+        "1.2.3.4: Invalid response: 526"
+    );
+}

@@ -59,6 +59,20 @@ pub enum Files {
     Archive(PathBuf),
 }
 
+/// A database as the old server had it.
+pub struct Kept {
+    pub name: String,
+    /// The one the application signs in as comes first.
+    pub users: Vec<KeptUser>,
+}
+
+pub struct KeptUser {
+    pub name: String,
+    /// The server's hash of the password, never the password.
+    pub verifier: DbVerifier,
+    pub read_only: bool,
+}
+
 pub struct Import {
     pub domain: String,
     pub files: Files,
@@ -66,9 +80,9 @@ pub struct Import {
     pub kind: acpalius_core::migrate::SourceKind,
     /// Dumps, one database each; the first is the one the application uses.
     pub sql: Vec<PathBuf>,
-    /// For each dump, the old server's hash of its database password; the
-    /// password then stays what it was. Missing ones get a new password.
-    pub verifiers: Vec<Option<DbVerifier>>,
+    /// For each dump, what its database was called and who signed in to it on
+    /// the old server; that then stays. Missing ones get new names.
+    pub keep: Vec<Option<Kept>>,
     pub php: String,
     pub memory: u32,
     /// Keep the new password out of the output, which is a log when the panel
@@ -180,43 +194,98 @@ pub async fn run(
     report(5, id);
     println!("Loading the databases ...");
     let mut made = Vec::new();
+    // Whether every name, user and password is what it was.
+    let mut unchanged = true;
     for (number, sql) in import.sql.iter().enumerate() {
-        // A second go does not write into what the first one left.
-        let taken = services::list_databases(pool, id).await?;
-        let mut name = DbName::new(id, "db")?;
-        for number in 2..100 {
-            if !taken.iter().any(|one| one.name == name) {
-                break;
+        let kept = import.keep.get(number).and_then(Option::as_ref);
+        let first = kept.and_then(|kept| kept.users.first());
+        let names = match (kept, first) {
+            (Some(kept), Some(first)) => keepable(pool, id, &kept.name, &first.name).await?,
+            _ => None,
+        };
+        let as_before = names.is_some();
+        let (name, dbuser) = match names {
+            Some(names) => names,
+            None => {
+                let name = free_name(pool, id).await?;
+                (name.clone(), name)
             }
-            name = DbName::new(id, &format!("db{number}"))?;
-        }
+        };
         let credential = new_credential(DbEngine::Mariadb)
             .map_err(|error| ImportError::Credential(error.to_string()))?;
-        let (row, _) =
-            services::create_database(pool, id, &name, &name, &credential.verifier).await?;
+        // One an earlier go of this move left is filled again.
+        let earlier = services::list_databases(pool, id)
+            .await?
+            .into_iter()
+            .find(|one| one.name == name);
+        let row = match earlier {
+            Some(one) => {
+                services::set_database_verifier(pool, id, one.id, &credential.verifier).await?;
+                one.id
+            }
+            None => {
+                services::create_database(pool, id, &name, &dbuser, &credential.verifier)
+                    .await?
+                    .0
+            }
+        };
         wait_for_database(pool, &site, &name).await?;
-        load(sql, &user, name.as_str(), &credential.password).await?;
+        load(
+            sql,
+            &user,
+            dbuser.as_str(),
+            name.as_str(),
+            &credential.password,
+        )
+        .await?;
         // The temporary password was only for loading; the old one goes back.
-        let password = match import.verifiers.get(number).and_then(Option::as_ref) {
-            Some(kept) => {
-                services::set_database_verifier(pool, id, row, kept).await?;
+        let password = match first {
+            Some(first) => {
+                let read_only = as_before && first.read_only;
+                services::set_database_user(pool, id, row, 0, Some(&first.verifier), read_only)
+                    .await?;
                 wait_for_database(pool, &site, &name).await?;
                 None
             }
             None => Some(credential.password),
         };
-        made.push((name, password));
+        unchanged &= as_before && password.is_none();
+        if as_before {
+            println!("Database {name} keeps its name, user {dbuser} and password.");
+            for other in kept.map_or(&[][..], |kept| &kept.users[1..]) {
+                let added = match DbName::kept(&other.name) {
+                    Ok(other_name) => services::add_database_user(
+                        pool,
+                        id,
+                        row,
+                        &other_name,
+                        &other.verifier,
+                        other.read_only,
+                    )
+                    .await
+                    .is_ok(),
+                    Err(_) => false,
+                };
+                if added {
+                    wait_for_database(pool, &site, &name).await?;
+                    println!("  and its user {}", other.name);
+                } else {
+                    println!("  the user {} was not made: its name is taken", other.name);
+                }
+            }
+        }
+        made.push((name, dbuser, password));
     }
-    let Some((name, password)) = made.first() else {
+    let Some((name, dbuser, password)) = made.first() else {
         return Ok(and_rules(None));
     };
 
     if wordpress {
-        for key in ["DB_NAME", "DB_USER"] {
+        for (key, value) in [("DB_NAME", name), ("DB_USER", dbuser)] {
             wp(
                 &site,
                 &project,
-                &["config", "set", key, name.as_str()],
+                &["config", "set", key, value.as_str()],
                 None,
             )
             .await?;
@@ -245,10 +314,11 @@ pub async fn run(
     }
     let settings: Vec<String> = made
         .iter()
-        .map(|(name, password)| {
+        .map(|(name, dbuser, password)| {
             format!(
-                "database={name}\nuser={name}\npassword={password}\nhost=localhost",
+                "database={name}\nuser={dbuser}\npassword={password}\nhost=localhost",
                 name = name.as_str(),
+                dbuser = dbuser.as_str(),
                 password = password.as_deref().unwrap_or("(the same as before)")
             )
         })
@@ -265,12 +335,79 @@ pub async fn run(
     check(empty, "install", None).await?;
     write_as(&user, &file, &settings).await?;
     println!("Done. The new database settings are in {file}");
-    if wordpress || set_env(&user, &project, name.as_str(), password.as_deref()).await? {
+    let login = (name.as_str(), dbuser.as_str(), password.as_deref());
+    let written = wordpress || set_env(&user, &project, login).await?;
+    // With nothing changed, settings that were not rewritten still work.
+    if unchanged {
+        return Ok(and_rules(None));
+    }
+    if written {
         return Ok(and_rules(Some(format!("new database settings: {file}"))));
     }
     Ok(and_rules(Some(format!(
         "put the new database settings into the application: {file}"
     ))))
+}
+
+/// The next `s<site>_db` name this site has not used.
+async fn free_name(pool: &SqlitePool, id: SiteId) -> Result<DbName, ImportError> {
+    // A second go does not write into what the first one left.
+    let taken = services::list_databases(pool, id).await?;
+    let mut name = DbName::new(id, "db")?;
+    for number in 2..100 {
+        if !taken.iter().any(|one| one.name == name) {
+            break;
+        }
+        name = DbName::new(id, &format!("db{number}"))?;
+    }
+    Ok(name)
+}
+
+/// The old database and user names, if the panel may use them here: nobody
+/// else's, neither in its own list nor on the server.
+async fn keepable(
+    pool: &SqlitePool,
+    id: SiteId,
+    name: &str,
+    user: &str,
+) -> Result<Option<(DbName, DbName)>, ImportError> {
+    let (Ok(name), Ok(user)) = (DbName::kept(name), DbName::kept(user)) else {
+        println!("The old database names cannot be used here: new ones are made.");
+        return Ok(None);
+    };
+    let ours = services::list_databases(pool, id)
+        .await?
+        .iter()
+        .any(|one| one.name == name && one.user == user);
+    if ours {
+        return Ok(Some((name, user)));
+    }
+    let elsewhere = services::database_names_taken(pool, &name, &user).await?;
+    // Both names passed the check above: letters, digits, `_` and `-` only.
+    let query = format!(
+        "SELECT (SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name = '{}') \
+         + (SELECT COUNT(*) FROM mysql.user WHERE User = '{}')",
+        name.as_str(),
+        user.as_str()
+    );
+    let on_server = Command::new("mariadb")
+        .args([
+            "--protocol=socket",
+            "--batch",
+            "--skip-column-names",
+            "-e",
+            &query,
+        ])
+        .stdin(Stdio::null())
+        .output()
+        .await?;
+    let free =
+        on_server.status.success() && String::from_utf8_lossy(&on_server.stdout).trim() == "0";
+    if elsewhere || !free {
+        println!("{name} or {user} is already taken on this server: new names are made.");
+        return Ok(None);
+    }
+    Ok(Some((name, user)))
 }
 
 const MAX_HTACCESS_BYTES: usize = 64 * 1024;
@@ -361,14 +498,12 @@ async fn write_as(user: &str, file: &str, text: &str) -> Result<(), ImportError>
     check(save, "tee", Some(text)).await
 }
 
+/// Database, user, and the password when it is a new one.
+type Login<'a> = (&'a str, &'a str, Option<&'a str>);
+
 /// Points a project that keeps its settings in `.env` files at the new
 /// database. Whether there was something to change.
-async fn set_env(
-    user: &str,
-    project: &str,
-    name: &str,
-    password: Option<&str>,
-) -> Result<bool, ImportError> {
+async fn set_env(user: &str, project: &str, login: Login<'_>) -> Result<bool, ImportError> {
     // A dumped Symfony environment is read in place of the files.
     let dumped = as_user(user)
         .args(["test", "-e", &format!("{project}/.env.local.php")])
@@ -388,7 +523,7 @@ async fn set_env(
         let Some(changed) = (read.status.success() && read.stdout.len() < MAX_ENV_BYTES)
             .then(|| String::from_utf8(read.stdout).ok())
             .flatten()
-            .and_then(|env| with_database(&env, name, password))
+            .and_then(|env| with_database(&env, login))
         else {
             continue;
         };
@@ -408,7 +543,7 @@ async fn set_env(
 
 /// A MariaDB `DATABASE_URL` value pointed at the new database; anything else
 /// is not ours to change.
-fn with_url(value: &str, name: &str, password: Option<&str>) -> Option<String> {
+fn with_url(value: &str, (name, user, password): Login<'_>) -> Option<String> {
     let value = value.trim();
     let quote = value.chars().next().filter(|c| matches!(c, '"' | '\''));
     let url = match quote {
@@ -440,20 +575,21 @@ fn with_url(value: &str, name: &str, password: Option<&str>) -> Option<String> {
     let query = path.find('?').map_or("", |at| &path[at..]);
     let quote = quote.map(String::from).unwrap_or_default();
     Some(format!(
-        "{quote}{scheme}://{name}:{password}@localhost/{name}{query}{quote}"
+        "{quote}{scheme}://{user}:{password}@localhost/{name}{query}{quote}"
     ))
 }
 
 /// The text of a `.env` file with its database lines replaced, if it has any.
 /// Without a password the one in the file stays.
-fn with_database(env: &str, name: &str, password: Option<&str>) -> Option<String> {
+fn with_database(env: &str, login: Login<'_>) -> Option<String> {
+    let (name, user, password) = login;
     let mut found = false;
     let lines: Vec<String> = env
         .lines()
         .map(|line| {
             if let Some(url) = line
                 .strip_prefix("DATABASE_URL=")
-                .and_then(|value| with_url(value, name, password))
+                .and_then(|value| with_url(value, login))
             {
                 found = true;
                 return format!("DATABASE_URL={url}");
@@ -463,7 +599,7 @@ fn with_database(env: &str, name: &str, password: Option<&str>) -> Option<String
                     found = true;
                     name
                 }
-                Some("DB_USERNAME") => name,
+                Some("DB_USERNAME") => user,
                 Some("DB_PASSWORD") if password.is_some() => password.unwrap_or_default(),
                 Some("DB_HOST") => "localhost",
                 _ => return line.to_owned(),
@@ -592,12 +728,18 @@ pub(crate) fn restrict(path: &Path, mode: u32) -> std::io::Result<()> {
 
 /// The client runs as the site's user and signs in as the new database's user,
 /// so whatever the dump holds stays inside that database.
-async fn load(sql: &Path, user: &str, database: &str, password: &str) -> Result<(), ImportError> {
+async fn load(
+    sql: &Path,
+    user: &str,
+    dbuser: &str,
+    database: &str,
+    password: &str,
+) -> Result<(), ImportError> {
     // The password goes in the environment, never on the command line.
     let mut client = as_user(user);
     client
         .args(["mariadb", "--protocol=socket"])
-        .arg(format!("--user={database}"))
+        .arg(format!("--user={dbuser}"))
         // `--sandbox`: no `\!` or `system` line of a dump runs a command.
         .args(["--sandbox", "--local-infile=0", "--batch", database])
         .env("MYSQL_PWD", password)
@@ -633,7 +775,7 @@ mod tests {
             password_to_file: false,
             htaccess: true,
             sql: Vec::new(),
-            verifiers: Vec::new(),
+            keep: Vec::new(),
             php: php.to_owned(),
             memory,
         }
@@ -643,11 +785,14 @@ mod tests {
     fn only_the_database_lines_of_env_change() {
         let env = "APP_KEY=x\nDB_HOST=127.0.0.1\nDB_DATABASE=old\nDB_PASSWORD=\"o\"";
         assert_eq!(
-            with_database(env, "s1_db", Some("new")).as_deref(),
+            with_database(env, ("s1_db", "s1_db", Some("new"))).as_deref(),
             Some("APP_KEY=x\nDB_HOST=localhost\nDB_DATABASE=s1_db\nDB_PASSWORD=new")
         );
-        assert_eq!(with_database("APP_KEY=x", "s1_db", Some("new")), None);
-        let kept = with_database(env, "s1_db", None).expect("env");
+        assert_eq!(
+            with_database("APP_KEY=x", ("s1_db", "s1_db", Some("new"))),
+            None
+        );
+        let kept = with_database(env, ("s1_db", "s1_db", None)).expect("env");
         assert!(kept.ends_with("DB_PASSWORD=\"o\""));
     }
 
@@ -655,15 +800,15 @@ mod tests {
     fn a_symfony_database_url_is_pointed_at_the_new_database() {
         let env = "A=1\nDATABASE_URL=\"mysql://old:p%40@127.0.0.1:3306/shop?serverVersion=8.0\"";
         assert_eq!(
-            with_database(env, "s1_db", Some("a$b")).as_deref(),
+            with_database(env, ("s1_db", "s1_db", Some("a$b"))).as_deref(),
             Some("A=1\nDATABASE_URL=\"mysql://s1_db:a%24b@localhost/s1_db?serverVersion=8.0\"")
         );
         assert_eq!(
-            with_url("mysql://old:p%40@db/shop", "s1_db", None).as_deref(),
-            Some("mysql://s1_db:p%40@localhost/s1_db")
+            with_url("mysql://old:p%40@db/shop", ("shop", "bob", None)).as_deref(),
+            Some("mysql://bob:p%40@localhost/shop")
         );
         let other = "DATABASE_URL=postgresql://u:p@localhost/x";
-        assert_eq!(with_database(other, "s1_db", Some("new")), None);
+        assert_eq!(with_database(other, ("s1_db", "s1_db", Some("new"))), None);
     }
 
     #[test]

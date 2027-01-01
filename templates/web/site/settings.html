@@ -80,12 +80,13 @@
     <form method="post" action="/sites/{{ site.id }}/egress" class="row g-3">
       {% call ui::csrf_field(csrf) %}{% endcall %}
       <div class="col-md-6">
-        <select class="form-select" name="egress" aria-label="{{ t.egress }}">
+        {% call ui::field(t.egress, "egress", t.egress_hint) %}
+        <select class="form-select" id="egress" name="egress">
           <option value=""{% if egress == "" %} selected{% endif %}>{{ t.egress_open }}</option>
           <option value="watch"{% if egress == "watch" %} selected{% endif %}>{{ t.egress_watch }}</option>
           <option value="block"{% if egress == "block" %} selected{% endif %}>{{ t.egress_block }}</option>
         </select>
-        {% call ui::help("help-settings-4", t.help_title, t.close) %}{{ t.egress_hint }}{% endcall %}
+        {% endcall %}
       </div>
       <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.save }}</button></div>
     </form>

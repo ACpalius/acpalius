@@ -776,3 +776,23 @@ fn ready_made_settings_and_path_rules_end_up_in_the_vhost() {
     let text = compose_vhost(&layout, &site, &config, &base).unwrap();
     assert!(!text.contains("gzip on;") && !text.contains("acpalius_dirauth"));
 }
+
+#[tokio::test]
+async fn a_proof_is_answered_on_443_only_while_it_runs() {
+    let (_dir, layout) = layout();
+    let (writer, _) = writer(&layout, MockRunner::default());
+    let id = site(Framework::Generic).id;
+    let names = ["example.com".to_owned(), "www.example.com".to_owned()];
+
+    let path = writer
+        .open_challenge(id, &names, "/tls/c.pem".as_ref(), "/tls/k.pem".as_ref())
+        .await
+        .unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("listen 443 ssl;"));
+    assert!(text.contains("server_name example.com www.example.com;"));
+    assert!(text.contains("/.well-known/acme-challenge/"));
+
+    writer.close_challenge(id).await.unwrap();
+    assert!(!path.exists());
+}

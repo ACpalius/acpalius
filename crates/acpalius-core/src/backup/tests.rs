@@ -206,7 +206,7 @@ fn items_are_named_by_what_they_hold() {
     };
     assert!(db.check().is_ok());
     assert_eq!(db.file_name(), "db_site1_shop.sql");
-    for bad in ["db_", "db_a-b", "../files", "files.tar", "db_a;b"] {
+    for bad in ["db_", "db_a.b", "../files", "files.tar", "db_a;b"] {
         let item = RunItem {
             name: bad.into(),
             snapshot: "0123abcd".into(),

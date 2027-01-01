@@ -126,8 +126,50 @@ fn env_value(env: &str, key: &str) -> Option<String> {
     Some(line.trim().trim_matches(['\'', '"']).to_owned())
 }
 
-/// The database user and password a site's own settings hold, for a move done
-/// without root. Both are checked: they end up inside a command line.
+/// The user, password and database of a `mysql://` `DATABASE_URL`.
+fn url_login(env: &str) -> Option<(String, String, String)> {
+    let url = env_value(env, "DATABASE_URL")?;
+    let (scheme, rest) = url.split_once("://")?;
+    if !matches!(scheme, "mysql" | "mysql2" | "mariadb" | "pdo-mysql") {
+        return None;
+    }
+    let (authority, path) = rest.split_once('/')?;
+    let (user, password) = authority.rsplit_once('@')?.0.split_once(':')?;
+    let database = path.split('?').next()?;
+    Some((
+        percent_decoded(user)?,
+        percent_decoded(password)?,
+        database.to_owned(),
+    ))
+}
+
+fn percent_decoded(text: &str) -> Option<String> {
+    let mut bytes = Vec::with_capacity(text.len());
+    let mut rest = text.as_bytes();
+    while let Some((&first, tail)) = rest.split_first() {
+        if first == b'%' {
+            let hex = std::str::from_utf8(tail.get(..2)?).ok()?;
+            bytes.push(u8::from_str_radix(hex, 16).ok()?);
+            rest = &tail[2..];
+        } else {
+            bytes.push(first);
+            rest = tail;
+        }
+    }
+    String::from_utf8(bytes).ok()
+}
+
+/// The database a site's own settings name, when they say.
+pub fn login_database(wordpress_config: Option<&str>, env: Option<&str>) -> Option<String> {
+    match (wordpress_config, env) {
+        (Some(config), _) => wordpress_database(config),
+        (None, Some(env)) => env_database(env).or_else(|| url_login(env).map(|(_, _, name)| name)),
+        (None, None) => None,
+    }
+}
+
+/// The database user and password a site's own settings hold. Both are checked:
+/// they end up inside a command line.
 pub fn database_login(
     wordpress_config: Option<&str>,
     env: Option<&str>,
@@ -137,19 +179,61 @@ pub fn database_login(
             wordpress_define(config, "DB_USER")?,
             wordpress_define(config, "DB_PASSWORD")?,
         ),
-        (None, Some(env)) => (
-            env_value(env, "DB_USERNAME")?,
-            env_value(env, "DB_PASSWORD")?,
-        ),
+        (None, Some(env)) => env_value(env, "DB_USERNAME")
+            .zip(env_value(env, "DB_PASSWORD"))
+            .or_else(|| url_login(env).map(|(user, password, _)| (user, password)))?,
         (None, None) => return None,
     };
-    let user_ok = (1..=64).contains(&user.len())
-        && user
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'));
     let password_ok =
         (1..=128).contains(&password.len()) && !password.chars().any(char::is_control);
-    (user_ok && password_ok).then_some((user, password))
+    (is_database_user(&user) && password_ok).then_some((user, password))
+}
+
+fn is_database_user(user: &str) -> bool {
+    (1..=64).contains(&user.len())
+        && user
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
+}
+
+/// The users CloudPanel gave one database, and what each may do. `None` for a
+/// name that may not be put in a query.
+pub fn users_command(database: &str) -> Option<String> {
+    is_source_database(database).then(|| {
+        format!(
+            "sqlite3 -readonly -cmd '.timeout 20000' /home/clp/htdocs/app/data/db.sq3 \
+             'SELECT u.user_name, u.permissions FROM database_user u JOIN \"database\" d \
+             ON d.id = u.database_id WHERE d.name = \"{database}\" ORDER BY u.id'"
+        )
+    })
+}
+
+/// What [`users_command`] printed: each user, and whether it only reads.
+pub fn parse_users(listing: &str) -> Vec<(String, bool)> {
+    listing
+        .lines()
+        .filter_map(|line| {
+            let (user, permissions) = line.trim().split_once('|').unwrap_or((line.trim(), ""));
+            let permissions = permissions.to_ascii_lowercase();
+            let read_only = !permissions.is_empty() && !permissions.contains("write");
+            is_database_user(user).then(|| (user.to_owned(), read_only))
+        })
+        .collect()
+}
+
+/// The server's own hash of a user's password, asked for as root. `column` is
+/// `Password` or `authentication_string`, by the server's age.
+pub fn hash_command(user: &str, column: &str) -> Option<String> {
+    let column_ok = matches!(column, "Password" | "authentication_string");
+    (is_database_user(user) && column_ok).then(|| {
+        let query = format!("\"SELECT DISTINCT {column} FROM mysql.user WHERE User='{user}'\"");
+        format!(
+            "mysql -N -B -e {query} 2>/dev/null || \
+             MYSQL_PWD=\"$(clpctl db:show:master-credentials 2>/dev/null | \
+             awk -F'|' '$2 ~ /Password/ {{gsub(/^ +| +$/, \"\", $3); print $3}}')\" \
+             mysql -h 127.0.0.1 -u root -N -B -e {query}"
+        )
+    })
 }
 
 /// The remote command that writes one database, gzipped, to its output. As root
@@ -224,6 +308,25 @@ pub fn site(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn old_users_are_read_from_the_record_and_from_a_database_url() {
+        assert_eq!(
+            parse_users("acpaliuser|Read and Write\nreport|Read Only\nbad user|x\n"),
+            [
+                ("acpaliuser".to_owned(), false),
+                ("report".to_owned(), true)
+            ]
+        );
+        let env = "DATABASE_URL=\"mysql://u:p%40ss@127.0.0.1:3306/shop?serverVersion=8\"";
+        assert_eq!(
+            database_login(None, Some(env)),
+            Some(("u".to_owned(), "p@ss".to_owned()))
+        );
+        assert_eq!(login_database(None, Some(env)).as_deref(), Some("shop"));
+        assert!(users_command("a'; rm").is_none());
+        assert!(hash_command("a'b", "Password").is_none());
+    }
 
     const VHOST: &str = "server {\n  listen 443 ssl;\n  # root /etc;\n  root /home/shop/htdocs/shop.example.com;\n  location ~ \\.php$ { }\n  fastcgi_pass 127.0.0.1:16001;\n}\n";
 

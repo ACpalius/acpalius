@@ -12,7 +12,7 @@ use std::process::Stdio;
 
 use acpalius_core::auth::{hash_imported_password, is_crypt_hash, verify_password};
 use acpalius_core::db::{self, DbError, SqlitePool, accounts};
-use acpalius_core::dbauth::DbVerifier;
+use acpalius_core::dbauth::{DbVerifier, credential_for};
 use acpalius_core::ftp::{FTP_SETTING, FtpFolder, FtpHash, FtpName};
 use acpalius_core::models::{DbEngine, Role, Site, SiteCountLimit};
 use std::sync::Mutex;
@@ -27,7 +27,7 @@ use std::io::Write as _;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::process::Command;
 
-use crate::import::{self, Files, Import, ImportError};
+use crate::import::{self, Files, Import, ImportError, Kept, KeptUser};
 
 const WORK: &str = "/var/lib/acpalius-backup-work";
 /// Sites a move made and did not finish: the next go fills them.
@@ -648,57 +648,118 @@ impl Remote {
         })
     }
 
-    /// The old hash of the password one of this site's databases is used with.
-    async fn database_hash(
+    /// What one database was called on the old server and who signed in to it,
+    /// so that it can stay that way. The application's own user comes first.
+    async fn old_database(
         &self,
         site: &SourceSite,
         database: &str,
-    ) -> Result<Option<DbVerifier>, ImportError> {
-        let users: Vec<String> = match self.job.login.panel {
-            SourcePanel::Plesk => {
-                let Some(users) = plesk::database_users_command(&site.domain, database) else {
-                    return Ok(None);
-                };
-                let users = self.ask(&users).await?;
-                users.lines().map(|user| user.trim().to_owned()).collect()
+    ) -> Result<Option<Kept>, ImportError> {
+        let folder = &site.folder;
+        let wordpress = self.read(&format!("cat {folder}/wp-config.php")).await?;
+        // `.env.local` overrides `.env`, so its lines are looked at first.
+        let mut env = String::new();
+        for file in [".env.local", ".env"] {
+            if let Some(found) = self.read(&format!("cat {folder}/{file}")).await? {
+                env.push_str(&found);
+                env.push('\n');
             }
+        }
+        let env = (!env.is_empty()).then_some(env);
+        let login = cloudpanel::database_login(wordpress.as_deref(), env.as_deref());
+        let named = cloudpanel::login_database(wordpress.as_deref(), env.as_deref());
+        // Settings that name another database say nothing about this one.
+        let login = login.filter(|_| named.as_deref().is_none_or(|name| name == database));
+        let mut listed: Vec<(String, bool)> = match self.job.login.panel {
+            SourcePanel::Plesk => match plesk::database_users_command(&site.domain, database) {
+                Some(command) => self
+                    .ask(&command)
+                    .await?
+                    .lines()
+                    .map(|user| (user.trim().to_owned(), false))
+                    .collect(),
+                None => Vec::new(),
+            },
             SourcePanel::Cpanel => {
                 let account = self.account_of(site).await?;
                 self.cpanel_databases(&account)
                     .await?
                     .into_iter()
                     .find(|(name, _)| name == database)
-                    .map(|(_, users)| users)
+                    .map(|(_, users)| users.into_iter().map(|user| (user, false)).collect())
                     .unwrap_or_default()
             }
-            SourcePanel::CloudPanel | SourcePanel::Ftp => return Ok(None),
+            SourcePanel::CloudPanel if self.is_root() => {
+                match cloudpanel::users_command(database) {
+                    Some(command) => self
+                        .read(&command)
+                        .await?
+                        .map(|found| cloudpanel::parse_users(&found))
+                        .unwrap_or_default(),
+                    None => Vec::new(),
+                }
+            }
+            SourcePanel::CloudPanel | SourcePanel::Ftp => Vec::new(),
         };
-        // The one the application signs in as, when its settings say.
-        let used = self.database_login(site).await.ok().map(|(user, _)| user);
-        let user = users
-            .iter()
-            .find(|user| used.as_deref() == Some(user.as_str()))
-            .or_else(|| users.first().filter(|_| users.len() == 1 && used.is_none()));
-        let cpanel = self.job.login.panel == SourcePanel::Cpanel;
-        let ask = if cpanel {
-            cpanel::database_hash_command
-        } else {
-            plesk::database_hash_command
-        };
-        let Some(command) = user.and_then(|user| ask(user)) else {
-            return Ok(None);
-        };
-        // MySQL 8 has no `Password` column, old MariaDB an empty new one.
-        let newer = command.replace("Password", "authentication_string");
-        let mut hash = self.read(&newer).await?.unwrap_or_default();
-        if hash.trim().is_empty() {
-            hash = self.read(&command).await?.unwrap_or_default();
+        if listed.is_empty()
+            && let Some((user, _)) = &login
+        {
+            listed.push((user.clone(), false));
         }
-        let mut hashes = hash.lines().map(str::trim);
-        Ok(match (hashes.next(), hashes.next()) {
-            (Some(hash), None) => DbVerifier::parse(DbEngine::Mariadb, hash).ok(),
-            _ => None,
-        })
+        listed.sort_by_key(|(user, _)| login.as_ref().is_none_or(|(used, _)| used != user));
+        let mut users = Vec::new();
+        for (name, read_only) in listed {
+            let mut verifier = if self.is_root() {
+                self.server_hash(&name).await?
+            } else {
+                None
+            };
+            // MySQL 8 hashes cannot be carried; the settings hold the password.
+            if verifier.is_none()
+                && let Some((used, password)) = &login
+                && *used == name
+            {
+                verifier = credential_for(DbEngine::Mariadb, Some(password))
+                    .map_err(|error| ImportError::Credential(error.to_string()))?
+                    .map(|credential| credential.verifier);
+            }
+            match verifier {
+                Some(verifier) => users.push(KeptUser {
+                    name,
+                    verifier,
+                    read_only,
+                }),
+                None => println!("  the password of the user {name} could not be read"),
+            }
+        }
+        Ok((!users.is_empty()).then(|| Kept {
+            name: database.to_owned(),
+            users,
+        }))
+    }
+
+    async fn server_hash(&self, user: &str) -> Result<Option<DbVerifier>, ImportError> {
+        // MySQL 8 has no `Password` column, old MariaDB an empty new one.
+        for column in ["authentication_string", "Password"] {
+            let command = match self.job.login.panel {
+                SourcePanel::Plesk => plesk::database_hash_command(user),
+                SourcePanel::Cpanel => cpanel::database_hash_command(user),
+                _ => cloudpanel::hash_command(user, column),
+            };
+            let Some(command) = command else { break };
+            let command = match self.job.login.panel {
+                SourcePanel::Plesk | SourcePanel::Cpanel => command.replace("Password", column),
+                _ => command,
+            };
+            let found = self.read(&command).await?.unwrap_or_default();
+            let mut hashes = found.lines().map(str::trim).filter(|line| !line.is_empty());
+            if let (Some(hash), None) = (hashes.next(), hashes.next())
+                && let Ok(verifier) = DbVerifier::parse(DbEngine::Mariadb, hash)
+            {
+                return Ok(Some(verifier));
+            }
+        }
+        Ok(None)
     }
 
     /// Makes the owner's panel account and the site's FTP account, with the
@@ -1058,9 +1119,9 @@ impl Remote {
             given
         };
         let panel = self.job.login.panel;
-        // These two hand over accounts and database passwords too.
+        // These two are read as root through their own tools.
         let carries = matches!(panel, SourcePanel::Plesk | SourcePanel::Cpanel);
-        let mut verifiers = Vec::new();
+        let mut keep = Vec::new();
         let login = if self.is_root() || names.is_empty() {
             None
         } else {
@@ -1080,9 +1141,7 @@ impl Remote {
                 }
             );
             let packed = self.folder.join(format!("{}.{number}.sql.gz", site.domain));
-            if carries {
-                verifiers.push(self.database_hash(site, name).await?);
-            }
+            keep.push(self.old_database(site, name).await?);
             let remote = match panel {
                 SourcePanel::Plesk => plesk::dump_command(name),
                 SourcePanel::Cpanel => cpanel::dump_command(name),
@@ -1112,7 +1171,7 @@ impl Remote {
             wordpress: site.kind == SourceKind::Wordpress && !sql.is_empty(),
             kind: site.kind,
             sql,
-            verifiers,
+            keep,
             php: site.php.clone().unwrap_or_else(|| DEFAULT_PHP.to_owned()),
             memory: 512,
             password_to_file: true,
@@ -1438,7 +1497,7 @@ async fn fetch_ftp(
         wordpress: false,
         kind: ftp.kind,
         sql: Vec::new(),
-        verifiers: Vec::new(),
+        keep: Vec::new(),
         php: DEFAULT_PHP.to_owned(),
         memory: 512,
         password_to_file: true,

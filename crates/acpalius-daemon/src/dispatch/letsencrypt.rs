@@ -95,6 +95,7 @@ impl<R: CommandRunner> Dispatcher<R> {
                     running: stage != AcmeStage::Done,
                     stage,
                     error: String::new(),
+                    detail: String::new(),
                 },
             );
         }
@@ -105,14 +106,27 @@ impl<R: CommandRunner> Dispatcher<R> {
             let stage = all
                 .get(&id)
                 .map_or(AcmeStage::Preparing, |known| known.stage);
+            let detail = all
+                .get(&id)
+                .map_or_else(String::new, |known| known.detail.clone());
             all.insert(
                 id,
                 AcmeProgress {
                     running: false,
                     stage,
                     error: error.to_owned(),
+                    detail,
                 },
             );
+        }
+    }
+
+    fn note_detail(&self, id: Option<SiteId>, detail: String) {
+        let Some(id) = id else { return };
+        if let Ok(mut all) = self.acme_progress.lock()
+            && let Some(progress) = all.get_mut(&id)
+        {
+            progress.detail = detail;
         }
     }
 
@@ -154,12 +168,32 @@ impl<R: CommandRunner> Dispatcher<R> {
         Ok(path)
     }
 
+    /// A site with no certificate yet borrows the panel's self-signed one for
+    /// the proof. Without it only plain HTTP can be proven, so a failure here
+    /// is logged, not fatal.
+    async fn open_challenge_tls(&self, site: &Site, names: &[String]) {
+        let (chain, _) = self.layout.site_cert_files(site.id);
+        let cert = self.layout.panel_tls_dir.join("fullchain.pem");
+        let key = self.layout.panel_tls_dir.join("privkey.pem");
+        if chain.exists() || !cert.exists() || !key.exists() {
+            return;
+        }
+        if let Err(error) = self
+            .vhosts
+            .open_challenge(site.id, names, &cert, &key)
+            .await
+        {
+            tracing::warn!(%error, "HTTPS could not be opened for the proof");
+        }
+    }
+
     /// Proves every name of the order, one authorization at a time.
     async fn prove(
         &self,
         client: &mut Client<'_>,
         order: &Order,
         method: AcmeMethod,
+        progress: Option<SiteId>,
         dns: Option<&Dns<'_>>,
         cleanup: &mut Cleanup,
     ) -> Result<(), Refusal> {
@@ -201,7 +235,10 @@ impl<R: CommandRunner> Dispatcher<R> {
                 (AcmeMethod::Dns, None) => return Err(refused(AcmeProblem::Method)),
             }
             client.respond(&challenge).await.map_err(refused)?;
-            client.wait_valid(url).await.map_err(refused)?;
+            client.wait_valid(url).await.map_err(|(problem, detail)| {
+                self.note_detail(progress, detail);
+                refused(problem)
+            })?;
         }
         Ok(())
     }
@@ -354,10 +391,27 @@ impl<R: CommandRunner> Dispatcher<R> {
         let names = plan.names(domain.as_str());
         let order = client.order(&names).await.map_err(refused)?;
         self.note(progress, AcmeStage::Proving);
+        if plan.method == AcmeMethod::Http
+            && let Target::Site(site) = target
+        {
+            self.open_challenge_tls(site, &names).await;
+        }
         let mut cleanup = Cleanup::default();
         let proven = self
-            .prove(&mut client, &order, plan.method, dns.as_ref(), &mut cleanup)
+            .prove(
+                &mut client,
+                &order,
+                plan.method,
+                progress,
+                dns.as_ref(),
+                &mut cleanup,
+            )
             .await;
+        if let Some(id) = progress
+            && let Err(error) = self.vhosts.close_challenge(id).await
+        {
+            tracing::warn!(%error, "challenge server block could not be removed");
+        }
         self.clean(&cleanup, dns.as_ref(), domain).await;
         proven?;
 
@@ -425,6 +479,7 @@ impl<R: CommandRunner> Dispatcher<R> {
                 running: true,
                 stage: AcmeStage::Preparing,
                 error: String::new(),
+                detail: String::new(),
             },
         );
         true

@@ -242,12 +242,49 @@ impl DbName {
         Ok(Self(format!("s{site}_{suffix}")))
     }
 
-    /// Accepts a full name only if it belongs to `site`.
+    /// Accepts a full name only if it belongs to `site` or is a name kept from
+    /// another server.
     pub fn parse(site: SiteId, name: &str) -> Result<Self, ValidationError> {
-        let suffix = name
-            .strip_prefix(&format!("s{site}_"))
-            .ok_or(ValidationError::Unsupported("database name"))?;
-        Self::new(site, suffix)
+        match name.strip_prefix(&format!("s{site}_")) {
+            Some(suffix) => Self::new(site, suffix),
+            None => Self::kept(name),
+        }
+    }
+
+    /// A database or user name a moved application already has. None of the
+    /// servers' own, and nothing in the `s<site>_` space of another site.
+    pub fn kept(name: &str) -> Result<Self, ValidationError> {
+        const SYSTEM: [&str; 11] = [
+            "mysql",
+            "sys",
+            "root",
+            "information_schema",
+            "performance_schema",
+            "debian-sys-maint",
+            "postgres",
+            "template0",
+            "template1",
+            "phpmyadmin",
+            "mariadb",
+        ];
+        let lower = name.to_ascii_lowercase();
+        let plain = (1..=64).contains(&name.len())
+            && !name.starts_with('-')
+            && name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'));
+        let site_space = lower
+            .strip_prefix('s')
+            .and_then(|rest| rest.split_once('_'))
+            .is_some_and(|(n, _)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+        let reserved = SYSTEM.contains(&lower.as_str())
+            || ["acpalius", "acpm_", "acpl_"]
+                .iter()
+                .any(|start| lower.starts_with(start));
+        if !plain || site_space || reserved {
+            return Err(ValidationError::Unsupported("database name"));
+        }
+        Ok(Self(name.to_owned()))
     }
 
     pub fn as_str(&self) -> &str {
@@ -740,6 +777,26 @@ mod db_name_tests {
         // A row naming another site's database, or a system one, is refused.
         for bad in ["s1_shop", "s77_shop", "mysql", "postgres", "s7_", "s7_1x"] {
             assert!(DbName::parse(id, bad).is_err(), "accepted {bad:?}");
+        }
+    }
+
+    #[test]
+    fn kept_database_names_stay_out_of_other_namespaces() {
+        let id = SiteId::new(7).unwrap();
+        for good in ["acpalis", "MegaCloud", "my-db", "shop_2"] {
+            assert_eq!(DbName::parse(id, good).unwrap().as_str(), good);
+        }
+        for bad in [
+            "ROOT",
+            "s9_db",
+            "acpm_1",
+            "acpalius_admin",
+            "-x",
+            "a`b",
+            "a b",
+            "",
+        ] {
+            assert!(DbName::kept(bad).is_err(), "accepted {bad:?}");
         }
     }
 

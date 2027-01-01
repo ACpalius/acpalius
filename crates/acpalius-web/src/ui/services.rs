@@ -13,6 +13,7 @@ use axum::http::HeaderMap;
 use axum::routing::{get, post};
 use serde::Deserialize;
 
+use super::site::UserEdit;
 use super::site::{Shown, SiteTemplate, return_to};
 use super::{
     Nothing, Page, PageQuery, after_change, find_site, not_found, parse_site_id, redirect, render,
@@ -22,12 +23,21 @@ use crate::auth::session::{CurrentUser, Protected};
 use crate::ipc_client;
 use crate::services::{self, NewPassword, Refused};
 use crate::state::AppState;
+use acpalius_core::models::DbEngine;
 
 pub(super) fn routes() -> Router<AppState> {
     Router::new()
         .route("/sites/{id}/databases", get(databases_tab).post(create))
         .route("/sites/{id}/databases/{database}/delete", post(remove))
-        .route("/sites/{id}/databases/{database}/password", post(password))
+        .route("/sites/{id}/databases/users", post(create_user))
+        .route(
+            "/sites/{id}/databases/{database}/users/{user}",
+            post(save_user),
+        )
+        .route(
+            "/sites/{id}/databases/{database}/users/{user}/delete",
+            post(remove_user),
+        )
         .route("/sites/{id}/databases/{database}/open", post(open_manager))
         .route("/sites/{id}/cache", get(cache_tab).post(save_cache))
         .route("/sites/{id}/cache/flush", post(flush_cache))
@@ -49,6 +59,15 @@ impl From<NewPassword> for Shown {
     }
 }
 
+/// Which form the databases tab has open.
+#[derive(Default)]
+struct DbView {
+    add_database: bool,
+    add_user: bool,
+    /// `<database>-<user>` of the sign-in being changed.
+    edit: String,
+}
+
 async fn show_databases(
     state: &AppState,
     headers: &HeaderMap,
@@ -57,9 +76,46 @@ async fn show_databases(
     error: &str,
     shown: Option<Shown>,
 ) -> Page {
+    let view = DbView::default();
+    show_databases_with(state, headers, user, site, error, shown, view).await
+}
+
+async fn show_databases_with(
+    state: &AppState,
+    headers: &HeaderMap,
+    user: CurrentUser,
+    site: Site,
+    error: &str,
+    shown: Option<Shown>,
+    view: DbView,
+) -> Page {
     let mut page = SiteTemplate::new(state, user, headers, site, "databases", error).await?;
     page.databases = store::list_databases(&state.pool, page.site.id).await?;
     page.engines = state.installed.engines();
+    page.db_add = match (view.add_database, view.add_user) {
+        (true, _) => "database",
+        (_, true) => "user",
+        _ => "",
+    };
+    let wanted = view
+        .edit
+        .split_once('-')
+        .and_then(|(database, user)| Some((database.parse().ok()?, user.parse().ok()?)));
+    page.db_edit = wanted.and_then(|(database_id, user_id): (i64, i64)| {
+        let database = page.databases.iter().find(|one| one.id == database_id)?;
+        let (_, user, read_only) = database
+            .accounts()
+            .into_iter()
+            .find(|(id, ..)| *id == user_id)?;
+        Some(UserEdit {
+            database_id,
+            user_id,
+            user: user.as_str().to_owned(),
+            database: database.name.as_str().to_owned(),
+            read_only,
+            mariadb: database.engine() == DbEngine::Mariadb,
+        })
+    });
     page.shown = shown;
     if page.shown.is_some() {
         page.keep_task();
@@ -78,7 +134,12 @@ async fn databases_tab(
     let Some(site) = find_site(&state, &id).await? else {
         return not_found();
     };
-    show_databases(&state, &headers, user, site, &query.error, None).await
+    let view = DbView {
+        add_database: query.add == "database",
+        add_user: query.add == "user",
+        edit: query.edit.clone(),
+    };
+    show_databases_with(&state, &headers, user, site, &query.error, None, view).await
 }
 
 /// Back to a tab with the reason a change was not made.
@@ -143,28 +204,98 @@ async fn create(
 }
 
 #[derive(Deserialize)]
-struct PasswordForm {
+struct UserForm {
+    /// Empty: the password stays, unless `generate` is sent.
+    #[serde(default)]
+    password: String,
+    #[serde(default)]
+    generate: String,
+    /// `ro` or `rw`.
+    #[serde(default)]
+    access: String,
+}
+
+#[derive(Deserialize)]
+struct NewUserForm {
+    database: i64,
+    user: String,
     /// Empty: a random one is made.
     #[serde(default)]
     password: String,
+    #[serde(default)]
+    access: String,
 }
 
-async fn password(
+async fn create_user(
     State(state): State<AppState>,
     headers: HeaderMap,
-    Path((id, database)): Path<(String, i64)>,
-    request: Protected<PasswordForm>,
+    Path(id): Path<String>,
+    request: Protected<NewUserForm>,
 ) -> Page {
     let Some(site) = find_site(&state, &id).await? else {
         return not_found();
     };
-    match services::reset_password(&state, site.id, database, Some(&request.form.password)).await {
+    let form = request.form;
+    match services::add_user(
+        &state,
+        site.id,
+        form.database,
+        form.user.trim(),
+        Some(&form.password),
+        form.access == "ro",
+    )
+    .await
+    {
         Ok(new) => {
-            tracing::info!(user = %request.user.username, database = %new.name, "database password replaced");
+            tracing::info!(user = %request.user.username, database = %new.name, "database user requested");
             let shown = Some(new.into());
             show_databases(&state, &headers, request.user, site, "", shown).await
         }
         Err(reason) => refused(&format!("/sites/{}/databases", site.id), reason),
+    }
+}
+
+async fn save_user(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path((id, database, account)): Path<(String, i64, i64)>,
+    request: Protected<UserForm>,
+) -> Page {
+    let Some(site) = find_site(&state, &id).await? else {
+        return not_found();
+    };
+    let tab = format!("/sites/{}/databases", site.id);
+    let form = request.form;
+    let password = if form.generate == "yes" {
+        Some("")
+    } else {
+        Some(form.password.as_str()).filter(|typed| !typed.is_empty())
+    };
+    let read_only = form.access == "ro";
+    match services::edit_user(&state, site.id, database, account, password, read_only).await {
+        Ok(Some(new)) => {
+            tracing::info!(user = %request.user.username, database = %new.name, "database password replaced");
+            let shown = Some(new.into());
+            show_databases(&state, &headers, request.user, site, "", shown).await
+        }
+        Ok(None) => redirect(&tab),
+        Err(reason) => refused(&tab, reason),
+    }
+}
+
+async fn remove_user(
+    State(state): State<AppState>,
+    Path((id, database, account)): Path<(String, i64, i64)>,
+    request: Protected<Nothing>,
+) -> Page {
+    let Some(site) = find_site(&state, &id).await? else {
+        return not_found();
+    };
+    let tab = format!("/sites/{}/databases", site.id);
+    tracing::info!(user = %request.user.username, database, "database user removal requested");
+    match store::request_database_user_removal(&state.pool, site.id, database, account).await {
+        Ok(_) => redirect(&tab),
+        Err(reason) => refused(&tab, reason.into()),
     }
 }
 

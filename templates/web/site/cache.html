@@ -3,7 +3,7 @@
   {% call ui::card_header(t.cache_title) %}{% endcall %}
   <span class="acp-cardhelp">{% call ui::help("help-cache", t.help_title, t.close) %}{{ t.cache_text }}{% endcall %}</span>
 
-  <div class="card-body border-top mt-3">
+  <div class="card-body">
     <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
       <h4 class="card-title mb-0">Redis</h4>
       {% if site.redis_enabled %}{% call ui::badge("ok", t.ftp_on) %}{% endcall %}{% else %}{% call ui::badge("off", t.ftp_off) %}{% endcall %}{% endif %}

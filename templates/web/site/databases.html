@@ -11,65 +11,44 @@
 </div>
 {% endif %}
 
+{% if let Some(edit) = db_edit %}
 <div class="card">
-  {% call ui::card_header(t.databases) %}{% endcall %}
-  {% if databases.is_empty() %}
-  <div class="card-body text-secondary">{{ t.no_databases }}</div>
-  {% else %}
-  <span class="acp-cardhelp">{% call ui::help("help-site-db", t.help_title, t.close) %}{{ t.db_login_hint }}{% endcall %}</span>
-  <div class="table-responsive">
-    <table class="table table-vcenter card-table">
-      <thead><tr><th>{{ t.database_name }}</th><th>{{ t.database_user }}</th><th>{{ t.database_engine }}</th><th>{{ t.host }}</th><th>{{ t.process_state }}</th><th class="text-end">{{ t.actions }}</th></tr></thead>
-      <tbody>
-        {% for database in databases %}
-        <tr>
-          <td><strong class="text-break">{{ database.name }}</strong></td>
-          <td><code class="text-break">{{ database.user }}</code></td>
-          <td>{% if database.engine().as_str() == "mariadb" %}MariaDB{% else %}PostgreSQL{% endif %}</td>
-          <td><code>{% if database.engine().as_str() == "mariadb" %}localhost{% else %}127.0.0.1:5432{% endif %}</code></td>
-          <td>
-            {% if database.status.as_str() == "active" %}{% call ui::badge("ok", t.database_status(database.status)) %}{% endcall %}
-            {% elif database.status.as_str() == "failed" %}{% call ui::badge("err", t.database_status(database.status)) %}{% endcall %}
-            {% else %}{% call ui::badge("warn", t.database_status(database.status)) %}{% endcall %}{% endif %}
-          </td>
-          <td class="text-end">
-            <div class="acp-actions">
-              {% if let Some(link) = manager %}
-              {% if link.opens(database.engine().as_str()) %}
-              <form method="post" action="/sites/{{ site.id }}/databases/{{ database.id }}/open" target="_blank">
-                {% call ui::csrf_field(csrf) %}{% endcall %}
-                <button class="btn btn-sm btn-primary" title="{{ t.db_manager_site_hint }}">{{ t.db_manager_open }}</button>
-              </form>
-              {% else %}
-              <span class="btn btn-sm btn-white disabled" title="{{ t.db_manager_pma_only }}">{{ t.db_manager_open }}</span>
-              {% endif %}
-              {% elif admin %}
-              <a class="btn btn-sm btn-white" href="/admin/databases#manager" title="{{ t.db_manager_off_admin }}">{{ t.db_manager_open }}</a>
-              {% else %}
-              <span class="btn btn-sm btn-white disabled" title="{{ t.db_manager_off_ask }}">{{ t.db_manager_open }}</span>
-              {% endif %}
-              <form method="post" action="/sites/{{ site.id }}/databases/{{ database.id }}/password" class="d-flex gap-2">
-                {% call ui::csrf_field(csrf) %}{% endcall %}
-                <input class="form-control form-control-sm" type="text" name="password" maxlength="128" autocomplete="off" placeholder="{{ t.db_password_placeholder }}" aria-label="{{ t.db_password_placeholder }}">
-                <button class="btn btn-sm btn-white">{{ t.new_password }}</button>
-              </form>
-              <form method="post" action="/sites/{{ site.id }}/databases/{{ database.id }}/delete">
-                {% call ui::csrf_field(csrf) %}{% endcall %}
-                <input type="hidden" name="confirm" value="">
-                <button class="btn btn-sm btn-danger" data-confirm="{{ t.delete_database_warning }}" data-title="{{ t.delete }}" data-expect="{{ database.name }}">{{ t.delete }}</button>
-              </form>
-            </div>
-          </td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+  {% call ui::card_header(t.edit_database_user) %}{% endcall %}
+  <div class="card-body">
+    <form method="post" action="/sites/{{ site.id }}/databases/{{ edit.database_id }}/users/{{ edit.user_id }}" class="row g-3">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <div class="col-md-6">
+        {% call ui::field(t.database_user, "edit_user", "") %}<input class="form-control" id="edit_user" value="{{ edit.user }}" readonly>{% endcall %}
+      </div>
+      <div class="col-md-6">
+        {% call ui::field(t.password, "edit_password", "") %}
+          <input class="form-control" type="text" id="edit_password" name="password" maxlength="128" autocomplete="off" spellcheck="false" placeholder="{{ t.db_keep_password }}">
+        {% endcall %}
+      </div>
+      <div class="col-md-6">
+        {% call ui::field(t.database_name, "edit_database", "") %}<input class="form-control" id="edit_database" value="{{ edit.database }}" readonly>{% endcall %}
+      </div>
+      <div class="col-md-6">
+        {% if edit.mariadb %}
+        {% call ui::field(t.db_permissions, "edit_access", "") %}
+          <select class="form-select" id="edit_access" name="access">
+            <option value="rw">{{ t.db_read_write }}</option>
+            <option value="ro"{% if edit.read_only %} selected{% endif %}>{{ t.db_read_only }}</option>
+          </select>
+        {% endcall %}
+        {% endif %}
+      </div>
+      <div class="col-12 acp-actions">
+        <button class="btn btn-primary">{{ t.save }}</button>
+        <button class="btn btn-white" name="generate" value="yes">{{ t.db_generate_save }}</button>
+        <a class="btn btn-white" href="/sites/{{ site.id }}/databases">{{ t.cancel }}</a>
+      </div>
+    </form>
   </div>
-  {% endif %}
 </div>
-
+{% elif db_add == "database" %}
 <div class="card">
-  {% call ui::card_header(t.create_database) %}{% endcall %}
+  {% call ui::card_header(t.add_database) %}{% endcall %}
   <div class="card-body">
     {% if engines.is_empty() %}
     <span class="text-secondary">{{ t.error_not_installed }}</span>
@@ -107,8 +86,138 @@
           {% call ui::strength("strength-db", t.strength_labels) %}{% endcall %}
         {% endcall %}
       </div>
-      <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.create_database }}</button></div>
+      <div class="col-12 acp-actions">
+        <button class="btn btn-primary">{{ t.create_database }}</button>
+        <a class="btn btn-white" href="/sites/{{ site.id }}/databases">{{ t.cancel }}</a>
+      </div>
     </form>
     {% endif %}
   </div>
 </div>
+{% elif db_add == "user" %}
+<div class="card">
+  {% call ui::card_header(t.add_database_user) %}{% endcall %}
+  <div class="card-body">
+    <form method="post" action="/sites/{{ site.id }}/databases/users" class="row g-3">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <div class="col-md-6">
+        {% call ui::field(t.database_name, "user_database", "") %}
+          <select class="form-select" id="user_database" name="database">
+            {% for database in databases %}{% if database.engine().as_str() == "mariadb" %}
+            <option value="{{ database.id }}">{{ database.name }}</option>
+            {% endif %}{% endfor %}
+          </select>
+        {% endcall %}
+      </div>
+      <div class="col-md-6">
+        {% call ui::field(t.database_user, "new_user", "") %}
+          <div class="input-group">
+            <span class="input-group-text">s{{ site.id }}_</span>
+            <input class="form-control" id="new_user" name="user" maxlength="20" pattern="[a-z][a-z0-9_]*" autocapitalize="none" spellcheck="false" required>
+          </div>
+        {% endcall %}
+      </div>
+      <div class="col-md-6">
+        {% call ui::field(t.password, "user_password", "") %}
+          <input class="form-control" type="text" id="user_password" name="password" maxlength="128" autocomplete="off" spellcheck="false" placeholder="{{ t.db_password_placeholder }}">
+        {% endcall %}
+      </div>
+      <div class="col-md-6">
+        {% call ui::field(t.db_permissions, "user_access", "") %}
+          <select class="form-select" id="user_access" name="access">
+            <option value="rw">{{ t.db_read_write }}</option>
+            <option value="ro">{{ t.db_read_only }}</option>
+          </select>
+        {% endcall %}
+      </div>
+      <div class="col-12 acp-actions">
+        <button class="btn btn-primary">{{ t.add_database_user }}</button>
+        <a class="btn btn-white" href="/sites/{{ site.id }}/databases">{{ t.cancel }}</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+
+<div class="card">
+  {% call ui::card_header(t.databases) %}<a class="btn btn-sm btn-primary" href="?add=database">{{ t.add_database }}</a>{% endcall %}
+  {% if databases.is_empty() %}
+  <div class="card-body text-secondary">{{ t.no_databases }}</div>
+  {% else %}
+  <div class="table-responsive">
+    <table class="table table-vcenter card-table">
+      <thead><tr><th>{{ t.database_name }}</th><th>{{ t.database_engine }}</th><th>{{ t.host }}</th><th>{{ t.process_state }}</th><th class="text-end">{{ t.actions }}</th></tr></thead>
+      <tbody>
+        {% for database in databases %}
+        <tr>
+          <td><strong class="text-break">{{ database.name }}</strong></td>
+          <td>{% if database.engine().as_str() == "mariadb" %}MariaDB{% else %}PostgreSQL{% endif %}</td>
+          <td><code>{% if database.engine().as_str() == "mariadb" %}localhost:3306{% else %}127.0.0.1:5432{% endif %}</code></td>
+          <td>
+            {% if database.status.as_str() == "active" %}{% call ui::badge("ok", t.database_status(database.status)) %}{% endcall %}
+            {% elif database.status.as_str() == "failed" %}{% call ui::badge("err", t.database_status(database.status)) %}{% endcall %}
+            {% else %}{% call ui::badge("warn", t.database_status(database.status)) %}{% endcall %}{% endif %}
+          </td>
+          <td class="text-end">
+            <form method="post" action="/sites/{{ site.id }}/databases/{{ database.id }}/delete" class="acp-actions">
+              {% call ui::csrf_field(csrf) %}{% endcall %}
+              <input type="hidden" name="confirm" value="">
+              <button class="btn btn-sm btn-danger" data-confirm="{{ t.delete_database_warning }}" data-title="{{ t.delete }}" data-expect="{{ database.name }}">{{ t.delete }}</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</div>
+
+{% if !databases.is_empty() %}
+<div class="card">
+  {% call ui::card_header(t.database_users) %}<div class="acp-actions">{% call ui::help("help-site-db", t.help_title, t.close) %}{{ t.db_login_hint }}{% endcall %}<a class="btn btn-sm btn-primary" href="?add=user">{{ t.add_database_user }}</a></div>{% endcall %}
+  <div class="table-responsive">
+    <table class="table table-vcenter card-table">
+      <thead><tr><th>{{ t.database_user }}</th><th>{{ t.database_name }}</th><th>{{ t.db_manager }}</th><th>{{ t.db_permissions }}</th><th class="text-end">{{ t.actions }}</th></tr></thead>
+      <tbody>
+        {% for database in databases %}
+        {% for account in database.accounts() %}
+        <tr>
+          <td><a class="text-break" href="?edit={{ database.id }}-{{ account.0 }}">{{ account.1 }}</a></td>
+          <td class="text-break">{{ database.name }}</td>
+          <td>
+            {% if let Some(link) = manager %}
+            {% if link.opens(database.engine().as_str()) %}
+            <form method="post" action="/sites/{{ site.id }}/databases/{{ database.id }}/open" target="_blank">
+              {% call ui::csrf_field(csrf) %}{% endcall %}
+              <button class="btn btn-sm btn-white" title="{{ t.db_manager_site_hint }}">{{ t.db_manager_open }}</button>
+            </form>
+            {% else %}
+            <span class="text-secondary" title="{{ t.db_manager_pma_only }}">{{ t.db_manager_open }}</span>
+            {% endif %}
+            {% elif admin %}
+            <a href="/admin/databases#manager" title="{{ t.db_manager_off_admin }}">{{ t.db_manager_open }}</a>
+            {% else %}
+            <span class="text-secondary" title="{{ t.db_manager_off_ask }}">{{ t.db_manager_open }}</span>
+            {% endif %}
+          </td>
+          <td>{% if account.2 %}{{ t.db_read_only }}{% else %}{{ t.db_read_write }}{% endif %}</td>
+          <td class="text-end">
+            <div class="acp-actions">
+              <a class="btn btn-sm btn-white" href="?edit={{ database.id }}-{{ account.0 }}">{{ t.new_password }}</a>
+              {% if account.0 > 0 %}
+              <form method="post" action="/sites/{{ site.id }}/databases/{{ database.id }}/users/{{ account.0 }}/delete">
+                {% call ui::csrf_field(csrf) %}{% endcall %}
+                <button class="btn btn-sm btn-danger" data-confirm="{{ t.delete }}: {{ account.1 }}">{{ t.delete }}</button>
+              </form>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}

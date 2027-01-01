@@ -346,6 +346,15 @@ texts! {
     database_name_hint: "Lowercase letters, digits and _. The site prefix is added for you.",
         "Küçük harf, rakam ve _. Site ön eki kendiliğinden eklenir.";
     create_database: "Create database", "Veritabanı oluştur";
+    add_database: "Add database", "Veritabanı ekle";
+    database_users: "Database users", "Veritabanı kullanıcıları";
+    add_database_user: "Add database user", "Kullanıcı ekle";
+    edit_database_user: "Edit database user", "Veritabanı kullanıcısını düzenle";
+    db_permissions: "Permissions", "Yetkiler";
+    db_read_write: "Read and write", "Okuma ve yazma";
+    db_read_only: "Read only", "Yalnızca okuma";
+    db_keep_password: "empty = unchanged", "boş = değişmez";
+    db_generate_save: "Generate a new password and save", "Yeni parola üret ve kaydet";
     password_once: "Copy the password now. It is not shown again.",
         "Parolayı şimdi kopyalayın. Bir daha gösterilmeyecek.";
     host: "Host", "Sunucu";
