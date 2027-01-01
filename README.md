@@ -104,7 +104,7 @@ Passkeys, TOTP and recovery codes · Argon2id · the password again before dange
 | **Server moves** | From CloudPanel, cPanel, Plesk (the last two not yet tried on real servers) or over FTP, with files, databases and a live log ([guide](docs/MIGRATE.md)) |
 | **People** | Admin and Site Manager roles, **custom roles with permissions** (for example a staff role that can see every site but not change it), Argon2id passwords, optional TOTP two-factor login, API keys with IP allow-lists, audit log |
 | **Interface** | Hand-written CSS, English and Turkish, **deep search** that finds any page, setting or help sentence as you type |
-| **Everyday** | WordPress one-click admin sign-in with a real cron and **back up and update**, **full-page cache** with one-click purge, **copy a site** for staging or a new domain, `www` redirect, extra domains, maintenance page, suspend and resume |
+| **Everyday** | WordPress one-click admin sign-in with a real cron and **back up and update**, **full-page cache** with one-click purge, a static HTML cache, Redis and a per-site Memcached (on by default), **copy a site** for staging or a new domain, `www` redirect, extra domains, maintenance page, suspend and resume |
 | **Billing and monitoring** | REST API with an OpenAPI description, suspend, resume, limits and **single sign-on** for billing systems, Prometheus metrics, ntfy, Telegram, Discord, webhook and SMTP alerts; sign in as a customer and one-time support links, both logged |
 | **Recovery** | `acpalius-cli update` (upgrade in place), `import` (move a site from another server), `health`, `rebuild-all`, `create-admin`, `reset-2fa`; a login banner with the panel address and server facts |
 

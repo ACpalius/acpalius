@@ -311,7 +311,7 @@ impl<R: CommandRunner> Dispatcher<R> {
         }
         match services::memcached_mb(&self.pool, id).await? {
             0 => self.redis.remove_memcached(&site.site_user).await?,
-            _ if site.status == SiteStatus::Failed => {}
+            _ if site.status == SiteStatus::Failed || !self.redis.memcached_installed() => {}
             memory => self.redis.apply_memcached(&site, memory).await?,
         }
         Ok(())

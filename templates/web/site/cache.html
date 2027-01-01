@@ -47,7 +47,7 @@
       {% if memcached_mb > 0 %}{% call ui::badge("ok", t.ftp_on) %}{% endcall %}{% else %}{% call ui::badge("off", t.ftp_off) %}{% endcall %}{% endif %}
       {% call ui::help("help-cache-6", t.help_title, t.close) %}{{ t.memcached_intro }}{% endcall %}
     </div>
-    {% if !installed.memcached && memcached_mb == 0 %}
+    {% if !installed.memcached %}
     <p class="mb-0">{{ t.error_not_installed }}</p>
     {% else %}
     <form method="post" action="/sites/{{ site.id }}/cache/memcached" class="row g-3">

@@ -26,7 +26,11 @@ Parola gerekmez: sokete yalnızca sitenin kullanıcısı erişebilir. **Önbelle
 PHP oturumlarını Redis'te tutmak için uygulama ayarına oturum soketini yazın.
 
 ## Memcached
-**Önbellek** sekmesi → "Bu site için Memcached çalıştır". Siteye özel tek bir soket açılır: `/run/acpalius-memcached/<kullanıcı>/memcached.sock`. TCP portu ve parola yoktur.
+PHP sitelerinde 64 MB ile varsayılan olarak açıktır. Siteye özel tek bir soket vardır: `/run/acpalius-memcached/<kullanıcı>/memcached.sock`. TCP portu ve parola yoktur. Belleği değiştirmek veya kapatmak için **Önbellek** sekmesini kullanın.
+
+Hesabında bellek tavanı olan sitelerde kendiliğinden açılmaz; tavan istemeden harcanmaz. `--without-redis` ile kurulan sunucuda Memcached yoktur.
+
+Uygulamanız, soket yolunu ayarlarına yazana kadar Memcached'i kullanmaz.
 
 ## CPalius CMF
 | Ayar | Değer |

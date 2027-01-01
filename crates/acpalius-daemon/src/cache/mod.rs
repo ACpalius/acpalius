@@ -257,6 +257,11 @@ impl<R: CommandRunner> RedisProvisioner<R> {
         Ok(fs::read_to_string(path).is_ok_and(|found| found == wanted))
     }
 
+    /// A server set up without Redis has no Memcached either.
+    pub fn memcached_installed(&self) -> bool {
+        self.layout.root.join("usr/bin/memcached").is_file()
+    }
+
     /// Memcached takes everything on its command line: the unit is the config.
     pub async fn apply_memcached(&self, site: &Site, memory_mb: u32) -> Result<(), ApplyError> {
         let _guard = self.lock.lock().await;

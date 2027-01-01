@@ -287,3 +287,31 @@ async fn a_name_belongs_to_one_site_only() {
     let late = create_site(&pool, &new_site("example.net")).await;
     assert!(matches!(late, Err(DbError::Conflict)));
 }
+
+#[tokio::test]
+async fn a_new_php_site_runs_memcached_unless_its_account_has_a_ceiling() {
+    use crate::db::services::memcached_mb;
+    let (_dir, pool) = open().await;
+    let (php, _) = create_site(&pool, &new_site("a.example.com"))
+        .await
+        .unwrap();
+    assert_eq!(memcached_mb(&pool, php).await.unwrap(), 64);
+
+    let mut plain = new_site("b.example.com");
+    plain.kind = SiteKind::Static;
+    let (plain, _) = create_site(&pool, &plain).await.unwrap();
+    assert_eq!(memcached_mb(&pool, plain).await.unwrap(), 0);
+
+    // An account with a memory ceiling.
+    let user: i64 = sqlx::query_scalar(
+        "INSERT INTO users (username, password_hash, totp_secret, role, max_sites, budget_memory_mb)
+         VALUES ('manager', 'x', '', 'site_manager', 5, 4096) RETURNING id",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let (tight, _) = create_site_for_user(&pool, &new_site("c.example.com"), user)
+        .await
+        .unwrap();
+    assert_eq!(memcached_mb(&pool, tight).await.unwrap(), 0);
+}

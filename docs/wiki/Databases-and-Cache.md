@@ -24,7 +24,11 @@ Choose Adminer or phpMyAdmin under **Admin Area → Database engines**. **"Open 
 No password: only the site's user can open the socket. **Flush cache** deletes every key. Point your application's session store at the second socket.
 
 ## Memcached
-**Cache** tab → "Run Memcached for this site". One private socket, `/run/acpalius-memcached/<user>/memcached.sock`, no TCP port, no password.
+On by default for PHP sites, with 64 MB. One private socket, `/run/acpalius-memcached/<user>/memcached.sock`, no TCP port, no password. Change the memory or turn it off on the **Cache** tab.
+
+A site whose account has a memory ceiling is not switched on by itself, so the ceiling is never used up unasked. A server set up with `--without-redis` has no Memcached.
+
+Your application does not use it until you give it the socket path.
 
 ## CPalius CMF
 | Setting | Value |

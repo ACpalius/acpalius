@@ -28,6 +28,7 @@ impl<R: CommandRunner> Dispatcher<R> {
         };
         let memcached = match services::memcached_mb(&self.pool, id).await? {
             0 => true,
+            _ if !self.redis.memcached_installed() => true,
             memory => self.redis.memcached_is_current(&site, memory)?,
         };
         Ok(redis

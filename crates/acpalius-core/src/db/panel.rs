@@ -139,6 +139,8 @@ pub async fn create_site_in_profile(
     create_site_with_owner(pool, site, owner_user_id, None, profile_id).await
 }
 
+const DEFAULT_MEMCACHED_MB: i64 = 64;
+
 async fn create_site_with_owner(
     pool: &SqlitePool,
     site: &NewSite,
@@ -266,6 +268,18 @@ async fn create_site_with_owner(
         if account.role == "site_manager" {
             super::isolation::require_budget(&mut tx, user_id).await?;
         }
+    }
+    if site.kind.runs_php() {
+        // Unasked for, so it takes nothing from an account's memory ceiling.
+        sqlx::query(
+            "UPDATE sites SET memcached_mb = ? WHERE id = ? AND NOT EXISTS
+                 (SELECT 1 FROM users WHERE id = ? AND role != 'admin' AND budget_memory_mb > 0)",
+        )
+        .bind(DEFAULT_MEMCACHED_MB)
+        .bind(id.get())
+        .bind(owner_user_id)
+        .execute(&mut *tx)
+        .await?;
     }
     if let Some(source) = copy_of {
         sqlx::query("UPDATE sites SET copy_of = ? WHERE id = ?")

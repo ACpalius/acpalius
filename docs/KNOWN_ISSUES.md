@@ -50,3 +50,5 @@ Please try these on a test server first and [report](https://github.com/ACpalius
 - Outgoing connection rules filter by port, not by destination.
 - Redis-enabled sites run two small Redis servers, one for the cache and one for
   sessions.
+- PHP sites also run their own Memcached (64 MB at most) by default. On a small
+  server with many sites, turn it off where it is not used.

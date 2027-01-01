@@ -2,6 +2,13 @@
 
 All notable changes. English first, Türkçe below each entry.
 
+## [1.4.22] - 2027-01-01
+
+### Changed · Değişenler
+
+- Memcached is on by default (64 MB) for new and existing PHP sites. Sites of an account with a memory ceiling are left as they are.
+  Memcached yeni ve mevcut PHP sitelerinde varsayılan olarak açık (64 MB). Hesabında bellek tavanı olan siteler olduğu gibi kalır.
+
 ## [1.4.21] - 2027-01-01
 
 ### Added · Eklenenler

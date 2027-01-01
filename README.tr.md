@@ -101,6 +101,7 @@ Passkey, TOTP ve kurtarma kodları · Argon2id · tehlikeli değişikliklerden �
 | **Otomasyon** | systemd zamanlayıcısı olarak tipli **cron görevleri** (PHP betiği, Laravel `schedule:run`, Symfony console), şimdi çalıştır ve son çıkış kodu; salt okunur **günlük görüntüleyici** (OpenResty ve PHP: son satırlar, süzgeç, indirme) |
 | **Sunucu** | cgroup'lardan canlı işlemci, bellek, disk ve süreç görünümü, servis denetimi, nftables güvenlik duvarı, CrowdSec engelleri, performans profilleri, disk bekçisi (%85 uyarı, %92 acil temizlik), bildirimler (Telegram, Discord, webhook, SMTP) |
 | **Yalıtım ve sağlık** | Hesap bütçeli sınır profilleri (hosting paketleri); düzeltmeli sunucu sağlığı puanı; temizlik; panel, servis ve işletim sistemi güncellemeleri |
+| **Önbellek** | Siteye özel Redis ve Memcached (Memcached varsayılan açık), sayfa önbelleği, statik HTML önbellek, Varnish |
 | **Sunucu taşıma** | CloudPanel, cPanel, Plesk (son ikisi gerçek sunucuda denenmedi) ya da FTP'den; dosyalar, veritabanları ve canlı günlükle ([rehber](docs/MIGRATE.md)) |
 | **Kişiler** | Admin ve Site Manager rolleri, **izinli özel roller** (örneğin her siteyi görebilen ama değiştiremeyen bir personel rolü), Argon2id parolalar, isteğe bağlı TOTP iki adımlı giriş, IP izin listeli API anahtarları, denetim kaydı |
 | **Arayüz** | Elle yazılmış CSS, Türkçe ve İngilizce, yazdıkça her sayfayı, ayarı ve yardım cümlesini bulan **derin arama** |
