@@ -27,7 +27,7 @@ Her site kendi kafesinde. OpenResty, PHP 8.3/8.4, WordPress, Let's Encrypt, Clou
 curl -fsSL https://raw.githubusercontent.com/ACpalius/acpalius/main/install-server.sh | sudo bash
 ```
 
-Bitince (5 ile 15 dakika, yavaş olan ilk derlemedir) kurulum betiği aynı SSH oturumunda panel adresini yazar:
+Bitince (imzalı, derlenmiş sürüm indirilir; sunucunuzda derleme yapılmaz) kurulum betiği aynı SSH oturumunda panel adresini yazar:
 
 ```text
 https://SUNUCU-IP:8870
@@ -38,10 +38,10 @@ Adresi tarayıcıya yapıştırın. Panele alan adı verilene kadar kendi sertif
 ## Seçenekler ve güncelleme
 
 ```bash
-sudo ./install-server.sh --minimal        # yalnızca MariaDB ve Redis
+sudo ./install-server.sh --minimal        # yalnızca MariaDB ve Redis (CrowdSec yok)
 sudo ./install-server.sh --php 8.4        # yeni sitelerin varsayılan PHP sürümü
 sudo ./install-server.sh --admin alice    # bu yöneticiyi oluşturur, üretilen parolayı yazar
-sudo ./install-server.sh --without-postgresql --without-varnish
+sudo ./install-server.sh --with-postgresql --with-varnish   # ya da sonra panelden ekleyin
 sudo ./install-server.sh --help
 ```
 
@@ -64,13 +64,13 @@ Bir şey ters giderse: `acpalius-cli health`, `acpalius-cli doctor`, `acpalius-c
 
 Ortak PHP barındırma panelleri genelde tüm siteleri tek havuzda, tek kullanıcıyla ve yetkili büyük bir web uygulamasının arkasında çalıştırır. ACpalius bunun tersini yapar:
 
-- **Her site bir kafestir.** Kendi Linux kullanıcısı, kendi PHP-FPM servisi, cgroup v2 sınırlarıyla (`MemoryMax`, `CPUQuota`, `TasksMax`) kendi systemd korumalı alanı, `ProtectSystem=strict`, `NoNewPrivileges`, sistem çağrısı süzgeci ve özel `/tmp`. İsteğe bağlı olarak Unix soketli kendi Redis'i. Siteler birbirini göremez ve panele erişemez.
+- **Her site bir kafestir.** Kendi Linux kullanıcısı, kendi PHP-FPM servisi, cgroup v2 sınırlarıyla (`MemoryMax`, `CPUQuota`, `TasksMax`) kendi systemd korumalı alanı, `ProtectSystem=strict`, `NoNewPrivileges`, sistem çağrısı süzgeci ve özel `/tmp`. İsteğe bağlı olarak Unix soketli kendi Redis'i; önbellek ve oturumlar için ayrı iki soket. Siteler birbirini göremez ve panele erişemez.
 - **Web paneli yetkisizdir.** `acpalius-web` yetkisiz bir kullanıcıyla çalışır. Sisteme dokunan her şeyi `acpalius-daemon` (root) yapar; daemon yalnızca Unix soketi üzerinden gelen *tipli* istekleri kabul eder, arayanın kim olduğunu denetler (`SO_PEERCRED`) ve her değeri yeniden doğrular.
 - **Asla shell yok.** Alt süreçler argüman dizisiyle başlar. Kullanıcı girdisi hiçbir zaman `sh -c`'ye ulaşmaz.
 - **Atomik yapılandırma.** Vhost, PHP-FPM havuzu, systemd unit ve veritabanı ayarları geçici dosyaya yazılır, `fsync` edilir, sözdizimi sınanır (`openresty -t`, `php-fpm -t`), sonra `rename` ile yerine alınır. Sınama başarısızsa önceki sürüm yayında kalır.
 - **Tek doğruluk kaynağı.** Her şey `/var/lib/acpalius/state.db` içindedir (SQLite, WAL). Sunucudaki her dosya ondan yeniden üretilebilir: `acpalius-cli rebuild-all`.
 - **Tek ikili dosya, CDN yok.** Arayüz (HTMX, Alpine, uPlot, CodeMirror, yazı tipleri) `rust-embed` ile gömülüdür. Çevrimdışı çalışır, üçüncü bir taraftan hiçbir şey yüklenmez.
-- **Bilerek küçük.** E-posta sunucusu, DNS sunucusu, antivirüs servisi, konteyner yok. DNS Cloudflare API'siyle yapılır, güvenlik duvarı nftables ve CrowdSec'tir. Daha az parça, daha az saldırı yüzeyi ve bakım demektir.
+- **Bilerek küçük.** E-posta sunucusu, DNS sunucusu, sürekli çalışan antivirüs servisi, konteyner yok. DNS Cloudflare API'siyle yapılır, güvenlik duvarı nftables ve CrowdSec'tir. Daha az parça, daha az saldırı yüzeyi ve bakım demektir.
 
 ## Çekirdek asla ölmez
 
@@ -129,7 +129,7 @@ Alan adı verene kadar panel 8870 portunu dinler; böylece yeni bir sunucuya hem
 ## Gereksinimler
 
 - Ubuntu 24.04 LTS, amd64 veya arm64, **boş** (çalışan nginx veya Apache olmamalı)
-- root erişimi, 2 GB bellek önerilir (daha küçük sunucularda geçici takas dosyası açılır), ilk derleme için 6 GB boş disk
+- root erişimi, 2 GB bellek önerilir, 6 GB boş disk
 - Sunucudan internet erişimi
 - Sağlayıcınızın ağ güvenlik duvarı varsa TCP 8870 (panel), 80 ve 443 (siteler) açın. İsteğe bağlı: 8871 (veritabanı yöneticisi), 21 ve 40000-40049 (FTP)
 

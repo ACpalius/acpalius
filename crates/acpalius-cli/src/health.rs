@@ -208,6 +208,7 @@ mod tests {
             disk_used_mb: used,
             ssd: true,
             timezone: String::new(),
+            ..SystemInfo::default()
         }
     }
 

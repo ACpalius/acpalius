@@ -82,10 +82,15 @@ engines=()
 [ "$WITH_POSTGRESQL" -eq 0 ] || engines+=(postgresql)
 [ "$WITH_REDIS" -eq 0 ] || engines+=(redis-server memcached)
 [ "$WITH_VARNISH" -eq 0 ] || engines+=(varnish)
-# The panel shows its bans; blocking them needs a CrowdSec bouncer as well.
 [ "$WITH_CROWDSEC" -eq 0 ] || engines+=(crowdsec)
 [ "$WITH_FTP" -eq 0 ] || engines+=(pure-ftpd)
 [ "${#engines[@]}" -eq 0 ] || apt-get install -y "${engines[@]}"
+# CrowdSec only detects; the bouncer is what drops the banned addresses. In a
+# step of its own: it registers itself only with a CrowdSec already set up.
+if [ "$WITH_CROWDSEC" -eq 1 ]; then
+  apt-get install -y crowdsec-firewall-bouncer && systemctl enable --now crowdsec-firewall-bouncer ||
+    echo "WARNING: the CrowdSec bouncer could not be started; bans are listed but nothing is blocked" >&2
+fi
 # PHP needs a client for every engine here, also one from an earlier run.
 extensions=()
 [ ! -x /usr/sbin/mariadbd ] || extensions+=("php${PHP}-mysql")

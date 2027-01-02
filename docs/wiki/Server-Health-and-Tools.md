@@ -3,10 +3,12 @@
 **Admin Area → Tools** (administrators). Nothing here runs by itself.
 
 ## Server health
+Server information (hostname, IP address, nameservers, operating system, architecture, uptime, load, number of sites), the processor and memory and disk totals are listed on the page. **Force an IP reputation check** asks the public blocklists about the server's IPv4 address and links to each of them; nothing is asked until you press it.
+
 Its own entry in the side menu. Processor, memory, swap and disk as they are now, uptime and hardware, graphs of processor, memory, disk I/O, network and load (15 minutes to 24 hours), the busiest sites and the state of the system services.
 
 ## Server setup
-Scans the server for missing or wrong settings: two-factor login of administrators, panel domain, firewall, malware scan (including a failed last nightly scan), database manager, root sign-in, unencrypted FTP, Let's Encrypt test mode, notification channel, backups and an off-server copy, HTTPS and PHP versions of the sites, disk quotas, hostname, full disk, swap, pending restart and updates.
+Scans the server for missing or wrong settings: two-factor login of administrators, panel domain, firewall, malware scan (including a failed last nightly scan), database manager, root sign-in, Let's Encrypt test mode, notification channel, backups and an off-server copy, HTTPS and PHP versions of the sites, disk quotas, hostname, full disk, swap, pending restart and updates.
 
 Each item links to where it is fixed. Swap and disk quotas are turned on with one button. The score shows on the dashboard. A first-run window offers the recommended settings; **Do not show again** closes it.
 

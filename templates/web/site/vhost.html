@@ -1,5 +1,35 @@
 {% import "web/components/ui.html" as ui %}
+<div class="card acp-vhost">
+  {% call ui::card_header("Vhost") %}
+    {% if vhost.custom %}{% call ui::badge("warn", t.vhost_custom) %}{% endcall %}{% else %}{% call ui::badge("ok", t.vhost_generated) %}{% endcall %}{% endif %}
+    {% if vh.is_some() %}<button type="button" class="btn btn-md btn-primary ms-auto" id="vh-presets-open">{{ t.vh_presets }}</button>{% endif %}
+  {% endcall %}
+  <div class="card-body">
+    <span class="acp-cardhelp">{% call ui::help("help-vhost-1", t.help_title, t.close) %}<p>{{ t.vhost_intro }}</p><p>{{ t.vh_raw_hint }}</p>{% endcall %}</span>
+    {% if vhost.custom %}<p class="text-secondary">{{ t.vhost_custom_notice }}</p>{% endif %}
+    {% if vhost.missing %}
+    <p class="mb-0">{{ t.vhost_missing }}</p>
+    {% else %}
+    <form method="post" action="/sites/{{ site.id }}/vhost">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <textarea class="form-control font-monospace mb-3" id="vhost" name="vhost" rows="24" spellcheck="false" aria-label="Vhost" data-editor="nginx">{{ vhost.text }}</textarea>
+      <div class="acp-actions">
+        <input class="form-control w-auto" type="password" name="password" autocomplete="current-password" placeholder="{{ t.current_password }}" aria-label="{{ t.current_password }}" required>
+        <button class="btn btn-lg btn-primary">{{ t.validate_and_save }}</button>
+      </div>
+    </form>
+    {% endif %}
+    {% if vhost.custom %}
+    <form method="post" action="/sites/{{ site.id }}/vhost/reset" class="mt-3">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <button class="btn btn-md btn-white">{{ t.vhost_reset }}</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
 {% if let Some(vh) = vh %}
+<dialog class="acp-dialog acp-presets" id="vh-presets" aria-label="{{ t.vh_presets }}">
+<form method="dialog" class="acp-actions mb-2"><button class="btn-close" aria-label="{{ t.close }}"></button></form>
 <div class="card mb-3">
   {% call ui::card_header(t.vh_presets) %}{% endcall %}
   <div class="card-body">
@@ -125,32 +155,5 @@
     </div>
   </div>
 </div>
+</dialog>
 {% endif %}
-
-<div class="card">
-  {% call ui::card_header("Vhost") %}
-    {% if vhost.custom %}{% call ui::badge("warn", t.vhost_custom) %}{% endcall %}{% else %}{% call ui::badge("ok", t.vhost_generated) %}{% endcall %}{% endif %}
-  {% endcall %}
-  <div class="card-body">
-    <span class="acp-cardhelp">{% call ui::help("help-vhost-1", t.help_title, t.close) %}<p>{{ t.vhost_intro }}</p><p>{{ t.vh_raw_hint }}</p>{% endcall %}</span>
-    {% if vhost.custom %}<p class="text-secondary">{{ t.vhost_custom_notice }}</p>{% endif %}
-    {% if vhost.missing %}
-    <p class="mb-0">{{ t.vhost_missing }}</p>
-    {% else %}
-    <form method="post" action="/sites/{{ site.id }}/vhost">
-      {% call ui::csrf_field(csrf) %}{% endcall %}
-      <textarea class="form-control font-monospace mb-3" id="vhost" name="vhost" rows="24" spellcheck="false" aria-label="Vhost" data-editor="nginx">{{ vhost.text }}</textarea>
-      <div class="acp-actions">
-        <input class="form-control w-auto" type="password" name="password" autocomplete="current-password" placeholder="{{ t.current_password }}" aria-label="{{ t.current_password }}" required>
-        <button class="btn btn-lg btn-primary">{{ t.validate_and_save }}</button>
-      </div>
-    </form>
-    {% endif %}
-    {% if vhost.custom %}
-    <form method="post" action="/sites/{{ site.id }}/vhost/reset" class="mt-3">
-      {% call ui::csrf_field(csrf) %}{% endcall %}
-      <button class="btn btn-md btn-white">{{ t.vhost_reset }}</button>
-    </form>
-    {% endif %}
-  </div>
-</div>

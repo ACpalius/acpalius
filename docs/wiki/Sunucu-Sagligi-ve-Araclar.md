@@ -3,10 +3,12 @@
 **Yönetim Alanı → Araçlar** (yönetici). Buradaki işlerden hiçbiri kendiliğinden çalışmaz.
 
 ## Sunucu sağlığı
+Sayfada sunucu bilgileri (sunucu adı, IP adresi, ad sunucuları, işletim sistemi, mimari, çalışma süresi, yük, site sayısı), işlemci, bellek ve disk toplamları listelenir. **IP itibarı denetimi** düğmesi sunucunun IPv4 adresini herkese açık kara listelere sorar ve her birine bağlantı verir; siz basmadan hiçbir sorgu gitmez.
+
 Sol menüde kendi bağlantısı vardır. İşlemci, bellek, takas alanı ve diskin o anki durumu, çalışma süresi ve donanım, işlemci, bellek, disk okuma/yazma, ağ ve yük grafikleri (15 dakikadan 24 saate), en çok kaynak kullanan siteler ve sistem servislerinin durumu.
 
 ## Sunucu kurulumu
-Sunucuyu eksik ya da yanlış ayarlar için tarar: yöneticilerin iki adımlı girişi, panel alan adı, güvenlik duvarı, zararlı yazılım taraması (başarısız son gece taraması dahil), veritabanı yöneticisi, root girişi, şifresiz FTP, Let's Encrypt deneme kipi, bildirim kanalı, yedekler ve sunucu dışı kopya, sitelerin HTTPS ve PHP sürümleri, disk kotası, sunucu adı, dolu disk, takas alanı, bekleyen yeniden başlatma ve güncellemeler.
+Sunucuyu eksik ya da yanlış ayarlar için tarar: yöneticilerin iki adımlı girişi, panel alan adı, güvenlik duvarı, zararlı yazılım taraması (başarısız son gece taraması dahil), veritabanı yöneticisi, root girişi, Let's Encrypt deneme kipi, bildirim kanalı, yedekler ve sunucu dışı kopya, sitelerin HTTPS ve PHP sürümleri, disk kotası, sunucu adı, dolu disk, takas alanı, bekleyen yeniden başlatma ve güncellemeler.
 
 Her maddede düzeltileceği yere bağlantı vardır. Takas alanı ve disk kotası tek düğmeyle açılır. Puan gösterge panelinde görünür. İlk girişte önerilen ayarlar bir pencerede açılır; **Bir daha gösterme** ile kapatılır.
 

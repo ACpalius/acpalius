@@ -9,7 +9,8 @@ User={{ user }}
 Group={{ user }}
 WorkingDirectory={{ project_dir }}
 Environment=PHP_INI_SCAN_DIR={{ php_scan_dir }}
-ExecStart={{ exec_start }}
+{% if !request_file.is_empty() %}LoadCredential=request:{{ request_file }}
+{% endif %}ExecStart={{ exec_start }}
 TimeoutStartSec=300
 
 ProtectSystem=strict

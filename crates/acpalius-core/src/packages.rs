@@ -68,6 +68,11 @@ impl Component {
         }
     }
 
+    /// Left out by the installer and added from the panel when wanted.
+    pub fn is_optional(self) -> bool {
+        matches!(self, Self::Postgresql | Self::Varnish)
+    }
+
     /// Whether it is the rest of the operating system, shown apart.
     pub fn is_os(self) -> bool {
         self == Self::System
@@ -121,7 +126,7 @@ impl Component {
                 "acpalius-memcached-*.service",
             ],
             Self::Varnish => &["varnish.service"],
-            Self::Crowdsec => &["crowdsec.service"],
+            Self::Crowdsec => &["crowdsec.service", "crowdsec-firewall-bouncer.service"],
             Self::Ftp => &["pure-ftpd.service"],
             Self::Ssh => &["ssh.service"],
             Self::Openssl => &["openresty.service", "ssh.service", "pure-ftpd.service", PHP],
@@ -171,6 +176,8 @@ pub enum PackageAction {
     /// Asks the repositories what is new.
     Refresh,
     Upgrade(Component),
+    /// Adds an optional component ([`Component::is_optional`]).
+    Install(Component),
 }
 
 /// The lines of `apt list --upgradable` that belong to a component:

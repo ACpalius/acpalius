@@ -10,7 +10,6 @@ use acpalius_core::admin::{
 };
 use acpalius_core::db::accounts::Account;
 use acpalius_core::db::{self, DbError, SqlitePool, backup, config};
-use acpalius_core::ftp::{FTP_SETTING, FTP_TLS_SETTING};
 use acpalius_core::metrics::SystemInfo;
 use acpalius_core::models::{Role, Site, SiteStatus};
 
@@ -174,15 +173,6 @@ pub(crate) async fn check(
         t.health_root_login,
         "/admin/security",
     );
-    if config::setting(pool, FTP_SETTING).await?.as_deref() == Some("on") {
-        let plain = config::setting(pool, FTP_TLS_SETTING).await?.as_deref() == Some("off");
-        add(
-            Area::Security,
-            !plain,
-            t.health_ftp_plain,
-            "/admin/settings",
-        );
-    }
     add(
         Area::Security,
         config::setting(pool, ACME_STAGING_SETTING)

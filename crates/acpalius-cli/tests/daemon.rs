@@ -61,6 +61,7 @@ fn info(used: u64) -> SystemInfo {
         disk_used_mb: used,
         ssd: true,
         timezone: "UTC".into(),
+        ..SystemInfo::default()
     }
 }
 

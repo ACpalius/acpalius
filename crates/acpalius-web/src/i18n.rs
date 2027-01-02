@@ -421,7 +421,6 @@ texts! {
     domain_settings: "Domain settings", "Alan adı ayarları";
     root_directory: "Root directory", "Kök dizin";
     root_directory_hint: "The folder the web server serves. Empty serves the site\'s own folder.", "Web sunucusunun yayınladığı klasör. Boş bırakılırsa sitenin kendi klasörü yayınlanır.";
-    site_user_settings: "Site user settings", "Site kullanıcısı ayarları";
     sftp_command: "Command", "Komut";
     php_settings: "PHP settings", "PHP ayarları";
     php_server_settings: "Server-wide PHP configuration", "Sunucu geneli PHP yapılandırması";
@@ -456,6 +455,15 @@ texts! {
     cron_schedule: "Schedule", "Zamanlama";
     cron_last_run: "Last run", "Son çalışma";
     cron_next_run: "Next run", "Sonraki çalışma";
+    cron_mode: "Form", "Form";
+    cron_mode_simple: "Simple", "Basit";
+    cron_mode_advanced: "Detailed", "Gelişmiş";
+    cron_line_hint: "Paste the command as your application or guide gives it, one per line: a PHP script, or a curl / wget request. A schedule at the start of a line (*/5 * * * *) is used instead of the one above. PHP runs with this site's PHP version.", "Komutu uygulamanızın ya da rehberin verdiği gibi yapıştırın, her satıra bir tane: bir PHP betiği veya curl / wget isteği. Satır başında zamanlama (*/5 * * * *) varsa yukarıdaki yerine o kullanılır. PHP, bu sitenin PHP sürümüyle çalışır.";
+    cron_line: "Line {}", "{}. satır";
+    optional_services: "Optional services", "İsteğe bağlı servisler";
+    optional_services_hint: "These are not installed with the panel, so an idle server spends nothing on them. Installing takes a few minutes and restarts the panel at the end; sites keep running, their PHP restarts once when PostgreSQL is added.", "Bunlar panelle birlikte kurulmaz; böylece boşta duran sunucu onlara kaynak harcamaz. Kurulum birkaç dakika sürer ve sonunda panel yeniden başlar; siteler çalışmaya devam eder, PostgreSQL eklenirken PHP'leri bir kez yeniden başlar.";
+    optional_install: "Install", "Kur";
+    cron_kind_http: "Web request", "Web isteği";
     cron_kind_php: "PHP script", "PHP betiği";
     cron_kind_laravel: "Laravel schedule:run", "Laravel schedule:run";
     cron_kind_symfony: "Symfony console command", "Symfony konsol komutu";
@@ -472,10 +480,10 @@ texts! {
     cron_delete_confirm: "Remove this scheduled task?", "Bu zamanlanmış görev silinsin mi?";
     cron_none: "No scheduled tasks yet.", "Henüz zamanlanmış görev yok.";
     cron_new: "New scheduled task", "Yeni zamanlanmış görev";
-    cron_intro: "Tasks run as this site's own user, in the same cage as its PHP, and stop after 5 minutes. Only the task types below are accepted; there is no free command line.", "Görevler bu sitenin kendi kullanıcısıyla, PHP'siyle aynı kafeste çalışır ve 5 dakikada durdurulur. Yalnızca aşağıdaki görev türleri kabul edilir; serbest komut satırı yoktur.";
+    cron_intro: "Tasks run as this site's own user, in the same cage as its PHP, and stop after 5 minutes. A task is a PHP script, a framework command or a web request; other shell commands are not run.", "Görevler bu sitenin kendi kullanıcısıyla, PHP'siyle aynı kafeste çalışır ve 5 dakikada durdurulur. Görev bir PHP betiği, çatı komutu veya web isteği olabilir; başka kabuk komutu çalıştırılmaz.";
     cron_kind: "Task type", "Görev türü";
     cron_script: "Script (for a PHP script)", "Betik (PHP betiği için)";
-    cron_script_hint: "A .php file inside the project folder, written relative to it, such as cron/run.php.", "Proje klasörünün içindeki bir .php dosyası, ona göre yazılır; örneğin cron/run.php.";
+    cron_script_hint: "A .php file (or artisan / console) inside the project folder, written relative to it, such as cron/run.php.", "Proje klasörünün içindeki bir .php dosyası (ya da artisan / console), ona göre yazılır; örneğin cron/run.php.";
     cron_console: "Console command", "Konsol komutu";
     cron_console_hint: "An app: command or one of the standard ones, such as messenger:consume.", "Bir app: komutu veya messenger:consume gibi standart komutlardan biri.";
     cron_args: "Arguments", "Argümanlar";
@@ -618,6 +626,36 @@ texts! {
     permissions_reset_hint: "Gives every file in the project folder back to the site's account and sets folders to 755 and files to 644. Use it when uploads fail or the site shows permission errors.", "Proje klasöründeki her dosyayı sitenin hesabına geri verir; klasörleri 755, dosyaları 644 yapar. Yükleme başarısız olduğunda ya da site izin hatası verdiğinde kullanın.";
     health_title: "Server setup", "Sunucu kurulumu";
     server_health: "Server health", "Sunucu sağlığı";
+    srv_info: "Server information", "Sunucu bilgileri";
+    srv_hostname: "Hostname", "Sunucu adı (hostname)";
+    srv_ip: "IP address", "IP adresi";
+    srv_nameserver: "Nameserver", "Ad sunucusu";
+    srv_os: "Operating system", "İşletim sistemi";
+    srv_arch: "Architecture", "Mimari";
+    srv_type: "Server type", "Sunucu türü";
+    srv_production: "Production", "Üretim";
+    srv_staging: "Test (staging certificates)", "Test (deneme sertifikaları)";
+    srv_accounts: "Hosting accounts", "Barındırma hesabı";
+    srv_cpu_info: "Processor information", "İşlemci bilgileri";
+    srv_cpu_cores: "CPU cores", "Çekirdek sayısı";
+    srv_cpu_vendor: "Vendor", "Üretici";
+    srv_cpu_model: "Model", "Model";
+    srv_cpu_speed: "Speed", "Hız";
+    srv_cpu_cache: "Cache", "Önbellek";
+    srv_storage: "Storage and memory", "Depolama ve bellek";
+    srv_memory_total: "Total memory", "Toplam bellek";
+    srv_memory_free: "Free memory", "Boş bellek";
+    srv_disk_used: "Disk used", "Kullanılan disk";
+    srv_disk_usage: "Disk usage", "Disk doluluğu";
+    reputation: "IP reputation", "IP itibarı";
+    reputation_for: "IP reputation for", "İtibarı sorgulanan IP";
+    reputation_check: "Force an IP reputation check", "IP itibarını şimdi denetle";
+    reputation_hint: "The button asks the blocklists from this server. Click a name to see its own page about this address.", "Düğme kara listeleri bu sunucudan sorgular. Bir sağlayıcının bu adresle ilgili sayfasını görmek için adına tıklayın.";
+    reputation_clean: "Not listed", "Listede değil";
+    reputation_listed: "Listed", "Kara listede";
+    reputation_unknown: "Did not answer, check by hand", "Yanıt vermedi, elle bakın";
+    reputation_closed: "Service closed in 2024", "Hizmet 2024'te kapandı";
+    reputation_private: "This server has no public IPv4 address to check.", "Bu sunucunun denetlenecek herkese açık bir IPv4 adresi yok.";
     see_all: "See all", "Hepsini gör";
     health_intro: "The server is scanned for settings that are wrong or missing. Do the open items to reach 100%.",
         "Sunucu, hatalı veya eksik ayarlar için taranır. %100'e ulaşmak için açık maddeleri tamamlayın.";
@@ -652,8 +690,6 @@ texts! {
         "Sunucuda takas alanı (swap) yok; bellek ani yükselirse servisler kapanabilir.";
     health_root_login: "Do not let the server's root login sign in to the panel.",
         "Sunucunun root girişinin panele girmesine izin vermeyin.";
-    health_ftp_plain: "FTP accepts unencrypted connections; require TLS.",
-        "FTP şifresiz bağlantı kabul ediyor; TLS'yi zorunlu yapın.";
     health_acme_staging: "Let's Encrypt is in test mode; browsers do not trust those certificates.",
         "Let's Encrypt test modunda; tarayıcılar bu sertifikalara güvenmez.";
     health_panel_update: "A newer version of the panel is available.",
@@ -923,6 +959,8 @@ texts! {
     logs_auto: "Auto refresh", "Otomatik yenile";
     logs_auto_off: "Off", "Kapalı";
     logs_refresh: "Refresh", "Yenile";
+    logs_clear: "Clear log", "Logu sil";
+    logs_clear_confirm: "Empty this log and delete its older copies? This cannot be undone.", "Bu log boşaltılsın ve eski kopyaları silinsin mi? Bu işlem geri alınamaz.";
     logs_download: "Download .log", "İndir (.log)";
     logs_filter_refused: "The filter was not used: it must be 1 to 100 characters of text.", "Süzgeç kullanılmadı: 1 ile 100 karakter arasında metin olmalı.";
     logs_empty: "Nothing to show: the log is empty or no line matches.", "Gösterilecek bir şey yok: günlük boş veya hiçbir satır eşleşmiyor.";
@@ -1551,8 +1589,7 @@ texts! {
     ftp_off: "Off", "Kapalı";
     ftp_text: "Plain FTP for programs such as FileZilla that cannot use SFTP. Every account is shut into one folder of its own site. SFTP with a key stays the safer way and is always on.", "FileZilla gibi SFTP kullanamayan programlar için düz FTP. Her hesap yalnızca kendi sitesinin seçtiği klasörüne kapatılır. Anahtarlı SFTP daha güvenli yoldur ve her zaman açıktır.";
     ftp_enable: "Run the FTP server", "FTP sunucusunu çalıştır";
-    ftp_tls: "Require an encrypted connection (FTP over TLS)", "Şifreli bağlantıyı zorunlu tut (TLS üzerinden FTP)";
-    ftp_tls_hint: "Recommended. Without it, passwords and files cross the network unencrypted. The certificate is self-signed, so the FTP program asks you to trust it once.", "Önerilir. Kapalıyken parolalar ve dosyalar şifresiz gider. Sertifika kendinden imzalıdır, FTP programı bir kez güvenmenizi ister.";
+    ftp_tls_hint: "Only encrypted connections (FTP over TLS) are accepted. The certificate is self-signed, so the FTP program asks you to trust it once.", "Yalnızca şifreli bağlantı (TLS üzerinden FTP) kabul edilir. Sertifika kendinden imzalıdır, FTP programı bir kez güvenmenizi ister.";
     ftp_ports: "Opens port 21 and the passive ports 40000-40049 in the firewall. Pure-FTPd must be installed (the installer does it).", "Güvenlik duvarında 21 ve pasif 40000-40049 portlarını açar. Pure-FTPd kurulu olmalıdır (kurulum betiği kurar).";
     ftp_site_title: "FTP accounts", "FTP hesapları";
     ftp_hint: "For programs that cannot use SFTP, such as FileZilla. Each account sees only the folder you choose.", "FileZilla gibi SFTP kullanamayan programlar içindir. Her hesap yalnızca seçtiğiniz klasörü görür.";
@@ -1560,17 +1597,15 @@ texts! {
     ftp_user_hint: "Lowercase letters and digits, up to 16.", "Küçük harf ve rakam, en çok 16.";
     ftp_folder: "Folder", "Klasör";
     ftp_folder_hint: "Below the project folder. It is created if it is not there. Leave it empty for the whole project folder.", "Proje klasörünün altında. Yoksa oluşturulur. Boş bırakırsanız projenin tamamı olur.";
-    ftp_access: "What may this account reach?", "Bu hesap nereye erişsin?";
-    ftp_scope_root: "The whole project folder", "Proje klasörünün tamamı";
-    ftp_scope_folder: "Only this folder", "Yalnızca şu klasör";
-    ftp_password_hint: "Any password you like. Empty makes a strong one.", "Dilediğiniz parolayı yazabilirsiniz. Boş bırakırsanız güçlü bir parola üretilir.";
+    ftp_password_hint: "At least 12 characters. Leave it empty and a strong one is made for you.", "En az 12 karakter. Boş bırakırsanız güçlü bir parola sizin için üretilir.";
     ftp_add: "Add an FTP account", "FTP hesabı ekle";
     ftp_create: "Add the account", "Hesabı ekle";
     ftp_new_password: "New password", "Yeni parola";
+    ftp_new_password_confirm: "Make a new password? The old one stops working.", "Yeni parola üretilsin mi? Eskisi artık çalışmaz.";
+    sftp_title: "SFTP (recommended)", "SFTP (önerilen)";
     ftp_renewed: "The password was changed.", "Parola değiştirildi.";
     ftp_encryption: "Encryption", "Şifreleme";
     ftp_explicit_tls: "Required: choose \"Require explicit FTP over TLS\"", "Zorunlu: \"Açık TLS üzerinden FTP gerektir\" seçeneğini seçin";
-    ftp_tls_optional: "Optional (the administrator allows plain FTP)", "İsteğe bağlı (yönetici düz FTP'ye izin veriyor)";
     ftp_passive: "Passive ports", "Pasif portlar";
     ftp_server_off: "The FTP server is off. Accounts are saved and start working when an administrator turns it on under Admin Area > Settings.", "FTP sunucusu kapalı. Hesaplar kaydedilir, yönetici Yönetim Alanı > Ayarlar'dan açınca çalışır.";
     ftp_delete_confirm: "Delete this FTP account? Its files stay in the site.", "Bu FTP hesabı silinsin mi? Dosyalar sitede kalır.";
@@ -1661,7 +1696,119 @@ pub fn from_request(headers: &HeaderMap) -> &'static Texts {
     }
 }
 
+/// Why a scheduled task was refused, in Turkish. The reasons are written in
+/// English where they are checked; one without a line here is shown as it is.
+const CRON_REASONS_TR: [(&str, &str); 29] = [
+    (
+        "the script must be a .php file",
+        "betik bir .php dosyası (ya da artisan / console) olmalı",
+    ),
+    (
+        "script paths are relative, with letters, digits, '.', '_' and '-'",
+        "betik yolu görelidir; yalnızca harf, rakam, '.', '_' ve '-'",
+    ),
+    (
+        "'..' is not allowed in a script path",
+        "betik yolunda '..' kullanılamaz",
+    ),
+    (
+        "that path is outside this site's project folder",
+        "bu yol sitenin proje klasörünün dışında",
+    ),
+    (
+        "only one command per line: no pipes, ';' or '&&'",
+        "her satıra tek komut: boru, ';' veya '&&' olmaz",
+    ),
+    (
+        "variables and command substitution are not supported",
+        "değişkenler ve $( ) kullanılamaz",
+    ),
+    (
+        "only PHP scripts and curl or wget requests can be scheduled",
+        "yalnızca PHP betikleri ile curl veya wget istekleri zamanlanabilir",
+    ),
+    (
+        "certificate checks cannot be turned off; remove that option",
+        "sertifika denetimi kapatılamaz; bu seçeneği kaldırın",
+    ),
+    (
+        "that curl or wget option is not supported",
+        "bu curl veya wget seçeneği desteklenmiyor",
+    ),
+    (
+        "the address must be http:// or https:// with a domain name",
+        "adres http:// veya https:// ile başlayan bir alan adı olmalı",
+    ),
+    (
+        "a header is written 'Name: value'",
+        "başlık 'Ad: değer' biçiminde yazılır",
+    ),
+    (
+        "only GET and POST requests are supported",
+        "yalnızca GET ve POST istekleri desteklenir",
+    ),
+    (
+        "arguments are up to 100 characters of letters, digits and . _ : / = @ , + -",
+        "argümanlar en çok 100 karakter: harf, rakam ve . _ : / = @ , + -",
+    ),
+    (
+        "arguments cannot contain blanks",
+        "argümanların içinde boşluk olamaz",
+    ),
+    (
+        "options of PHP itself (such as -d or -r) are not supported",
+        "PHP'nin kendi seçenekleri (-d, -r gibi) desteklenmiyor",
+    ),
+    (
+        "a schedule has five fields: minute hour day month weekday",
+        "zamanlama beş alandır: dakika saat gün ay haftanın günü",
+    ),
+    (
+        "day of month and weekday cannot both be set",
+        "ayın günü ve haftanın günü birlikte verilemez",
+    ),
+    (
+        "@reboot and other special times are not supported",
+        "@reboot gibi özel zamanlar desteklenmiyor",
+    ),
+    ("the command is empty", "komut boş"),
+    ("the command names no script", "komutta betik yok"),
+    ("the command names no address", "komutta adres yok"),
+    ("a quote is not closed", "kapatılmamış tırnak var"),
+    ("minute must be 0-59", "dakika 0-59 olmalı"),
+    ("hour must be 0-23", "saat 0-23 olmalı"),
+    ("day of month must be 1-31", "ayın günü 1-31 olmalı"),
+    ("month must be 1-12", "ay 1-12 olmalı"),
+    ("weekday must be 0-7", "haftanın günü 0-7 olmalı"),
+    (
+        "that kind of task is not for this kind of site",
+        "bu görev türü bu site türü için değil",
+    ),
+    ("at most 20 tasks at once", "en çok 20 görev"),
+];
+
 impl Texts {
+    /// `reason` with the line of the pasted commands it is about; 0 for none.
+    pub fn cron_at(&self, line: usize, reason: String) -> String {
+        if line == 0 {
+            return reason;
+        }
+        format!(
+            "{}: {reason}",
+            self.cron_line.replace("{}", &line.to_string())
+        )
+    }
+
+    pub fn cron_reason(&self, reason: String) -> String {
+        if self.code_tag != "tr" {
+            return reason;
+        }
+        match CRON_REASONS_TR.iter().find(|(en, _)| reason.ends_with(en)) {
+            Some((_, tr)) => format!("Zamanlanmış görev: {tr}"),
+            None => reason,
+        }
+    }
+
     pub fn site_status(&self, status: &SiteStatus) -> &'static str {
         match status {
             SiteStatus::Pending => self.status_pending,

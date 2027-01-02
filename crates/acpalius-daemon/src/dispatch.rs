@@ -264,7 +264,10 @@ impl<R: CommandRunner> Dispatcher<R> {
 
     async fn apply_server_config(&self) -> DaemonResponse {
         // Its own unit and directory; a failure must not keep sites offline.
-        if let Err(error) = self.varnish.prepare().await {
+        let varnish_used = panel::list_sites(&self.pool)
+            .await
+            .is_ok_and(|sites| sites.iter().any(|site| site.varnish_enabled));
+        if let Err(error) = self.varnish.prepare(varnish_used).await {
             tracing::error!(%error, "Varnish could not be set up");
         }
 
@@ -519,11 +522,9 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
             DaemonRequest::TestBackupTarget { target } => {
                 answer(self.test_backup_target(target).await)
             }
-            DaemonRequest::SetFtp {
-                enabled,
-                require_tls,
-                limits,
-            } => answer(self.set_ftp(enabled, require_tls, limits).await),
+            DaemonRequest::SetFtp { enabled, limits } => {
+                answer(self.set_ftp(enabled, limits).await)
+            }
             DaemonRequest::VerifyRootLogin { password } => {
                 answer(self.verify_root_login(&password).await)
             }
@@ -623,6 +624,25 @@ impl<R: CommandRunner> Handler for Dispatcher<R> {
             && request.source.is_web_server()
         {
             return self.read_web_log(site_id, request).await;
+        }
+        if let FileAction::LogClear { source } = &action
+            && source.is_web_server()
+        {
+            let folder = std::path::PathBuf::from(self.layout.web_log_dir(site_id));
+            let source = *source;
+            let done =
+                tokio::task::spawn_blocking(move || crate::files::logs::clear(&folder, source))
+                    .await;
+            return match done {
+                Ok(Ok(())) => FileReply::Done {
+                    body: Box::new(std::io::Cursor::new(Vec::new())),
+                    len: 0,
+                },
+                _ => FileReply::Failed {
+                    code: ErrorCode::Internal,
+                    message: "the log could not be cleared".into(),
+                },
+            };
         }
         let php = format!("/usr/bin/php{}", site.php_version.as_str());
         self.helper

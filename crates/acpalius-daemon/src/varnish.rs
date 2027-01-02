@@ -96,8 +96,9 @@ impl<R: CommandRunner> Varnish<R> {
     }
 
     /// Closed socket directory, a unit that listens on nothing else, and a VCL
-    /// if there is none yet. Nothing happens without Varnish.
-    pub async fn prepare(&self) -> Result<(), ApplyError> {
+    /// if there is none yet. It runs only while a site uses it: idle, it would
+    /// hold memory and threads for nothing. Nothing happens without Varnish.
+    pub async fn prepare(&self, in_use: bool) -> Result<(), ApplyError> {
         if !self.installed() {
             return Ok(());
         }
@@ -156,9 +157,17 @@ impl<R: CommandRunner> Varnish<R> {
             let committed = self.write(&layout.varnish_dropin, &dropin)?.commit()?;
             activate(self.runner.as_ref(), &["daemon-reload"], vec![committed]).await?;
         }
+        if !in_use {
+            return self.stop().await;
+        }
         check(self.runner.as_ref(), "systemctl", &["enable", "varnish"]).await?;
         let verb = if changed { "restart" } else { "start" };
         check(self.runner.as_ref(), "systemctl", &[verb, "varnish"]).await
+    }
+
+    async fn stop(&self) -> Result<(), ApplyError> {
+        let args = ["disable", "--now", "varnish"];
+        check(self.runner.as_ref(), "systemctl", &args).await
     }
 
     fn write(&self, target: &Path, text: &str) -> Result<StagedFile, ApplyError> {
@@ -183,8 +192,14 @@ impl<R: CommandRunner> Varnish<R> {
         }
         let text = render_vcl(&self.layout, sites)?;
         let _guard = self.lock.lock().await;
+        // A site without excluded paths leaves the VCL as it was: whether it
+        // runs is decided by the sites, not by the file.
         if fs::read_to_string(&self.layout.varnish_vcl).ok().as_deref() == Some(&text) {
-            return Ok(());
+            if sites.is_empty() {
+                return self.stop().await;
+            }
+            let args = ["enable", "--now", "varnish"];
+            return check(self.runner.as_ref(), "systemctl", &args).await;
         }
         let staged = self.write(&self.layout.varnish_vcl, &text)?;
         let path = staged.path().display().to_string();
@@ -200,6 +215,11 @@ impl<R: CommandRunner> Varnish<R> {
         let _ = fs::remove_dir_all(&workdir);
         result?;
         let committed = staged.commit()?;
+        if sites.is_empty() {
+            committed.discard()?;
+            return self.stop().await;
+        }
+        check(self.runner.as_ref(), "systemctl", &["enable", "varnish"]).await?;
         activate(
             self.runner.as_ref(),
             &["reload-or-restart", "varnish"],

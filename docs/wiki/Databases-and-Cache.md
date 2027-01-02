@@ -11,7 +11,7 @@ The tab is managed by user. **Add database user** gives a database another user 
 Copying a site does not copy the extra users.
 
 ## Database manager
-Choose Adminer or phpMyAdmin under **Admin Area → Databases**. **"Open the database manager"** on a site signs in to that database only, without a password. It is reached over HTTPS only (8871), by signed-in administrators; without a panel domain it uses the panel's own certificate. It switches itself off after 30 minutes without a visit; the button on a site starts it again with the same tool. If it was closed by hand, an administrator’s click on that button turns it back on.
+Choose Adminer or phpMyAdmin under **Admin Area → Databases**. **"Open the database manager"** on a site signs in to that database only, without a password or a further question. It is reached over HTTPS only (8871), by signed-in administrators; without a panel domain it uses the panel's own certificate. It switches itself off after 30 minutes without a visit; the button on a site starts it again with the same tool. If it was closed by hand, an administrator’s click on that button turns it back on.
 
 ## Redis
 **Cache** tab → "Run Redis for this site". Two private sockets, no TCP port:
@@ -52,4 +52,4 @@ For sites whose visitors do not sign in (company and brochure sites). PHP sites 
 - **Purge** after changing content, then **Warm the cache**: the server reads `sitemap.xml` and visits up to 2000 pages so the first visitor gets a ready page. Warming does not work on a site that accepts Cloudflare addresses only.
 
 ## Varnish
-Per site when installed; list paths never to cache, one per line.
+Per site when installed; Varnish runs only while at least one site uses it; list paths never to cache, one per line.

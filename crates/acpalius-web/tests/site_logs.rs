@@ -46,6 +46,18 @@ impl Handler for Disk {
         _: &mut (dyn AsyncRead + Unpin + Send),
         _: u64,
     ) -> FileReply {
+        if let FileAction::LogClear { source } = &action {
+            let folder = if source.is_web_server() {
+                &self.web
+            } else {
+                &self.site.join("logs")
+            };
+            logs::clear(folder, *source).unwrap();
+            return FileReply::Done {
+                len: 0,
+                body: Box::new(Cursor::new(Vec::new())),
+            };
+        }
         let FileAction::Log { request } = &action else {
             panic!("only logs");
         };
@@ -440,4 +452,35 @@ async fn a_manager_reads_the_logs_of_their_site_only() {
         f.app.get("/sites/1/logs", None).await.status,
         StatusCode::SEE_OTHER
     );
+}
+
+#[tokio::test]
+async fn a_log_can_be_cleared_and_only_that_one() {
+    let f = fixture().await;
+    fs::write(f.web.join("access.log"), "access line\n").unwrap();
+    fs::write(f.web.join("access.log.1"), "older\n").unwrap();
+    fs::write(f.php.join("php-error.log"), "php error line\n").unwrap();
+    for source in ["access", "php-error"] {
+        let reply = f
+            .app
+            .submit("/sites/1/logs/clear", &f.admin, &[("source", source)])
+            .await;
+        assert_eq!(
+            reply.header("location"),
+            format!("/sites/1/logs?source={source}&done=1")
+        );
+    }
+    assert_eq!(fs::read_to_string(f.web.join("access.log")).unwrap(), "");
+    assert_eq!(fs::read_to_string(f.php.join("php-error.log")).unwrap(), "");
+    assert!(!f.web.join("access.log.1").exists());
+    // No path can be named.
+    let reply = f
+        .app
+        .submit(
+            "/sites/1/logs/clear",
+            &f.admin,
+            &[("source", "../../etc/passwd")],
+        )
+        .await;
+    assert_eq!(reply.status, StatusCode::NOT_FOUND);
 }

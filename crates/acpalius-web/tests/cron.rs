@@ -308,6 +308,10 @@ async fn laravel_and_symfony_sites_get_their_own_task_types() {
     }
     let page = app.get("/sites/2/cron", Some(&admin)).await.body;
     assert!(page.contains("php artisan schedule:run"));
+    let page = app
+        .get("/sites/2/cron?mode=advanced", Some(&admin))
+        .await
+        .body;
     assert!(
         page.contains("value=\"laravel_schedule\"") && !page.contains("value=\"symfony_console\"")
     );
@@ -508,4 +512,40 @@ async fn the_page_reads_in_turkish_too() {
         "{}",
         reply.status
     );
+}
+
+#[tokio::test]
+async fn pasted_commands_become_tasks_all_or_none() {
+    let (app, admin, _) = setup().await;
+    let lines = "/usr/bin/php8.4 /home/shopuser/htdocs/www.mine.example.com/cp-core/bin/console cp:cron:run --env=prod >/dev/null 2>&1\n\
+        */5 * * * * curl -fsS -X POST -H 'Authorization: Bearer s3cr3t' 'https://www.mine.example.com/cron/execute' > /dev/null 2>&1";
+    let form = [("kind", "auto"), ("line", lines), ("preset", "hourly")];
+    let reply = app.submit("/sites/1/cron", &admin, &form).await;
+    assert_eq!(reply.status, StatusCode::SEE_OTHER, "{}", reply.body);
+    let jobs = cron::list(&app.pool, site(1)).await.unwrap();
+    assert_eq!(jobs.len(), 2);
+    assert_eq!(jobs[0].task.target(), "cp-core/bin/console");
+    assert_eq!(jobs[0].schedule.as_str(), "0 * * * *");
+    assert_eq!(jobs[1].task.kind(), "http");
+    assert_eq!(jobs[1].schedule.as_str(), "*/5 * * * *");
+
+    // The key is neither shown again nor written to the audit log.
+    let page = app.get("/sites/1/cron", Some(&admin)).await.body;
+    assert!(page.contains("POST https://www.mine.example.com/cron/execute"));
+    assert!(!page.contains("s3cr3t"));
+    let entries = audit::latest(&app.pool, 5).await.unwrap();
+    assert!(entries.iter().all(|entry| !entry.detail.contains("s3cr3t")));
+
+    // One bad line refuses the whole paste.
+    let form = [
+        ("kind", "auto"),
+        ("line", "a.php\nrm -rf /"),
+        ("preset", "hourly"),
+    ];
+    let reply = app.submit("/sites/1/cron", &admin, &form).await;
+    assert_eq!(reply.status, StatusCode::OK);
+    assert!(reply.body.contains("alert-danger"));
+    // The bad line is named, counted as it stands in the box.
+    assert!(reply.body.contains("Line 2: "));
+    assert_eq!(cron::list(&app.pool, site(1)).await.unwrap().len(), 2);
 }

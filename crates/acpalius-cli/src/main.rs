@@ -145,6 +145,8 @@ enum Command {
         #[arg(long)]
         confirm: Option<String>,
     },
+    /// Install an optional component: postgresql or varnish
+    InstallComponent { component: String },
     /// Upgrade the system packages of one component and restart its services
     UpgradePackages {
         /// php, openresty, mariadb, postgresql, redis, varnish, crowdsec, ftp, ssh or openssl
@@ -624,6 +626,18 @@ async fn run(cli: Cli) -> Result<(), CliError> {
                 Err(_) => (
                     Severity::Warning,
                     format!("updating {component} failed; see Tools → Updates"),
+                ),
+            };
+            tell(&cli.db, severity, &message).await;
+            Ok(done?)
+        }
+        Command::InstallComponent { component } => {
+            let done = packages::install(&component);
+            let (severity, message) = match done {
+                Ok(()) => (Severity::Info, format!("installed: {component}")),
+                Err(_) => (
+                    Severity::Warning,
+                    format!("could not be installed: {component}"),
                 ),
             };
             tell(&cli.db, severity, &message).await;

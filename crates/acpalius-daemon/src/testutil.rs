@@ -165,6 +165,7 @@ pub fn layout() -> (tempfile::TempDir, Layout) {
         unit_dir: root.join("systemd"),
         redis_dir: root.join("redis"),
         base_dir: root.join("base"),
+        cron_dir: root.join("cron"),
         access_dir: root.join("access"),
         quota_dir: root.join("quotas"),
         logrotate_dir: root.join("logrotate"),

@@ -69,7 +69,28 @@ async fn an_unchanged_vcl_is_not_reloaded() {
     f.varnish.sync(&cached("")).await.unwrap();
     let calls = f.runner.calls().len();
     f.varnish.sync(&cached("")).await.unwrap();
-    assert_eq!(f.runner.calls().len(), calls);
+    assert_eq!(
+        f.runner.calls()[calls..],
+        ["systemctl enable --now varnish"]
+    );
+}
+
+#[tokio::test]
+async fn it_runs_only_while_a_site_uses_it() {
+    let f = fixture(MockRunner::default());
+    f.varnish.prepare(false).await.unwrap();
+    let stop = "systemctl disable --now varnish".to_owned();
+    assert!(f.runner.calls().contains(&stop));
+    assert!(!f.runner.calls().iter().any(|c| c.contains("start")));
+
+    // No excluded paths: the VCL is the same, and it still has to start.
+    f.varnish.sync(&cached("")).await.unwrap();
+    assert_eq!(
+        f.runner.calls().last().map(String::as_str),
+        Some("systemctl enable --now varnish")
+    );
+    f.varnish.sync(&[]).await.unwrap();
+    assert_eq!(f.runner.calls().last(), Some(&stop));
 }
 
 #[tokio::test]

@@ -8,7 +8,7 @@ use std::fs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::Path;
 
-use acpalius_core::logs::{LogRequest, SCAN_BYTES, select};
+use acpalius_core::logs::{LogRequest, LogSource, SCAN_BYTES, select};
 
 use super::ops::FileError;
 
@@ -26,6 +26,50 @@ fn open_without_following_links(path: &Path) -> io::Result<File> {
         return Err(io::Error::other("a link"));
     }
     File::open(path)
+}
+
+/// Empties `folder/<the source's file>` and removes what was rotated off it
+/// (`access.log.1.gz`, `php-error.log-20270101`). Neither the folder nor the
+/// log may be a link, so nothing outside the folder is ever emptied; a link
+/// among the rotated copies is removed itself, not what it points at.
+pub fn clear(folder: &Path, source: LogSource) -> Result<(), FileError> {
+    if !fs::symlink_metadata(folder)?.file_type().is_dir() {
+        return Err(FileError::Refused("the log folder is not a folder"));
+    }
+    let name = source.file_name();
+    let path = folder.join(name);
+    match fs::symlink_metadata(&path) {
+        Ok(meta) if meta.is_file() => truncate_without_following_links(&path)
+            .map_err(|_| FileError::Refused("that log cannot be opened"))?,
+        Ok(_) => return Err(FileError::Refused("that log is not a regular file")),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error.into()),
+    }
+    for entry in fs::read_dir(folder)? {
+        let entry = entry?;
+        let old = entry
+            .file_name()
+            .to_str()
+            .and_then(|found| found.strip_prefix(name))
+            .is_some_and(|rest| rest.starts_with(['.', '-']));
+        if old && !entry.file_type()?.is_dir() {
+            fs::remove_file(entry.path())?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+fn truncate_without_following_links(path: &Path) -> io::Result<()> {
+    use rustix::fs::{Mode, OFlags, open};
+    let flags = OFlags::WRONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC | OFlags::NONBLOCK;
+    let file = File::from(open(path, flags, Mode::empty())?);
+    file.set_len(0)
+}
+
+#[cfg(not(unix))]
+fn truncate_without_following_links(path: &Path) -> io::Result<()> {
+    fs::OpenOptions::new().write(true).open(path)?.set_len(0)
 }
 
 /// The end of `folder/<the source's file>` as text.
@@ -105,6 +149,41 @@ mod tests {
         let out = read(dir.path(), &request(LogSource::OpenrestyAccess, None)).unwrap();
         assert_eq!(out.lines().count(), 100);
         assert!(out.ends_with("the last line\n"));
+    }
+
+    #[test]
+    fn clearing_empties_the_log_and_drops_its_rotated_copies_only() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in [
+            "access.log",
+            "access.log.1",
+            "access.log.2.gz",
+            "error.log",
+            "access.logs",
+        ] {
+            fs::write(dir.path().join(name), "x\n").unwrap();
+        }
+        clear(dir.path(), LogSource::OpenrestyAccess).unwrap();
+        assert_eq!(
+            fs::read_to_string(dir.path().join("access.log")).unwrap(),
+            ""
+        );
+        assert!(!dir.path().join("access.log.1").exists());
+        assert!(!dir.path().join("access.log.2.gz").exists());
+        assert!(dir.path().join("error.log").exists() && dir.path().join("access.logs").exists());
+        // A log that was never written is already clear.
+        clear(dir.path(), LogSource::PhpFpm).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_put_in_place_of_a_log_is_not_emptied() {
+        let dir = tempfile::tempdir().unwrap();
+        let secret = dir.path().join("secret");
+        fs::write(&secret, "keep\n").unwrap();
+        std::os::unix::fs::symlink(&secret, dir.path().join("php-error.log")).unwrap();
+        assert!(clear(dir.path(), LogSource::PhpError).is_err());
+        assert_eq!(fs::read_to_string(&secret).unwrap(), "keep\n");
     }
 
     #[test]

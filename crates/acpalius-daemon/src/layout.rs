@@ -21,6 +21,8 @@ pub struct Layout {
     /// Vhosts as generated, before the panel's access rules and cache are
     /// added. The panel's editor shows these.
     pub base_dir: PathBuf,
+    /// `curl` settings of the scheduled web requests; only root reads them.
+    pub cron_dir: PathBuf,
     /// Password files of the sites' Basic Auth.
     pub access_dir: PathBuf,
     /// Generated user quota markers, keyed by the site's Linux account.
@@ -94,6 +96,7 @@ impl Default for Layout {
             ssh_keys_dir: "/etc/acpalius/ssh/keys".into(),
             redis_dir: "/etc/acpalius/redis".into(),
             base_dir: "/etc/acpalius/openresty/base".into(),
+            cron_dir: "/etc/acpalius/cron".into(),
             access_dir: "/etc/acpalius/openresty/access".into(),
             quota_dir: "/etc/acpalius/quotas".into(),
             logrotate_dir: "/etc/acpalius/logrotate".into(),

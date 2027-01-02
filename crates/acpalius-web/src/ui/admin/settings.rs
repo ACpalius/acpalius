@@ -59,7 +59,6 @@ page!("web/admin/settings.html" SettingsTemplate {
     acme_staging: bool,
     panel_le: PanelLe,
     ftp_on: bool,
-    ftp_tls_required: bool,
     ftp_limits: acpalius_core::ftp::FtpLimits,
     dns_choice: &'static str,
     dns_custom: String
@@ -110,8 +109,6 @@ pub(super) async fn page(
     }
     let acme_staging = read(ACME_STAGING_SETTING).await?.is_some_and(|v| v == "1");
     let ftp_on = read(acpalius_core::ftp::FTP_SETTING).await?.as_deref() == Some("on");
-    let ftp_tls_required =
-        read(acpalius_core::ftp::FTP_TLS_SETTING).await?.as_deref() != Some("off");
     let ftp_limits = read(acpalius_core::ftp::FTP_LIMITS_SETTING)
         .await?
         .and_then(|text| serde_json::from_str(&text).ok())
@@ -158,7 +155,6 @@ pub(super) async fn page(
         acme_staging,
         panel_le,
         ftp_on,
-        ftp_tls_required,
         ftp_limits,
         resolver.name(),
         dns_custom,
@@ -561,8 +557,6 @@ pub(super) struct FtpForm {
     #[serde(default)]
     enabled: String,
     #[serde(default)]
-    tls: String,
-    #[serde(default)]
     max_clients: String,
     #[serde(default)]
     per_ip: String,
@@ -573,12 +567,9 @@ pub(super) struct FtpForm {
     back: String,
 }
 
-/// Starts or stops the FTP server for every site. Plain FTP carries
-/// passwords unencrypted, so TLS stays required unless it is switched off on
-/// purpose.
+/// Starts or stops the FTP server for every site.
 pub(super) async fn ftp(State(state): State<AppState>, request: Protected<FtpForm>) -> Page {
     let enabled = request.form.enabled == "yes";
-    let require_tls = request.form.tls == "yes";
     let page = if request.form.back == "instance" {
         "/admin/instance/settings/ftp"
     } else {
@@ -596,16 +587,8 @@ pub(super) async fn ftp(State(state): State<AppState>, request: Protected<FtpFor
             page.split('#').next().unwrap_or(page)
         ));
     };
-    let detail = match (enabled, require_tls) {
-        (false, _) => "off",
-        (true, true) => "on, tls required",
-        (true, false) => "on, plain allowed",
-    };
-    let change = DaemonRequest::SetFtp {
-        enabled,
-        require_tls,
-        limits,
-    };
+    let detail = if enabled { "on" } else { "off" };
+    let change = DaemonRequest::SetFtp { enabled, limits };
     order(&state, &request.user, page, "ftp.server", detail, change).await
 }
 

@@ -268,6 +268,19 @@ pub(super) async fn upgrade(
     packages_order(&state, &request.user, action, component.name()).await
 }
 
+pub(super) async fn install(
+    State(state): State<AppState>,
+    request: Protected<UpgradeForm>,
+) -> Page {
+    let Some(component) =
+        Component::parse(&request.form.component).filter(|component| component.is_optional())
+    else {
+        return redirect(&format!("{PAGE}?error=invalid"));
+    };
+    let action = PackageAction::Install(component);
+    packages_order(&state, &request.user, action, component.name()).await
+}
+
 #[cfg(test)]
 mod notes_tests {
     use super::*;

@@ -15,6 +15,12 @@ use crate::validation::{SiteId, SiteUser, ValidationError};
 
 /// Tasks one site may have.
 pub const MAX_JOBS_PER_SITE: i64 = 20;
+mod command;
+mod http;
+
+pub use command::{Project, parse_line};
+pub use http::HttpCall;
+
 const MAX_SCRIPT_BYTES: usize = 200;
 const MAX_ARG_BYTES: usize = 100;
 const MAX_ARGS: usize = 16;
@@ -202,7 +208,8 @@ impl fmt::Display for Schedule {
     }
 }
 
-/// A `.php` file below the project folder, written relative to it.
+/// A `.php` file below the project folder, written relative to it, or a
+/// framework's `artisan` or `console` file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct ScriptPath(String);
@@ -215,7 +222,8 @@ impl ScriptPath {
         if input.contains("..") {
             return fail("'..' is not allowed in a script path");
         }
-        if !input.ends_with(".php") {
+        let name = input.rsplit('/').next().unwrap_or_default();
+        if !input.ends_with(".php") && !matches!(name, "artisan" | "console") {
             return fail("the script must be a .php file");
         }
         for part in input.split('/') {
@@ -352,6 +360,8 @@ pub enum Task {
         command: ConsoleCommand,
         args: TaskArgs,
     },
+    /// A GET or POST request to an address, made by `curl`.
+    Http(HttpCall),
 }
 
 impl Task {
@@ -360,6 +370,7 @@ impl Task {
             Self::PhpScript { .. } => "php_script",
             Self::LaravelSchedule => "laravel_schedule",
             Self::SymfonyConsole { .. } => "symfony_console",
+            Self::Http(_) => "http",
         }
     }
 
@@ -369,6 +380,7 @@ impl Task {
             Self::PhpScript { script, .. } => script.as_str(),
             Self::LaravelSchedule => "",
             Self::SymfonyConsole { command, .. } => command.as_str(),
+            Self::Http(call) => call.url(),
         }
     }
 
@@ -376,6 +388,7 @@ impl Task {
         match self {
             Self::PhpScript { args, .. } | Self::SymfonyConsole { args, .. } => args.text(),
             Self::LaravelSchedule => String::new(),
+            Self::Http(call) => call.stored(),
         }
     }
 
@@ -392,6 +405,7 @@ impl Task {
                 command: ConsoleCommand::parse(target)?,
                 args: TaskArgs::parse(args)?,
             }),
+            "http" => Ok(Self::Http(HttpCall::from_stored(target, args)?)),
             _ => Err(ValidationError::Unsupported("task kind")),
         }
     }
@@ -399,9 +413,17 @@ impl Task {
     /// Whether a site of this framework may run the task.
     pub fn fits(&self, framework: Framework) -> bool {
         match self {
-            Self::PhpScript { .. } => true,
+            Self::PhpScript { .. } | Self::Http(_) => true,
             Self::LaravelSchedule => framework == Framework::Laravel,
             Self::SymfonyConsole { .. } => framework == Framework::Symfony,
+        }
+    }
+
+    /// What the task does, as the panel shows it: no header value and no body.
+    pub fn describe(&self) -> String {
+        match self {
+            Self::Http(call) => call.describe(),
+            _ => self.argv("php").join(" "),
         }
     }
 
@@ -413,6 +435,14 @@ impl Task {
             Self::PhpScript { script, args } => {
                 words.push(script.as_str().to_owned());
                 words.extend(args.as_slice().iter().cloned());
+            }
+            // The address and headers are in a file only root reads: unit
+            // files are readable by every account. `%d` is the folder systemd
+            // puts the service's copy in.
+            Self::Http(_) => {
+                return ["/usr/bin/curl", "--config", "%d/request"]
+                    .map(str::to_owned)
+                    .to_vec();
             }
             Self::LaravelSchedule => {
                 words.extend(["artisan".to_owned(), "schedule:run".to_owned()]);

@@ -1104,6 +1104,15 @@ pub fn perform(
             let text = super::logs::read(&jail.root.join("logs"), request)?;
             Ok(Output::Bytes(text.into_bytes()))
         }
+        FileAction::LogClear { source } => {
+            if source.is_web_server() {
+                return Err(FileError::Refused(
+                    "the web server's logs are cleared by the daemon",
+                ));
+            }
+            super::logs::clear(&jail.root.join("logs"), *source)?;
+            Ok(Output::Bytes(Vec::new()))
+        }
         FileAction::Compress {
             paths,
             to,

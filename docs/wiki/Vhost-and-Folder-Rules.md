@@ -1,6 +1,6 @@
 # Ready-made vhost settings and folder rules
 
-Site → **Vhost** tab (administrators). Switch on common settings without editing the file; the panel writes the lines in the right place and checks them before they go live.
+Site → **Vhost** tab (administrators). The editor fills the page; **Ready-made settings** at its top right opens the switches and folder rules. Switch on common settings without editing the file; the panel writes the lines in the right place and checks them before they go live.
 
 ## Ready-made settings
 

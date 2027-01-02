@@ -38,7 +38,17 @@ impl<R: CommandRunner> Dispatcher<R> {
                     ));
                 }
             }
-            PackageAction::Upgrade(component) => {
+            PackageAction::Upgrade(component) | PackageAction::Install(component) => {
+                let command = match action {
+                    PackageAction::Install(_) if !component.is_optional() => {
+                        return Err((
+                            ErrorCode::Rejected,
+                            "that component cannot be installed from the panel".to_owned(),
+                        ));
+                    }
+                    PackageAction::Install(_) => "install-component",
+                    _ => "upgrade-packages",
+                };
                 // The panel's own update runs apt too.
                 if self.unit_active("acpalius-update").await? {
                     return Err((ErrorCode::Conflict, "an update is running".to_owned()));
@@ -54,7 +64,7 @@ impl<R: CommandRunner> Dispatcher<R> {
                     &out,
                     &err,
                     CLI,
-                    "upgrade-packages",
+                    command,
                     component.name(),
                 ];
                 // A second start fails here: the unit's name is taken.
@@ -114,6 +124,25 @@ mod tests {
     use super::*;
     use crate::ipc_server::Handler;
     use crate::testutil::MockRunner;
+
+    #[tokio::test]
+    async fn only_an_optional_component_is_installed() {
+        let install = |component| DaemonRequest::Packages {
+            action: PackageAction::Install(component),
+        };
+        let (_dir, dispatcher, _) =
+            dispatcher_for_tests(MockRunner::default(), RuntimeMode::Fpm).await;
+        let reply = dispatcher.handle(install(Component::Ssh)).await;
+        assert!(matches!(reply, DaemonResponse::Error { .. }), "{reply:?}");
+        dispatcher.handle(install(Component::Varnish)).await;
+        let calls = dispatcher.runner.calls();
+        let started: Vec<_> = calls
+            .iter()
+            .filter(|call| call.starts_with("systemd-run"))
+            .collect();
+        assert_eq!(started.len(), 1);
+        assert!(started[0].ends_with("install-component varnish"));
+    }
 
     #[tokio::test]
     async fn an_upgrade_runs_in_a_unit_of_its_own_and_waits_for_the_panel_update() {

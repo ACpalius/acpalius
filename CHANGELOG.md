@@ -2,6 +2,45 @@
 
 All notable changes. English first, Türkçe below each entry.
 
+## [Unreleased]
+
+## [1.4.25] - 2027-01-02
+
+### Added · Eklenenler
+
+- Cron jobs have a Simple mode: paste a `php`, `curl` or `wget` line and it becomes a task. Web requests with headers are a new task type.
+  Zamanlanmış görevlerde Basit kip: `php`, `curl` ya da `wget` satırını yapıştırın, görev olsun. Başlıklı web istekleri yeni bir görev türü.
+- A site's logs can be cleared.
+  Site günlükleri silinebilir.
+- Server health lists the server, processor, memory and disk details, and can check the IP address against blocklists.
+  Sunucu sağlığı; sunucu, işlemci, bellek ve disk bilgilerini gösterir, IP adresini kara listelerde denetleyebilir.
+- CrowdSec's firewall bouncer is installed, so banned addresses are now blocked, not only listed. Updating an existing server adds it too.
+  CrowdSec'in güvenlik duvarı bileşeni kurulur; engellenen adresler artık yalnızca listelenmez, gerçekten engellenir. Mevcut sunucu güncellenince de eklenir.
+- PostgreSQL and Varnish can be installed with one click under Admin Area → Components → Service settings.
+  PostgreSQL ve Varnish, Yönetim Alanı → Bileşenler → Servis ayarları altından tek tıkla kurulabilir.
+- A refused cron paste names the line that is wrong.
+  Reddedilen cron yapıştırmasında hatalı satırın numarası yazılır.
+
+### Changed · Değişenler
+
+- The SSH/FTP tab is simpler.
+  SSH/FTP sekmesi sadeleşti.
+- On the Vhost tab the editor comes first; ready-made settings open in a window.
+  Vhost sekmesinde önce editör gelir; hazır ayarlar pencerede açılır.
+- "Open the database manager" signs in without asking again.
+  "Veritabanı yöneticisini aç" ikinci kez sormadan girer.
+- FTP always requires TLS. The switch that allowed plain FTP is gone: a server that had it off now refuses unencrypted sign-ins.
+  FTP her zaman TLS ister. Düz FTP'ye izin veren anahtar kaldırıldı: onu kapatmış bir sunucu artık şifresiz girişi reddeder.
+- Varnish runs only while a site uses it.
+  Varnish yalnızca bir site kullanırken çalışır.
+- A new installation no longer includes PostgreSQL and Varnish (`--with-postgresql`, `--with-varnish` or `--all` add them). Existing servers keep theirs.
+  Yeni kurulum artık PostgreSQL ve Varnish içermez (`--with-postgresql`, `--with-varnish` ya da `--all` ekler). Mevcut sunucularda olanlar kalır.
+
+### Fixed · Düzeltilenler
+
+- Cron jobs refused `bin/console` and full paths.
+  Zamanlanmış görevler `bin/console` ve tam yolları reddediyordu.
+
 ## [1.4.24] - 2027-01-01
 
 ### Added · Eklenenler

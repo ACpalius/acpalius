@@ -60,7 +60,9 @@ WordPress türünde site açınca **WordPress kur** kartı gelir: site başlığ
 Joomla, Drupal, Laravel ya da Symfony, boş bir PHP 8.3+ sitesine kurulum sihirbazı açık kalmadan kurulur. **Gerçek sunucuda henüz denenmedi.**
 
 ## Zamanlanmış görevler
-**Görev ekle**: tür (PHP betiği, Laravel `schedule:run`, Symfony konsol komutu), zamanlama (her dakika, 5 dakikada bir, saatlik, günlük, haftalık, özel cron ifadesi). **Şimdi çalıştır**, **Duraklat**, son çıkış kodu ve **Son çıktı** görülebilir.
+**Basit** (açılışta gelen): ne sıklıkla çalışacağını seçin, komutu yapıştırın. Her satıra bir komut, en çok 20; crontab satırı kendi zamanlamasını korur. Anlaşılanlar: `php betik.php …` (`artisan` ve `bin/console` da, site içindeki tam yollarla), başlıkları ve form verisiyle bir `http`/`https` adresini çağıran `curl` ya da `wget`, veya yalnızca adres. `>/dev/null 2>&1` gibi yönlendirmeler atılır, boru ve `$değişken` kabul edilmez. Satırda hangi sürüm yazarsa yazsın sitenin kendi PHP sürümü kullanılır. Başlıklar ve anahtarlar unit dosyalarına, günlüğe ve sayfaya yazılmaz.
+
+**Gelişmiş**: görev türü, zamanlama ve argümanlar tek tek. **Şimdi çalıştır**, **Duraklat**, son çıkış kodu ve **Son çıktı** görülebilir.
 
 ## Günlükler
-En yeni satırlar sondadır. Satır sayısı, düz metin süzgeci, otomatik yenileme ve **İndir (.log)**.
+En yeni satırlar sondadır. Satır sayısı, düz metin süzgeci, otomatik yenileme ve **İndir (.log)**. **Sil**, seçili günlüğü boşaltır ve eski döndürülmüş kopyalarını siler (siteyi değiştirme yetkisi gerekir).

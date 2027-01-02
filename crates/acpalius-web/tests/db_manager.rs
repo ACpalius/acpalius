@@ -186,6 +186,14 @@ async fn opening_a_database_signs_in_through_a_one_time_token() {
         )),
         "{location}"
     );
+    // The same browser is told it asked, so the sign-in page does not ask again.
+    assert!(
+        reply
+            .header("set-cookie")
+            .starts_with("acp_db_open=0123456789abcdef0123456789abcdef; Path=/acp-login.php;"),
+        "{}",
+        reply.header("set-cookie")
+    );
     assert_eq!(*daemon.0.lock().unwrap(), vec![true]);
     assert_eq!(*daemon.1.lock().unwrap(), vec![(1, 1)]);
     let entries = audit::latest(&app.pool, 20).await.unwrap();

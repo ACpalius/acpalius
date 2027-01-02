@@ -58,6 +58,7 @@ pub(super) fn routes() -> Router<AppState> {
             get(|_: CurrentUser| async { Redirect::to("/admin/instance") }),
         )
         .route("/admin/instance", get(instance::page))
+        .route("/admin/server/reputation", post(server::reputation))
         .route("/admin/instance/processes", get(instance::processes))
         .route("/admin/instance/service", post(instance::control))
         .route("/admin/instance/signal", post(instance::signal))
@@ -91,6 +92,7 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/admin/updates/panel", post(updates::panel))
         .route("/admin/updates/packages", post(updates::upgrade))
         .route("/admin/updates/refresh", post(updates::refresh))
+        .route("/admin/updates/install", post(updates::install))
         .route(migrate::PAGE, get(migrate::page).post(migrate::start))
         .route("/admin/runs/{kind}/{id}", get(runs::show))
         .route("/admin/runs/{kind}/{id}/download", get(runs::download))

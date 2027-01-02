@@ -11,7 +11,7 @@ Sekme kullanıcı bazında yönetilir. **Kullanıcı ekle** ile bir veritabanın
 Site kopyalanırken ek kullanıcılar kopyaya gelmez.
 
 ## Veritabanı yöneticisi
-**Yönetim Alanı → Veritabanları**'ndan Adminer ya da phpMyAdmin seçilip açılır. Sitede **"Veritabanı yöneticisini aç"** parola sormadan yalnızca o veritabanına girer. Yalnızca HTTPS üzerinden (8871) ve panele giriş yapmış yöneticilere açıktır; panelin alan adı yoksa panelin kendi sertifikasını kullanır. 30 dakika hiç ziyaret edilmezse kendiliğinden kapanır; sitedeki düğme aynı araçla yeniden açar. Elle kapatıldıysa yöneticinin o düğmeye basması yeniden açar.
+**Yönetim Alanı → Veritabanları**'ndan Adminer ya da phpMyAdmin seçilip açılır. Sitede **"Veritabanı yöneticisini aç"** parola ya da başka bir soru sormadan yalnızca o veritabanına girer. Yalnızca HTTPS üzerinden (8871) ve panele giriş yapmış yöneticilere açıktır; panelin alan adı yoksa panelin kendi sertifikasını kullanır. 30 dakika hiç ziyaret edilmezse kendiliğinden kapanır; sitedeki düğme aynı araçla yeniden açar. Elle kapatıldıysa yöneticinin o düğmeye basması yeniden açar.
 
 ## Redis
 **Önbellek** sekmesi → "Bu site için Redis çalıştır". Siteye özel, TCP portu olmayan iki soket açılır:
@@ -54,4 +54,4 @@ Ziyaretçisi oturum açmayan siteler içindir (firma ve tanıtım siteleri). Yal
 - İçerik değiştirince **Önbelleği temizle**, ardından **Önbelleği ısıt**: sunucu `sitemap.xml` okuyup en çok 2000 sayfayı gezer, ilk ziyaretçi hazır sayfa alır. Yalnızca Cloudflare adreslerine açık sitede ısıtma çalışmaz.
 
 ## Varnish
-Kuruluysa site bazında açılır; önbelleğe alınmayacak yolları her satıra bir tane yazın.
+Kuruluysa site bazında açılır; Varnish yalnızca en az bir site kullanırken çalışır; önbelleğe alınmayacak yolları her satıra bir tane yazın.

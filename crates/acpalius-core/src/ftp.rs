@@ -19,9 +19,6 @@ pub const PASSIVE_PORTS: (u16, u16) = (40000, 40049);
 
 /// "on" while the FTP server runs.
 pub const FTP_SETTING: &str = "ftp";
-/// "off" lets plain, unencrypted FTP in as well. Anything else keeps TLS
-/// required, which is the default.
-pub const FTP_TLS_SETTING: &str = "ftp_tls";
 
 /// JSON of [`FtpLimits`]; missing means the defaults.
 pub const FTP_LIMITS_SETTING: &str = "ftp_limits";

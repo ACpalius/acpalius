@@ -305,6 +305,10 @@ pub enum FileAction {
     Log {
         request: crate::logs::LogRequest,
     },
+    /// Empties one of the site's logs and removes its rotated copies.
+    LogClear {
+        source: crate::logs::LogSource,
+    },
     /// Unpacks a `.zip`, `.tar.gz`, `.tgz` or `.tar` into a directory; the
     /// answer is an [`ExtractReport`]. Files that already exist are skipped
     /// unless `overwrite`.

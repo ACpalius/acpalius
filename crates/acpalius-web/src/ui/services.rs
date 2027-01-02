@@ -9,7 +9,7 @@ use acpalius_core::models::{JobKind, Site};
 use acpalius_core::validation::CacheExclusions;
 use axum::Router;
 use axum::extract::{Path, Query, State};
-use axum::http::HeaderMap;
+use axum::http::{HeaderMap, HeaderValue, header};
 use axum::routing::{get, post};
 use serde::Deserialize;
 
@@ -365,7 +365,15 @@ async fn open_manager(
         Some(DaemonResponse::DbManagerLogin { token })
             if token.len() == 32 && token.bytes().all(|b| b.is_ascii_hexdigit()) =>
         {
-            redirect(&link.sign_in(&token))
+            // Tells the sign-in page that this browser asked, so it does not
+            // ask again. Cookies are shared by the ports of one host.
+            let mut response = redirect(&link.sign_in(&token))?;
+            if let Ok(value) = HeaderValue::from_str(&format!(
+                "acp_db_open={token}; Path=/acp-login.php; HttpOnly; SameSite=Strict; Max-Age=120"
+            )) {
+                response.headers_mut().append(header::SET_COOKIE, value);
+            }
+            Ok(response)
         }
         Some(DaemonResponse::Error {
             code: ErrorCode::NotFound,

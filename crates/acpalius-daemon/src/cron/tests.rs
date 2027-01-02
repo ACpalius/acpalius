@@ -468,3 +468,45 @@ fn the_next_run_is_read_whether_systemd_prints_unix_time_or_microseconds() {
     assert_eq!(super::elapse_time(text("0").as_ref()), None);
     assert_eq!(super::elapse_time(None), None);
 }
+
+#[tokio::test]
+async fn a_web_request_keeps_its_key_out_of_the_unit_files() {
+    let (_dir, layout) = layout();
+    let site = site(Framework::Generic);
+    let call = acpalius_core::cron::HttpCall::new(
+        "https://app.example.com/cron",
+        true,
+        vec!["Authorization: Bearer s3cr3t".into()],
+        None,
+    )
+    .unwrap();
+    let jobs = [job(3, Task::Http(call), "*/5 * * * *", true)];
+    let (manager, _) = manager(&layout, MockRunner::default());
+
+    manager.sync(&site, &jobs).await.unwrap();
+    let unit = fs::read_to_string(layout.unit_dir.join("acpalius-cron-site_1-3.service")).unwrap();
+    assert!(!unit.contains("s3cr3t"), "{unit}");
+    has_line(&unit, "ExecStart=/usr/bin/curl --config %d/request");
+    let request = layout.cron_dir.join("acpalius-cron-site_1-3.curl");
+    has_line(
+        &unit,
+        &format!("LoadCredential=request:{}", request.display()),
+    );
+    assert!(
+        fs::read_to_string(&request)
+            .unwrap()
+            .contains("Bearer s3cr3t")
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            fs::metadata(&request).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+    }
+    assert!(manager.is_current(&site, &jobs).unwrap());
+
+    manager.sync(&site, &[]).await.unwrap();
+    assert!(!request.exists());
+}

@@ -1,52 +1,50 @@
 {% import "web/components/ui.html" as ui %}
 <div class="card">
-  {% call ui::card_header(t.site_user_settings) %}{% endcall %}
-  <div class="table-responsive">
-    <table class="table card-table acp-kv">
-      <tbody>
-        <tr><th scope="row">{{ t.site_user }}</th><td>{% call ui::copy(site_user, t.copied) %}{% endcall %}</td></tr>
-        <tr><th scope="row">{{ t.host }}</th><td>{% for address in ips %}{% call ui::copy(address, t.copied) %}{% endcall %} {% endfor %}</td></tr>
-        <tr><th scope="row">{{ t.port }}</th><td><code>22</code></td></tr>
-        <tr><th scope="row">{{ t.sftp_command }}</th><td><code class="text-break">sftp {{ site_user }}@{{ ip }}</code></td></tr>
-        <tr><th scope="row">{{ t.ssh_keys }}</th><td>
-          {% if keys.is_empty() %}<span class="text-secondary">{{ t.no_keys }}</span>{% else %}
-          <table class="table table-sm mb-0 acp-keys"><tbody>
-            {% for key in keys %}
-            <tr>
-              <td class="fw-medium">{{ key.name }}</td>
-              <td><code class="text-break">{{ key.key.fingerprint() }}</code></td>
-              <td class="text-end text-nowrap">
-                <form method="post" action="/sites/{{ site.id }}/ssh-keys/{{ key.id }}/delete">
-                  {% call ui::csrf_field(csrf) %}{% endcall %}
-                  <input type="hidden" name="back" value="{{ tab }}">
-                  <button class="btn btn-sm btn-white">{{ t.remove }}</button>
-                </form>
-              </td>
-            </tr>
-            {% endfor %}
-          </tbody></table>
-          {% endif %}
-        </td></tr>
-      </tbody>
-    </table>
+  {% call ui::card_header(t.sftp_title) %}{% endcall %}
+  <div class="card-body">
+    <p class="text-secondary">{{ t.sftp_hint }}</p>
+    <div class="row g-3">
+      <div class="col-sm-3"><div class="text-secondary small">{{ t.host }}</div>{% for address in ips %}{% call ui::copy(address, t.copied) %}{% endcall %} {% endfor %}</div>
+      <div class="col-sm-3"><div class="text-secondary small">{{ t.port }}</div><code>22</code></div>
+      <div class="col-sm-3"><div class="text-secondary small">{{ t.site_user }}</div>{% call ui::copy(site_user, t.copied) %}{% endcall %}</div>
+      <div class="col-sm-3"><div class="text-secondary small">{{ t.sftp_command }}</div><code class="text-break">sftp {{ site_user }}@{{ ip }}</code></div>
+    </div>
   </div>
-
+  {% if !keys.is_empty() %}
+  <ul class="list-group list-group-flush border-top">
+    {% for key in keys %}
+    <li class="list-group-item d-flex flex-wrap align-items-center gap-2">
+      <div class="me-auto">
+        <strong>{{ key.name }}</strong>
+        <div><code class="text-break">{{ key.key.fingerprint() }}</code></div>
+      </div>
+      <form method="post" action="/sites/{{ site.id }}/ssh-keys/{{ key.id }}/delete">
+        {% call ui::csrf_field(csrf) %}{% endcall %}
+        <input type="hidden" name="back" value="{{ tab }}">
+        <button class="btn btn-sm btn-white">{{ t.remove }}</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
   <div class="card-body border-top">
-    <span class="acp-cardhelp">{% call ui::help("help-sftp-1", t.help_title, t.close) %}{{ t.sftp_hint }}{% endcall %}</span>
-    <form method="post" action="/sites/{{ site.id }}/ssh-keys" class="row g-3">
-      {% call ui::csrf_field(csrf) %}{% endcall %}
-      <input type="hidden" name="back" value="{{ tab }}">
-      <div class="col-md-4">
-        {% call ui::field(t.key_name, "key_name", "") %}
-          <input class="form-control" id="key_name" name="name" maxlength="64" required>
-        {% endcall %}
-      </div>
-      <div class="col-md-8">
-        {% call ui::field(t.public_key, "public_key", "") %}
-          <input class="form-control font-monospace" id="public_key" name="public_key" spellcheck="false" autocomplete="off" placeholder="ssh-ed25519 AAAA…" required>
-        {% endcall %}
-      </div>
-      <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.add_key }}</button></div>
-    </form>
+    <details{% if keys.is_empty() %} open{% endif %}>
+      <summary class="mb-3">{% if keys.is_empty() %}{{ t.no_keys }}{% else %}{{ t.add_key }}{% endif %}</summary>
+      <form method="post" action="/sites/{{ site.id }}/ssh-keys" class="row g-3">
+        {% call ui::csrf_field(csrf) %}{% endcall %}
+        <input type="hidden" name="back" value="{{ tab }}">
+        <div class="col-md-4">
+          {% call ui::field(t.key_name, "key_name", "") %}
+            <input class="form-control" id="key_name" name="name" maxlength="64" required>
+          {% endcall %}
+        </div>
+        <div class="col-md-8">
+          {% call ui::field(t.public_key, "public_key", "") %}
+            <input class="form-control font-monospace" id="public_key" name="public_key" spellcheck="false" autocomplete="off" placeholder="ssh-ed25519 AAAA…" required>
+          {% endcall %}
+        </div>
+        <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.add_key }}</button></div>
+      </form>
+    </details>
   </div>
 </div>

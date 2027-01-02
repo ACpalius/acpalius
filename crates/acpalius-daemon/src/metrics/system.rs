@@ -107,5 +107,22 @@ pub fn info(root: &Path) -> SystemInfo {
         disk_used_mb: used / 1_048_576,
         ssd: solid_state(root),
         timezone: timezone(root),
+        arch: std::env::consts::ARCH.to_owned(),
+        nameservers: read("etc/resolv.conf")
+            .lines()
+            .filter_map(|line| line.strip_prefix("nameserver"))
+            .map(|address| address.trim().to_owned())
+            .collect(),
+        load: read("proc/loadavg")
+            .split_whitespace()
+            .take(3)
+            .collect::<Vec<_>>()
+            .join(", "),
+        cpu_vendor: value("vendor_id").unwrap_or_default(),
+        cpu_mhz: value("cpu MHz")
+            .and_then(|mhz| mhz.split('.').next()?.parse().ok())
+            .unwrap_or(0),
+        cpu_cache: value("cache size").unwrap_or_default(),
+        ram_free_mb: meminfo.available_kb / 1024,
     }
 }

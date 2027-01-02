@@ -45,6 +45,14 @@ if (!in_array($login['engine'], ['mariadb', 'postgresql'], true)) {
     acp_fail();
 }
 
+// The panel leaves the same token as a cookie in the browser that asked. A
+// link somebody else made arrives without it, and then a click is asked for.
+$mine = isset($_COOKIE['acp_db_open']) && is_string($_COOKIE['acp_db_open'])
+    && hash_equals($token, $_COOKIE['acp_db_open']);
+if ($mine) {
+    setcookie('acp_db_open', '', ['expires' => 1, 'path' => '/acp-login.php']);
+}
+
 header('Content-Type: text/html; charset=utf-8');
 header('Cache-Control: no-store');
 header('Referrer-Policy: no-referrer');
@@ -58,6 +66,7 @@ $data = json_encode(
         'user' => $login['user'],
         'password' => $login['password'],
         'db' => $login['db'],
+        'direct' => $mine,
     ],
     JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR
 );
@@ -71,17 +80,23 @@ $data = json_encode(
 <style>body{font:16px/1.5 system-ui,sans-serif;margin:3rem auto;max-width:34rem;padding:0 1rem;color:#0d1b2a}</style>
 </head>
 <body>
+<?php if ($mine): ?>
+<p id="state">Opening <strong><?= htmlspecialchars($login['db'], ENT_QUOTES) ?></strong>…</p>
+<?php else: ?>
 <p id="state">Open the database <strong><?= htmlspecialchars($login['db'], ENT_QUOTES) ?></strong>?</p>
 <p><button id="go" type="button">Sign in</button></p>
+<?php endif; ?>
 <script>
 (async () => {
   const login = <?= $data ?>;
   const state = document.getElementById('state');
   // A link alone must not sign anybody in: somebody else may have made it.
-  const go = document.getElementById('go');
-  await new Promise((resolve) => go.addEventListener('click', resolve, { once: true }));
-  go.remove();
-  state.textContent = 'Signing in…';
+  if (!login.direct) {
+    const go = document.getElementById('go');
+    await new Promise((resolve) => go.addEventListener('click', resolve, { once: true }));
+    go.remove();
+    state.textContent = 'Signing in…';
+  }
   const fail = () => {
     state.textContent = 'The sign-in did not work. Open the database from the panel again.';
   };

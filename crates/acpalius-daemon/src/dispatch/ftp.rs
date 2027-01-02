@@ -14,9 +14,7 @@ use std::fs;
 use std::path::Path;
 
 use acpalius_core::db::ftp as store;
-use acpalius_core::ftp::{
-    FTP_LIMITS_SETTING, FTP_SETTING, FTP_TLS_SETTING, FtpLimits, PASSIVE_PORTS,
-};
+use acpalius_core::ftp::{FTP_LIMITS_SETTING, FTP_SETTING, FtpLimits, PASSIVE_PORTS};
 use acpalius_core::ipc::{DaemonResponse, ErrorCode};
 use acpalius_core::models::SiteStatus;
 use acpalius_core::validation::SiteUser;
@@ -32,12 +30,7 @@ const SERVICE: &str = "pure-ftpd.service";
 const MIN_UID: u32 = 1000;
 
 /// The server's options, one file each, as Debian's wrapper reads them.
-fn options(
-    tls_required: bool,
-    limits: FtpLimits,
-    certificate: &Path,
-    pdb: &Path,
-) -> Vec<(&'static str, String)> {
+fn options(limits: FtpLimits, certificate: &Path, pdb: &Path) -> Vec<(&'static str, String)> {
     let _ = certificate;
     vec![
         ("ChrootEveryone", "yes".into()),
@@ -46,8 +39,9 @@ fn options(
         // Only virtual users: nobody signs in with a Linux or PAM account.
         ("UnixAuthentication", "no".into()),
         ("PAMAuthentication", "no".into()),
-        // 3: the file transfers too, not only the sign-in and commands.
-        ("TLS", if tls_required { "3" } else { "1" }.into()),
+        // 3: nothing unencrypted, not the sign-in and not the files. Not a
+        // setting: a password in the clear is given away.
+        ("TLS", "3".into()),
         ("TLSCipherSuite", "HIGH:MEDIUM:+TLSv1:!SSLv2:!SSLv3".into()),
         (
             "PassivePortRange",
@@ -110,27 +104,12 @@ impl<R: CommandRunner> Dispatcher<R> {
         self.setting(FTP_SETTING).await.ok().flatten().as_deref() == Some("on")
     }
 
-    /// TLS is required unless the administrator turned that off.
-    async fn ftp_tls_required(&self) -> bool {
-        self.setting(FTP_TLS_SETTING)
-            .await
-            .ok()
-            .flatten()
-            .as_deref()
-            != Some("off")
-    }
-
     fn ftp_installed(&self) -> bool {
         self.layout.root.join("usr/sbin/pure-ftpd").exists()
             && self.layout.root.join("usr/bin/pure-pw").exists()
     }
 
-    pub(super) async fn set_ftp(
-        &self,
-        enabled: bool,
-        require_tls: bool,
-        limits: FtpLimits,
-    ) -> Outcome {
+    pub(super) async fn set_ftp(&self, enabled: bool, limits: FtpLimits) -> Outcome {
         let _gate = self.gate.lock().await;
         let kept = serde_json::to_string(&limits).map_err(|e| internal("FTP limits")(&e))?;
         self.store(FTP_LIMITS_SETTING, &kept)
@@ -143,10 +122,7 @@ impl<R: CommandRunner> Dispatcher<R> {
                     "Pure-FTPd is not installed: run the installer again with FTP".into(),
                 ));
             }
-            self.store(FTP_TLS_SETTING, if require_tls { "on" } else { "off" })
-                .await
-                .map_err(|e| internal("FTP setting")(&e))?;
-            self.write_ftp_settings(require_tls, limits)
+            self.write_ftp_settings(limits)
                 .await
                 .map_err(|failure| failure.public())?;
             self.store(FTP_SETTING, "on")
@@ -171,7 +147,7 @@ impl<R: CommandRunner> Dispatcher<R> {
         }
         // Its ports are open to everyone while it is on.
         self.restore_firewall().await;
-        tracing::info!(enabled, require_tls, "FTP server changed");
+        tracing::info!(enabled, "FTP server changed");
         Ok(DaemonResponse::Done)
     }
 
@@ -184,8 +160,7 @@ impl<R: CommandRunner> Dispatcher<R> {
                 "FTP is off: turn it on in Service Settings, FTP, first".into(),
             ));
         }
-        let tls = self.ftp_tls_required().await;
-        self.write_ftp_settings(tls, self.ftp_limits().await)
+        self.write_ftp_settings(self.ftp_limits().await)
             .await
             .map_err(|failure| failure.public())?;
         self.write_ftp_accounts()
@@ -208,10 +183,8 @@ impl<R: CommandRunner> Dispatcher<R> {
             }
             return;
         }
-        let tls = self.ftp_tls_required().await;
         let done = async {
-            self.write_ftp_settings(tls, self.ftp_limits().await)
-                .await?;
+            self.write_ftp_settings(self.ftp_limits().await).await?;
             self.write_ftp_accounts().await?;
             self.ftp_service("restart").await
         }
@@ -288,16 +261,12 @@ impl<R: CommandRunner> Dispatcher<R> {
         self.stored_settings(FTP_LIMITS_SETTING).await
     }
 
-    async fn write_ftp_settings(
-        &self,
-        tls_required: bool,
-        limits: FtpLimits,
-    ) -> Result<(), Failure> {
+    async fn write_ftp_settings(&self, limits: FtpLimits) -> Result<(), Failure> {
         let dir = &self.layout.ftp_dir;
         let pdb = dir.join("pureftpd.pdb");
         let certificate = &self.layout.ftp_certificate;
         self.ensure_ftp_certificate().await?;
-        for (name, value) in options(tls_required, limits, certificate, &pdb) {
+        for (name, value) in options(limits, certificate, &pdb) {
             put(&dir.join("conf").join(name), &format!("{value}\n"), 0o644)?;
         }
         // Debian's wrapper takes the ways to sign in from this folder: ours

@@ -7,7 +7,7 @@ use std::fs;
 use std::path::Path;
 use std::sync::Arc;
 
-use acpalius_core::cron::{CronJob, CronRun, RunState, unit_stem};
+use acpalius_core::cron::{CronJob, CronRun, RunState, Task, unit_stem};
 use acpalius_core::models::Site;
 use acpalius_core::validation::SiteUser;
 use askama::Template;
@@ -26,6 +26,8 @@ struct ServiceTemplate<'a> {
     site_dir: &'a str,
     project_dir: &'a str,
     exec_start: &'a str,
+    /// The `curl` settings of a web request; empty for the other kinds.
+    request_file: &'a str,
     php_scan_dir: &'a str,
     memory_high_mb: u32,
     memory_limit_mb: u32,
@@ -54,18 +56,31 @@ pub fn timer_name(user: &SiteUser, id: i64) -> String {
     format!("{}.timer", unit_stem(user, id))
 }
 
+fn request_path(layout: &Layout, user: &SiteUser, id: i64) -> std::path::PathBuf {
+    layout
+        .cron_dir
+        .join(format!("{}.curl", unit_stem(user, id)))
+}
+
 pub fn render_service(layout: &Layout, site: &Site, job: &CronJob) -> Result<String, ApplyError> {
     if !job.task.fits(site.framework) {
         return Err(ApplyError::Unsupported("that task for this kind of site"));
     }
     let php = format!("/usr/bin/php{}", site.php_version.as_str());
     let exec_start = job.task.argv(&php).join(" ");
+    let request_file = match job.task {
+        Task::Http(_) => request_path(layout, &site.site_user, job.id)
+            .display()
+            .to_string(),
+        _ => String::new(),
+    };
     Ok(ServiceTemplate {
         id: job.id,
         user: site.site_user.as_str(),
         site_dir: &layout.site_dir(&site.site_user),
         project_dir: &layout.site_project_dir(&site.site_user, &site.domain),
         exec_start: &exec_start,
+        request_file: &request_file,
         // The default folder (the empty first entry) and the server's own ini.
         php_scan_dir: &format!(":/etc/php/{}/acpalius-cron", site.php_version.as_str()),
         memory_high_mb: crate::cage::memory_high(site.limits.memory_limit_mb()),
@@ -164,6 +179,12 @@ impl<R: CommandRunner> CronManager<R> {
             {
                 return Ok(false);
             }
+            if let Task::Http(call) = &job.task
+                && !fs::read_to_string(request_path(&self.layout, user, job.id))
+                    .is_ok_and(|found| found == call.curl_config())
+            {
+                return Ok(false);
+            }
         }
         let wanted: BTreeSet<i64> = jobs.iter().map(|job| job.id).collect();
         Ok(installed_ids(&self.layout, &site.site_user)? == wanted)
@@ -184,6 +205,15 @@ impl<R: CommandRunner> CronManager<R> {
             texts.push((timer_name(user, job.id), render_timer(site, job)?));
         }
         let _guard = self.lock.lock().await;
+
+        for job in jobs {
+            if let Task::Http(call) = &job.task {
+                write_request(
+                    &request_path(&self.layout, user, job.id),
+                    &call.curl_config(),
+                )?;
+            }
+        }
 
         // `systemd-analyze` insists on the real unit name, so units are staged
         // in a subdirectory, which systemd does not load units from.
@@ -281,6 +311,7 @@ impl<R: CommandRunner> CronManager<R> {
             remove_if_exists(&backup_of(&path))?;
         }
         best_effort(self.runner.as_ref(), &["reset-failed", &service]).await;
+        remove_if_exists(&request_path(&self.layout, user, id))?;
         Ok(())
     }
 
@@ -347,6 +378,24 @@ impl<R: CommandRunner> CronManager<R> {
             })
             .collect()
     }
+}
+
+/// Readable by root alone from the first byte: it may hold an access token.
+fn write_request(path: &Path, text: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let fresh = path.with_extension("new");
+    remove_if_exists(&fresh)?;
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut file = options.open(&fresh)?;
+    file.write_all(text.as_bytes())?;
+    file.sync_all()?;
+    fs::rename(fresh, path)
 }
 
 fn backup_of(path: &Path) -> std::path::PathBuf {

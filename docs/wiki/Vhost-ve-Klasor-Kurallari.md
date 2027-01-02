@@ -1,6 +1,6 @@
 # Vhost hazır ayarları ve klasör kuralları
 
-Site → **Vhost** sekmesi (yönetici). Dosyayı elle düzenlemeden en sık ayarları açarsınız; panel satırları doğru yere yazar ve yayına almadan denetler.
+Site → **Vhost** sekmesi (yönetici). Editör sayfayı kaplar; sağ üstteki **Hazır ayarlar** düğmesi anahtarları ve klasör kurallarını açar. Dosyayı elle düzenlemeden en sık ayarları açarsınız; panel satırları doğru yere yazar ve yayına almadan denetler.
 
 ## Hazır ayarlar
 

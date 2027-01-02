@@ -79,6 +79,26 @@ pub struct SystemInfo {
     /// No rotating disk.
     pub ssd: bool,
     pub timezone: String,
+    /// `x86_64` or `aarch64`.
+    #[serde(default)]
+    pub arch: String,
+    /// `nameserver` lines of `/etc/resolv.conf`.
+    #[serde(default)]
+    pub nameservers: Vec<String>,
+    /// The 1, 5 and 15 minute load averages, as the kernel writes them.
+    #[serde(default)]
+    pub load: String,
+    #[serde(default)]
+    pub cpu_vendor: String,
+    /// Zero when the processor does not say.
+    #[serde(default)]
+    pub cpu_mhz: u32,
+    /// As `/proc/cpuinfo` writes it, such as `16384 KB`.
+    #[serde(default)]
+    pub cpu_cache: String,
+    /// Memory that a new program could use, swap aside.
+    #[serde(default)]
+    pub ram_free_mb: u64,
 }
 
 /// One named line of a chart, a value per point in time.

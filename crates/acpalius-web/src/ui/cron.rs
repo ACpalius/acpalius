@@ -5,8 +5,8 @@
 use std::time::Duration;
 
 use acpalius_core::cron::{
-    ConsoleCommand, CronRun, MAX_JOBS_PER_SITE, Preset, RunState, Schedule, ScriptPath, Task,
-    TaskArgs, format_time,
+    ConsoleCommand, CronRun, MAX_JOBS_PER_SITE, Preset, Project, RunState, Schedule, ScriptPath,
+    Task, TaskArgs, format_time, parse_line,
 };
 use acpalius_core::db::{DbError, cron as store};
 use acpalius_core::ipc::{DaemonRequest, DaemonResponse, ErrorCode};
@@ -61,9 +61,13 @@ pub(super) struct Form {
     pub args: String,
     pub preset: String,
     pub schedule: String,
+    /// The pasted commands of the simple form, one per line.
+    pub line: String,
 }
 
 pub(super) struct CronPage {
+    /// The detailed form instead of the one with a command box.
+    pub advanced: bool,
     pub rows: Vec<Row>,
     pub form: Form,
     pub presets: Vec<(&'static str, &'static str)>,
@@ -107,15 +111,6 @@ async fn output(
     render(&page)
 }
 
-fn describe(task: &Task) -> String {
-    // What the daemon runs, with `php` standing for the site's own version.
-    task.argv("php").join(" ")
-}
-
-fn kind_key(task: &Task) -> &'static str {
-    task.kind()
-}
-
 fn row(job: &acpalius_core::cron::CronJob, run: Option<&CronRun>) -> Row {
     let state = match run.map(|run| run.state) {
         Some(RunState::Running) => "running",
@@ -125,8 +120,9 @@ fn row(job: &acpalius_core::cron::CronJob, run: Option<&CronRun>) -> Row {
     };
     Row {
         id: job.id,
-        kind: kind_key(&job.task),
-        command: describe(&job.task),
+        kind: job.task.kind(),
+        // `php` stands for the site's own version.
+        command: job.task.describe(),
         schedule: job.schedule.as_str().to_owned(),
         enabled: job.enabled,
         run_requested: job.run_requested,
@@ -173,6 +169,7 @@ async fn page_for(
         })
         .collect();
     Ok(CronPage {
+        advanced: false,
         rows,
         form,
         presets: Preset::ALL
@@ -193,6 +190,7 @@ async fn tab(
     headers: HeaderMap,
     Path(id): Path<String>,
     Query(query): Query<PageQuery>,
+    Query(mode): Query<ModeQuery>,
 ) -> Page {
     let Some(site) = find_site(&state, &id).await? else {
         return not_found();
@@ -201,15 +199,25 @@ async fn tab(
         preset: Preset::EveryFiveMinutes.key().to_owned(),
         ..Form::default()
     };
-    let cron = page_for(&state, &site, form).await?;
+    let mut cron = page_for(&state, &site, form).await?;
+    cron.advanced = mode.mode == "advanced";
     let mut page = SiteTemplate::new(&state, user, &headers, site, "cron", &query.error).await?;
     page.cron = Some(cron);
     render(&page)
 }
 
 #[derive(Deserialize)]
+struct ModeQuery {
+    #[serde(default)]
+    mode: String,
+}
+
+#[derive(Deserialize)]
 struct TaskForm {
+    /// `auto` for the command box, else the task type of the detailed form.
     kind: String,
+    #[serde(default)]
+    line: String,
     #[serde(default)]
     script: String,
     #[serde(default)]
@@ -241,11 +249,55 @@ fn parse(form: &TaskForm, framework: Framework) -> Result<(Task, Schedule), Vali
             "that kind of task is not for this kind of site",
         ));
     }
-    let schedule = match Preset::from_key(&form.preset) {
-        Some(preset) => Schedule::from_preset(preset)?,
-        None => Schedule::parse(&form.schedule)?,
+    Ok((task, chosen_schedule(form)?))
+}
+
+/// A task with the line of the command box it came from; 0 for the detailed form.
+type Wanted = (usize, Task, Schedule);
+
+/// The tasks of the command box, one per line. A line's own schedule wins over
+/// the one picked beside it. A refusal names its line.
+fn parse_lines(
+    form: &TaskForm,
+    site: &acpalius_core::models::Site,
+) -> Result<Vec<Wanted>, (usize, ValidationError)> {
+    let folder = format!(
+        "/home/{}/htdocs/{}",
+        site.site_user.as_str(),
+        site.domain.as_str()
+    );
+    let project = Project {
+        domain: &site.domain,
+        folder: &folder,
+        framework: site.framework,
     };
-    Ok((task, schedule))
+    let mut tasks = Vec::new();
+    for (number, line) in (1..).zip(form.line.lines().map(str::trim)) {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let at = |error| (number, error);
+        let (task, own) = parse_line(line, &project).map_err(at)?;
+        let schedule = match own {
+            Some(schedule) => schedule,
+            None => chosen_schedule(form).map_err(at)?,
+        };
+        tasks.push((number, task, schedule));
+        if tasks.len() as i64 > MAX_JOBS_PER_SITE {
+            return Err((0, ValidationError::Cron("at most 20 tasks at once")));
+        }
+    }
+    if tasks.is_empty() {
+        return Err((0, ValidationError::Cron("the command is empty")));
+    }
+    Ok(tasks)
+}
+
+fn chosen_schedule(form: &TaskForm) -> Result<Schedule, ValidationError> {
+    match Preset::from_key(&form.preset) {
+        Some(preset) => Schedule::from_preset(preset),
+        None => Schedule::parse(&form.schedule),
+    }
 }
 
 /// A PHP task whose file is not in the project folder would only fail later with
@@ -283,29 +335,24 @@ async fn create(
     let sid = site.id;
     let actor = request.user.username.as_str().to_owned();
     let fields = request.form;
-    let outcome = match parse(&fields, site.framework) {
-        Ok((task, _)) if !script_exists(&state, sid, &task).await => (
+    let auto = fields.kind == "auto";
+    let parsed = if auto {
+        parse_lines(&fields, &site)
+    } else {
+        parse(&fields, site.framework)
+            .map(|(task, schedule)| vec![(0, task, schedule)])
+            .map_err(|error| (0, error))
+    };
+    let t = crate::i18n::from_request(&headers);
+    let outcome = match parsed {
+        Ok(tasks) => match add(&state, t, &actor, sid, &tasks).await? {
+            None => return redirect(&format!("/sites/{sid}/cron")),
+            Some(refused) => refused,
+        },
+        Err((line, reason)) => (
             "invalid",
-            Some("that file is not in the site's project folder; upload it first".to_owned()),
+            Some(t.cron_at(line, t.cron_reason(reason.to_string()))),
         ),
-        Ok((task, schedule)) => {
-            let detail = format!(
-                "site {sid}: {} {} {}",
-                schedule.as_str(),
-                task.kind(),
-                task.target()
-            );
-            let created = store::create(&state.pool, sid, &task, &schedule).await;
-            audit::record(&state, &actor, "cron.create", &detail, created.is_ok()).await;
-            match created {
-                Ok(_) => return redirect(&format!("/sites/{sid}/cron")),
-                Err(DbError::NotFound) => return not_found(),
-                Err(DbError::LimitExceeded) => ("cron_limit", None),
-                Err(DbError::Conflict) => ("cron_inactive", None),
-                Err(error) => return Err(error.into()),
-            }
-        }
-        Err(reason) => ("invalid", Some(reason.to_string())),
     };
     let form = Form {
         kind: fields.kind,
@@ -314,13 +361,53 @@ async fn create(
         args: fields.args,
         preset: fields.preset,
         schedule: fields.schedule,
+        line: fields.line,
     };
-    let cron = page_for(&state, &site, form).await?;
+    let mut cron = page_for(&state, &site, form).await?;
+    cron.advanced = !auto;
     let mut page =
         SiteTemplate::new(&state, request.user, &headers, site, "cron", outcome.0).await?;
     page.detail = outcome.1;
     page.cron = Some(cron);
     render(&page)
+}
+
+/// Adds all of `tasks` or none: the answer is the error to show, if any.
+async fn add(
+    state: &AppState,
+    t: &crate::i18n::Texts,
+    actor: &str,
+    sid: SiteId,
+    tasks: &[Wanted],
+) -> Result<Option<(&'static str, Option<String>)>, super::AppError> {
+    // Everything that can be known beforehand is checked before the first save.
+    for (line, task, _) in tasks {
+        if !script_exists(state, sid, task).await {
+            let reason = format!(
+                "{} is not in the site's project folder; upload it first",
+                task.target()
+            );
+            return Ok(Some(("invalid", Some(t.cron_at(*line, reason)))));
+        }
+    }
+    let have = store::list(&state.pool, sid).await?.len();
+    if (have + tasks.len()) as i64 > MAX_JOBS_PER_SITE {
+        return Ok(Some(("cron_limit", None)));
+    }
+    for (_, task, schedule) in tasks {
+        // The address of a request may carry a key in its query.
+        let target = task.target().split('?').next().unwrap_or_default();
+        let detail = format!("site {sid}: {} {} {target}", schedule.as_str(), task.kind());
+        let created = store::create(&state.pool, sid, task, schedule).await;
+        audit::record(state, actor, "cron.create", &detail, created.is_ok()).await;
+        match created {
+            Ok(_) => {}
+            Err(DbError::LimitExceeded) => return Ok(Some(("cron_limit", None))),
+            Err(DbError::Conflict) => return Ok(Some(("cron_inactive", None))),
+            Err(error) => return Err(error.into()),
+        }
+    }
+    Ok(None)
 }
 
 #[derive(Deserialize)]

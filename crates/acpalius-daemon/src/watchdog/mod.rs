@@ -88,7 +88,7 @@ fn applications(layout: &Layout, sites: &[Site]) -> Vec<String> {
     for version in postgresql_versions(layout) {
         list.push(format!("postgresql@{version}-main.service"));
     }
-    if layout.varnishd.is_file() {
+    if layout.varnishd.is_file() && sites.iter().any(|site| site.varnish_enabled) {
         list.push("varnish.service".to_owned());
     }
     for site in sites
@@ -268,6 +268,14 @@ impl<R: CommandRunner> Watchdog<R> {
         // while FTP is switched on.
         if self.layout.root.join("usr/bin/cscli").is_file() {
             names.push("crowdsec.service".to_owned());
+        }
+        if self
+            .layout
+            .root
+            .join("usr/bin/crowdsec-firewall-bouncer")
+            .is_file()
+        {
+            names.push("crowdsec-firewall-bouncer.service".to_owned());
         }
         let ftp_on = config::setting(&self.pool, acpalius_core::ftp::FTP_SETTING)
             .await

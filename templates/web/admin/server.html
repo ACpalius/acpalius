@@ -17,6 +17,70 @@
   {% endfor %}
 </div>
 {% include "web/parts/charts.html" %}
+{% if let Some(server) = system %}
+<div class="row g-3 mb-3">
+  <div class="col-lg-4"><div class="card h-100">
+    {% call ui::card_header(t.srv_info) %}{% endcall %}
+    <dl class="card-body acp-facts mb-0">
+      <dt>{{ t.srv_hostname }}</dt><dd>{{ server.info.hostname }}</dd>
+      <dt>{{ t.srv_ip }}</dt><dd>{% if let Some(address) = server.info.ipv4 %}{{ address }}{% else %}–{% endif %}</dd>
+      {% for nameserver in server.info.nameservers %}<dt>{{ t.srv_nameserver }} {{ loop.index }}</dt><dd>{{ nameserver }}</dd>{% endfor %}
+      <dt>{{ t.srv_os }}</dt><dd>{{ server.info.os }}</dd>
+      <dt>{{ t.srv_arch }}</dt><dd>{% if server.info.arch == "x86_64" %}x64{% elif server.info.arch == "aarch64" %}arm64{% else %}{{ server.info.arch }}{% endif %}</dd>
+      <dt>{{ t.srv_type }}</dt><dd>{% if about.staging %}{{ t.srv_staging }}{% else %}{{ t.srv_production }}{% endif %}</dd>
+      <dt>{{ t.uptime }}</dt><dd>{{ server.uptime }}</dd>
+      <dt>{{ t.chart_load }}</dt><dd>{{ server.info.load }}</dd>
+      <dt>{{ t.srv_accounts }}</dt><dd>{{ about.sites }}</dd>
+    </dl>
+  </div></div>
+  <div class="col-lg-4"><div class="card h-100">
+    {% call ui::card_header(t.srv_cpu_info) %}{% endcall %}
+    <dl class="card-body acp-facts mb-0">
+      <dt>{{ t.srv_cpu_cores }}</dt><dd>{{ server.info.cores }}</dd>
+      <dt>{{ t.srv_cpu_vendor }}</dt><dd>{% if server.info.cpu_vendor.is_empty() %}—{% else %}{{ server.info.cpu_vendor }}{% endif %}</dd>
+      <dt>{{ t.srv_cpu_model }}</dt><dd>{% if server.info.cpu_model.is_empty() %}—{% else %}{{ server.info.cpu_model }}{% endif %}</dd>
+      <dt>{{ t.srv_cpu_speed }}</dt><dd>{% if server.info.cpu_mhz == 0 %}—{% else %}{{ server.info.cpu_mhz }} MHz{% endif %}</dd>
+      <dt>{{ t.srv_cpu_cache }}</dt><dd>{% if server.info.cpu_cache.is_empty() %}—{% else %}{{ server.info.cpu_cache }}{% endif %}</dd>
+    </dl>
+  </div></div>
+  <div class="col-lg-4"><div class="card h-100">
+    {% call ui::card_header(t.srv_storage) %}{% endcall %}
+    <dl class="card-body acp-facts mb-0">
+      <dt>{{ t.srv_memory_total }}</dt><dd>{{ server.ram }}</dd>
+      <dt>{{ t.srv_memory_free }}</dt><dd>{{ about.free }}</dd>
+      <dt>{{ t.srv_disk_used }}</dt><dd>{{ server.disk }}</dd>
+      <dt>{{ t.srv_disk_usage }}</dt><dd>{{ about.used_pct }}%</dd>
+    </dl>
+  </div></div>
+</div>
+{% endif %}
+<div class="card">
+  {% call ui::card_header(t.reputation) %}{% endcall %}
+  <div class="card-body">
+    {% if let Some(address) = about.address %}
+    <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
+      <span>{{ t.reputation_for }} <code>{{ address }}</code></span>
+      <form method="post" action="/admin/server/reputation" class="ms-auto">
+        {% call ui::csrf_field(csrf) %}{% endcall %}
+        <button class="btn btn-primary">{{ t.reputation_check }}</button>
+      </form>
+    </div>
+    <p class="text-secondary">{{ t.reputation_hint }}</p>
+    <ul class="list-group">
+      {% for list in lists %}
+      <li class="list-group-item d-flex align-items-center gap-2">
+        {% if list.url.is_empty() %}<span>{{ list.name }}</span>{% else %}<a href="{{ list.url }}" target="_blank" rel="noopener noreferrer">{{ list.name }}</a>{% endif %}
+        <span class="ms-auto">
+          {% if !list.tone().is_empty() %}{% call ui::badge(list.tone(), list.label(t)) %}{% endcall %}{% endif %}
+        </span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="text-secondary mb-0">{{ t.reputation_private }}</p>
+    {% endif %}
+  </div>
+</div>
 <div class="card">
   {% call ui::card_header(t.system_services) %}<a class="btn btn-sm btn-white ms-auto" href="/admin/instance">{{ t.instance }}</a>{% endcall %}
   {% if let Some(rows) = rows %}

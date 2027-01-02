@@ -9,8 +9,10 @@
 #
 # Options:
 #   --php 8.3|8.4        PHP version for new sites (default 8.3)
-#   --minimal            only MariaDB and Redis (default: everything below)
-#   --without-postgresql  --without-varnish  --without-crowdsec
+#   --with-postgresql  --with-varnish   (left out by default; the panel can add them)
+#   --all                both of those too
+#   --minimal            also leave CrowdSec out
+#   --without-crowdsec
 #   --without-mariadb  --without-redis  --without-phpmyadmin  --without-ftp  --without-maldet
 #   --public-ip A.B.C.D  the panel's public IPv4 address, when it cannot be
 #                        found by itself (behind NAT, or no internet lookup)
@@ -41,8 +43,8 @@ main() {
 PHP=8.3
 MARIADB=1
 REDIS=1
-POSTGRESQL=1
-VARNISH=1
+POSTGRESQL=0
+VARNISH=0
 CROWDSEC=1
 PHPMYADMIN=1
 FTP=1
@@ -61,7 +63,9 @@ LOG=/var/log/acpalius-install.log
 while [ $# -gt 0 ]; do
   case "$1" in
     --php) PHP="${2:-}"; shift 2 ;;
-    --all) shift ;;
+    --all) POSTGRESQL=1; VARNISH=1; shift ;;
+    --with-postgresql) POSTGRESQL=1; shift ;;
+    --with-varnish) VARNISH=1; shift ;;
     --minimal) POSTGRESQL=0; VARNISH=0; CROWDSEC=0; shift ;;
     --without-postgresql) POSTGRESQL=0; shift ;;
     --without-varnish) VARNISH=0; shift ;;
@@ -79,7 +83,7 @@ while [ $# -gt 0 ]; do
     --allow-downgrade) ALLOW_DOWNGRADE=1; shift ;;
     # Set by this script for the copy inside a release it has checked.
     --verified) VERIFIED=1; shift ;;
-    -h | --help) sed -n '2,28p' "$0"; exit 0 ;;
+    -h | --help) sed -n '2,29p' "$0"; exit 0 ;;
     *) echo "unknown option: $1 (see --help)" >&2; exit 2 ;;
   esac
 done
@@ -93,8 +97,8 @@ if [ "$(id -u)" -eq 0 ] && { [ -d /etc/acpalius ] || mkdir -p /etc/acpalius; }; 
     [ "$FROM_SOURCE" = 0 ] || printf '%s\n' --from-source --branch "${BRANCH:-main}"
     [ "$MARIADB" = 1 ] || echo --without-mariadb
     [ "$REDIS" = 1 ] || echo --without-redis
-    [ "$POSTGRESQL" = 1 ] || echo --without-postgresql
-    [ "$VARNISH" = 1 ] || echo --without-varnish
+    [ "$POSTGRESQL" = 0 ] || echo --with-postgresql
+    [ "$VARNISH" = 0 ] || echo --with-varnish
     [ "$CROWDSEC" = 1 ] || echo --without-crowdsec
     [ "$PHPMYADMIN" = 1 ] || echo --without-phpmyadmin
     [ "$FTP" = 1 ] || echo --without-ftp

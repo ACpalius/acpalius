@@ -5,7 +5,7 @@
 use acpalius_core::auth::{crypt_password, random_token};
 use acpalius_core::db::{DbError, ftp as store};
 use acpalius_core::dbauth::CHOSEN_LENGTH;
-use acpalius_core::ftp::{FTP_PORT, FTP_SETTING, FTP_TLS_SETTING, FtpFolder, FtpHash, FtpName};
+use acpalius_core::ftp::{FTP_PORT, FTP_SETTING, FtpFolder, FtpHash, FtpName};
 use acpalius_core::models::Site;
 use axum::Router;
 use axum::extract::{Path, State};
@@ -52,7 +52,6 @@ pub(super) struct FtpPage {
     pub rows: Vec<Row>,
     /// The administrator turned the FTP server on.
     pub server_on: bool,
-    pub tls_required: bool,
     pub port: u16,
     pub passive: String,
     /// The part of a new user name the site already fixes.
@@ -79,7 +78,6 @@ pub(super) async fn load(
     let accounts = store::list(&state.pool, site.id, &site.site_user).await?;
     let read = async |name: &str| acpalius_core::db::config::setting(&state.pool, name).await;
     let server_on = read(FTP_SETTING).await?.as_deref() == Some("on");
-    let tls_required = read(FTP_TLS_SETTING).await?.as_deref() != Some("off");
     let (low, high) = acpalius_core::ftp::PASSIVE_PORTS;
     Ok(FtpPage {
         rows: accounts
@@ -92,7 +90,6 @@ pub(super) async fn load(
             })
             .collect(),
         server_on,
-        tls_required,
         port: FTP_PORT,
         passive: format!("{low}-{high}"),
         prefix: format!("{}_", site.site_user),
@@ -158,9 +155,7 @@ struct CreateForm {
     suffix: String,
     #[serde(default)]
     password: String,
-    /// `root` for the project folder, otherwise `folder` holds the path.
-    #[serde(default)]
-    scope: String,
+    /// Under the project folder; empty for the whole of it.
     #[serde(default)]
     folder: String,
 }
@@ -181,11 +176,7 @@ async fn create(
     let refused = |code: &'static str| (code, typed.clone());
     let parsed = (|| {
         let name = FtpName::new(&site.site_user, fields.suffix.trim()).map_err(|_| "ftp_name")?;
-        let folder = if fields.scope == "root" {
-            FtpFolder::default()
-        } else {
-            FtpFolder::parse(&fields.folder).map_err(|_| "ftp_folder")?
-        };
+        let folder = FtpFolder::parse(&fields.folder).map_err(|_| "ftp_folder")?;
         let (password, hash) = secret(&fields.password)?;
         Ok::<_, &'static str>((name, folder, password, hash))
     })();

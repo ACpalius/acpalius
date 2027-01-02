@@ -1,4 +1,5 @@
-//! The Logs tab: the end of the site's web server and PHP logs, read-only.
+//! The Logs tab: the end of the site's web server and PHP logs, and emptying
+//! one of them.
 //! The page names a source from a fixed list; the daemon reads the file (the
 //! web server's as root from its own folder, the PHP logs as the site's user,
 //! never following a link), so no path ever comes from here.
@@ -15,13 +16,14 @@ use axum::Router;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::IntoResponse;
-use axum::routing::get;
+use axum::routing::{get, post};
 use serde::Deserialize;
 use tokio::io::AsyncReadExt;
 
 use super::site::SiteTemplate;
-use super::{Page, find_site, not_found, render};
-use crate::auth::session::CurrentUser;
+use super::{Page, find_site, not_found, redirect, render};
+use crate::audit;
+use crate::auth::session::{CurrentUser, Protected};
 use crate::i18n::{self, Texts};
 use crate::ipc_client::{self, FileFailure};
 use crate::state::AppState;
@@ -36,6 +38,7 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/sites/{id}/logs", get(tab))
         .route("/sites/{id}/logs/view", get(view))
         .route("/sites/{id}/logs/download", get(download))
+        .route("/sites/{id}/logs/clear", post(clear))
 }
 
 #[derive(Deserialize, Default)]
@@ -48,6 +51,8 @@ struct LogQuery {
     q: String,
     #[serde(default)]
     auto: String,
+    #[serde(default)]
+    error: String,
 }
 
 /// What the page shows, and what it needs to ask again.
@@ -194,7 +199,7 @@ async fn tab(
     };
     let t = i18n::from_request(&headers);
     let logs = load(&state, &site, t, &query).await;
-    let mut page = SiteTemplate::new(&state, user, &headers, site, "logs", "").await?;
+    let mut page = SiteTemplate::new(&state, user, &headers, site, "logs", &query.error).await?;
     page.logs = Some(logs);
     render(&page)
 }
@@ -224,6 +229,43 @@ async fn view(
         site_id: site.id,
         logs: load(&state, &site, t, &query).await,
     })
+}
+
+#[derive(Deserialize)]
+struct ClearForm {
+    source: String,
+}
+
+/// Empties one log of the site. A POST, so a role that may only look cannot.
+async fn clear(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    request: Protected<ClearForm>,
+) -> Page {
+    let Some(site) = find_site(&state, &id).await? else {
+        return not_found();
+    };
+    let Some(source) = LogSource::from_key(&request.form.source) else {
+        return not_found();
+    };
+    let mut nothing = tokio::io::empty();
+    let action = FileAction::LogClear { source };
+    let asked = ipc_client::files(&state.daemon_socket, site.id, action, &mut nothing, 0);
+    let done = matches!(tokio::time::timeout(WAIT, asked).await, Ok(Ok(_)));
+    audit::record(
+        &state,
+        request.user.username.as_str(),
+        "logs.clear",
+        &format!("site {} {}", site.id, source.key()),
+        done,
+    )
+    .await;
+    let tail = if done { "done=1" } else { "error=daemon" };
+    redirect(&format!(
+        "/sites/{}/logs?source={}&{tail}",
+        site.id,
+        source.key()
+    ))
 }
 
 async fn download(

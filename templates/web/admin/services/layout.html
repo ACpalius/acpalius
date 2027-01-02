@@ -1,4 +1,13 @@
 {% extends "web/layout_admin.html" %}
+{% import "web/components/ui.html" as ui %}
+
+{% macro optional(name, label, csrf, t) %}
+<form method="post" action="/admin/updates/install">
+  {% call ui::csrf_field(csrf) %}{% endcall %}
+  <input type="hidden" name="component" value="{{ name }}">
+  <button class="btn btn-primary">{{ t.optional_install }}: {{ label }}</button>
+</form>
+{% endmacro %}
 
 {% block section %}
 {% let instance_tab = "settings" %}
@@ -12,5 +21,17 @@
   <a class="nav-link{% if service == "ftp" %} active{% endif %}"{% if service == "ftp" %} aria-current="page"{% endif %} href="/admin/instance/settings/ftp">FTP</a>
   <a class="nav-link{% if service == "openresty" %} active{% endif %}"{% if service == "openresty" %} aria-current="page"{% endif %} href="/admin/instance/settings/openresty">OpenResty</a>
 </nav>
+{% if !installed.postgresql || !installed.varnish %}
+<div class="card mb-3">
+  <div class="card-body d-flex flex-wrap align-items-center gap-2">
+    <div class="me-auto">
+      <strong>{{ t.optional_services }}</strong>
+      <div class="text-secondary small">{{ t.optional_services_hint }}</div>
+    </div>
+    {% if !installed.postgresql %}{% call optional("postgresql", "PostgreSQL", csrf, t) %}{% endcall %}{% endif %}
+    {% if !installed.varnish %}{% call optional("varnish", "Varnish", csrf, t) %}{% endcall %}{% endif %}
+  </div>
+</div>
+{% endif %}
 {% block service %}{% endblock %}
 {% endblock %}

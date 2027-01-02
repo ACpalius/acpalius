@@ -259,11 +259,9 @@ pub enum DaemonRequest {
         enabled: bool,
         tool: crate::admin::DbTool,
     },
-    /// Starts or stops the FTP server; `require_tls` refuses plain, unencrypted
-    /// FTP.
+    /// Starts or stops the FTP server. It always requires TLS.
     SetFtp {
         enabled: bool,
-        require_tls: bool,
         limits: crate::ftp::FtpLimits,
     },
     /// Saves where backups go and when the scheduled ones may start. The secret

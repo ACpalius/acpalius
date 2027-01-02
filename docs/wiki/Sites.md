@@ -58,7 +58,9 @@ A WordPress site shows an **Install WordPress** card: title, admin name, passwor
 Joomla, Drupal, Laravel or Symfony are put on an empty PHP 8.3+ site with no setup wizard left open. **Not yet tried on a real server.**
 
 ## Cron jobs
-**Add task**: type (PHP script, Laravel `schedule:run`, Symfony console), schedule (every minute, 5 minutes, hourly, daily, weekly, custom cron expression). **Run now**, **Pause**, last exit code and **Last output**.
+**Simple** (the default): pick how often, paste the command. One command per line, up to 20; a crontab line keeps its own schedule. These are understood: `php script.php …` (also `artisan` and `bin/console`, with full paths inside the site), `curl` or `wget` calling an `http`/`https` address with its headers and form data, or the address alone. Redirections such as `>/dev/null 2>&1` are dropped, pipes and `$variables` are refused. The site's own PHP version is used, whatever version the line names. Headers and keys are kept out of unit files, the log and the page.
+
+**Detailed**: task type, schedule and arguments one by one. **Run now**, **Pause**, last exit code and **Last output**.
 
 ## Logs
-Newest lines last. Choose the number of lines, a plain-text filter, auto refresh and **Download .log**.
+Newest lines last. Choose the number of lines, a plain-text filter, auto refresh and **Download .log**. **Clear** empties the chosen log and deletes its older rotated copies (needs the right to change the site).

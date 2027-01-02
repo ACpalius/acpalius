@@ -18,8 +18,10 @@ Paste the chain and private key (PEM); the panel checks and installs them.
 ## Cloudflare account
 **Account → Cloudflare account**: enter your API token, **Verify and save**. It is stored encrypted and used only on the zone of the site you act on. Each user has their own.
 
+Token permissions: Zone:Read, DNS:Edit; plus the ones for SSL and email routing if you use them.
+
 ## DNS records
-**DNS** tab: add, change, delete, proxy on/off, sync with Cloudflare.
+**DNS** tab: add, change, delete, proxy on/off, sync with Cloudflare. MX records take a priority.
 
 ## Email routing
 ACpalius runs no mail server. With Cloudflare Email Routing you create addresses that forward to a real mailbox (the destination must be verified).

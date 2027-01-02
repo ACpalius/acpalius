@@ -34,7 +34,12 @@
       <div class="col-md-auto acp-actions align-self-end">
         <button class="btn btn-md btn-primary">{{ t.logs_refresh }}</button>
         <a class="btn btn-md btn-white" href="/sites/{{ site.id }}/logs/download?source={{ logs.source }}&amp;q={{ logs.q|urlencode }}">{{ t.logs_download }}</a>
+        <button class="btn btn-md btn-danger" type="submit" form="log-clear" data-confirm="{{ t.logs_clear_confirm }}" data-title="{{ t.logs_clear }}">{{ t.logs_clear }}</button>
       </div>
+    </form>
+    <form id="log-clear" method="post" action="/sites/{{ site.id }}/logs/clear">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <input type="hidden" name="source" value="{{ logs.source }}">
     </form>
   </div>
   {% include "web/site/logs_view.html" %}

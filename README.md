@@ -27,7 +27,7 @@ On a **blank Ubuntu 24.04** server, as root:
 curl -fsSL https://raw.githubusercontent.com/ACpalius/acpalius/main/install-server.sh | sudo bash
 ```
 
-When it finishes (5 to 15 minutes, the first build is the slow part), the installer prints the panel address in the same SSH session:
+When it finishes (a signed, ready-built release is downloaded; nothing is compiled on your server), the installer prints the panel address in the same SSH session:
 
 ```text
 https://YOUR-SERVER-IP:8870
@@ -38,10 +38,10 @@ Paste it into your browser. Until the panel has a domain it uses its own certifi
 ## Options and updates
 
 ```bash
-sudo ./install-server.sh --minimal        # MariaDB and Redis only
+sudo ./install-server.sh --minimal        # MariaDB and Redis only (no CrowdSec)
 sudo ./install-server.sh --php 8.4        # default PHP for new sites
 sudo ./install-server.sh --admin alice    # create this administrator, print a generated password
-sudo ./install-server.sh --without-postgresql --without-varnish
+sudo ./install-server.sh --with-postgresql --with-varnish   # or add them later in the panel
 sudo ./install-server.sh --help
 ```
 
@@ -64,13 +64,13 @@ If something is wrong: `acpalius-cli health`, `acpalius-cli doctor`, `acpalius-c
 
 Shared PHP hosting panels usually run every site in one pool, as one user, behind a large privileged web application. ACpalius is built the other way round:
 
-- **Every site is a cage.** Its own Linux user, its own PHP-FPM service, its own systemd sandbox with cgroup v2 limits (`MemoryMax`, `CPUQuota`, `TasksMax`), `ProtectSystem=strict`, `NoNewPrivileges`, a syscall filter and a private `/tmp`. Optionally its own Redis on a Unix socket. Sites cannot see each other, and cannot reach the panel.
+- **Every site is a cage.** Its own Linux user, its own PHP-FPM service, its own systemd sandbox with cgroup v2 limits (`MemoryMax`, `CPUQuota`, `TasksMax`), `ProtectSystem=strict`, `NoNewPrivileges`, a syscall filter and a private `/tmp`. Optionally its own Redis on Unix sockets, one for the cache and a separate one for sessions. Sites cannot see each other, and cannot reach the panel.
 - **The web panel has no privileges.** `acpalius-web` runs as an unprivileged user. Everything that touches the system is done by `acpalius-daemon` (root), which accepts only *typed* requests over a Unix socket, checks who is calling (`SO_PEERCRED`) and re-validates every value.
 - **No shell, ever.** Sub-processes start with argument arrays. User input never reaches `sh -c`.
 - **Atomic configuration.** Vhosts, PHP-FPM pools, systemd units and database configs are written to a temporary file, synced, syntax-tested (`openresty -t`, `php-fpm -t`), then renamed into place. A failed test leaves the previous version live.
 - **One source of truth.** Everything lives in `/var/lib/acpalius/state.db` (SQLite, WAL). Any server file can be regenerated from it: `acpalius-cli rebuild-all`.
 - **One binary, no CDN.** The interface (HTMX, Alpine, uPlot, CodeMirror, fonts) is embedded with `rust-embed`. It works offline, and nothing is loaded from a third party.
-- **Small on purpose.** No mail server, no DNS server, no antivirus daemon, no containers. DNS goes through the Cloudflare API, the firewall is nftables with CrowdSec. Fewer parts means less to attack and less to maintain.
+- **Small on purpose.** No mail server, no DNS server, no always-on antivirus daemon, no containers. DNS goes through the Cloudflare API, the firewall is nftables with CrowdSec. Fewer parts means less to attack and less to maintain.
 
 ## The core never dies
 
@@ -128,7 +128,7 @@ Until you give it a domain, the panel listens on port 8870 so a new server can b
 ## Requirements
 
 - Ubuntu 24.04 LTS, amd64 or arm64, **blank** (no nginx or Apache already running)
-- root access, 2 GB RAM recommended (a temporary swap file is made for smaller servers), 6 GB free disk for the first build
+- root access, 2 GB RAM recommended, 6 GB free disk
 - Internet access from the server
 - If your provider has a network firewall, allow TCP 8870 (panel), 80 and 443 (sites). Optional: 8871 (database manager), 21 and 40000-40049 (FTP)
 

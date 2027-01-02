@@ -155,10 +155,7 @@
         <input class="form-check-input" type="checkbox" name="enabled" value="yes"{% if ftp_on %} checked{% endif %}>
         <span class="form-check-label">{{ t.ftp_enable }}</span>
       </label>
-      <label class="form-check form-switch mb-1">
-        <input class="form-check-input" type="checkbox" name="tls" value="yes"{% if ftp_tls_required %} checked{% endif %}>
-        <span class="form-check-label">{{ t.ftp_tls }}</span>
-      </label> {% call ui::help("help-settings-3", t.help_title, t.close) %}{{ t.ftp_tls_hint }} {{ t.ftp_ports }}{% endcall %}
+      <p class="text-secondary mb-1">{{ t.ftp_tls_hint }}</p>
       <div class="row g-3 mt-1">
         <div class="col-sm-4 acp-field">
           <label class="form-label" for="ftp-clients">{{ t.ftp_max_clients }}</label>

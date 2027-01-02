@@ -22,7 +22,7 @@
           <td>
             <code class="text-break">{{ job.command }}</code>
             <div class="text-secondary small">
-              {% if job.kind == "php_script" %}{{ t.cron_kind_php }}{% elif job.kind == "laravel_schedule" %}{{ t.cron_kind_laravel }}{% else %}{{ t.cron_kind_symfony }}{% endif %}
+              {% if job.kind == "http" %}{{ t.cron_kind_http }}{% elif job.kind == "php_script" %}{{ t.cron_kind_php }}{% elif job.kind == "laravel_schedule" %}{{ t.cron_kind_laravel }}{% else %}{{ t.cron_kind_symfony }}{% endif %}
               {% if !job.enabled %} &middot; {% call ui::badge("off", t.cron_paused) %}{% endcall %}{% endif %}
             </div>
           </td>
@@ -68,6 +68,39 @@
   {% call ui::card_header(t.cron_new) %}{% endcall %}
   <div class="card-body">
     <span class="acp-cardhelp">{% call ui::help("help-cron-1", t.help_title, t.close) %}{{ t.cron_intro }}{% endcall %}</span>
+    <div class="btn-group mb-3" role="group" aria-label="{{ t.cron_mode }}">
+      <a class="btn {% if cron.advanced %}btn-white{% else %}btn-primary{% endif %}" href="/sites/{{ site.id }}/cron"{% if !cron.advanced %} aria-current="true"{% endif %}>{{ t.cron_mode_simple }}</a>
+      <a class="btn {% if cron.advanced %}btn-primary{% else %}btn-white{% endif %}" href="/sites/{{ site.id }}/cron?mode=advanced"{% if cron.advanced %} aria-current="true"{% endif %}>{{ t.cron_mode_advanced }}</a>
+    </div>
+    {% if !cron.advanced %}
+    <form method="post" action="/sites/{{ site.id }}/cron" class="row g-3" autocomplete="off">
+      {% call ui::csrf_field(csrf) %}{% endcall %}
+      <input type="hidden" name="kind" value="auto">
+      <div class="col-md-4">
+        {% call ui::field(t.cron_preset, "cron_preset", "") %}
+          <select class="form-select" id="cron_preset" name="preset">
+            {% for preset in cron.presets %}
+            <option value="{{ preset.0 }}"{% if cron.form.preset == preset.0 %} selected{% endif %}>
+              {% if preset.0 == "every_minute" %}{{ t.cron_every_minute }}{% elif preset.0 == "every_5_minutes" %}{{ t.cron_every_5 }}{% elif preset.0 == "hourly" %}{{ t.cron_hourly }}{% elif preset.0 == "daily" %}{{ t.cron_daily }}{% else %}{{ t.cron_weekly }}{% endif %} ({{ preset.1 }})
+            </option>
+            {% endfor %}
+            <option value="custom"{% if cron.form.preset == "custom" %} selected{% endif %}>{{ t.cron_custom }}</option>
+          </select>
+        {% endcall %}
+      </div>
+      <div class="col-md-8">
+        {% call ui::field(t.cron_expression, "cron_schedule", t.cron_expression_hint) %}
+          <input class="form-control font-monospace" id="cron_schedule" name="schedule" maxlength="100" spellcheck="false" placeholder="*/15 * * * *" value="{{ cron.form.schedule }}">
+        {% endcall %}
+      </div>
+      <div class="col-12">
+        {% call ui::field(t.cron_command, "cron_line", t.cron_line_hint) %}
+          <textarea class="form-control font-monospace" id="cron_line" name="line" rows="4" maxlength="20000" spellcheck="false" required placeholder="/usr/bin/php cron.php">{{ cron.form.line }}</textarea>
+        {% endcall %}
+      </div>
+      <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.cron_add }}</button></div>
+    </form>
+    {% else %}
     <form method="post" action="/sites/{{ site.id }}/cron" class="row g-3" autocomplete="off">
       {% call ui::csrf_field(csrf) %}{% endcall %}
       <div class="col-md-4">
@@ -115,6 +148,7 @@
       </div>
       <div class="col-12 acp-actions"><button class="btn btn-lg btn-primary">{{ t.cron_add }}</button></div>
     </form>
+    {% endif %}
   </div>
 </div>
 {% endif %}

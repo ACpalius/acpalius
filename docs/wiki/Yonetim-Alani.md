@@ -4,11 +4,11 @@ Yalnızca yöneticilere açıktır.
 
 ## Bileşenler
 - **Genel bakış:** sistem servisleri (başlat, durdur, yeniden başlat, yeniden yükle). Panelin kendi servisleri yalnızca yeniden başlatılabilir. Grafikler gösterge panelinde ve **Sunucu sağlığı** sayfasındadır.
-- **Servis ayarları:** PHP (hazır profiller: maksimum güvenlik, dengeli, maksimum performans; modüller; yönergeler; sürüm kurma/kaldırma), MariaDB, PostgreSQL, Redis, OpenResty. Her alan aralık denetimlidir; ham ayar dosyası düzenlenmez. "Varsayılanlara dön" vardır.
+- **Servis ayarları:** PHP (hazır profiller: maksimum güvenlik, dengeli, maksimum performans; modüller; yönergeler; sürüm kurma/kaldırma), MariaDB, PostgreSQL, Redis, OpenResty. Her alan aralık denetimlidir; ham ayar dosyası düzenlenmez. "Varsayılanlara dön" vardır. PostgreSQL ve Varnish yeni kurulumda yoktur: bu sayfadaki tek düğme ikisinden birini kurar, bitince panel yeniden başlar.
 - **Sunucuyu yeniden başlat:** *düzgün yeniden başlatma* (normalde bunu kullanın) ya da *sert sıfırlama* (yazılmamış veri kaybolabilir).
 
 ## Sunucu sağlığı, Yedekler, İzolasyon
-Her birinin menüde kendi bağlantısı vardır: [Sunucu sağlığı](Sunucu-Sagligi-ve-Araclar) · [Yedekler](Yedekleme-ve-Tarama) · [İzolasyon](Izolasyon). [Güncellemeler](Sunucu-Sagligi-ve-Araclar) menünün altındaki fiş simgesinden açılır.
+Her birinin menüde kendi bağlantısı vardır: [Sunucu sağlığı](Sunucu-Sagligi-ve-Araclar) · [Yedekler](Yedekleme-ve-Tarama) · [İzolasyon](Izolasyon). [Güncellemeler](Sunucu-Sagligi-ve-Araclar) (panel, servisler ve Ubuntu paketleri) menünün altındaki fiş simgesinden açılır. Kaynak paketleri İzolasyon sayfasındaki profillerdir.
 
 Güncelleme ve sunucu taşıma günlükleri sayfa açılınca gösterilmez. Geçmiş listesinde durur; kayda tıklayınca pencerede açılır, oradan indirebilir ya da silebilirsiniz.
 
@@ -28,7 +28,7 @@ Tek sayfada sekmeler: sistem olayları, denetim kayıtları (CSV indirilebilir),
 
 ## Güvenlik
 - **Güvenlik duvarı (nftables):** koruma düzeyi (temel, orta, azami, özel), ping, SYN seli koruması, SSH bağlantı sınırı, kurallar ve portlar.
-- **CrowdSec:** engel süresi, izlenecek günlükler, tespit paketleri, asla engellenmeyecek ağlar, elle engelle / engeli kaldır, CrowdSec'i aç/kapat, **adres ara** (engelli mi bakın, engeli kaldırın, asla engellenmeyecekler listesine ekleyin). Giriş yapan yöneticinin adresi engellenmez.
+- **CrowdSec:** güvenlik duvarı bileşeni (bouncer) engellenen adreslerin paketlerini düşürür. Engel süresi, izlenecek günlükler, tespit paketleri, asla engellenmeyecek ağlar, elle engelle / engeli kaldır, CrowdSec'i aç/kapat, **adres ara** (engelli mi bakın, engeli kaldırın, asla engellenmeyecekler listesine ekleyin). Giriş yapan yöneticinin adresi engellenmez.
 - **Root girişi:** kapalıdır ve açılması önerilmez.
 - **İki adımlı giriş** ve **API anahtarları**.
 
